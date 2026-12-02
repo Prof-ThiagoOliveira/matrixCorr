@@ -2168,9 +2168,11 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         Dsub <- NULL
       }
 
-      # --- per-pair time weights for kappa (only for weighted-avg target) ---
+      # --- per-pair weights for the covariance summaries ---
       time_weights_kappa <- NULL
-      if (has_time_levels && identical(Dmat_type, "weighted-avg")) {
+      if (has_time_levels && (identical(Dmat_type, "weighted-avg") ||
+                             (identical(Dmat_type, "weighted-sq") && metric_mode == 0L &&
+                              !identical(slope, "none")))) {
         w_sub <- .align_weights_to_levels(Dmat_weights, lev_time_sub, all_time_lvls)
         if (is.null(w_sub)) w_sub <- rep(1 / length(lev_time_sub), length(lev_time_sub))
         sw <- sum(w_sub, na.rm = TRUE)

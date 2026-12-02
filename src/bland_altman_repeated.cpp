@@ -970,7 +970,8 @@ static double ba_rm_reml_loglik_fixed(const std::vector<BlockStats>& stats,
     return -std::numeric_limits<double>::infinity();
   }
 
-  const double yPy = yViY - ba_rm_dot_xtviy_beta(acc, beta);
+  // The accumulated quadratic is already centred at the GLS fit.
+  const double yPy = yViY;
   if (!std::isfinite(logdetXtViX) || !std::isfinite(yPy)) {
     return -std::numeric_limits<double>::infinity();
   }

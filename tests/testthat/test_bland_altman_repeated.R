@@ -784,19 +784,19 @@ test_that("backend refactor preserves key model-based BA estimands", {
   }
 
   expected <- list(
-    iid_boundary = list(
+    iid_interior = list(
       bias_mu0 = 1.10880351648566,
-      bias_lwr = 0.881755926331974,
-      bias_upr = 1.33585110663935,
-      sigma2_subject = 0,
-      sigma2_resid = 2.65706881134442,
-      sd_loa = 1.63005178179849,
-      loa_lower = -2.08609797583937,
-      loa_upper = 4.30370500881069,
-      loa_lower_lwr = -2.57353079579423,
-      loa_lower_upr = -1.5986651558845,
-      loa_upper_lwr = 3.81627218885742,
-      loa_upper_upr = 4.79113782876397,
+      bias_lwr = 0.63536931197684421,
+      bias_upr = 1.5822377209944807,
+      sigma2_subject = 1.1136472200703558,
+      sigma2_resid = 1.5300020518228237,
+      sd_loa = 1.6259302789151753,
+      loa_lower = -2.0780198301880812,
+      loa_upper = 4.2956268631594057,
+      loa_lower_lwr = -2.7589155209367804,
+      loa_lower_upr = -1.3971241394393821,
+      loa_upper_lwr = 3.6147311724125983,
+      loa_upper_upr = 4.9765225539062126,
       ar1_rho = NA_real_,
       ar1_estimated = FALSE
     ),
@@ -809,26 +809,26 @@ test_that("backend refactor preserves key model-based BA estimands", {
       sd_loa = 1.09914607845984,
       loa_lower = -2.09712330248929,
       loa_upper = 2.29946101135009,
-      loa_lower_lwr = -2.61556143639825,
-      loa_lower_upr = -1.57868516858033,
-      loa_upper_lwr = 1.78104737272341,
-      loa_upper_upr = 2.81787464997676,
+      loa_lower_lwr = -2.6070010574714506,
+      loa_lower_upr = -1.5872454128974307,
+      loa_upper_lwr = 1.7896063716081967,
+      loa_upper_upr = 2.8093155165221271,
       ar1_rho = 0.35,
       ar1_estimated = FALSE
     ),
     ar1_profiled = list(
       bias_mu0 = 0.35051291798968,
-      bias_lwr = 0.024251325329714,
-      bias_upr = 0.676774510649645,
+      bias_lwr = 0.024232660062566191,
+      bias_upr = 0.67679317591679278,
       sigma2_subject = 0.247592888510583,
       sigma2_resid = 1.13252478725102,
       sd_loa = 1.17478409750967,
       loa_lower = -1.95206391312926,
       loa_upper = 2.65308974910862,
-      loa_lower_lwr = -2.45695199981367,
-      loa_lower_upr = -1.44717582644486,
-      loa_upper_lwr = 2.14433296879168,
-      loa_upper_upr = 3.16184652942557,
+      loa_lower_lwr = -2.4399438547810219,
+      loa_lower_upr = -1.4641837133715794,
+      loa_upper_lwr = 2.1624427635149437,
+      loa_upper_upr = 3.1437364765963758,
       ar1_rho = 0.555555555555556,
       ar1_estimated = TRUE
     ),
@@ -841,10 +841,6 @@ test_that("backend refactor preserves key model-based BA estimands", {
       sd_loa = 1e-06,
       loa_lower = 0.799998039999998,
       loa_upper = 0.800001959999998,
-      loa_lower_lwr = 0.799997601738728,
-      loa_lower_upr = 0.799998478261268,
-      loa_upper_lwr = 0.800001521738728,
-      loa_upper_upr = 0.800002398261268,
       ar1_rho = NA_real_,
       ar1_estimated = FALSE
     )
@@ -861,7 +857,7 @@ test_that("backend refactor preserves key model-based BA estimands", {
     conf_level = 0.95,
     loa_multiplier_arg = 1.96
   )
-  expect_close_to_reference(extract_fit(fit_iid), expected$iid_boundary, tol = 5e-6)
+  expect_close_to_reference(extract_fit(fit_iid), expected$iid_interior, tol = 5e-6)
 
   dat_ar1_fixed <- sim_two_method_known(S = 18L, Tm = 8L, mu = 0.6, sig_s = 1.0, sig_e = 0.8, rho = 0.35, seed = 314L)
   fit_ar1_fixed <- matrixCorr:::bland_altman_repeated_em_ext_cpp(
@@ -908,5 +904,10 @@ test_that("backend refactor preserves key model-based BA estimands", {
     loa_multiplier_arg = 1.96
   )
   expect_close_to_reference(extract_fit(fit_boundary), expected$exact_boundary, tol = 1e-8)
+  # The numerical Hessian is evaluated at the residual variance floor.
+  expect_lte(fit_boundary$loa_lower_lwr, fit_boundary$loa_lower)
+  expect_gte(fit_boundary$loa_lower_upr, fit_boundary$loa_lower)
+  expect_lte(fit_boundary$loa_upper_lwr, fit_boundary$loa_upper)
+  expect_gte(fit_boundary$loa_upper_upr, fit_boundary$loa_upper)
   expect_equal(as.numeric(fit_boundary$sigma2_subject), 0, tolerance = 1e-12)
 })

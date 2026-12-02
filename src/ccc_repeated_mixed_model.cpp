@@ -2,6 +2,7 @@
 // [[Rcpp::depends(RcppArmadillo)]]
 #include <RcppArmadillo.h>
 #include <unordered_map>
+#include <map>
 #include <algorithm>
 #include <numeric>
 #include <cmath>
@@ -1327,19 +1328,86 @@ Rcpp::List ccc_vc_cpp(
     }
   }
 
+  // Project the fitted extra design onto the same pair of summaries.
+  double extra_cov = 0.0;
+  double extra_var = 0.0;
+  if (has_extra && metric_mode == 0 && nm == 2) {
+    struct VisitDesign {
+      arma::rowvec sum;
+      int count = 0;
+    };
+    int paired_subjects = 0;
+    for (int i = 0; i < m; ++i) {
+      std::map<int, VisitDesign> visits[2];
+      for (size_t j = 0; j < S.rows[i].size(); ++j) {
+        const int visit_index = has_time ? S.tim[i][j] : 0;
+        auto& visit = visits[S.met[i][j]][visit_index];
+        if (visit.count == 0) visit.sum.zeros(qZ);
+        visit.sum += Z.row(S.rows[i][j]);
+        ++visit.count;
+      }
+      if (visits[0].empty() || visits[1].empty()) continue;
+      double subject_cov = 0.0;
+      double subject_var = 0.0;
+      if (eval_single_visit) {
+        double total_weight = 0.0;
+        for (const auto& entry : visits[0]) {
+          const auto other = visits[1].find(entry.first);
+          if (other == visits[1].end()) continue;
+          const double w = has_w_time ? w_time[entry.first] : 1.0;
+          arma::rowvec z1 = entry.second.sum / entry.second.count;
+          arma::rowvec z2 = other->second.sum / other->second.count;
+          subject_cov += w * arma::dot(tau2, z1 % z2);
+          subject_var += w * 0.5 * arma::dot(tau2, arma::square(z1) + arma::square(z2));
+          total_weight += w;
+        }
+        if (total_weight <= 0.0) continue;
+        subject_cov /= total_weight;
+        subject_var /= total_weight;
+      } else {
+        arma::rowvec z[2] = {arma::rowvec(qZ, arma::fill::zeros),
+                            arma::rowvec(qZ, arma::fill::zeros)};
+        for (int method_index = 0; method_index < 2; ++method_index) {
+          const auto& series = visits[method_index];
+          double total_weight = 0.0;
+          for (const auto& entry : series) {
+            const double w = has_w_time ? w_time[entry.first] : 1.0;
+            z[method_index] += (w / entry.second.count) * entry.second.sum;
+            total_weight += w;
+          }
+          if (total_weight <= 0.0) {
+            for (const auto& entry : series) {
+              z[method_index] += entry.second.sum / entry.second.count;
+            }
+            total_weight = series.size();
+          }
+          z[method_index] /= total_weight;
+        }
+        subject_cov = arma::dot(tau2, z[0] % z[1]);
+        subject_var = 0.5 * arma::dot(tau2, arma::square(z[0]) + arma::square(z[1]));
+      }
+      extra_cov += subject_cov;
+      extra_var += subject_var;
+      ++paired_subjects;
+    }
+    extra_cov = paired_subjects > 0 ? extra_cov / paired_subjects : NA_REAL;
+    extra_var = paired_subjects > 0 ? extra_var / paired_subjects : NA_REAL;
+  }
+
   const double sab_eff = include_subj_method ? sab : 0.0;
   const double sag_eff = include_subj_time ? sag : 0.0;
   const double sag_bar = (nt > 0 ? kappa_g_bar * sag_eff : 0.0);
   const double se_bar  = kappa_e_bar * se;
-  const double ccc = (sa + sag_bar) / (sa + sab_eff + sag_bar + SB + se_bar);
+  const double Nnum = sa + sag_bar + extra_cov;
+  const double denominator = sa + sab_eff + sag_bar + SB + se_bar + extra_var;
+  const double ccc = Nnum / denominator;
 
-  // delta-method SE & CI
-  double Nnum = sa + sag_bar;
-  double Dden = sa + sab_eff + sag_bar + SB + se_bar;
-  if (Dden < 1e-14) Dden = 1e-14;
-  const double d_sa  = (sab_eff + SB + se_bar) / (Dden * Dden);
+  // The existing delta method conditions on the fitted extra variances.
+  const double Dden = std::max(denominator, 1e-14);
+  const double variance_minus_covariance = sab_eff + SB + se_bar + extra_var - extra_cov;
+  const double d_sa = variance_minus_covariance / (Dden * Dden);
   const double d_sab = include_subj_method ? (-Nnum / (Dden * Dden)) : 0.0;
-  const double d_sag = include_subj_time ? (kappa_g_bar * (sab_eff + SB + se_bar) / (Dden * Dden)) : 0.0;
+  const double d_sag = include_subj_time ? kappa_g_bar * d_sa : 0.0;
   const double d_se  = -kappa_e_bar * Nnum / (Dden * Dden);
   const double d_SB  = sb_fixed_zero ? 0.0 : (-Nnum / (Dden * Dden));
 
@@ -1398,14 +1466,16 @@ Rcpp::List ccc_vc_cpp(
   var_ccc += d_SB * d_SB * varSB;
 
   // Delta-method SE
-  double se_ccc = std::sqrt(std::max(0.0, var_ccc));
+  double se_ccc = std::isfinite(ccc) ? std::sqrt(std::max(0.0, var_ccc)) : NA_REAL;
   const double alpha = 1.0 - std::min(std::max(conf_level, 0.0), 1.0);
   const double z = R::qnorm(1.0 - 0.5 * alpha, 0.0, 1.0, 1, 0);
   const double eps_c = 1e-12;
   auto expit = [](double x){ return 1.0 / (1.0 + std::exp(-x)); };
-  auto clamp01_ci = [&](double x) {
+  const double ci_lower_domain = (has_extra && metric_mode == 0) ? -1.0 : 0.0;
+  const double ci_domain_width = 1.0 - ci_lower_domain;
+  auto clamp_ci = [&](double x) {
     if (!std::isfinite(x)) return NA_REAL;
-    return std::min(1.0, std::max(0.0, x));
+    return std::min(1.0, std::max(ci_lower_domain, x));
   };
   auto order_ci = [&](double a, double b) {
     if (!std::isfinite(a) || !std::isfinite(b)) {
@@ -1416,17 +1486,19 @@ Rcpp::List ccc_vc_cpp(
   };
   auto build_ci = [&](double estimate_in, double se_in) {
     double se_safe = (std::isfinite(se_in) && se_in >= 0.0) ? se_in : 0.0;
-    double raw_l = clamp01_ci(estimate_in - z * se_safe);
-    double raw_u = clamp01_ci(estimate_in + z * se_safe);
+    double raw_l = clamp_ci(estimate_in - z * se_safe);
+    double raw_u = clamp_ci(estimate_in + z * se_safe);
     std::pair<double, double> raw_ord = order_ci(raw_l, raw_u);
     raw_l = raw_ord.first;
     raw_u = raw_ord.second;
 
-    double est_mid = std::min(1.0 - eps_c, std::max(eps_c, estimate_in));
+    const double scaled = (estimate_in - ci_lower_domain) / ci_domain_width;
+    double est_mid = std::isfinite(scaled)
+      ? std::min(1.0 - eps_c, std::max(eps_c, scaled)) : NA_REAL;
     double phi = std::log(est_mid / (1.0 - est_mid));
-    double se_phi = (se_safe > 0.0) ? (se_safe / std::max(eps_c, est_mid * (1.0 - est_mid))) : 0.0;
-    double logit_l = clamp01_ci(expit(phi - z * se_phi));
-    double logit_u = clamp01_ci(expit(phi + z * se_phi));
+    double se_phi = (se_safe > 0.0) ? (se_safe / (ci_domain_width * std::max(eps_c, est_mid * (1.0 - est_mid)))) : 0.0;
+    double logit_l = clamp_ci(ci_lower_domain + ci_domain_width * expit(phi - z * se_phi));
+    double logit_u = clamp_ci(ci_lower_domain + ci_domain_width * expit(phi + z * se_phi));
     std::pair<double, double> logit_ord = order_ci(logit_l, logit_u);
     logit_l = logit_ord.first;
     logit_u = logit_ord.second;
