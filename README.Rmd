@@ -72,6 +72,7 @@ intraclass correlation for both wide and repeated-measures designs.
 | Agreement: individual agreement | Replicated long-format `cia()`, repeated-measures `cia_rm()` |
 | Agreement: probability of agreement | `prob_agree()` |
 | Agreement: concordance | Pairwise Lin's CCC `ccc()`, MCD-based robust CCC `robust_ccc()`, repeated-measures LMM/REML `ccc_rm_reml()`, Poisson GLMM count-data CCC `ccc_glmm()`, non-parametric `ccc_rm_ustat()` |
+| Agreement: repeated-measures CCC and limits of agreement | Subject averages `agreement_rm_avg()`, single readings at matched visits `agreement_rm_visit()` |
 | Agreement: intraclass correlation | Wide-data `icc()` with pairwise and overall scope, repeated-measures REML `icc_rm_reml()` |
 | Interactive viewers | Matrix-style Shiny viewers, including the repeated-measures correlation viewer `view_rmcorr_shiny()` |
 
@@ -183,6 +184,32 @@ fit_ccc_rm <- ccc_rm_reml(
 )
 
 summary(fit_ccc_rm)
+```
+
+Use `agreement_rm_avg()` when each method reports an average over several
+visits. A named list of planned comparisons lets you specify the visits and
+optional weights for each method. Both comparisons below use the same fit.
+
+```{r}
+plans <- list(
+  same_visits = list(visits = list(A = 1:2, B = 1:2)),
+  later_B = list(visits = list(A = 1:2, B = 3:4),
+                 weights = list(B = c(1, 2)))
+)
+
+fit_avg <- agreement_rm_avg(dat_rm, "y", "id", "method", "time", planned = plans)
+estimate(fit_avg)
+```
+
+Use `agreement_rm_visit()` when each method reports a single reading at the
+same visit. By default, the function gives equal weight to visits with at
+least one complete pair. Supply `visits` to select specific visits. For both
+functions, bias and limits of agreement are for method 2 minus method 1 in
+factor-level order.
+
+```{r}
+fit_visit <- agreement_rm_visit(dat_rm, "y", "id", "method", "time", visits = 1:2)
+estimate(fit_visit)
 ```
 
 Agreement and reliability methods use the same general inspection pattern, but

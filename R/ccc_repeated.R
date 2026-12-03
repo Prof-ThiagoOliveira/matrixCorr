@@ -2029,6 +2029,8 @@ reml_lrt_select <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
 
 #' @title ccc_lmm_reml_pairwise
 #' @description Internal function to handle pairwise CCC estimation for each method pair.
+#' @param return_pair_fit Return the native fit and fixed-effect design information
+#'   for two-method agreement targets.
 #' @keywords internal
 ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
                                   slope, slope_var, slope_Z, drop_zero_cols,
@@ -2052,7 +2054,8 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
                                   out_description = "Lin's CCC per method pair from random-effects LMM",
                                   summary_title = "Repeated-measures concordance matrix",
                                   vc_engine_name = "ccc_rm_reml",
-                                  vc_se_label = "SE(CCC)") {
+                                  vc_se_label = "SE(CCC)",
+                                  return_pair_fit = FALSE) {
   interaction_requested <- !is.null(time) &&
     grepl(":", paste(deparse(fml), collapse = ""), fixed = TRUE)
 
@@ -2064,6 +2067,9 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   df[[method]] <- droplevels(df[[method]])
   method_levels <- levels(df[[method]])
   Lm <- length(method_levels)
+  if (return_pair_fit && (Lm != 2L || is.null(time))) {
+    cli::cli_abort("The joint schedule fit requires two methods and a visit column.")
+  }
 
   if (is.null(time) && identical(out_class, "ccc_rm_reml")) {
     return(.ccc_rm_reml_no_time_fallback(
@@ -2132,7 +2138,13 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         pair_terms_rhs <- c(pair_terms_rhs, sprintf("%s:%s", method, time))
       }
       pair_fml <- as.formula(paste("~", paste(pair_terms_rhs, collapse = " + ")))
-      Xp <- model.matrix(pair_fml, data = df_sub)
+      if (return_pair_fit) {
+        contrasts <- setNames(list("contr.treatment"), method)
+        if (has_time_levels) contrasts[[time]] <- "contr.treatment"
+        Xp <- model.matrix(pair_fml, data = df_sub, contrasts.arg = contrasts)
+      } else {
+        Xp <- model.matrix(pair_fml, data = df_sub)
+      }
 
       lev_time_sub <- if (has_time_levels) levels(time_fac) else character(0)
 
@@ -2199,6 +2211,22 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         slope_var       = slope_var,
         drop_zero_cols  = drop_zero_cols
       )
+
+      if (return_pair_fit) {
+        # Retain the original row space for testing extrapolated contrasts.
+        design_qr <- qr(Xp)
+        if (design_qr$rank >= nrow(Xp)) {
+          cli::cli_abort("The joint model has no residual degrees of freedom.")
+        }
+        columns <- sort(design_qr$pivot[seq_len(design_qr$rank)])
+        row_basis <- if (length(columns) < ncol(Xp)) {
+          qr.Q(qr(t(unique(Xp))))[, seq_along(columns), drop = FALSE]
+        } else NULL
+        target_design <- list(formula = pair_fml, contrasts = contrasts,
+                              columns = columns, row_basis = row_basis)
+        Xp <- Xp[, columns, drop = FALSE]
+        Laux$L <- Laux$L[columns, , drop = FALSE]
+      }
 
       method_int <- if (nlevels(met_fac) >= 2L) as.integer(met_fac) else integer(0)
 
@@ -2285,12 +2313,18 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
             need_reml_loglik = FALSE
           ),
           error = function(e) {
+            if (return_pair_fit) {
+              cli::cli_abort("Could not fit the joint repeated-measures model.", parent = e)
+            }
             cli::cli_warn(
               "ccc_vc_cpp failed for pair ({.val {m1}}, {.val {m2}}): {conditionMessage(e)}"
             )
             NULL
           }
         )
+        if (return_pair_fit) {
+          return(list(fit = ans, design = Xp, rows = idx, target_design = target_design))
+        }
         ans <- infer_ci_method(ans, ci_mode_int, conf_level)
       }
 

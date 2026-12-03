@@ -65,6 +65,7 @@ repeated-measures designs.
 | Agreement: individual agreement | Replicated long-format `cia()`, repeated-measures `cia_rm()` |
 | Agreement: probability of agreement | `prob_agree()` |
 | Agreement: concordance | Pairwise Lin’s CCC `ccc()`, MCD-based robust CCC `robust_ccc()`, repeated-measures LMM/REML `ccc_rm_reml()`, Poisson GLMM count-data CCC `ccc_glmm()`, non-parametric `ccc_rm_ustat()` |
+| Agreement: repeated-measures CCC and limits of agreement | Subject averages `agreement_rm_avg()`, single readings at matched visits `agreement_rm_visit()` |
 | Agreement: intraclass correlation | Wide-data `icc()` with pairwise and overall scope, repeated-measures REML `icc_rm_reml()` |
 | Interactive viewers | Matrix-style Shiny viewers, including the repeated-measures correlation viewer `view_rmcorr_shiny()` |
 
@@ -247,6 +248,41 @@ summary(fit_ccc_rm)
 #> 
 #>  ar1_rho ar1_rho_lag1 ar1_rho_mom ar1_pairs ar1_pval use_ar1 ar1_recommend
 #>  -0.1073 -0.1073      -0.1073     144       0.198    FALSE   FALSE
+```
+
+Use `agreement_rm_avg()` when each method reports an average over
+several visits. A named list of planned comparisons lets you specify the
+visits and optional weights for each method. Both comparisons below use
+the same fit.
+
+``` r
+plans <- list(
+  same_visits = list(visits = list(A = 1:2, B = 1:2)),
+  later_B = list(visits = list(A = 1:2, B = 3:4),
+                 weights = list(B = c(1, 2)))
+)
+
+fit_avg <- agreement_rm_avg(dat_rm, "y", "id", "method", "time", planned = plans)
+estimate(fit_avg)
+#>   item1 item2 schedule  estimate      bias lower_limit upper_limit n_subjects
+#> 1     A     B  planned 0.8543499 0.3370413  -0.4350105    1.109093         NA
+#> 2     A     B  planned 0.8481399 0.3346495  -0.4711598    1.140459         NA
+#>   n_obs    scenario
+#> 1    NA same_visits
+#> 2    NA     later_B
+```
+
+Use `agreement_rm_visit()` when each method reports a single reading at
+the same visit. By default, the function gives equal weight to visits
+with at least one complete pair. Supply `visits` to select specific
+visits. For both functions, bias and limits of agreement are for method
+2 minus method 1 in factor-level order.
+
+``` r
+fit_visit <- agreement_rm_visit(dat_rm, "y", "id", "method", "time", visits = 1:2)
+estimate(fit_visit)
+#>   item1 item2  estimate      bias lower_limit upper_limit
+#> 1     A     B 0.8042028 0.3370413  -0.6850229    1.359105
 ```
 
 Agreement and reliability methods use the same general inspection

@@ -45,8 +45,13 @@ ccc_lmm_reml_pairwise(
   out_description = "Lin's CCC per method pair from random-effects LMM",
   summary_title = "Repeated-measures concordance matrix",
   vc_engine_name = "ccc_rm_reml",
-  vc_se_label = "SE(CCC)"
+  vc_se_label = "SE(CCC)",
+  return_pair_fit = FALSE
 )
+}
+\arguments{
+\item{return_pair_fit}{Return the native fit and fixed-effect design information
+for two-method agreement targets.}
 }
 \description{
 Internal function to handle pairwise CCC estimation for each method pair.

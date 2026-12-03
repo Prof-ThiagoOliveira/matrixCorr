@@ -1,3 +1,18 @@
+# matrixCorr 0.13.1
+
+## New features
+
+* `agreement_rm_avg()` estimates schedule-conditioned CCC, bias, and limits of
+  agreement for two methods' subject averages. Compare averages over
+  available, matched, or prespecified visits at the same joint fit.
+* `agreement_rm_visit()` estimates exact Lin CCC and limits of agreement
+  for two methods' single readings at selected matched visits.
+* `plot()` for `agreement_rm_avg()` and `agreement_rm_visit()` provides
+  Bland-Altman plots, fitted difference densities, and a companion CCC plot.
+  Confidence intervals are displayed when available.
+* Both functions support opt-in delta-method confidence intervals for CCC
+  and each limit of agreement.
+
 # matrixCorr 0.13.0
 
 ## New features
