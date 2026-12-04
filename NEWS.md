@@ -2,6 +2,15 @@
 
 ## New features
 
+* Discrete AR(1) estimation searches from -0.99 to 0.99 on the Fisher scale.
+  Repeated-measures CCC, ICC, and Bland–Altman fits expose the sampled
+  likelihood and flag search-bound and weakly identified estimates.
+* Discrete AR(1) in repeated-measures CCC and ICC now forms contiguous
+  runs by visit within method when readings from different methods interleave.
+* `ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()`
+  support continuous-time AR(1) residuals. Supply elapsed times separately
+  from visit identifiers and fix or estimate the decay rate.
+
 * `agreement_rm_avg()` estimates schedule-conditioned CCC, bias, and limits of
   agreement for two methods' subject averages. Compare averages over
   available, matched, or prespecified visits at the same joint fit.

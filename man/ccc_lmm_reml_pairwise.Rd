@@ -46,7 +46,9 @@ ccc_lmm_reml_pairwise(
   summary_title = "Repeated-measures concordance matrix",
   vc_engine_name = "ccc_rm_reml",
   vc_se_label = "SE(CCC)",
-  return_pair_fit = FALSE
+  return_pair_fit = FALSE,
+  elapsed = NULL,
+  decay = NA_real_
 )
 }
 \arguments{

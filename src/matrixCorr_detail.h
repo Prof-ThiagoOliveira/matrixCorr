@@ -1600,7 +1600,8 @@ inline void make_Cinv_by_method(const std::vector<int>& tim_ord,
       int s = 0;
       while (s < (int)idx.size()) {
         int e = s;
-        while (e + 1 < (int)idx.size() && idx[e + 1] == idx[e] + 1) ++e;
+        while (e + 1 < (int)idx.size() &&
+               tim_ord[idx[e + 1]] == tim_ord[idx[e]] + 1) ++e;
         const int L = e - s + 1;
         if (L == 1) {
           Cinv(idx[s], idx[s]) += 1.0;

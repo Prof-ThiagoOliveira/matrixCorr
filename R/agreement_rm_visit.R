@@ -81,11 +81,14 @@ agreement_rm_visit <- function(data, response, subject, method, time,
                                max_iter = 100, tol = 1e-6,
                                vc_select = c("auto", "none"),
                                include_subj_method = NULL, include_subj_time = NULL,
-                               ci = FALSE, conf_level = 0.95) {
+                               ci = FALSE, conf_level = 0.95,
+                               ar = c("none", "car1"), elapsed = NULL, decay = NA_real_) {
+  ar <- match.arg(ar)
   check_prob_scalar(loa_level, arg = "loa_level", open_ends = TRUE)
   check_bool(ci, arg = "ci")
   check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
   panel <- .mc_rm_agreement_panel(data, response, subject, method, time)
+  panel$elapsed <- .mc_car1_elapsed(as.data.frame(data), elapsed, decay, ar)
   subjects <- split(seq_len(nrow(panel)), panel$subject)
   visit_levels <- levels(panel$time)
   observed <- .mc_rm_subject_visits(panel, subjects)
@@ -99,7 +102,8 @@ agreement_rm_visit <- function(data, response, subject, method, time,
   }
   selected <- .mc_rm_visit_selection(visits, weights, visit_levels, "visits")
   fit <- .mc_rm_agreement_fit(panel, subjects, interaction, n_threads, max_iter, tol,
-                              vc_select, include_subj_method, include_subj_time, ci)
+                              vc_select, include_subj_method, include_subj_time, ci, decay)
+  ci <- ci && !is.null(fit$inference)
 
   positive <- which(selected$weight > 0)
   time <- selected$time[positive]

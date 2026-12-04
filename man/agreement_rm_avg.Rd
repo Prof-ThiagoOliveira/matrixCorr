@@ -21,7 +21,10 @@ agreement_rm_avg(
   include_subj_time = NULL,
   planned = NULL,
   ci = FALSE,
-  conf_level = 0.95
+  conf_level = 0.95,
+  ar = c("none", "car1"),
+  elapsed = NULL,
+  decay = NA_real_
 )
 }
 \arguments{
@@ -74,13 +77,25 @@ the subject-by-method and subject-by-visit effects when
 Named weight vectors are aligned to visit labels. Unnamed vectors follow
 the order of the specified visits. Weights must be finite and nonnegative,
 with a positive sum within method. They are normalized to sum to one.
-Omitted weights give equal weight to the selected visits.}
+Omitted weights give equal weight to the selected visits. For continuous
+time, each plan can also include an \code{elapsed} list keyed by method and
+aligned with its visits. Without it, a requested visit must have a
+unique observed elapsed time within the method, or across the data
+when that method has no readings at the visit.}
 
 \item{ci}{Logical. Compute pointwise delta-method confidence intervals for
 CCC and both limits of agreement? (default \code{FALSE}).}
 
 \item{conf_level}{Numeric in \eqn{(0,1)}. Confidence level for these
 intervals (default \code{0.95}).}
+
+\item{ar}{Character. Residual model, either \code{"none"} (default) or \code{"car1"}.}
+
+\item{elapsed}{Numeric elapsed-time column for \code{ar = "car1"}. The visit
+identifier in \code{time} still controls visit matching.}
+
+\item{decay}{Positive continuous-time decay per elapsed-time unit, or
+\code{NA_real_} to estimate it by Gaussian ML. The fit reports decay and half-life.}
 }
 \value{
 A list of class \code{"agreement_rm_avg"} with components:
@@ -98,7 +113,9 @@ for each planned comparison, when requested.
 \item \code{loa_level}: the LoA coverage probability.
 \item \code{fit}: fitting sample counts, GLS coefficients, and variance
 components. When components are aliased, the fit can return one of
-several allocations with the same estimable moments.
+several allocations with the same estimable moments. For continuous
+time, \code{fit$car1} gives the decay, half-life in elapsed-time units,
+Gaussian ML log-likelihood, and fit and inference status.
 }
 The paired means and differences for observed comparisons are retained
 for Bland-Altman plots.
@@ -107,6 +124,9 @@ When \code{ci = TRUE}, \code{\link[=confint]{confint()}} returns the confidence 
 large-sample intervals hold the comparison weights fixed. CCC bounds
 are restricted to \eqn{[0,1]}. The function warns if the fit is away
 from a likelihood stationary point or a variance component is near zero.
+For continuous time, the delta calculation includes estimated log decay.
+Confidence intervals are unavailable at a variance boundary, with weak
+decay identification, or when their gradients are unidentified.
 }
 \description{
 Compute Lin's Concordance Correlation Coefficient (CCC), bias, and limits
@@ -116,7 +136,13 @@ the same fitted joint mixed-effects model.
 \details{
 \strong{Model.} The Gaussian model includes fixed method and visit effects, a
 random subject intercept, optional subject-by-method and subject-by-visit
-effects, and independent residuals. The fixed means are computed by GLS
+effects, and independent residuals by default. With \code{ar = "car1"},
+the residual correlation at elapsed distance \eqn{d} is
+\eqn{\exp(-\lambda d)} within a subject and method, where
+\eqn{\lambda} is the decay rate. Different methods have independent
+residuals. Times must be distinct within each subject and method.
+Visit identity still determines shared visit effects.
+The fixed means are computed by GLS
 at the final fitted covariance. The fit uses all supplied readings,
 including subjects who contribute no comparison. Omit rows for unobserved
 readings.
@@ -173,6 +199,15 @@ estimate(planned_fit)
 confint(planned_fit)
 plot(planned_fit)
 plot(planned_fit, type = "ccc", title = "Concordance")
+
+# Compare averages over actual elapsed minutes.
+panel$minutes <- c(0, 3, 10)[panel$time] + panel$subject / 20
+continuous_fit <- agreement_rm_avg(
+  panel, "value", "subject", "method", "time", schedule = "matched",
+  ar = "car1", elapsed = "minutes", decay = log(2) / 3, vc_select = "none",
+  include_subj_method = FALSE, include_subj_time = FALSE
+)
+estimate(continuous_fit)
 }
 \seealso{
 \code{\link[=agreement_rm_visit]{agreement_rm_visit()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=ba_rm]{ba_rm()}}

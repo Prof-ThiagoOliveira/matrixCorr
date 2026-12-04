@@ -48,11 +48,28 @@
 #'   centre remains the fitted mean difference at the centred reference paired
 #'   mean used internally by the backend; the returned LoA remain horizontal
 #'   bands and are not regression-adjusted curves.
+#' @param ar Optional residual model, one of `"none"`, `"ar1"`, or `"car1"`.
+#'   If omitted, `use_ar1` supplies the legacy setting.
+#' @param elapsed Numeric elapsed-time column for `ar = "car1"`. The visit
+#'   identifier in `time` controls pairing.
+#' @param decay Positive continuous-time decay per unit of elapsed time, or
+#'   `NA_real_` to estimate it by Gaussian ML.
+#' @param pair_elapsed Optional numeric column of common pair times for
+#'   continuous-time analysis. Use it when the readings have different
+#'   timestamps. Values in this column must agree within each matched pair.
 #' @param use_ar1 Logical. If `TRUE`, request an AR(1) residual structure within
 #'   subject over contiguous integer time blocks.
 #' @param ar1_rho Optional AR(1) parameter. Must satisfy `abs(ar1_rho) < 0.999`
 #'   when supplied. If `NA` and `use_ar1 = TRUE`, the backend estimates `rho`
 #'   separately for each analysed pair.
+#'   Automatic estimation searches \eqn{[-0.99, 0.99]}. The \code{ar1_profile}
+#'   component records the sampled likelihood, bias and limits for each
+#'   estimated pair. Wald intervals are withheld if the estimate reaches the
+#'   guard or the sampled likelihood support reaches a guard or spans at
+#'   least 0.5 correlation units. Sampled values are supported when twice
+#'   their log-likelihood drop is at most the \code{conf_level} quantile of a
+#'   chi-squared distribution with one degree of freedom. This is a
+#'   sensitivity diagnostic.
 #' @param max_iter Maximum number of EM/GLS iterations used by the backend.
 #' @param tol Convergence tolerance for the backend EM/GLS iterations.
 #' @param verbose Logical. If `TRUE`, print progress for the pairwise
@@ -97,8 +114,10 @@
 #'   intercept on paired differences.
 #'   \item \code{sigma2_resid}: estimated residual variance on paired differences.
 #'   \item \code{use_ar1}: logical, copied from the call.
-#'   \item \code{residual_model}: either `"ar1"` or `"iid"`, indicating the final
-#'   residual structure actually used.
+#'   \item \code{residual_model}: the final residual structure, \code{"iid"},
+#'   \code{"ar1"}, or \code{"car1"}. For continuous time, \code{car1} records
+#'   decay, half-life in elapsed-time units, Gaussian ML log-likelihood,
+#'   and fit and inference status. \code{decay} also gives the decay rate.
 #'   \item \code{ar1_rho}: AR(1) correlation actually used in the final fit when
 #'   `residual_model == "ar1"`; otherwise `NA`.
 #'   \item \code{ar1_estimated}: logical indicating whether `ar1_rho` was
@@ -148,8 +167,9 @@
 #'   when `use_ar1 = TRUE` and a value was supplied; otherwise `NA`. This field
 #'   does \emph{not} store the per-pair estimated AR(1) parameters.
 #'   \item \code{residual_model}: character \eqn{m \times m} matrix whose entries
-#'   are `"ar1"`, `"iid"`, or `NA`, indicating the final residual structure used
-#'   for each pair.
+#'   give the final residual model for each pair. For continuous time,
+#'   \code{decay} and \code{car1} are matrices of pairwise decay estimates
+#'   and fit diagnostics, respectively.
 #'   \item \code{sigma2_subject}: numeric \eqn{m \times m} matrix of estimated
 #'   subject-level random-intercept variances.
 #'   \item \code{sigma2_resid}: numeric \eqn{m \times m} matrix of estimated
@@ -187,7 +207,8 @@
 #' combination within an analysed pair, the backend keeps the last encountered
 #' value for that combination when forming the pair. The function therefore
 #' implicitly assumes at most one observation per `subject`-`time`-`method`
-#' cell for each analysed contrast.
+#' cell for each analysed contrast. The continuous-time model rejects
+#' duplicate keys.
 #'
 #' The fitted model for each analysed pair is
 #' \deqn{
@@ -198,10 +219,19 @@
 #' random intercept; and the within-subject residual vector satisfies
 #' \eqn{\mathrm{Cov}(\varepsilon_i) = \sigma_e^2 R_i}.
 #'
-#' When `use_ar1 = FALSE`, \eqn{R_i = I}. When `use_ar1 = TRUE`, the backend
+#' With independent residuals, \eqn{R_i = I}. With discrete AR(1), the backend
 #' works with the residual \emph{precision} matrix \eqn{C_i = R_i^{-1}} over
 #' contiguous time blocks within subject and uses \eqn{\sigma_e^2 C_i^{-1}} as
 #' the residual covariance.
+#'
+#' With \code{ar = "car1"}, the residual correlation for two matched
+#' differences a distance \eqn{d} apart in elapsed time is
+#' \eqn{\exp(-\lambda d)}. The fit uses Gaussian maximum likelihood.
+#' Matched differences within a subject must have distinct elapsed times.
+#' The marginal variance of one future difference is
+#' \eqn{\sigma_u^2 + \sigma_e^2}. The delta confidence intervals include
+#' estimated log decay and are unavailable at a variance boundary or with
+#' weak decay identification.
 #'
 #' \subsection{AR(1) residual structure}{
 #' Within each subject, paired observations are ordered by integer-coerced
@@ -236,7 +266,7 @@
 #'   \item fitting the corresponding iid model;
 #'   \item computing a moments-based lag-1 estimate from detrended residuals
 #'   within contiguous blocks, used only as a seed; and
-#'   \item refining that seed by a short profile search over `rho` using the
+#'   \item refining the fit on the Fisher scale over \eqn{[-0.99, 0.99]} using the
 #'   profiled REML log-likelihood.
 #' }
 #'
@@ -326,7 +356,7 @@
 #' The covariance-parameter vector is profiled on transformed scales:
 #' log-variances for \eqn{\sigma_u^2} and \eqn{\sigma_e^2}, and, when `rho` is
 #' estimated internally under AR(1), a transformed correlation parameter
-#' mapped back by \eqn{\rho = 0.95\tanh(z)}.
+#' mapped back by \eqn{\rho = \tanh(z)}.
 #'
 #' Numerical central finite differences are used to approximate both the
 #' observed Hessian of the profiled REML log-likelihood and the gradients of the
@@ -444,6 +474,13 @@
 #' print(baAB)
 #' plot(baAB)
 #'
+#' data_AB$minutes <- 2 * data_AB$time
+#' ba_continuous <- ba_rm(
+#'   data_AB, "y", "subject", "method", "time",
+#'   ar = "car1", elapsed = "minutes", decay = log(2) / 2
+#' )
+#' ba_continuous$car1
+#'
 #' @author Thiago de Paula Oliveira
 #' @export
 ba_rm <- function(data = NULL, response, subject, method, time,
@@ -453,7 +490,27 @@ ba_rm <- function(data = NULL, response, subject, method, time,
                                   loa_multiplier = 1.96,
                                   include_slope = FALSE,
                                   use_ar1 = FALSE, ar1_rho = NA_real_,
-                                  max_iter = 200L, tol = 1e-6) {
+                                  max_iter = 200L, tol = 1e-6,
+                                  ar = NULL, elapsed = NULL, decay = NA_real_,
+                                  pair_elapsed = NULL) {
+
+  check_bool(use_ar1, arg = "use_ar1")
+  if (is.null(ar)) {
+    ar <- if (use_ar1) "ar1" else "none"
+  } else {
+    ar <- match.arg(ar, c("none", "ar1", "car1"))
+    if (!missing(use_ar1) && use_ar1 != (ar == "ar1")) {
+      abort_bad_arg("ar", message = "conflicts with use_ar1.")
+    }
+    use_ar1 <- ar == "ar1"
+  }
+  car1 <- ar == "car1"
+  if (car1 && (length(ar1_rho) != 1L || !is.na(ar1_rho))) {
+    abort_bad_arg("ar1_rho", message = "applies to discrete AR(1); use decay for car1.")
+  }
+  if (!car1 && !is.null(pair_elapsed)) {
+    abort_bad_arg("pair_elapsed", message = "applies to continuous-time AR(1).")
+  }
 
   # legacy positional signature support: ba_rm(response, subject, method, time, ...)
   if (!missing(data) && !inherits(data, "data.frame") && missing(time)) {
@@ -467,6 +524,8 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   if (!is.null(data) && !inherits(data, "data.frame")) {
     data <- as.data.frame(data, stringsAsFactors = FALSE)
   }
+
+  elapsed_values <- .mc_car1_elapsed(data, pair_elapsed %||% elapsed, decay, ar, finite = FALSE)
 
   # --- resolve columns if 'data' provided and names given ---
   if (!is.null(data)) {
@@ -552,12 +611,12 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       message = "Need at least 2 distinct methods in `method`."
     )
   }
-  if (!(is.integer(t) || is.numeric(t))) {
+  if (!car1 && !(is.integer(t) || is.numeric(t))) {
     abort_bad_arg("time",
       message = "must be integer or numeric."
     )
   }
-  t <- as.integer(t)
+  t <- if (car1) as.integer(factor(t)) else as.integer(t)
 
   if (!is.numeric(loa_multiplier) || length(loa_multiplier) != 1L || !is.finite(loa_multiplier) || loa_multiplier <= 0) {
     abort_bad_arg("loa_multiplier",
@@ -602,7 +661,8 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       time     = t[idx],
       loa_multiplier = loa_multiplier, conf_level = conf_level, n_threads = n_threads,
       include_slope = include_slope,
-      use_ar1 = use_ar1, ar1_rho = ar1_rho, max_iter = max_iter, tol = tol
+      use_ar1 = use_ar1, ar1_rho = ar1_rho, max_iter = max_iter, tol = tol,
+      elapsed = elapsed_values[idx], decay = decay
     )
     attr(res1, "conf.level") <- conf_level
     return(res1)
@@ -622,6 +682,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   s_valid <- s[valid_common]
   t_valid <- t[valid_common]
   m_valid <- m[valid_common]
+  elapsed_valid <- elapsed_values[valid_common]
   method_code <- as.integer(m_valid)
   idx_split <- split(seq_along(method_code), method_code)
   idx_by_method <- vector("list", mm)
@@ -653,6 +714,13 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     z
   } else NULL
   ar1_simplified_pairs <- character()
+  if (use_ar1 && is.na(ar1_rho)) {
+    ar1_profiles <- matrix(list(NULL), mm, mm, dimnames = dimnames(bias))
+  }
+  if (car1) {
+    decay_mat <- bias
+    car1_fits <- matrix(list(NULL), mm, mm, dimnames = dimnames(bias))
+  }
 
   .recompose_pair <- function(fit) {
     list(
@@ -687,7 +755,8 @@ ba_rm <- function(data = NULL, response, subject, method, time,
         n_threads = n_threads,
         include_slope = include_slope, use_ar1 = use_ar1, ar1_rho = ar1_rho,
         max_iter = max_iter, tol = tol, conf_level = conf_level,
-        loa_multiplier = loa_multiplier, pair_label = pair_label
+        loa_multiplier = loa_multiplier, pair_label = pair_label,
+        elapsed = elapsed_valid[idx_pair], decay = decay
       ),
       error = identity
     )
@@ -783,9 +852,16 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     vc_subject[j,k] <- vc_subject[k,j] <- as.numeric(fit$sigma2_subject)
     vc_resid[j,k]   <- vc_resid[k,j]   <- as.numeric(fit$sigma2_resid)
     residual_model[j,k] <- residual_model[k,j] <- fit_info$residual_model
+    if (car1) {
+      decay_mat[j,k] <- decay_mat[k,j] <- fit$car1$decay
+      car1_fits[j,k] <- car1_fits[k,j] <- list(fit$car1)
+    }
 
     if (isTRUE(use_ar1)) {
       ar1_rho_used <- if (identical(fit_info$residual_model, "ar1")) as.numeric(fit$ar1_rho) else NA_real_
+      if (is.na(ar1_rho)) {
+        ar1_profiles[j, k] <- ar1_profiles[k, j] <- list(fit$ar1_profile)
+      }
       ar1_rho_mat[j,k] <- ar1_rho_mat[k,j] <- ar1_rho_used
       ar1_estimated[j,k] <- ar1_estimated[k,j] <- if (identical(fit_info$residual_model, "ar1")) isTRUE(fit$ar1_estimated) else NA
       if (isTRUE(fit_info$ar1_simplified)) {
@@ -833,6 +909,11 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     data_long = data_long,
     mapping = mapping
   )
+  if (car1) {
+    ba_repeated$decay <- decay_mat
+    ba_repeated$car1 <- car1_fits
+  }
+  if (use_ar1 && is.na(ar1_rho)) ba_repeated$ar1_profile <- ar1_profiles
   ba_repeated <- structure(ba_repeated, class = c("ba_repeated_matrix","list"))
   attr(ba_repeated, "conf.level") <- conf_level
   if (length(ar1_simplified_pairs)) {
@@ -875,7 +956,11 @@ ba_rm <- function(data = NULL, response, subject, method, time,
                                   n_threads,
                                   include_slope, use_ar1, ar1_rho,
                                   max_iter, tol, conf_level, loa_multiplier,
-                                  pair_label = NULL) {
+                                  pair_label = NULL, elapsed = NULL, decay = NA_real_) {
+  if (!is.null(elapsed)) {
+    return(.mc_car1_ba(response, subject, method12, time, elapsed, decay,
+                       include_slope, max_iter, tol, conf_level, loa_multiplier))
+  }
   run_backend <- function(use_ar1_fit, ar1_rho_fit = NA_real_) {
     bland_altman_repeated_em_ext_cpp(
       y = response, subject = subject, method = method12, time = time,
@@ -901,6 +986,22 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     error = identity
   )
   if (!inherits(fit_ar1, "error")) {
+    if (isTRUE(fit_ar1$ar1_estimated)) {
+      fit_ar1$ar1_profile <- .mc_ar1_profile_summary(
+        fit_ar1$ar1_profile, fit_ar1$ar1_rho, c(-0.99, 0.99), conf_level
+      )
+      status <- fit_ar1$ar1_profile$status
+      fields <- c("bias_lwr", "bias_upr", "loa_lower_lwr", "loa_lower_upr",
+                  "loa_upper_lwr", "loa_upper_upr")
+      if (status != "ok") {
+        where <- if (is.null(pair_label)) "" else paste(" for", pair_label)
+        cli::cli_warn("Discrete AR(1) profile{where}: {status}.")
+        fit_ar1[fields] <- rep(list(NA_real_), length(fields))
+      }
+      fit_ar1$ar1_profile$inference <- if (all(is.finite(unlist(fit_ar1[fields])))) {
+        "available"
+      } else "unavailable"
+    }
     return(list(
       fit = fit_ar1,
       residual_model = "ar1",
@@ -935,14 +1036,14 @@ ba_rm <- function(data = NULL, response, subject, method, time,
 #' @keywords internal
 .ba_rep_two_methods <- function(response, subject, method12, time,
                                 loa_multiplier, conf_level, n_threads, include_slope,
-                                use_ar1, ar1_rho, max_iter, tol) {
+                                use_ar1, ar1_rho, max_iter, tol, elapsed = NULL, decay = NA_real_) {
   fit_info <- tryCatch(
     .fit_ba_rm_pair_model(
       response = response, subject = subject, method12 = method12, time = time,
       n_threads = n_threads,
       include_slope = include_slope, use_ar1 = use_ar1, ar1_rho = ar1_rho,
       max_iter = max_iter, tol = tol, conf_level = conf_level,
-      loa_multiplier = loa_multiplier
+      loa_multiplier = loa_multiplier, elapsed = elapsed, decay = decay
     ),
     error = identity
   )
@@ -1004,6 +1105,11 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     ar1_rho       = if (identical(fit_info$residual_model, "ar1")) as.numeric(fit$ar1_rho) else NA_real_,
     ar1_estimated = if (identical(fit_info$residual_model, "ar1")) isTRUE(fit$ar1_estimated) else NA
   )
+  if (!is.null(fit$car1)) {
+    ba_repeated$decay <- fit$car1$decay
+    ba_repeated$car1 <- fit$car1
+  }
+  if (isTRUE(fit$ar1_estimated)) ba_repeated$ar1_profile <- fit$ar1_profile
   ba_repeated <- structure(ba_repeated, class = c("ba_repeated","list"))
   attr(ba_repeated, "conf.level") <- conf_level
   if (isTRUE(fit_info$ar1_simplified)) {

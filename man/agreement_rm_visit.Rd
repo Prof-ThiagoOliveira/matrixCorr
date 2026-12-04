@@ -21,7 +21,10 @@ agreement_rm_visit(
   include_subj_method = NULL,
   include_subj_time = NULL,
   ci = FALSE,
-  conf_level = 0.95
+  conf_level = 0.95,
+  ar = c("none", "car1"),
+  elapsed = NULL,
+  decay = NA_real_
 )
 }
 \arguments{
@@ -72,6 +75,14 @@ CCC and both limits of agreement? (default \code{FALSE}).}
 
 \item{conf_level}{Numeric in \eqn{(0,1)}. Confidence level for these
 intervals (default \code{0.95}).}
+
+\item{ar}{Character. Residual model, either \code{"none"} (default) or \code{"car1"}.}
+
+\item{elapsed}{Numeric elapsed-time column for \code{ar = "car1"}. The visit
+identifier in \code{time} still controls visit matching.}
+
+\item{decay}{Positive continuous-time decay per elapsed-time unit, or
+\code{NA_real_} to estimate it by Gaussian ML. The fit reports decay and half-life.}
 }
 \value{
 A list of class \code{"agreement_rm_visit"} with components:

@@ -212,6 +212,13 @@ fit_visit <- agreement_rm_visit(dat_rm, "y", "id", "method", "time", visits = 1:
 estimate(fit_visit)
 ```
 
+For measurements at irregular times, use `ar = "car1"` and pass an
+elapsed-time column, for example `elapsed = "minutes"`. The visit column
+still determines which readings match. This option is available in
+`ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()`.
+Supply a positive `decay` to fix it, or leave it at `NA_real_` to estimate
+it by Gaussian maximum likelihood.
+
 Agreement and reliability methods use the same general inspection pattern, but
 they target different quantities. The package includes Cohen's kappa for
 nominal two-rater ratings, weighted kappa for ordered two-rater ratings,

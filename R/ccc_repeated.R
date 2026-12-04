@@ -403,14 +403,29 @@ ccc_rm_ustat <- function(data,
 #' @param use_message Logical. When \code{verbose = TRUE}, verbose summaries
 #'   are emitted with \pkg{cli} messages.
 #'
-#' @param ar Character. Residual correlation structure: \code{"none"} (iid) or
-#'   \code{"ar1"} for subject-level AR(1) correlation within contiguous time
-#'   runs. Default \code{c("none")}.
+#' @param ar Character. Residual correlation structure: \code{"none"} (iid,
+#'   default), \code{"ar1"} within contiguous visit runs, or \code{"car1"}
+#'   within the observed elapsed times for each subject and method. The
+#'   continuous-time model requires a visit column and \code{slope = "none"}.
+#'   It uses Gaussian maximum likelihood and the existing CCC bias correction.
+#' @param elapsed Numeric elapsed-time column for `ar = "car1"`. Visit
+#'   identity remains in `time`.
+#' @param decay Positive continuous-time decay per unit of elapsed time, or
+#'   `NA_real_` to estimate it by Gaussian ML. The fitted decay, half-life,
+#'   likelihood and status are recorded in the `car1` attribute.
 #' @param ar_rho Numeric in \eqn{(-0.999,\,0.999)} or \code{NA}.
 #'   If \code{ar = "ar1"} and \code{ar_rho} is finite, it is treated as fixed.
 #'   If \code{ar = "ar1"} and \code{ar_rho = NA}, \eqn{\rho} is estimated by
 #'   profiling a 1-D objective (REML when available; an approximation otherwise).
-#'   Default \code{NA_real_}.
+#'   Default \code{NA_real_}. Automatic estimation searches \eqn{[-0.99, 0.99]}
+#'   on the Fisher scale. The \code{ar1_profile} attribute contains per-pair
+#'   likelihoods, estimates and diagnostic status. Wald intervals are withheld
+#'   if the estimate reaches the guard or the sampled likelihood support
+#'   reaches a guard or spans at least 0.5 correlation units. Sampled values
+#'   are supported when twice their log-likelihood drop is at most the
+#'   \code{conf_level} quantile of a chi-squared distribution with one degree
+#'   of freedom. This is a sensitivity diagnostic. For other fits, Wald
+#'   intervals condition on the estimated correlation.
 #' @param slope Character. Optional extra random-effect design \eqn{Z}.
 #'   With \code{"subject"} a single random slope is added (one column in \eqn{Z});
 #'   with \code{"method"} one column per method level is added; with
@@ -1144,7 +1159,7 @@ ccc_rm_reml <- function(data, response, subject,
                          Dmat_type = c("time-avg","typical-visit","weighted-avg","weighted-sq"),
                          Dmat_weights = NULL,
                          Dmat_rescale = TRUE,
-                         ar = c("none", "ar1"),
+                         ar = c("none", "ar1", "car1"),
                          ar_rho = NA_real_,
                          slope = c("none", "subject", "method", "custom"),
                          slope_var = NULL,
@@ -1155,7 +1170,7 @@ ccc_rm_reml <- function(data, response, subject,
                          vc_test_order = c("subj_time","subj_method"),
                          include_subj_method = NULL,
                          include_subj_time = NULL,
-                         sb_zero_tol = 1e-10) {
+                         sb_zero_tol = 1e-10, elapsed = NULL, decay = NA_real_) {
 
   ar         <- match.arg(ar)
   slope      <- match.arg(slope)
@@ -1192,10 +1207,17 @@ ccc_rm_reml <- function(data, response, subject,
                            closed_upper = FALSE)
     }
   } else {
+    if (ar == "car1" && (length(ar_rho) != 1L || !is.na(ar_rho))) {
+      abort_bad_arg("ar_rho", message = "applies to discrete AR(1); use decay for car1.")
+    }
     ar_rho <- NA_real_
   }
 
   df <- as.data.frame(data)
+  elapsed_values <- .mc_car1_elapsed(df, elapsed, decay, ar)
+  if (ar == "car1" && (is.null(time) || slope != "none")) {
+    cli::cli_abort("Continuous-time CCC requires visit identity and supports the random-intercept components with decay in place of ar_rho.")
+  }
 
   req_cols <- c(response, subject, method, time, slope_var)
   req_cols <- req_cols[!vapply(req_cols, is.null, logical(1))]
@@ -1297,7 +1319,9 @@ ccc_rm_reml <- function(data, response, subject,
       vc_test_order     = vc_test_order,
       include_subj_method = include_subj_method,
       include_subj_time   = include_subj_time,
-      sb_zero_tol       = sb_zero_tol
+      sb_zero_tol       = sb_zero_tol,
+      elapsed           = elapsed_values,
+      decay             = decay
     )
   )
 }
@@ -1425,7 +1449,16 @@ num_or_na_vec <- function(x) {
     sprintf("---- matrixCorr::%s - variance-components (%s) ----", engine_name, label),
     sprintf("Design: methods nm = %d, times nt = %d", nm, nt)
   )
-  if (identical(ar, "ar1")) {
+  if (!is.null(ans$car1)) {
+    diagnostic <- ans$car1
+    info <- sprintf("Continuous-time AR(1), decay = %s, half-life = %s",
+                    fmt(diagnostic$decay), fmt(diagnostic$half_life))
+    out <- c(out, paste("Residual correlation:", info),
+             paste("Gaussian ML status:", diagnostic$status))
+    if (identical(diagnostic$inference, "unavailable")) {
+      out <- c(out, "Confidence intervals unavailable.")
+    }
+  } else if (identical(ar, "ar1")) {
     info <- if (is.na(ar_rho)) "AR(1) (rho estimated)" else sprintf("AR(1) with rho = %s", fmt(ar_rho))
     out <- c(out, paste("Residual correlation:", info))
   } else {
@@ -1449,7 +1482,7 @@ num_or_na_vec <- function(x) {
            v(se_label,                          ans[["se_metric"]] %||% ans[["se_ccc"]]))
 
   has_bounds <- is.finite(num_or_na(ans$lwr)) && is.finite(num_or_na(ans$upr))
-  if (!is.null(ans$ci_method) || has_bounds) {
+  if (has_bounds || (is.null(ans$car1) && !is.null(ans$ci_method))) {
     cm <- ans$ci_method %||% ci_mode_name(ans$ci_mode_code %||% NA_integer_)
     cl <- ans$conf_level %||% conf_level
     out <- c(out, sprintf("CI: %s (conf_level = %s)", cm, fmt(cl)))
@@ -1719,15 +1752,19 @@ ci_mode_name <- function(code) {
 #' @description Estimate AR(1) correlation parameter rho by optimizing REML log-likelihood.
 #' @keywords internal
 estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
-                         rho_lo = -0.95, rho_hi = 0.95,
+                         rho_lo = -0.99, rho_hi = 0.99,
                          max_iter = 100, tol = 1e-6, conf_level = 0.95,
                          ci_mode_int,
                          include_subj_method = TRUE, include_subj_time = TRUE,
                          sb_zero_tol = 1e-10, eval_single_visit = FALSE,
                          time_weights = NULL,
                          metric_mode = 0L) {
-  obj <- function(r) {
-    fit <- run_cpp(Xr, yr, subject, method_int, time_int, Laux, Z,
+  evaluations <- list()
+  objective <- function(z) {
+    r <- tanh(z)
+    key <- sprintf("%.17g", z)
+    if (!is.null(evaluations[[key]])) return(evaluations[[key]]$objective)
+    fit <- tryCatch(run_cpp(Xr, yr, subject, method_int, time_int, Laux, Z,
                    use_ar1 = TRUE, ar1_rho = r,
                    max_iter = max_iter, tol = tol, conf_level = conf_level,
                    ci_mode_int = ci_mode_int,
@@ -1738,13 +1775,28 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
                    time_weights = time_weights,
                    metric_mode = metric_mode,
                    loglik_only = FALSE,
-                   need_reml_loglik = TRUE)
-    ll <- suppressWarnings(as.numeric(fit[["reml_loglik"]]))
-    if (!is.finite(ll)) return(Inf)
-    -ll
+                   need_reml_loglik = TRUE), error = function(e) NULL)
+    ll <- num_or_na(fit[["reml_loglik"]])
+    value <- if (is.finite(ll)) -ll else 1e100
+    evaluations[[key]] <<- data.frame(
+      rho = r, loglik = ll, objective = value,
+      estimate = num_or_na(fit[[if (metric_mode == 0L) "ccc" else "metric"]]),
+      sigma2_subject = num_or_na(fit[["sigma2_subject"]]),
+      sigma2_resid = num_or_na(fit[["sigma2_error"]])
+    )
+    value
   }
-  oo <- optimize(obj, interval = c(rho_lo, rho_hi))
-  list(rho = unname(oo$minimum), used_reml = TRUE)
+  grid <- seq(atanh(rho_lo), atanh(rho_hi), length.out = 17L)
+  values <- vapply(grid, objective, 0.0)
+  if (!any(values < 1e100)) cli::cli_abort("The discrete AR(1) likelihood could not be evaluated.")
+  best <- which.min(values)
+  local <- stats::optimize(objective, grid[pmax(1L, pmin(length(grid), best + c(-1L, 1L)))],
+                    tol = 1e-5)
+  rho <- tanh(if (local$objective < values[best]) local$minimum else grid[best])
+  profile <- do.call(rbind, unname(evaluations))
+  profile$objective <- NULL
+  list(rho = rho, used_reml = TRUE,
+       profile = .mc_ar1_profile_summary(profile, rho, c(rho_lo, rho_hi), conf_level))
 }
 
 #' @keywords internal
@@ -2055,7 +2107,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
                                   summary_title = "Repeated-measures concordance matrix",
                                   vc_engine_name = "ccc_rm_reml",
                                   vc_se_label = "SE(CCC)",
-                                  return_pair_fit = FALSE) {
+                                  return_pair_fit = FALSE, elapsed = NULL, decay = NA_real_) {
   interaction_requested <- !is.null(time) &&
     grepl(":", paste(deparse(fml), collapse = ""), fixed = TRUE)
 
@@ -2096,6 +2148,14 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   }
 
   rho_mat <- matrix(NA_real_, Lm, Lm, dimnames = list(method_levels, method_levels))
+  car1 <- identical(ar, "car1")
+  estimate_ar1 <- identical(ar, "ar1") && is.na(ar_rho)
+  if (estimate_ar1) ar1_profiles <- matrix(list(NULL), Lm, Lm, dimnames = dimnames(rho_mat))
+  if (car1) {
+    out_method <- "Variance Components Gaussian ML (continuous-time AR(1)) - pairwise"
+    car1_fits <- matrix(list(NULL), Lm, Lm, dimnames = dimnames(rho_mat))
+    decay_mat <- rho_mat
+  }
   n_obs_mat <- matrix(NA_integer_, Lm, Lm, dimnames = list(method_levels, method_levels))
   n_subjects_mat <- matrix(NA_integer_, Lm, Lm, dimnames = list(method_levels, method_levels))
 
@@ -2294,10 +2354,31 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
             time_weights = time_weights_kappa,
             metric_mode = metric_mode
           )
+          er$profile$inference <- if (!ci) "not requested" else if (er$profile$status != "ok") {
+            "unavailable"
+          } else "conditional on estimated rho"
+          ar1_profiles[i, j] <- ar1_profiles[j, i] <- list(er$profile)
+          if (er$profile$status != "ok") {
+            cli::cli_warn("Discrete AR(1) profile for {m1} and {m2}: {er$profile$status}.")
+          }
           er$rho
         } else ar_rho
 
-        ans <- tryCatch(
+        ans <- if (car1) {
+          elapsed_pair <- elapsed[idx]
+          visit_pair <- as.integer(time_fac)
+          if (anyDuplicated(data.frame(subj_int, method_int, visit_pair))) {
+            cli::cli_abort("Duplicate subject-method-visit rows are not supported for continuous-time agreement.")
+          }
+          value <- .mc_car1_joint(Xp, y_sub, subj_int, method_int, visit_pair, elapsed_pair,
+                                  decay, inc_subj_method_eff, inc_subj_time_eff && has_time_levels,
+                                  max_iter, tol, ci)
+          if (!return_pair_fit) value <- .mc_car1_legacy_ccc(
+            value, Xp, subj_int, method_int, visit_pair, elapsed_pair, Laux,
+            time_weights_kappa, eval_single_visit, ci, conf_level, ci_mode_int, sb_zero_tol
+          )
+          value
+        } else tryCatch(
           run_cpp(
             Xp, y_sub, subj_int, method_int, time_int, Laux, Zp,
             use_ar1 = use_ar1_eff,
@@ -2329,6 +2410,10 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
       }
 
       # ---- record results (common to both branches) ----
+      if (car1) {
+        decay_mat[i, j] <- decay_mat[j, i] <- ans$decay
+        car1_fits[i, j] <- car1_fits[j, i] <- list(ans$car1)
+      }
       rho_mat[i, j] <- rho_mat[j, i] <- as.numeric(rho_used)
 
       val <- if (is.null(ans)) NA_real_ else num_or_na(ans[[estimate_key]])
@@ -2365,7 +2450,8 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         }
       }
 
-      if (isTRUE(ci)) {
+      if (isTRUE(ci) && (!estimate_ar1 || is.null(ar1_profiles[[i, j]]) ||
+                         identical(ar1_profiles[[i, j]]$status, "ok"))) {
         lwr_cpp <- num_or_na(if (!is.null(ans)) ans[["lwr"]] else NA_real_)
         upr_cpp <- num_or_na(if (!is.null(ans)) ans[["upr"]] else NA_real_)
         if (is.na(lwr_cpp) || is.na(upr_cpp)) {
@@ -2388,7 +2474,9 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     }
   }
 
-  residual_model_eff <- if (!identical(ar, "ar1")) {
+  residual_model_eff <- if (car1) {
+    "car1"
+  } else if (!identical(ar, "ar1")) {
     "iid"
   } else if (any(ar_used_mat, na.rm = TRUE)) {
     "ar1"
@@ -2413,6 +2501,11 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     attr(out, "conf.level")  <- conf_level
     attr(out, "residual_model") <- residual_model_eff
     if (identical(residual_model_eff, "ar1")) attr(out, "ar_rho") <- rho_mat
+    if (estimate_ar1) attr(out, "ar1_profile") <- ar1_profiles
+    if (car1) {
+      attr(out, "decay") <- decay_mat
+      attr(out, "car1") <- car1_fits
+    }
 
     attr(out, "sigma2_subject")        <- vc_subject
     attr(out, "sigma2_subject_method") <- vc_subject_method
@@ -2424,7 +2517,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     attr(out, "n_obs")                 <- n_obs_mat
     attr(out, "n_subjects")            <- n_subjects_mat
 
-    if (!identical(ar, "ar1")) {
+    if (!identical(ar, "ar1") && !car1) {
       attr(out, "ar1_rho_lag1") <- ar1_rho_lag1_mat
       attr(out, "ar1_pairs")    <- ar1_pairs_mat
       attr(out, "ar1_pval")     <- ar1_pval_mat
@@ -2444,6 +2537,11 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     attr(out, "package")     <- "matrixCorr"
     attr(out, "residual_model") <- residual_model_eff
     if (identical(residual_model_eff, "ar1")) attr(out, "ar_rho") <- rho_mat
+    if (estimate_ar1) attr(out, "ar1_profile") <- ar1_profiles
+    if (car1) {
+      attr(out, "decay") <- decay_mat
+      attr(out, "car1") <- car1_fits
+    }
 
     attr(out, "sigma2_subject")        <- vc_subject
     attr(out, "sigma2_subject_method") <- vc_subject_method
@@ -2455,7 +2553,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     attr(out, "n_obs")                 <- n_obs_mat
     attr(out, "n_subjects")            <- n_subjects_mat
 
-    if (!identical(ar, "ar1")) {
+    if (!identical(ar, "ar1") && !car1) {
       attr(out, "ar1_rho_lag1") <- ar1_rho_lag1_mat
       attr(out, "ar1_pairs")    <- ar1_pairs_mat
       attr(out, "ar1_pval")     <- ar1_pval_mat

@@ -16,7 +16,9 @@
   use_ar1,
   ar1_rho,
   max_iter,
-  tol
+  tol,
+  elapsed = NULL,
+  decay = NA_real_
 )
 }
 \description{

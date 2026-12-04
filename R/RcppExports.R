@@ -45,6 +45,18 @@ bland_altman_repeated_em_ext_cpp <- function(y, subject, method, time, include_s
     .Call(`_matrixCorr_bland_altman_repeated_em_ext_cpp`, y, subject, method, time, include_slope, use_ar1, ar1_rho, max_iter, tol, conf_level, loa_multiplier_arg, use_cov_su_se, n_threads)
 }
 
+mc_car1_whiten_cpp <- function(values, elapsed, decay) {
+    .Call(`_matrixCorr_mc_car1_whiten_cpp`, values, elapsed, decay)
+}
+
+mc_car1_cache_cpp <- function(X, y, subject, series, elapsed, groups) {
+    .Call(`_matrixCorr_mc_car1_cache_cpp`, X, y, subject, series, elapsed, groups)
+}
+
+mc_car1_profile_cpp <- function(cache, ratios, decay) {
+    .Call(`_matrixCorr_mc_car1_profile_cpp`, cache, ratios, decay)
+}
+
 ccc_glmm_poisson_prepare_blocks_cpp <- function(y, subject, method_code, n_subjects) {
     .Call(`_matrixCorr_ccc_glmm_poisson_prepare_blocks_cpp`, y, subject, method_code, n_subjects)
 }

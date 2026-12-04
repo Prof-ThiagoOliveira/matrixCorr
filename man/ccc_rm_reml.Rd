@@ -24,7 +24,7 @@ ccc_rm_reml(
   Dmat_type = c("time-avg", "typical-visit", "weighted-avg", "weighted-sq"),
   Dmat_weights = NULL,
   Dmat_rescale = TRUE,
-  ar = c("none", "ar1"),
+  ar = c("none", "ar1", "car1"),
   ar_rho = NA_real_,
   slope = c("none", "subject", "method", "custom"),
   slope_var = NULL,
@@ -35,7 +35,9 @@ ccc_rm_reml(
   vc_test_order = c("subj_time", "subj_method"),
   include_subj_method = NULL,
   include_subj_time = NULL,
-  sb_zero_tol = 1e-10
+  sb_zero_tol = 1e-10,
+  elapsed = NULL,
+  decay = NA_real_
 )
 }
 \arguments{
@@ -124,15 +126,25 @@ If unnamed, the length must equal the number of present time levels. In all case
 \eqn{1^\top D_m 1 = n_t}. This keeps the \eqn{S_B} denominator invariant and
 harmonizes with the \eqn{\kappa}-shrinkage used for variance terms.}
 
-\item{ar}{Character. Residual correlation structure: \code{"none"} (iid) or
-\code{"ar1"} for subject-level AR(1) correlation within contiguous time
-runs. Default \code{c("none")}.}
+\item{ar}{Character. Residual correlation structure: \code{"none"} (iid,
+default), \code{"ar1"} within contiguous visit runs, or \code{"car1"}
+within the observed elapsed times for each subject and method. The
+continuous-time model requires a visit column and \code{slope = "none"}.
+It uses Gaussian maximum likelihood and the existing CCC bias correction.}
 
 \item{ar_rho}{Numeric in \eqn{(-0.999,\,0.999)} or \code{NA}.
 If \code{ar = "ar1"} and \code{ar_rho} is finite, it is treated as fixed.
 If \code{ar = "ar1"} and \code{ar_rho = NA}, \eqn{\rho} is estimated by
 profiling a 1-D objective (REML when available; an approximation otherwise).
-Default \code{NA_real_}.}
+Default \code{NA_real_}. Automatic estimation searches \eqn{[-0.99, 0.99]}
+on the Fisher scale. The \code{ar1_profile} attribute contains per-pair
+likelihoods, estimates and diagnostic status. Wald intervals are withheld
+if the estimate reaches the guard or the sampled likelihood support
+reaches a guard or spans at least 0.5 correlation units. Sampled values
+are supported when twice their log-likelihood drop is at most the
+\code{conf_level} quantile of a chi-squared distribution with one degree
+of freedom. This is a sensitivity diagnostic. For other fits, Wald
+intervals condition on the estimated correlation.}
 
 \item{slope}{Character. Optional extra random-effect design \eqn{Z}.
 With \code{"subject"} a single random slope is added (one column in \eqn{Z});
@@ -198,6 +210,13 @@ numerical blow-ups of \code{SE(CCC)} when \eqn{\widehat{S_B}\to 0} and the
 fixed-effects variance is ill-conditioned for the contrast. This stabilises
 inference in rare boundary cases; it has no effect when
 \eqn{\widehat{S_B}} is comfortably above the threshold.}
+
+\item{elapsed}{Numeric elapsed-time column for \code{ar = "car1"}. Visit
+identity remains in \code{time}.}
+
+\item{decay}{Positive continuous-time decay per unit of elapsed time, or
+\code{NA_real_} to estimate it by Gaussian ML. The fitted decay, half-life,
+likelihood and status are recorded in the \code{car1} attribute.}
 }
 \description{
 Compute Lin's Concordance Correlation Coefficient (CCC) from a linear

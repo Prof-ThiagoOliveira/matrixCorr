@@ -22,6 +22,11 @@
 #'       omitted, only the planned comparisons are evaluated.
 #'   }
 #'   Supply several options to compare them at the same fit.
+#' @param ar Character. Residual model, either `"none"` (default) or `"car1"`.
+#' @param elapsed Numeric elapsed-time column for `ar = "car1"`. The visit
+#'   identifier in `time` still controls visit matching.
+#' @param decay Positive continuous-time decay per elapsed-time unit, or
+#'   `NA_real_` to estimate it by Gaussian ML. The fit reports decay and half-life.
 #' @param loa_level Numeric in \eqn{(0,1)}. Coverage of the central LoA
 #'   (default \code{0.95}).
 #' @param ci Logical. Compute pointwise delta-method confidence intervals for
@@ -45,12 +50,22 @@
 #'   Named weight vectors are aligned to visit labels. Unnamed vectors follow
 #'   the order of the specified visits. Weights must be finite and nonnegative,
 #'   with a positive sum within method. They are normalized to sum to one.
-#'   Omitted weights give equal weight to the selected visits.
+#'   Omitted weights give equal weight to the selected visits. For continuous
+#'   time, each plan can also include an `elapsed` list keyed by method and
+#'   aligned with its visits. Without it, a requested visit must have a
+#'   unique observed elapsed time within the method, or across the data
+#'   when that method has no readings at the visit.
 #'
 #' @details
 #' **Model.** The Gaussian model includes fixed method and visit effects, a
 #' random subject intercept, optional subject-by-method and subject-by-visit
-#' effects, and independent residuals. The fixed means are computed by GLS
+#' effects, and independent residuals by default. With \code{ar = "car1"},
+#' the residual correlation at elapsed distance \eqn{d} is
+#' \eqn{\exp(-\lambda d)} within a subject and method, where
+#' \eqn{\lambda} is the decay rate. Different methods have independent
+#' residuals. Times must be distinct within each subject and method.
+#' Visit identity still determines shared visit effects.
+#' The fixed means are computed by GLS
 #' at the final fitted covariance. The fit uses all supplied readings,
 #' including subjects who contribute no comparison. Omit rows for unobserved
 #' readings.
@@ -93,7 +108,9 @@
 #'   \item \code{loa_level}: the LoA coverage probability.
 #'   \item \code{fit}: fitting sample counts, GLS coefficients, and variance
 #'     components. When components are aliased, the fit can return one of
-#'     several allocations with the same estimable moments.
+#'     several allocations with the same estimable moments. For continuous
+#'     time, \code{fit$car1} gives the decay, half-life in elapsed-time units,
+#'     Gaussian ML log-likelihood, and fit and inference status.
 #' }
 #' The paired means and differences for observed comparisons are retained
 #' for Bland-Altman plots.
@@ -102,6 +119,9 @@
 #' large-sample intervals hold the comparison weights fixed. CCC bounds
 #' are restricted to \eqn{[0,1]}. The function warns if the fit is away
 #' from a likelihood stationary point or a variance component is near zero.
+#' For continuous time, the delta calculation includes estimated log decay.
+#' Confidence intervals are unavailable at a variance boundary, with weak
+#' decay identification, or when their gradients are unidentified.
 #'
 #' @seealso [agreement_rm_visit()], [ccc_rm_reml()], [ba_rm()]
 #' @examples
@@ -133,6 +153,15 @@
 #' confint(planned_fit)
 #' plot(planned_fit)
 #' plot(planned_fit, type = "ccc", title = "Concordance")
+#'
+#' # Compare averages over actual elapsed minutes.
+#' panel$minutes <- c(0, 3, 10)[panel$time] + panel$subject / 20
+#' continuous_fit <- agreement_rm_avg(
+#'   panel, "value", "subject", "method", "time", schedule = "matched",
+#'   ar = "car1", elapsed = "minutes", decay = log(2) / 3, vc_select = "none",
+#'   include_subj_method = FALSE, include_subj_time = FALSE
+#' )
+#' estimate(continuous_fit)
 #' @export
 agreement_rm_avg <- function(data, response, subject, method, time,
                              schedule = "available", loa_level = 0.95,
@@ -141,18 +170,21 @@ agreement_rm_avg <- function(data, response, subject, method, time,
                              max_iter = 100, tol = 1e-6,
                              vc_select = c("auto", "none"),
                              include_subj_method = NULL, include_subj_time = NULL,
-                             planned = NULL, ci = FALSE, conf_level = 0.95) {
+                             planned = NULL, ci = FALSE, conf_level = 0.95,
+                             ar = c("none", "car1"), elapsed = NULL, decay = NA_real_) {
+  ar <- match.arg(ar)
   if (missing(schedule) && !is.null(planned)) schedule <- "planned"
   schedule <- unique(match.arg(schedule, c("available", "matched", "planned"), several.ok = TRUE))
   check_prob_scalar(loa_level, arg = "loa_level", open_ends = TRUE)
   check_bool(ci, arg = "ci")
   check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
   panel <- .mc_rm_agreement_panel(data, response, subject, method, time)
+  panel$elapsed <- .mc_car1_elapsed(as.data.frame(data), elapsed, decay, ar)
   subjects <- split(seq_len(nrow(panel)), panel$subject)
   methods <- levels(panel$method)
   has_planned <- "planned" %in% schedule
   if (has_planned) {
-    plans <- .mc_rm_avg_plans(planned, methods, levels(panel$time))
+    plans <- .mc_rm_avg_plans(planned, methods, levels(panel$time), panel)
   } else if (!is.null(planned)) {
     abort_bad_arg("schedule", message = 'must include "planned" when planned scenarios are supplied.')
   }
@@ -160,7 +192,8 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   observed <- setdiff(schedule, "planned")
   pairs <- if (length(observed)) .mc_rm_avg_pairs(panel, subjects, observed) else list()
   fit <- .mc_rm_agreement_fit(panel, subjects, interaction, n_threads, max_iter, tol,
-                              vc_select, include_subj_method, include_subj_time, ci)
+                              vc_select, include_subj_method, include_subj_time, ci, decay)
+  ci <- ci && !is.null(fit$inference)
   schedules <- lapply(pairs, .mc_rm_avg_project, panel = panel, subjects = subjects, fit = fit)
   estimates <- lapply(schedule, function(selection) {
     if (selection == "planned") return(NULL)
@@ -265,7 +298,8 @@ agreement_rm_avg <- function(data, response, subject, method, time,
 }
 
 .mc_rm_agreement_fit <- function(panel, subjects, interaction, n_threads, max_iter, tol,
-                                 vc_select, include_subj_method, include_subj_time, ci) {
+                                 vc_select, include_subj_method, include_subj_time, ci,
+                                 decay = NA_real_) {
   vc_select <- match.arg(vc_select, c("auto", "none"))
   check_bool(interaction, arg = "interaction")
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
@@ -280,26 +314,36 @@ agreement_rm_avg <- function(data, response, subject, method, time,
     df = panel, fml = if (interaction) ~ method + time + method:time else ~ method + time,
     response = "response", rind = "subject", method = "method", time = "time",
     slope = "none", slope_var = NULL, slope_Z = NULL, drop_zero_cols = TRUE,
-    Dmat = NULL, ar = "none", ar_rho = NA_real_, max_iter = max_iter, tol = tol,
+    Dmat = NULL, ar = if (is.null(panel$elapsed)) "none" else "car1",
+    ar_rho = NA_real_, max_iter = max_iter, tol = tol,
     conf_level = 0.95, verbose = FALSE, digits = 4, use_message = TRUE,
-    extra_label = NULL, ci = FALSE, ci_mode_int = 2L, all_time_lvls = levels(panel$time),
+    extra_label = NULL, ci = ci && !is.null(panel$elapsed), ci_mode_int = 2L,
+    all_time_lvls = levels(panel$time),
     vc_select = vc_select, include_subj_method = include_subj_method,
-    include_subj_time = include_subj_time, return_pair_fit = TRUE
+    include_subj_time = include_subj_time, return_pair_fit = TRUE,
+    elapsed = panel$elapsed, decay = decay
   )
   fit <- .mc_rm_avg_gls(joint, panel, subjects, ci)
   fit$target_design <- joint$target_design
   fit$details <- list(n_obs = nrow(panel), n_subjects = length(subjects),
                       coefficients = fit$coefficients, variance_components = fit$variances)
+  if (!is.null(joint$fit$car1)) {
+    fit$details$residual_model <- "car1"
+    fit$details$car1 <- joint$fit$car1
+  }
   fit
 }
 
-.mc_rm_avg_bases <- function(method, time) {
+.mc_rm_avg_bases <- function(method, time, elapsed = NULL, decay = NULL) {
   n <- length(method)
-  list(matrix(1, n, n), outer(method, method, `==`), outer(time, time, `==`), diag(n))
+  residual <- if (is.null(elapsed)) diag(n) else .mc_car1_correlation(method, elapsed, decay)
+  list(matrix(1, n, n), outer(method, method, `==`), outer(time, time, `==`), residual)
 }
 
 .mc_rm_avg_gls <- function(joint, panel, subjects, ci = FALSE) {
   native <- joint$fit
+  car1 <- !is.null(native$car1)
+  ci <- ci && (!car1 || native$car1$inference == "available")
   fields <- c("sigma2_subject", "sigma2_subject_method", "sigma2_subject_time", "sigma2_error")
   variances <- vapply(native[fields], as.numeric, numeric(1L))
   active <- which(c(TRUE, native$include_subj_method, native$include_subj_time, TRUE))
@@ -314,16 +358,17 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   whitened <- matrix(0, nrow(panel), p + 1L)
   gram <- applied_gram <- matrix(0, n_components, n_components)
   forms <- matrix(0, p * p, n_components)
-  if (ci) roots <- vector("list", length(subjects))
+  if (ci && !car1) roots <- vector("list", length(subjects))
   for (i in seq_along(subjects)) {
     rows <- subjects[[i]]
-    bases <- .mc_rm_avg_bases(panel$method[rows], panel$time[rows])[active]
+    bases <- .mc_rm_avg_bases(panel$method[rows], panel$time[rows],
+                              panel$elapsed[rows], native$decay)[active]
     basis <- matrix(unlist(bases, use.names = FALSE), nrow = length(rows)^2)
     covariance <- matrix(basis %*% variances[active], length(rows))
     root <- tryCatch(chol(covariance), error = function(e) {
       cli::cli_abort("The final fitted covariance could not be used for GLS.", parent = e)
     })
-    if (ci) roots[[i]] <- root
+    if (ci && !car1) roots[[i]] <- root
     whitened[rows, ] <- forwardsolve(t(root), cbind(design[rows, , drop = FALSE],
                                                   panel$response[rows]))
 
@@ -350,10 +395,13 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   names(coefficients) <- colnames(design)
   fit <- list(coefficients = coefficients, mean = drop(design %*% coefficients),
               variances = variances, active = active, null = null)
+  fit$decay <- native$decay
+  fit$decay_estimated <- isTRUE(native$car1$decay_estimated)
   if (ci) {
     residual <- whitened[, p + 1L] - drop(whitened[, seq_len(p), drop = FALSE] %*% coefficients)
-    fit$inference <- .mc_rm_agreement_information(panel, subjects, roots, residual,
-                                                    active, variances, native$varFix)
+    fit$inference <- if (car1) native$inference else .mc_rm_agreement_information(
+      panel, subjects, roots, residual, active, variances, native$varFix
+    )
     fit$design <- design
   }
   fit
@@ -363,7 +411,11 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   keys <- vapply(pairs, function(pair) {
     paste(paste(pair[[1L]], collapse = ","), paste(pair[[2L]], collapse = ","), sep = ":")
   }, character(1L))
-  groups <- split(names(pairs), match(keys, unique(keys)))
+  # Identical visit labels can have different residual covariance at actual
+  # elapsed times. Give each subject its own projection in continuous time.
+  groups <- if (is.null(panel$elapsed)) {
+    split(names(pairs), match(keys, unique(keys)))
+  } else as.list(names(pairs))
   moments <- lapply(groups, function(ids) {
     representative <- ids[1L]
     pair <- pairs[[representative]]
@@ -379,7 +431,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
       crossprod(W[, 2L] - W[, 1L], fit$design[rows[keep], , drop = FALSE])
     }
     .mc_rm_agreement_moments(method[keep], time[keep], W, fit, means,
-                             bias_design = bias_design)
+                             bias_design = bias_design, elapsed = panel$elapsed[rows[keep]])
   })
   out <- .mc_rm_moment_table(moments)
   out$n_subjects <- lengths(groups, use.names = FALSE)
@@ -389,21 +441,31 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   visits <- levels(panel$time)
   out$visits1 <- lapply(unname(pairs[representatives]), function(pair) visits[pair[[1L]]])
   out$visits2 <- lapply(unname(pairs[representatives]), function(pair) visits[pair[[2L]]])
+  if (!is.null(panel$elapsed)) {
+    for (method in 1:2) {
+      out[[paste0("elapsed", method)]] <- lapply(representatives, function(id) {
+        rows <- subjects[[id]]
+        rows <- rows[as.integer(panel$method[rows]) == method]
+        panel$elapsed[rows[match(pairs[[id]][[method]], as.integer(panel$time[rows]))]]
+      })
+    }
+  }
   out
 }
 
 .mc_rm_agreement_moments <- function(method, time, W, fit, means, bias = diff(means),
-                                     target = NULL, bias_design = NULL) {
-  bases <- .mc_rm_avg_bases(method, time)[fit$active]
+                                     target = NULL, bias_design = NULL, elapsed = NULL) {
+  bases <- .mc_rm_avg_bases(method, time, elapsed, fit$decay)[fit$active]
   projected <- vapply(bases, function(b) as.numeric(crossprod(W, b %*% W)), numeric(4L))
   tolerance <- if (is.null(target)) 1e-8 else 1e-12
   if (any(abs(crossprod(fit$null, t(projected))) > tolerance)) {
+    engine <- if (is.null(fit$decay)) "joint REML fit" else "joint continuous-time ML fit"
     if (is.null(target)) {
       cli::cli_abort(
-        "The requested schedule covariance is not identifiable from this joint REML fit."
+        "The requested schedule covariance is not identifiable from this {engine}."
       )
     }
-    cli::cli_abort("The covariance for {target} is not identifiable from this joint REML fit.")
+    cli::cli_abort("The covariance for {target} is not identifiable from this {engine}.")
   }
   joint <- drop(projected %*% fit$variances[fit$active])
   marginal <- projected[1L, ] + projected[4L, ]
@@ -412,9 +474,17 @@ agreement_rm_avg <- function(data, response, subject, method, time,
                variance2 = joint[4L], covariance = joint[2L],
                difference_variance = difference_variance)
   if (!is.null(bias_design)) {
+    if (isTRUE(fit$decay_estimated)) {
+      dC <- if (is.null(elapsed)) matrix(0, nrow(W), nrow(W)) else {
+        .mc_car1_correlation(method, elapsed, fit$decay, derivative = TRUE)
+      }
+      derivative <- as.numeric(crossprod(W, dC %*% W)) * fit$variances[4L]
+      marginal <- c(marginal, derivative[1L] + derivative[4L])
+      projected <- cbind(projected, derivative)
+    }
     zeros <- numeric(length(bias_design))
     attr(moments, "gradient") <- rbind(
-      bias = c(as.numeric(bias_design), numeric(length(fit$active))),
+      bias = c(as.numeric(bias_design), numeric(length(marginal))),
       marginal = c(zeros, marginal), covariance = c(zeros, projected[2L, ])
     )
   }
@@ -490,14 +560,14 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   list(time = time, weight = weights / sum(weights))
 }
 
-.mc_rm_avg_plans <- function(planned, methods, visit_levels) {
+.mc_rm_avg_plans <- function(planned, methods, visit_levels, panel = NULL) {
   if (!is.list(planned) || !length(planned) || is.null(names(planned)) ||
       anyNA(names(planned)) || any(!nzchar(names(planned))) || anyDuplicated(names(planned))) {
     abort_bad_arg("planned", message = "must be a list of scenarios with unique, non-empty names.")
   }
   lapply(planned, function(plan) {
     if (!is.list(plan) || anyDuplicated(names(plan)) ||
-        !all(names(plan) %in% c("visits", "weights"))) {
+        !all(names(plan) %in% c("visits", "weights", "elapsed"))) {
       abort_bad_arg("planned", message = "each scenario must contain visits and optional weights.")
     }
     visits <- plan[["visits"]]
@@ -510,10 +580,44 @@ agreement_rm_avg <- function(data, response, subject, method, time,
         length(names(weights)) != length(weights) || !all(names(weights) %in% methods))) {
       abort_bad_arg("planned", message = "scenario weights must be keyed by method label.")
     }
+    elapsed <- plan[["elapsed"]]
+    if (!is.null(elapsed) && (is.null(panel$elapsed) || !is.list(elapsed) ||
+        anyDuplicated(names(elapsed)) || length(names(elapsed)) != length(elapsed) ||
+        !all(names(elapsed) %in% methods))) {
+      abort_bad_arg("planned", message = "scenario elapsed times require car1 and must be keyed by method label.")
+    }
     lapply(methods, function(method) {
-      .mc_rm_visit_selection(visits[[match(method, names(visits))]],
+      out <- .mc_rm_visit_selection(visits[[match(method, names(visits))]],
                              weights[[match(method, names(weights))]],
                              visit_levels, "planned")
+      if (!is.null(panel$elapsed)) {
+        u <- elapsed[[match(method, names(elapsed))]]
+        use <- out$weight > 0
+        if (is.null(u)) {
+          u <- vapply(out$time, function(t) {
+            at_visit <- as.integer(panel$time) == t
+            at_method <- at_visit & panel$method == method
+            values <- unique(panel$elapsed[if (any(at_method)) at_method else at_visit])
+            if (length(values) == 1L) values else NA_real_
+          }, 0.0)
+        } else if (!is.numeric(u) || length(u) != length(out$time) || any(!is.finite(u))) {
+          abort_bad_arg("planned", message = "supply one finite elapsed time per selected visit.")
+        } else if (!is.null(names(u))) {
+          labels <- visit_levels[out$time]
+          if (anyDuplicated(names(u)) || !setequal(labels, names(u))) {
+            abort_bad_arg("planned", message = "elapsed time names must match the selected visit labels.")
+          }
+          u <- u[labels]
+        }
+        if (anyNA(u[use])) {
+          abort_bad_arg("planned", message = "supply elapsed times when a requested visit has no unique elapsed time.")
+        }
+        if (anyDuplicated(u[use])) {
+          abort_bad_arg("planned", message = "elapsed times must be distinct within each method's positively weighted visits.")
+        }
+        out$elapsed <- unname(u)
+      }
+      out
     })
   })
 }
@@ -526,7 +630,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   model.matrix(design$formula, newdata, contrasts.arg = design$contrasts)
 }
 
-.mc_rm_target_moments <- function(method, time, W, X, fit, target) {
+.mc_rm_target_moments <- function(method, time, W, X, fit, target, elapsed = NULL) {
   design <- fit$target_design
   means_design <- crossprod(W, X)
   contrasts <- rbind(means_design, means_design[2L, ] - means_design[1L, ])
@@ -544,7 +648,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   fitted <- drop(contrasts[, design$columns, drop = FALSE] %*% fit$coefficients)
   fitted[!estimable] <- NA_real_
   bias_design <- if (!is.null(fit$inference)) contrasts[3L, design$columns]
-  .mc_rm_agreement_moments(method, time, W, fit, fitted[1:2], fitted[3L], target, bias_design)
+  .mc_rm_agreement_moments(method, time, W, fit, fitted[1:2], fitted[3L], target, bias_design, elapsed)
 }
 
 .mc_rm_avg_planned_moments <- function(plans, panel, fit) {
@@ -560,7 +664,8 @@ agreement_rm_avg <- function(data, response, subject, method, time,
     time <- time[positive]
     X <- .mc_rm_target_design(method, time, panel, fit$target_design)
     .mc_rm_target_moments(method, time, W[positive, , drop = FALSE], X, fit,
-                          paste("planned scenario", sQuote(scenario)))
+                          paste("planned scenario", sQuote(scenario)),
+                          unlist(lapply(plan, `[[`, "elapsed"), use.names = FALSE)[positive])
   })
   out <- .mc_rm_moment_table(moments)
   out$scenario <- names(plans)
@@ -569,6 +674,10 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   out$visits2 <- lapply(unname(plans), function(plan) visits[plan[[2L]]$time])
   out$weights1 <- lapply(unname(plans), function(plan) plan[[1L]]$weight)
   out$weights2 <- lapply(unname(plans), function(plan) plan[[2L]]$weight)
+  if (!is.null(panel$elapsed)) {
+    out$elapsed1 <- lapply(unname(plans), function(plan) plan[[1L]]$elapsed)
+    out$elapsed2 <- lapply(unname(plans), function(plan) plan[[2L]]$elapsed)
+  }
   out
 }
 

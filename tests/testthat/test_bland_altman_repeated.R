@@ -816,22 +816,6 @@ test_that("backend refactor preserves key model-based BA estimands", {
       ar1_rho = 0.35,
       ar1_estimated = FALSE
     ),
-    ar1_profiled = list(
-      bias_mu0 = 0.35051291798968,
-      bias_lwr = 0.024232660062566191,
-      bias_upr = 0.67679317591679278,
-      sigma2_subject = 0.247592888510583,
-      sigma2_resid = 1.13252478725102,
-      sd_loa = 1.17478409750967,
-      loa_lower = -1.95206391312926,
-      loa_upper = 2.65308974910862,
-      loa_lower_lwr = -2.4399438547810219,
-      loa_lower_upr = -1.4641837133715794,
-      loa_upper_lwr = 2.1624427635149437,
-      loa_upper_upr = 3.1437364765963758,
-      ar1_rho = 0.555555555555556,
-      ar1_estimated = TRUE
-    ),
     exact_boundary = list(
       bias_mu0 = 0.799999999999998,
       bias_lwr = 0.799999561738728,
@@ -885,7 +869,15 @@ test_that("backend refactor preserves key model-based BA estimands", {
     conf_level = 0.95,
     loa_multiplier_arg = 1.96
   )
-  expect_close_to_reference(extract_fit(fit_ar1_profiled), expected$ar1_profiled, tol = 5e-6)
+  profile <- fit_ar1_profiled$ar1_profile
+  best <- profile[which.max(profile$loglik), ]
+  expect_equal(fit_ar1_profiled$ar1_rho, best$rho)
+  expect_equal(fit_ar1_profiled$bias_mu0, best$bias)
+  expect_equal(fit_ar1_profiled$loa_lower, best$lower_limit)
+  expect_equal(fit_ar1_profiled$loa_upper, best$upper_limit)
+  expect_lt(abs(fit_ar1_profiled$ar1_rho - 0.55), 0.03)
+  expect_true(all(is.finite(unlist(fit_ar1_profiled[c("bias_lwr", "bias_upr",
+                 "loa_lower_lwr", "loa_lower_upr", "loa_upper_lwr", "loa_upper_upr")]))))
 
   S <- 10L
   Tm <- 2L

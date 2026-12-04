@@ -76,6 +76,10 @@
 
   scaled <- sweep(variance, 2L, inference$scale, "/")
   if (any(abs(scaled %*% inference$null) > 1e-8 * pmax(1, rowSums(abs(scaled))))) {
+    if (!is.null(result$fit$car1)) {
+      result$fit$car1$inference <- "unavailable"
+      return(result)
+    }
     cli::cli_abort("A confidence interval gradient is outside the identifiable covariance subspace.")
   }
   fixed_part <- fixed %*% t(chol(inference$fixed_vcov))
@@ -83,6 +87,10 @@
   vcov <- tcrossprod(cbind(fixed_part, variance_part))
   se <- sqrt(diag(vcov))
   if (any(!is.finite(se))) {
+    if (!is.null(result$fit$car1)) {
+      result$fit$car1$inference <- "unavailable"
+      return(result)
+    }
     cli::cli_abort("The delta confidence intervals could not be estimated.")
   }
 

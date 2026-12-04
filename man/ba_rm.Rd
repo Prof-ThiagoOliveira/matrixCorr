@@ -22,7 +22,11 @@ ba_rm(
   use_ar1 = FALSE,
   ar1_rho = NA_real_,
   max_iter = 200L,
-  tol = 1e-06
+  tol = 1e-06,
+  ar = NULL,
+  elapsed = NULL,
+  decay = NA_real_,
+  pair_elapsed = NULL
 )
 
 \method{print}{ba_repeated}(
@@ -127,11 +131,32 @@ subject over contiguous integer time blocks.}
 
 \item{ar1_rho}{Optional AR(1) parameter. Must satisfy \code{abs(ar1_rho) < 0.999}
 when supplied. If \code{NA} and \code{use_ar1 = TRUE}, the backend estimates \code{rho}
-separately for each analysed pair.}
+separately for each analysed pair.
+Automatic estimation searches \eqn{[-0.99, 0.99]}. The \code{ar1_profile}
+component records the sampled likelihood, bias and limits for each
+estimated pair. Wald intervals are withheld if the estimate reaches the
+guard or the sampled likelihood support reaches a guard or spans at
+least 0.5 correlation units. Sampled values are supported when twice
+their log-likelihood drop is at most the \code{conf_level} quantile of a
+chi-squared distribution with one degree of freedom. This is a
+sensitivity diagnostic.}
 
 \item{max_iter}{Maximum number of EM/GLS iterations used by the backend.}
 
 \item{tol}{Convergence tolerance for the backend EM/GLS iterations.}
+
+\item{ar}{Optional residual model, one of \code{"none"}, \code{"ar1"}, or \code{"car1"}.
+If omitted, \code{use_ar1} supplies the legacy setting.}
+
+\item{elapsed}{Numeric elapsed-time column for \code{ar = "car1"}. The visit
+identifier in \code{time} controls pairing.}
+
+\item{decay}{Positive continuous-time decay per unit of elapsed time, or
+\code{NA_real_} to estimate it by Gaussian ML.}
+
+\item{pair_elapsed}{Optional numeric column of common pair times for
+continuous-time analysis. Use it when the readings have different
+timestamps. Values in this column must agree within each matched pair.}
 
 \item{x}{A \code{"ba_repeated_matrix"} object.}
 
@@ -257,8 +282,10 @@ scale when \code{include_slope = TRUE}; otherwise \code{NA}.
 intercept on paired differences.
 \item \code{sigma2_resid}: estimated residual variance on paired differences.
 \item \code{use_ar1}: logical, copied from the call.
-\item \code{residual_model}: either \code{"ar1"} or \code{"iid"}, indicating the final
-residual structure actually used.
+\item \code{residual_model}: the final residual structure, \code{"iid"},
+\code{"ar1"}, or \code{"car1"}. For continuous time, \code{car1} records
+decay, half-life in elapsed-time units, Gaussian ML log-likelihood,
+and fit and inference status. \code{decay} also gives the decay rate.
 \item \code{ar1_rho}: AR(1) correlation actually used in the final fit when
 \code{residual_model == "ar1"}; otherwise \code{NA}.
 \item \code{ar1_estimated}: logical indicating whether \code{ar1_rho} was
@@ -308,8 +335,9 @@ intervals.
 when \code{use_ar1 = TRUE} and a value was supplied; otherwise \code{NA}. This field
 does \emph{not} store the per-pair estimated AR(1) parameters.
 \item \code{residual_model}: character \eqn{m \times m} matrix whose entries
-are \code{"ar1"}, \code{"iid"}, or \code{NA}, indicating the final residual structure used
-for each pair.
+give the final residual model for each pair. For continuous time,
+\code{decay} and \code{car1} are matrices of pairwise decay estimates
+and fit diagnostics, respectively.
 \item \code{sigma2_subject}: numeric \eqn{m \times m} matrix of estimated
 subject-level random-intercept variances.
 \item \code{sigma2_resid}: numeric \eqn{m \times m} matrix of estimated
@@ -371,7 +399,8 @@ If multiple rows are present for the same \code{subject}-\code{time}-\code{metho
 combination within an analysed pair, the backend keeps the last encountered
 value for that combination when forming the pair. The function therefore
 implicitly assumes at most one observation per \code{subject}-\code{time}-\code{method}
-cell for each analysed contrast.
+cell for each analysed contrast. The continuous-time model rejects
+duplicate keys.
 
 The fitted model for each analysed pair is
 \deqn{
@@ -382,10 +411,19 @@ otherwise; \eqn{u_i \sim \mathcal{N}(0, \sigma_u^2)} is a subject-specific
 random intercept; and the within-subject residual vector satisfies
 \eqn{\mathrm{Cov}(\varepsilon_i) = \sigma_e^2 R_i}.
 
-When \code{use_ar1 = FALSE}, \eqn{R_i = I}. When \code{use_ar1 = TRUE}, the backend
+With independent residuals, \eqn{R_i = I}. With discrete AR(1), the backend
 works with the residual \emph{precision} matrix \eqn{C_i = R_i^{-1}} over
 contiguous time blocks within subject and uses \eqn{\sigma_e^2 C_i^{-1}} as
 the residual covariance.
+
+With \code{ar = "car1"}, the residual correlation for two matched
+differences a distance \eqn{d} apart in elapsed time is
+\eqn{\exp(-\lambda d)}. The fit uses Gaussian maximum likelihood.
+Matched differences within a subject must have distinct elapsed times.
+The marginal variance of one future difference is
+\eqn{\sigma_u^2 + \sigma_e^2}. The delta confidence intervals include
+estimated log decay and are unavailable at a variance boundary or with
+weak decay identification.
 
 \subsection{AR(1) residual structure}{
 Within each subject, paired observations are ordered by integer-coerced
@@ -420,7 +458,7 @@ separately for each analysed pair by:
 \item fitting the corresponding iid model;
 \item computing a moments-based lag-1 estimate from detrended residuals
 within contiguous blocks, used only as a seed; and
-\item refining that seed by a short profile search over \code{rho} using the
+\item refining the fit on the Fisher scale over \eqn{[-0.99, 0.99]} using the
 profiled REML log-likelihood.
 }
 
@@ -510,7 +548,7 @@ the observed information matrix of the profiled REML log-likelihood.
 The covariance-parameter vector is profiled on transformed scales:
 log-variances for \eqn{\sigma_u^2} and \eqn{\sigma_e^2}, and, when \code{rho} is
 estimated internally under AR(1), a transformed correlation parameter
-mapped back by \eqn{\rho = 0.95\tanh(z)}.
+mapped back by \eqn{\rho = \tanh(z)}.
 
 Numerical central finite differences are used to approximate both the
 observed Hessian of the profiled REML log-likelihood and the gradients of the
@@ -627,6 +665,13 @@ baAB <- ba_rm(
 )
 print(baAB)
 plot(baAB)
+
+data_AB$minutes <- 2 * data_AB$time
+ba_continuous <- ba_rm(
+  data_AB, "y", "subject", "method", "time",
+  ar = "car1", elapsed = "minutes", decay = log(2) / 2
+)
+ba_continuous$car1
 
 }
 \author{

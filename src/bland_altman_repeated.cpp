@@ -30,6 +30,7 @@ constexpr const char* BA_RM_SLOPE_SCALE_ERROR =
   "The proportional-bias slope is not estimable because the paired means are near-degenerate on the observed data scale.";
 constexpr const char* BA_RM_CONVERGENCE_ERROR =
   "The repeated-measures Bland-Altman model is conceptually estimable on the supplied paired data, but the EM/GLS algorithm failed to converge to admissible finite variance-component estimates.";
+constexpr double BA_RM_RHO_BOUND = 0.99;
 constexpr double BA_RM_AR1_RIDGE = 1e-10;
 } // namespace
 
@@ -990,67 +991,62 @@ static double ba_rm_reml_loglik(const std::vector<BlockStats>& stats,
   return ba_rm_reml_loglik_fixed(stats, fit.beta, fit.su2, fit.se2);
 }
 
-static double estimate_rho_profile(const std::vector<BlockData>& blocks,
-                                   bool include_slope,
-                                   int p,
-                                   int max_iter,
-                                   double tol,
-                                   double rho_seed) {
-  RhoStatsCache cache(blocks, include_slope, /*use_ar1*/ true);
+struct RhoProfile {
+  double rho = NA_REAL;
+  std::vector<double> correlations, logliks, biases, dispersions, subject_vars, residual_vars;
+};
 
-  auto eval_rho = [&](double rho, double& loglik_out) -> bool {
-    try {
-      const double rho_use = nan_preserve(rho, -0.95, 0.95);
-      const std::vector<BlockStats>* stats_ptr = nullptr;
-      if (!cache.get(rho_use, stats_ptr) || stats_ptr == nullptr) return false;
-      FitOut fit = fit_diff_em(p, blocks, *stats_ptr, max_iter, tol);
-      const double loglik = ba_rm_reml_loglik(*stats_ptr, fit);
-      if (!std::isfinite(loglik)) return false;
-      loglik_out = loglik;
-      return true;
-    } catch (...) {
-      return false;
-    }
-  };
-
-  std::vector<double> candidates;
-  for (int k = 0; k <= 8; ++k) candidates.push_back(-0.8 + 0.2 * static_cast<double>(k));
-  if (std::isfinite(rho_seed)) candidates.push_back(nan_preserve(rho_seed, -0.95, 0.95));
-
-  double best_rho = 0.0;
+static RhoProfile estimate_rho_profile(const std::vector<BlockData>& blocks,
+                                       bool include_slope,
+                                       int p,
+                                       int max_iter,
+                                       double tol,
+                                       double rho_seed) {
+  RhoStatsCache cache(blocks, include_slope, true);
+  RhoProfile result;
   double best_loglik = -std::numeric_limits<double>::infinity();
-
-  auto scan_candidates = [&](const std::vector<double>& grid) {
-    for (double rho : grid) {
-      double loglik = NA_REAL;
-      if (!eval_rho(rho, loglik)) continue;
-      if (loglik > best_loglik) {
-        best_loglik = loglik;
-        best_rho = rho;
+  auto objective = [&](double z) {
+    const double rho = std::tanh(z);
+    const double failure = 1e100;
+    const std::vector<BlockStats>* stats = nullptr;
+    if (!cache.get(rho, stats) || stats == nullptr) return failure;
+    FitOut fit = fit_diff_boundary_su0(p, *stats);
+    double loglik = ba_rm_reml_loglik(*stats, fit);
+    try {
+      FitOut interior = fit_diff_em(p, blocks, *stats, max_iter, tol);
+      const double value = ba_rm_reml_loglik(*stats, interior);
+      if (std::isfinite(value) && (!std::isfinite(loglik) || value > loglik + 1e-8)) {
+        fit = std::move(interior);
+        loglik = value;
       }
+    } catch (...) {
+      // The zero subject variance fit remains a candidate.
     }
+    if (!std::isfinite(loglik)) return failure;
+    result.correlations.push_back(rho);
+    result.logliks.push_back(loglik);
+    result.biases.push_back(fit.beta[0]);
+    result.dispersions.push_back(std::sqrt(fit.su2 + fit.se2));
+    result.subject_vars.push_back(fit.su2);
+    result.residual_vars.push_back(fit.se2);
+    if (loglik > best_loglik) {
+      best_loglik = loglik;
+      result.rho = rho;
+    }
+    return -loglik;
   };
 
-  scan_candidates(candidates);
-
-  double half_width = 0.2;
-  for (int pass = 0; pass < 2; ++pass) {
-    const double lo = std::max(-0.95, best_rho - half_width);
-    const double hi = std::min(0.95, best_rho + half_width);
-    std::vector<double> grid;
-    grid.reserve(7);
-    if (hi <= lo) {
-      grid.push_back(lo);
-    } else {
-      for (int k = 0; k <= 6; ++k) {
-        grid.push_back(lo + (hi - lo) * static_cast<double>(k) / 6.0);
-      }
-    }
-    scan_candidates(grid);
-    half_width /= 3.0;
+  const double limit = std::atanh(BA_RM_RHO_BOUND);
+  const double spacing = limit / 8.0;
+  for (int i = -8; i <= 8; ++i) objective(i * spacing);
+  if (std::isfinite(rho_seed)) {
+    objective(std::atanh(nan_preserve(rho_seed, -BA_RM_RHO_BOUND, BA_RM_RHO_BOUND)));
   }
-
-  return nan_preserve(best_rho, -0.95, 0.95);
+  if (!std::isfinite(result.rho)) stop(BA_RM_CONVERGENCE_ERROR);
+  const double center = std::atanh(result.rho);
+  matrixCorr_detail::brent::optimize(objective, std::max(-limit, center - spacing),
+                                    std::min(limit, center + spacing), 1e-5);
+  return result;
 }
 
 struct ProfileThetaEval {
@@ -1072,13 +1068,11 @@ static inline double ba_rm_pos_from_eta(double eta, double floor_val = 1e-12) {
 }
 
 static inline double ba_rm_rho_from_z(double z) {
-  return 0.95 * std::tanh(z);
+  return std::tanh(z);
 }
 
 static inline double ba_rm_z_from_rho(double rho) {
-  double x = rho / 0.95;
-  x = std::max(-0.999999, std::min(0.999999, x));
-  return std::atanh(x);
+  return std::atanh(rho);
 }
 
 static bool ba_rm_eval_profile_theta(const arma::vec& theta_t,
@@ -1259,6 +1253,7 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
     build_subject_blocks(P, subj_idx, m, include_slope, x2_mean, x2_scale);
 
   bool ar1_estimated = false;
+  RhoProfile ar1_profile;
   double rho_used = NA_REAL;
   FitOut fit;
 
@@ -1293,7 +1288,8 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
     FitOut fit_iid = select_best_fit(stats_iid, fit_iid_ptr);
 
     const double rho_mom = estimate_rho_moments(fit_iid, blocks);
-    const double rho_hat = estimate_rho_profile(blocks, include_slope, p, max_iter, tol, rho_mom);
+    ar1_profile = estimate_rho_profile(blocks, include_slope, p, max_iter, tol, rho_mom);
+    const double rho_hat = ar1_profile.rho;
     rho_used = rho_hat;
     ar1_estimated = true;
 
@@ -1405,44 +1401,65 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
     return std::isfinite(out);
   };
 
-  arma::mat H_theta;
-  if (!ba_rm_central_hessian(theta_hat, step, loglik_fn, H_theta)) {
-    stop("Profile-REML CI calculation failed while evaluating the numerical Hessian.");
+  double se_bias = NA_REAL, se_loa_lower = NA_REAL, se_loa_upper = NA_REAL;
+  if (!rho_free || std::abs(rho_used) < BA_RM_RHO_BOUND - 1e-5) {
+    auto infer = [&]() {
+      arma::mat H_theta;
+      if (!ba_rm_central_hessian(theta_hat, step, loglik_fn, H_theta)) {
+        stop("Profile-REML CI calculation failed while evaluating the numerical Hessian.");
+      }
+
+      arma::mat I_theta = -0.5 * (H_theta + H_theta.t());
+      arma::mat Sigma_theta;
+      if (!ba_rm_invert_observed_info(I_theta, Sigma_theta)) {
+        stop("Profile-REML CI calculation failed because the observed information matrix was not invertible.");
+      }
+
+      arma::vec g_mu, g_lower, g_upper;
+      if (!ba_rm_central_gradient(theta_hat, step, mu_fn, g_mu)) {
+        stop("Profile-REML CI calculation failed while evaluating the gradient for the bias.");
+      }
+      if (!ba_rm_central_gradient(theta_hat, step, lower_fn, g_lower)) {
+        stop("Profile-REML CI calculation failed while evaluating the gradient for the lower LoA.");
+      }
+      if (!ba_rm_central_gradient(theta_hat, step, upper_fn, g_upper)) {
+        stop("Profile-REML CI calculation failed while evaluating the gradient for the upper LoA.");
+      }
+
+      const double var_mu_cond = (beta_vcov.n_rows >= 1 ? std::max(0.0, beta_vcov(0, 0)) : 0.0);
+      const double var_lower_cond = var_mu_cond;
+      const double var_upper_cond = var_mu_cond;
+
+      const double var_mu_prof = std::max(0.0, arma::as_scalar(g_mu.t() * Sigma_theta * g_mu));
+      const double var_lower_prof = std::max(0.0, arma::as_scalar(g_lower.t() * Sigma_theta * g_lower));
+      const double var_upper_prof = std::max(0.0, arma::as_scalar(g_upper.t() * Sigma_theta * g_upper));
+
+      const double var_mu0 = var_mu_cond + var_mu_prof;
+      const double var_loa_lower = var_lower_cond + var_lower_prof;
+      const double var_loa_upper = var_upper_cond + var_upper_prof;
+
+      se_bias = std::sqrt(std::max(0.0, var_mu0));
+      se_loa_lower = std::sqrt(std::max(0.0, var_loa_lower));
+      se_loa_upper = std::sqrt(std::max(0.0, var_loa_upper));
+
+    };
+    try {
+      infer();
+    } catch (...) {
+      if (!rho_free) throw;
+    }
   }
 
-  arma::mat I_theta = -0.5 * (H_theta + H_theta.t());
-  arma::mat Sigma_theta;
-  if (!ba_rm_invert_observed_info(I_theta, Sigma_theta)) {
-    stop("Profile-REML CI calculation failed because the observed information matrix was not invertible.");
+  Rcpp::DataFrame profile;
+  if (rho_free) {
+    const NumericVector bias = wrap(ar1_profile.biases);
+    const NumericVector sd = wrap(ar1_profile.dispersions);
+    profile = DataFrame::create(_["rho"] = ar1_profile.correlations, _["loglik"] = ar1_profile.logliks,
+                                _["bias"] = bias, _["lower_limit"] = bias - loa_multiplier * sd,
+                                _["upper_limit"] = bias + loa_multiplier * sd,
+                                _["sigma2_subject"] = ar1_profile.subject_vars,
+                                _["sigma2_resid"] = ar1_profile.residual_vars);
   }
-
-  arma::vec g_mu, g_lower, g_upper;
-  if (!ba_rm_central_gradient(theta_hat, step, mu_fn, g_mu)) {
-    stop("Profile-REML CI calculation failed while evaluating the gradient for the bias.");
-  }
-  if (!ba_rm_central_gradient(theta_hat, step, lower_fn, g_lower)) {
-    stop("Profile-REML CI calculation failed while evaluating the gradient for the lower LoA.");
-  }
-  if (!ba_rm_central_gradient(theta_hat, step, upper_fn, g_upper)) {
-    stop("Profile-REML CI calculation failed while evaluating the gradient for the upper LoA.");
-  }
-
-  const double var_mu_cond = (beta_vcov.n_rows >= 1 ? std::max(0.0, beta_vcov(0, 0)) : 0.0);
-  const double var_lower_cond = var_mu_cond;
-  const double var_upper_cond = var_mu_cond;
-
-  const double var_mu_prof = std::max(0.0, arma::as_scalar(g_mu.t() * Sigma_theta * g_mu));
-  const double var_lower_prof = std::max(0.0, arma::as_scalar(g_lower.t() * Sigma_theta * g_lower));
-  const double var_upper_prof = std::max(0.0, arma::as_scalar(g_upper.t() * Sigma_theta * g_upper));
-
-  const double var_mu0 = var_mu_cond + var_mu_prof;
-  const double var_loa_lower = var_lower_cond + var_lower_prof;
-  const double var_loa_upper = var_upper_cond + var_upper_prof;
-
-  const double se_bias = std::sqrt(std::max(0.0, var_mu0));
-  const double se_loa_lower = std::sqrt(std::max(0.0, var_loa_lower));
-  const double se_loa_upper = std::sqrt(std::max(0.0, var_loa_upper));
-
   const double bias_lwr = mu0 - z * se_bias;
   const double bias_upr = mu0 + z * se_bias;
   const double loa_lower_lwr = loa_lower - z * se_loa_lower;
@@ -1478,6 +1495,7 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
     _["use_ar1"] = use_ar1,
     _["ar1_rho"] = (use_ar1 ? rho_used : NA_REAL),
     _["ar1_estimated"] = (use_ar1 ? ar1_estimated : false),
+    _["ar1_profile"] = profile,
     _["loa_multiplier"] = loa_multiplier,
     _["conf_level"] = conf_level,
     _["converged"] = fit.converged,

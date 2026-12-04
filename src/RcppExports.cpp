@@ -182,6 +182,48 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// mc_car1_whiten_cpp
+Rcpp::List mc_car1_whiten_cpp(arma::mat values, const arma::vec& elapsed, double decay);
+RcppExport SEXP _matrixCorr_mc_car1_whiten_cpp(SEXP valuesSEXP, SEXP elapsedSEXP, SEXP decaySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< arma::mat >::type values(valuesSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type elapsed(elapsedSEXP);
+    Rcpp::traits::input_parameter< double >::type decay(decaySEXP);
+    rcpp_result_gen = Rcpp::wrap(mc_car1_whiten_cpp(values, elapsed, decay));
+    return rcpp_result_gen;
+END_RCPP
+}
+// mc_car1_cache_cpp
+SEXP mc_car1_cache_cpp(const arma::mat& X, const arma::vec& y, Rcpp::IntegerVector subject, Rcpp::IntegerVector series, const arma::vec& elapsed, Rcpp::IntegerMatrix groups);
+RcppExport SEXP _matrixCorr_mc_car1_cache_cpp(SEXP XSEXP, SEXP ySEXP, SEXP subjectSEXP, SEXP seriesSEXP, SEXP elapsedSEXP, SEXP groupsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type subject(subjectSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type series(seriesSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type elapsed(elapsedSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type groups(groupsSEXP);
+    rcpp_result_gen = Rcpp::wrap(mc_car1_cache_cpp(X, y, subject, series, elapsed, groups));
+    return rcpp_result_gen;
+END_RCPP
+}
+// mc_car1_profile_cpp
+Rcpp::List mc_car1_profile_cpp(SEXP cache, const arma::vec& ratios, double decay);
+RcppExport SEXP _matrixCorr_mc_car1_profile_cpp(SEXP cacheSEXP, SEXP ratiosSEXP, SEXP decaySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type cache(cacheSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type ratios(ratiosSEXP);
+    Rcpp::traits::input_parameter< double >::type decay(decaySEXP);
+    rcpp_result_gen = Rcpp::wrap(mc_car1_profile_cpp(cache, ratios, decay));
+    return rcpp_result_gen;
+END_RCPP
+}
 // ccc_glmm_poisson_prepare_blocks_cpp
 Rcpp::List ccc_glmm_poisson_prepare_blocks_cpp(Rcpp::NumericVector y, Rcpp::IntegerVector subject, Rcpp::IntegerVector method_code, int n_subjects);
 RcppExport SEXP _matrixCorr_ccc_glmm_poisson_prepare_blocks_cpp(SEXP ySEXP, SEXP subjectSEXP, SEXP method_codeSEXP, SEXP n_subjectsSEXP) {
@@ -1518,6 +1560,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_ba_rm_slope_scale_cpp", (DL_FUNC) &_matrixCorr_ba_rm_slope_scale_cpp, 1},
     {"_matrixCorr_ba_rm_complete_pairs_cpp", (DL_FUNC) &_matrixCorr_ba_rm_complete_pairs_cpp, 4},
     {"_matrixCorr_bland_altman_repeated_em_ext_cpp", (DL_FUNC) &_matrixCorr_bland_altman_repeated_em_ext_cpp, 13},
+    {"_matrixCorr_mc_car1_whiten_cpp", (DL_FUNC) &_matrixCorr_mc_car1_whiten_cpp, 3},
+    {"_matrixCorr_mc_car1_cache_cpp", (DL_FUNC) &_matrixCorr_mc_car1_cache_cpp, 6},
+    {"_matrixCorr_mc_car1_profile_cpp", (DL_FUNC) &_matrixCorr_mc_car1_profile_cpp, 3},
     {"_matrixCorr_ccc_glmm_poisson_prepare_blocks_cpp", (DL_FUNC) &_matrixCorr_ccc_glmm_poisson_prepare_blocks_cpp, 4},
     {"_matrixCorr_ccc_glmm_poisson_ghq_nll_blocks_cpp", (DL_FUNC) &_matrixCorr_ccc_glmm_poisson_ghq_nll_blocks_cpp, 9},
     {"_matrixCorr_cccUst_rcpp", (DL_FUNC) &_matrixCorr_cccUst_rcpp, 11},

@@ -172,7 +172,10 @@ runs. Default \code{c("none")}.}
 If \code{ar = "ar1"} and \code{ar_rho} is finite, it is treated as fixed.
 If \code{ar = "ar1"} and \code{ar_rho = NA}, \eqn{\rho} is estimated by
 profiling a 1-D objective (REML when available; an approximation otherwise).
-Default \code{NA_real_}.}
+Default \code{NA_real_}. The search uses the Fisher scale over
+\eqn{[-0.99, 0.99]}. The \code{ar1_profile} attribute records the
+sensitivity of the estimate and flags boundary or weakly identified
+profiles, for which Wald intervals are withheld.}
 
 \item{slope}{Character. Optional extra random-effect design \eqn{Z}.
 With \code{"subject"} a single random slope is added (one column in \eqn{Z});
