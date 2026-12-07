@@ -4,6 +4,7 @@
 #include <limits>
 #include <cmath>
 #include <vector>
+#include "centered_crossproducts.h"
 #include "correlation_math.h"
 #include "threshold_triplets.h"
 // [[Rcpp::depends(RcppArmadillo)]]
@@ -13,10 +14,14 @@ using matrixCorr::correlation_math::clamp_corr_na;
 using matrixCorr::correlation_math::fisher_z;
 using matrixCorr::correlation_math::fisher_z_inv;
 
+using matrixCorr_detail::centered_crossproducts::ColumnCenters;
+using matrixCorr_detail::centered_crossproducts::needs_centering;
+
 struct PearsonScaleInfo {
   arma::rowvec mu;
   arma::vec inv_s;
   std::vector<unsigned char> valid;
+  ColumnCenters centers;
 };
 
 inline PearsonScaleInfo compute_pearson_scale_info(const arma::mat& X) {
@@ -27,11 +32,13 @@ inline PearsonScaleInfo compute_pearson_scale_info(const arma::mat& X) {
   PearsonScaleInfo out{
     arma::rowvec(p, arma::fill::zeros),
     arma::vec(p, arma::fill::zeros),
-    std::vector<unsigned char>(static_cast<std::size_t>(p), 0u)
+    std::vector<unsigned char>(static_cast<std::size_t>(p), 0u),
+    ColumnCenters()
   };
 
+  int center = 0;
 #ifdef _OPENMP
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) reduction(|:center)
 #endif
   for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
     const arma::uword uj = static_cast<arma::uword>(j);
@@ -48,10 +55,22 @@ inline PearsonScaleInfo compute_pearson_scale_info(const arma::mat& X) {
     const double mu = sum / n_d;
     const double d = sumsq - n_d * mu * mu;
 
+    center |= needs_centering(mu, d / n_d);
     out.mu[uj] = mu;
     if (d > 0.0 && std::isfinite(d)) {
       out.inv_s[uj] = 1.0 / std::sqrt(d);
       out.valid[static_cast<std::size_t>(uj)] = 1u;
+    }
+  }
+
+  if (center != 0) {
+    out.centers = ColumnCenters(X);
+    // The centered cross-product already includes the mean correction.
+    out.mu.zeros();
+    for (arma::uword j = 0; j < p; ++j) {
+      const double d = out.centers.sum_squares[j];
+      out.valid[j] = d > 0.0 && std::isfinite(d);
+      out.inv_s[j] = out.valid[j] ? 1.0 / std::sqrt(d) : 0.0;
     }
   }
 
@@ -76,25 +95,28 @@ arma::mat pearson_matrix_cpp(SEXP X_) {
   const double* inv_ptr = scale.inv_s.memptr();
   const std::vector<unsigned char>& valid = scale.valid;
 
-  arma::mat R(p, p, arma::fill::zeros);
+  arma::mat R;
 
+  if (scale.centers.active()) {
+    R = scale.centers.crossprod(X, 0, p, 0, p);
+  } else {
 #if defined(ARMA_USE_BLAS)
-{
-  const arma::blas_int N = static_cast<arma::blas_int>(p);
-  const arma::blas_int K = static_cast<arma::blas_int>(n);
-  const double alpha = 1.0;
-  const double beta = 0.0;
-  const char uplo = 'U';
-  const char trans = 'T';
-  arma::blas::syrk<double>(
-    &uplo, &trans, &N, &K,
-    &alpha, X.memptr(), &K,
-    &beta, R.memptr(), &N
-  );
-}
+    R.zeros(p, p);
+    const arma::blas_int N = static_cast<arma::blas_int>(p);
+    const arma::blas_int K = static_cast<arma::blas_int>(n);
+    const double alpha = 1.0;
+    const double beta = 0.0;
+    const char uplo = 'U';
+    const char trans = 'T';
+    arma::blas::syrk<double>(
+      &uplo, &trans, &N, &K,
+      &alpha, X.memptr(), &K,
+      &beta, R.memptr(), &N
+    );
 #else
-R = X.t() * X;
+    R = X.t() * X;
 #endif
+  }
 
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
@@ -155,9 +177,12 @@ Rcpp::List pearson_threshold_triplets_cpp(SEXP X_,
     diag,
     threshold,
     [&](std::size_t j0, std::size_t j1, std::size_t k0, std::size_t k1) -> arma::mat {
-      arma::mat blk =
-        X.cols(static_cast<arma::uword>(j0), static_cast<arma::uword>(j1 - 1u)).t() *
-        X.cols(static_cast<arma::uword>(k0), static_cast<arma::uword>(k1 - 1u));
+      arma::mat blk;
+      if (scale.centers.active()) {
+        blk = scale.centers.crossprod(X, j0, j1, k0, k1);
+      } else {
+        blk = X.cols(j0, j1 - 1u).t() * X.cols(k0, k1 - 1u);
+      }
 
       for (std::size_t r = 0u; r < (j1 - j0); ++r) {
         const std::size_t gj = j0 + r;
@@ -165,17 +190,13 @@ Rcpp::List pearson_threshold_triplets_cpp(SEXP X_,
         if (valid[gj] != 0u) {
           const double mu_j = mu_ptr[gj];
           const double inv_j = inv_ptr[gj];
-          for (std::size_t c = 0u; c < (k1 - k0); ++c) {
+          const std::size_t first = j0 == k0 ? r : 0u;
+          for (std::size_t c = first; c < (k1 - k0); ++c) {
             const std::size_t gk = k0 + c;
             val = NA_REAL;
             if (valid[gk] != 0u) {
-              val = (gj == gk)
-                ? 1.0
-                : clamp_corr_na(
-                    (blk(static_cast<arma::uword>(r), static_cast<arma::uword>(c)) -
-                      n_d * mu_j * mu_ptr[gk]) *
-                      inv_j * inv_ptr[gk]
-                  );
+              const double num = blk(r, c) - n_d * mu_j * mu_ptr[gk];
+              val = gj == gk ? 1.0 : clamp_corr_na(num * inv_j * inv_ptr[gk]);
             }
             blk(static_cast<arma::uword>(r), static_cast<arma::uword>(c)) = val;
           }

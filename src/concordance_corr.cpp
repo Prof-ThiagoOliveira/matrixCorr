@@ -1,12 +1,15 @@
 // Thiago de Paula Oliveira
 #include <RcppArmadillo.h>
 #include <cmath>
+#include "centered_crossproducts.h"
 #include "matrixCorr_detail.h"
 #include "threshold_triplets.h"
 using namespace Rcpp;
 
 // only what we use from matrixCorr_detail
 using namespace matrixCorr_detail;
+using matrixCorr_detail::centered_crossproducts::ColumnCenters;
+using matrixCorr_detail::centered_crossproducts::needs_centering;
 using matrixCorr_detail::moments::col_means_vars_pop;
 using matrixCorr_detail::ccc_bits::ccc_from_stats_via_r;
 using matrixCorr_detail::norm1::qnorm01;
@@ -17,34 +20,64 @@ using matrixCorr_detail::symm::put;
 // [[Rcpp::plugins(openmp)]]
 // [[Rcpp::depends(RcppArmadillo)]]
 
+namespace {
+
+struct CccColumns {
+  arma::vec means;
+  arma::vec vars;
+  ColumnCenters centers;
+
+  explicit CccColumns(const arma::mat& X) {
+    col_means_vars_pop(X, means, vars);
+    for (arma::uword j = 0; j < X.n_cols; ++j) {
+      if (needs_centering(means[j], vars[j])) {
+        centers = ColumnCenters(X);
+        vars = centers.sum_squares / static_cast<double>(X.n_rows);
+        break;
+      }
+    }
+  }
+
+  double mean_difference(const arma::uword j, const arma::uword k) const {
+    return centers.active() ? centers.mean_difference(j, k) : means[j] - means[k];
+  }
+
+  arma::mat covariance(const arma::mat& X) const {
+    const double n = static_cast<double>(X.n_rows);
+    arma::mat cov;
+    if (centers.active()) {
+      cov = centers.crossprod(X, 0, X.n_cols, 0, X.n_cols);
+      cov /= n;
+    } else {
+      cov = X.t() * X;
+      cov /= n;
+      cov -= means * means.t();
+    }
+    return cov;
+  }
+};
+
+} // namespace
+
 // [[Rcpp::export]]
 arma::mat ccc_cpp(const arma::mat& X) {
   const int p = X.n_cols;
   arma::mat result(p, p, arma::fill::eye);
 
-  arma::vec means(p), vars(p);
-  // Precompute means and population variances (identical scaling)
-  col_means_vars_pop(X, means, vars);
-  const double n = static_cast<double>(X.n_rows);
-
-  // Compute all population covariances in one BLAS-backed pass.
-  arma::mat cov = X.t() * X;
-  cov /= n;
-  cov -= means * means.t();
+  const CccColumns columns(X);
+  const arma::mat cov = columns.covariance(X);
 
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
   for (int i = 0; i < p; ++i) {
     for (int j = i + 1; j < p; ++j) {
-      const double mean_x = means[i];
-      const double mean_y = means[j];
-      const double var_x  = vars[i];
-      const double var_y  = vars[j];
+      const double gap = columns.mean_difference(i, j);
+      const double var_x = columns.vars[i];
+      const double var_y = columns.vars[j];
       const double cov_xy = cov(static_cast<arma::uword>(i), static_cast<arma::uword>(j));
 
-      // CCC with identical algebraic order (r -> sxy -> p)
-      const double pij = ccc_from_stats_via_r(mean_x, mean_y, var_x, var_y, cov_xy);
+      const double pij = ccc_from_stats_via_r(gap, 0.0, var_x, var_y, cov_xy);
 
       put(result, i, j, pij);
     }
@@ -62,15 +95,8 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
   arma::mat lwr(p, p, arma::fill::zeros);
   arma::mat upr(p, p, arma::fill::zeros);
 
-  arma::vec means(p), vars(p);
-  // Precompute means and population variances
-  col_means_vars_pop(X, means, vars);
-  const double n_d = static_cast<double>(n);
-
-  // Compute all population covariances in one BLAS-backed pass.
-  arma::mat cov = X.t() * X;
-  cov /= n_d;
-  cov -= means * means.t();
+  const CccColumns columns(X);
+  const arma::mat cov = columns.covariance(X);
 
   const double alpha  = 1.0 - conf_level;
   const double zcrit  = qnorm01(1.0 - alpha / 2.0);
@@ -80,16 +106,16 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
 #endif
   for (int i = 0; i < p; ++i) {
     for (int j = i + 1; j < p; ++j) {
-      const double mean_x = means[i], mean_y = means[j];
-      const double var_x  = vars[i],  var_y  = vars[j];
+      const double gap = columns.mean_difference(i, j);
+      const double var_x = columns.vars[i], var_y = columns.vars[j];
       const double cov_xy = cov(static_cast<arma::uword>(i), static_cast<arma::uword>(j));
 
       // CCC estimate
-      const double p_val = ccc_from_stats_via_r(mean_x, mean_y, var_x, var_y, cov_xy);
+      const double p_val = ccc_from_stats_via_r(gap, 0.0, var_x, var_y, cov_xy);
 
       // components for delta-method SE
       const double r   = cov_xy / std::sqrt(var_x * var_y);
-      const double u   = (mean_y - mean_x) / std::pow(var_x * var_y, 0.25);
+      const double u   = -gap / std::pow(var_x * var_y, 0.25);
       const double sep = se_delta(r, p_val, u, n);                 // SE on p
       const double set = sep / (1.0 - p_val * p_val);              // SE on Fisher z
 
@@ -141,9 +167,7 @@ Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X,
   const arma::uword n = static_cast<arma::uword>(X.n_rows);
   const double n_d = static_cast<double>(n);
 
-  arma::vec means(X.n_cols, arma::fill::zeros);
-  arma::vec vars(X.n_cols, arma::fill::zeros);
-  col_means_vars_pop(X, means, vars);
+  const CccColumns columns(X);
 
   const auto trip = matrixCorr_detail::threshold_triplets::collect_upper_triplets(
     p,
@@ -151,16 +175,20 @@ Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X,
     diag,
     threshold,
     [&](std::size_t j0, std::size_t j1, std::size_t k0, std::size_t k1) -> arma::mat {
-      arma::mat blk = X.cols(static_cast<arma::uword>(j0), static_cast<arma::uword>(j1 - 1u)).t() *
-        X.cols(static_cast<arma::uword>(k0), static_cast<arma::uword>(k1 - 1u));
-
-      const arma::rowvec mu_j = means.subvec(static_cast<arma::uword>(j0), static_cast<arma::uword>(j1 - 1u)).t();
-      const arma::rowvec mu_k = means.subvec(static_cast<arma::uword>(k0), static_cast<arma::uword>(k1 - 1u)).t();
-      blk -= n_d * (mu_j.t() * mu_k);
+      arma::mat blk;
+      if (columns.centers.active()) {
+        blk = columns.centers.crossprod(X, j0, j1, k0, k1);
+      } else {
+        blk = X.cols(j0, j1 - 1u).t() * X.cols(k0, k1 - 1u);
+        const auto mu_j = columns.means.subvec(j0, j1 - 1u);
+        const auto mu_k = columns.means.subvec(k0, k1 - 1u);
+        blk -= n_d * (mu_j * mu_k.t());
+      }
 
       for (std::size_t r = 0u; r < (j1 - j0); ++r) {
         const arma::uword gj = static_cast<arma::uword>(j0 + r);
-        for (std::size_t c = 0u; c < (k1 - k0); ++c) {
+        const std::size_t first = j0 == k0 ? r : 0u;
+        for (std::size_t c = first; c < (k1 - k0); ++c) {
           const arma::uword gk = static_cast<arma::uword>(k0 + c);
           double val = NA_REAL;
           if (gj == gk) {
@@ -171,10 +199,10 @@ Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X,
               static_cast<arma::uword>(c)
             ) / n_d;
             val = ccc_from_stats_via_r(
-              means[gj],
-              means[gk],
-              vars[gj],
-              vars[gk],
+              columns.mean_difference(gj, gk),
+              0.0,
+              columns.vars[gj],
+              columns.vars[gk],
               cov_xy
             );
           }
