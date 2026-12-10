@@ -503,6 +503,15 @@ When \code{ar="ar1"} and \code{ar_rho = NA}, \eqn{\rho} is estimated by
 profiling the REML log-likelihood at \eqn{(\hat\beta,\hat G,\hat\sigma_E^2)}.
 With very few visits per subject, \eqn{\rho} can be weakly identified; consider
 sensitivity checks over a plausible range.
+
+Failure to estimate the requested residual covariance structure produces an
+informative error. Any decision to fit a simpler statistical model must be
+made explicitly by the analyst. Convergence failure does not constitute
+statistical evidence supporting residual independence. Independent residuals
+can be requested with \code{ar = "none"}. Omitting \code{time} with that
+default still uses the U-statistic estimator. Requesting \code{ar = "ar1"}
+or \code{ar = "car1"} without the repeated measurements needed to identify
+that structure is an error.
 }
 \section{Notes on stability and performance}{
 

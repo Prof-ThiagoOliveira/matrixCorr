@@ -1,5 +1,17 @@
 # matrixCorr 0.13.1
 
+## Breaking changes
+
+* Model-based repeated-measures estimators (`ba_rm()`, `ccc_rm_reml()`,
+  `icc_rm_reml()`, `agreement_rm_avg()`, and `agreement_rm_visit()`) no
+  longer substitute a simpler residual covariance structure after estimation
+  failure. Failure to fit a requested AR(1) or CAR(1) model now produces an
+  informative error, leaving model simplification to the analyst. Existing
+  numerical estimation strategies, including an independent-residual fit used
+  only to initialise AR(1) estimation, are retained. Analyses previously
+  completed under an automatically simplified model may now terminate with
+  an error.
+
 ## New features
 
 * Discrete AR(1) estimation searches from -0.99 to 0.99 on the Fisher scale.

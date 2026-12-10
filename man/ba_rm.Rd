@@ -462,12 +462,11 @@ within contiguous blocks, used only as a seed; and
 profiled REML log-likelihood.
 }
 
-In the exported \code{ba_rm()} wrapper, if an AR(1) fit for a given analysed pair
-fails specifically because the backend EM/GLS routine did not converge to
-admissible finite variance-component estimates, the wrapper retries that pair
-with iid residuals. If the iid refit succeeds, the final reported residual
-model for that pair is \code{"iid"} and a warning is issued. Other AR(1) failures
-are not simplified and are propagated as errors.
+Failure to estimate the requested residual covariance structure produces an
+informative error. Any decision to fit a simpler statistical model must be
+made explicitly by the analyst. Convergence failure does not constitute
+statistical evidence supporting residual independence. Independent residuals
+can be requested with \code{use_ar1 = FALSE} or \code{ar = "none"}.
 }
 
 \subsection{Internal centring and scaling for the proportional-bias slope}{
@@ -587,8 +586,9 @@ for the EM routine and records a warning string in the backend output. The
 exported wrapper does not otherwise modify the final estimates.
 
 If the EM/GLS routine fails to reach admissible finite variance-component
-estimates, the backend throws an explicit convergence error rather than
-returning fallback estimates.
+estimates, the backend throws an explicit convergence error. The exported
+wrapper reports that failure and does not refit a different residual
+covariance structure.
 }
 }
 \examples{

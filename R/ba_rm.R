@@ -270,12 +270,11 @@
 #'   profiled REML log-likelihood.
 #' }
 #'
-#' In the exported `ba_rm()` wrapper, if an AR(1) fit for a given analysed pair
-#' fails specifically because the backend EM/GLS routine did not converge to
-#' admissible finite variance-component estimates, the wrapper retries that pair
-#' with iid residuals. If the iid refit succeeds, the final reported residual
-#' model for that pair is `"iid"` and a warning is issued. Other AR(1) failures
-#' are not simplified and are propagated as errors.
+#' Failure to estimate the requested residual covariance structure produces an
+#' informative error. Any decision to fit a simpler statistical model must be
+#' made explicitly by the analyst. Convergence failure does not constitute
+#' statistical evidence supporting residual independence. Independent residuals
+#' can be requested with `use_ar1 = FALSE` or `ar = "none"`.
 #' }
 #'
 #' \subsection{Internal centring and scaling for the proportional-bias slope}{
@@ -395,8 +394,9 @@
 #' exported wrapper does not otherwise modify the final estimates.
 #'
 #' If the EM/GLS routine fails to reach admissible finite variance-component
-#' estimates, the backend throws an explicit convergence error rather than
-#' returning fallback estimates.
+#' estimates, the backend throws an explicit convergence error. The exported
+#' wrapper reports that failure and does not refit a different residual
+#' covariance structure.
 #' }
 #'
 #' @examples
@@ -662,7 +662,8 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       loa_multiplier = loa_multiplier, conf_level = conf_level, n_threads = n_threads,
       include_slope = include_slope,
       use_ar1 = use_ar1, ar1_rho = ar1_rho, max_iter = max_iter, tol = tol,
-      elapsed = elapsed_values[idx], decay = decay
+      elapsed = elapsed_values[idx], decay = decay,
+      pair_label = paste("methods", paste(mlev, collapse = " and "))
     )
     attr(res1, "conf.level") <- conf_level
     return(res1)
@@ -713,7 +714,6 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     storage.mode(z) <- "logical"
     z
   } else NULL
-  ar1_simplified_pairs <- character()
   if (use_ar1 && is.na(ar1_rho)) {
     ar1_profiles <- matrix(list(NULL), mm, mm, dimnames = dimnames(bias))
   }
@@ -748,7 +748,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     pair_t <- t_valid[idx_pair]
     pair_m12 <- as.integer(method_code[idx_pair] == k) + 1L
 
-    pair_label <- paste(lev_j, lev_k, sep = "-")
+    pair_label <- paste("methods", lev_j, "and", lev_k)
     fit_info <- tryCatch(
       .fit_ba_rm_pair_model(
         response = pair_y, subject = pair_s, method12 = pair_m12, time = pair_t,
@@ -765,7 +765,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       n_pair <- .count_ba_rm_complete_pairs(pair_y, pair_s, pair_m12, pair_t)
       n_mat[j,k] <- n_mat[k,j] <- n_pair
       if (n_pair >= 2L) {
-        .mc_abort_condition(fit_info)
+        .mc_rethrow_fit_error(fit_info)
       }
       bias[j,k]      <- bias[k,j]      <- NA_real_
       sd_loa[j,k]    <- sd_loa[k,j]    <- NA_real_
@@ -864,9 +864,6 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       }
       ar1_rho_mat[j,k] <- ar1_rho_mat[k,j] <- ar1_rho_used
       ar1_estimated[j,k] <- ar1_estimated[k,j] <- if (identical(fit_info$residual_model, "ar1")) isTRUE(fit$ar1_estimated) else NA
-      if (isTRUE(fit_info$ar1_simplified)) {
-        ar1_simplified_pairs <- c(ar1_simplified_pairs, pair_label)
-      }
     }
 
     if (!is.null(slope_mat)) {
@@ -916,9 +913,6 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   if (use_ar1 && is.na(ar1_rho)) ba_repeated$ar1_profile <- ar1_profiles
   ba_repeated <- structure(ba_repeated, class = c("ba_repeated_matrix","list"))
   attr(ba_repeated, "conf.level") <- conf_level
-  if (length(ar1_simplified_pairs)) {
-    .warn_ba_rm_ar1_fallback(ar1_simplified_pairs)
-  }
   ba_repeated
 }
 
@@ -931,27 +925,6 @@ ba_rm <- function(data = NULL, response, subject, method, time,
 }
 
 
-.ba_rm_is_ar1_convergence_failure <- function(cnd) {
-  grepl(
-    "failed to converge to admissible finite variance-component estimates",
-    conditionMessage(cnd),
-    fixed = TRUE
-  )
-}
-
-.warn_ba_rm_ar1_fallback <- function(pair_labels = NULL) {
-  where <- if (length(pair_labels)) {
-    sprintf(" for pair(s): %s", paste(unique(pair_labels), collapse = ", "))
-  } else {
-    " for this fit"
-  }
-
-  cli::cli_warn(
-    "Requested AR(1) residual structure could not be fit{where}; using iid residuals instead."
-  )
-}
-
-
 .fit_ba_rm_pair_model <- function(response, subject, method12, time,
                                   n_threads,
                                   include_slope, use_ar1, ar1_rho,
@@ -959,7 +932,8 @@ ba_rm <- function(data = NULL, response, subject, method, time,
                                   pair_label = NULL, elapsed = NULL, decay = NA_real_) {
   if (!is.null(elapsed)) {
     return(.mc_car1_ba(response, subject, method12, time, elapsed, decay,
-                       include_slope, max_iter, tol, conf_level, loa_multiplier))
+                       include_slope, max_iter, tol, conf_level, loa_multiplier,
+                       pair_label = pair_label))
   }
   run_backend <- function(use_ar1_fit, ar1_rho_fit = NA_real_) {
     bland_altman_repeated_em_ext_cpp(
@@ -975,9 +949,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   if (!isTRUE(use_ar1)) {
     return(list(
       fit = run_backend(FALSE),
-      residual_model = "iid",
-      ar1_simplified = FALSE,
-      ar1_simplification_reason = NA_character_
+      residual_model = "iid"
     ))
   }
 
@@ -985,49 +957,35 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     run_backend(TRUE, ar1_rho),
     error = identity
   )
-  if (!inherits(fit_ar1, "error")) {
-    if (isTRUE(fit_ar1$ar1_estimated)) {
-      fit_ar1$ar1_profile <- .mc_ar1_profile_summary(
-        fit_ar1$ar1_profile, fit_ar1$ar1_rho, c(-0.99, 0.99), conf_level
-      )
-      status <- fit_ar1$ar1_profile$status
-      fields <- c("bias_lwr", "bias_upr", "loa_lower_lwr", "loa_lower_upr",
-                  "loa_upper_lwr", "loa_upper_upr")
-      if (status != "ok") {
-        where <- if (is.null(pair_label)) "" else paste(" for", pair_label)
-        cli::cli_warn("Discrete AR(1) profile{where}: {status}.")
-        fit_ar1[fields] <- rep(list(NA_real_), length(fields))
-      }
-      fit_ar1$ar1_profile$inference <- if (all(is.finite(unlist(fit_ar1[fields])))) {
-        "available"
-      } else "unavailable"
+  if (inherits(fit_ar1, "error")) {
+    .mc_abort_covariance(
+      structure = "AR(1)",
+      estimator = "ba_rm",
+      reason = conditionMessage(fit_ar1),
+      pair = pair_label,
+      parent = fit_ar1
+    )
+  }
+
+  if (isTRUE(fit_ar1$ar1_estimated)) {
+    fit_ar1$ar1_profile <- .mc_ar1_profile_summary(
+      fit_ar1$ar1_profile, fit_ar1$ar1_rho, c(-0.99, 0.99), conf_level
+    )
+    status <- fit_ar1$ar1_profile$status
+    fields <- c("bias_lwr", "bias_upr", "loa_lower_lwr", "loa_lower_upr",
+                "loa_upper_lwr", "loa_upper_upr")
+    if (status != "ok") {
+      where <- if (is.null(pair_label)) "" else paste(" for", pair_label)
+      cli::cli_warn("Discrete AR(1) profile{where}: {status}.")
+      fit_ar1[fields] <- rep(list(NA_real_), length(fields))
     }
-    return(list(
-      fit = fit_ar1,
-      residual_model = "ar1",
-      ar1_simplified = FALSE,
-      ar1_simplification_reason = NA_character_
-    ))
+    fit_ar1$ar1_profile$inference <- if (all(is.finite(unlist(fit_ar1[fields])))) {
+      "available"
+    } else "unavailable"
   }
-
-  if (!.ba_rm_is_ar1_convergence_failure(fit_ar1)) {
-    .mc_abort_condition(fit_ar1)
-  }
-
-  fit_iid <- tryCatch(
-    run_backend(FALSE),
-    error = identity
-  )
-  if (inherits(fit_iid, "error")) {
-    .mc_abort_condition(fit_iid)
-  }
-
   list(
-    fit = fit_iid,
-    residual_model = "iid",
-    ar1_simplified = TRUE,
-    ar1_simplification_reason = "ar1_fit_failed_then_iid_succeeded",
-    pair_label = pair_label
+    fit = fit_ar1,
+    residual_model = "ar1"
   )
 }
 
@@ -1036,14 +994,16 @@ ba_rm <- function(data = NULL, response, subject, method, time,
 #' @keywords internal
 .ba_rep_two_methods <- function(response, subject, method12, time,
                                 loa_multiplier, conf_level, n_threads, include_slope,
-                                use_ar1, ar1_rho, max_iter, tol, elapsed = NULL, decay = NA_real_) {
+                                use_ar1, ar1_rho, max_iter, tol, elapsed = NULL, decay = NA_real_,
+                                pair_label = NULL) {
   fit_info <- tryCatch(
     .fit_ba_rm_pair_model(
       response = response, subject = subject, method12 = method12, time = time,
       n_threads = n_threads,
       include_slope = include_slope, use_ar1 = use_ar1, ar1_rho = ar1_rho,
       max_iter = max_iter, tol = tol, conf_level = conf_level,
-      loa_multiplier = loa_multiplier, elapsed = elapsed, decay = decay
+      loa_multiplier = loa_multiplier, pair_label = pair_label,
+      elapsed = elapsed, decay = decay
     ),
     error = identity
   )
@@ -1055,7 +1015,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
         n_pairs = n_pairs
       )
     }
-    .mc_abort_condition(fit_info)
+    .mc_rethrow_fit_error(fit_info)
   }
   fit <- fit_info$fit
   n_pairs <- as.integer(fit$n_pairs)
@@ -1112,9 +1072,6 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   if (isTRUE(fit$ar1_estimated)) ba_repeated$ar1_profile <- fit$ar1_profile
   ba_repeated <- structure(ba_repeated, class = c("ba_repeated","list"))
   attr(ba_repeated, "conf.level") <- conf_level
-  if (isTRUE(fit_info$ar1_simplified)) {
-    .warn_ba_rm_ar1_fallback()
-  }
   ba_repeated
 }
 

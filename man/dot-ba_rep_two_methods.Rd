@@ -18,7 +18,8 @@
   max_iter,
   tol,
   elapsed = NULL,
-  decay = NA_real_
+  decay = NA_real_,
+  pair_label = NULL
 )
 }
 \description{

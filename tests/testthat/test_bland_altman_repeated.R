@@ -203,63 +203,32 @@ test_that("Two-method BA estimates positive AR(1) dependence on short panels", {
   expect_equal(as.numeric(fit$critical.diff) / 1.96, sqrt(sig_s^2 + sig_e^2), tolerance = 0.08)
 })
 
-test_that("AR(1) requests simplify to iid with a warning when needed for some pairs", {
-  set.seed(123)
-  S <- 40L
-  Tm <- 50L
-  methods <- c("A", "B", "C")
-  rho <- 0.4
-
-  ar1_sim <- function(n, rho, sd = 1) {
-    z <- rnorm(n)
-    e <- numeric(n)
-    e[1] <- z[1] * sd
-    if (n > 1) for (t in 2:n) e[t] <- rho * e[t - 1] + sqrt(1 - rho^2) * z[t] * sd
-    e
-  }
-
-  subj <- rep(seq_len(S), each = Tm)
-  time <- rep(seq_len(Tm), times = S)
-  mu_s <- rnorm(S, 50, 7)
-  trend <- rep(seq_len(Tm) - mean(seq_len(Tm)), times = S) * 0.8
-  true <- mu_s[subj] + trend
-  bias <- c(A = 0, B = 1.5, C = -0.5)
-  prop <- c(A = 0.00, B = 0.00, C = 0.10)
-
-  make_method <- function(meth, sd = 3) {
-    e <- unlist(lapply(split(seq_along(time), subj),
-                       function(ix) ar1_sim(length(ix), rho, sd)))
-    y <- true * (1 + prop[meth]) + bias[meth] + e
-    data.frame(y = y, subject = subj, method = meth, time = time,
-               check.names = FALSE)
-  }
-
-  dat <- do.call(rbind, lapply(methods, make_method))
-  dat$method <- factor(dat$method, levels = methods)
-
- fit <- ba_rm(
-     response = dat$y, subject = dat$subject, method = dat$method, time = dat$time,
-    include_slope = FALSE, use_ar1 = TRUE, ar1_rho = rho)
-
-
-  expect_s3_class(fit, "ba_repeated_matrix")
-  simplified <- fit$residual_model == "iid"
-  expect_true(all(is.na(fit$ar1_rho_pair[simplified])))
-
-  sm <- summary(fit)
-  expect_true(all(c("residual_model", "ar1_rho") %in% names(sm)))
-})
-
-test_that("AR(1) fallback warning text is explicit", {
-  expect_warning(
-    matrixCorr:::.warn_ba_rm_ar1_fallback(),
-    "Requested AR\\(1\\) residual structure could not be fit for this fit; using iid residuals instead\\."
+test_that("a failed AR(1) Bland-Altman fit does not refit independent residuals", {
+  dat <- expand.grid(subject = 1:4, time = 1:3, method = c("A", "B", "C"),
+                     KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)
+  dat$y <- seq_len(nrow(dat))
+  dat$method <- factor(dat$method, levels = c("A", "B", "C"))
+  calls <- logical()
+  testthat::local_mocked_bindings(
+    bland_altman_repeated_em_ext_cpp = function(use_ar1, ...) {
+      calls <<- c(calls, isTRUE(use_ar1))
+      stop("variance-component estimation failed to converge", call. = FALSE)
+    },
+    .package = "matrixCorr"
   )
 
-  expect_warning(
-    matrixCorr:::.warn_ba_rm_ar1_fallback(c("A-B", "B-C", "A-B")),
-    "Requested AR\\(1\\) residual structure could not be fit for pair\\(s\\): A-B, B-C; using iid residuals instead\\."
+  expect_error(
+    ba_rm(dat, "y", "subject", "method", "time", use_ar1 = TRUE, ar1_rho = 0.4, verbose = FALSE),
+    "methods A and B",
+    class = "matrixCorr_covariance_error"
   )
+  expect_error(
+    ba_rm(dat, "y", "subject", "method", "time", use_ar1 = TRUE, ar1_rho = 0.4, verbose = TRUE),
+    "variance-component estimation failed to converge",
+    class = "matrixCorr_covariance_error"
+  )
+  expect_true(all(calls))
+  expect_length(calls, 2L)
 })
 
 test_that("Edge case: constant difference gives zero sd_loa and degenerate LoA", {

@@ -39,6 +39,45 @@ abort_internal <- function(message, ...,
   )
 }
 
+#' Abort when a requested residual covariance structure cannot be estimated
+#' @keywords internal
+#' @noRd
+.mc_abort_covariance <- function(structure,
+                                 estimator,
+                                 reason,
+                                 pair = NULL,
+                                 parent = NULL) {
+  pair_txt <- if (is.null(pair) || !length(pair) || !nzchar(pair[[1L]])) {
+    "this fit"
+  } else {
+    paste(unique(as.character(pair)), collapse = ", ")
+  }
+  cli::cli_abort(
+    c(
+      paste(
+        "The requested {.val {structure}} residual structure could not be fitted",
+        "for {.val {pair_txt}} in {.fn {estimator}} because {.val {reason}}."
+      ),
+      "i" = paste(
+        "Review the model specification, data structure, and convergence settings.",
+        "A simpler residual structure may be requested explicitly if scientifically justified."
+      )
+    ),
+    parent = parent,
+    class = c("matrixCorr_covariance_error", "matrixCorr_error")
+  )
+}
+
+#' Rethrow a covariance-structure error, otherwise use the historical handler
+#' @keywords internal
+#' @noRd
+.mc_rethrow_fit_error <- function(cnd) {
+  if (inherits(cnd, "matrixCorr_covariance_error")) {
+    rlang::cnd_signal(cnd)
+  }
+  .mc_abort_condition(cnd)
+}
+
 #' Abort with a standardised argument error
 #' @keywords internal
 abort_bad_arg <- function(arg,

@@ -265,10 +265,13 @@ static std::vector<PrecompGen>
         P.Ueff = std::move(Ubase);
       }
 
-      // Cinv (AR1 or I), independent of se
+      // Cinv (AR1 or I), independent of se. Identity is the requested
+      // independent-residual model, not a substitute for a failed AR(1) fit.
       P.Cinv.zeros(n_i, n_i);
       if (use_ar1 && nt_full > 0) {
         make_Cinv_by_method(P.tim_ord, P.met_ord, nm_full, ar1_rho, P.Cinv);
+      } else if (use_ar1) {
+        Rcpp::stop("The requested AR(1) residual structure cannot be estimated because the time dimension is empty.");
       } else {
         P.Cinv.eye(n_i, n_i);
       }
@@ -394,7 +397,9 @@ Rcpp::List ccc_vc_cpp(
   }
   if (!has_time) {
     nt = 0;
-    use_ar1 = false;
+    if (use_ar1) {
+      Rcpp::stop("The requested AR(1) residual structure cannot be estimated because no time index was supplied.");
+    }
   }
 
   arma::mat X(Xr.begin(), Xr.nrow(), Xr.ncol(), true);
@@ -449,7 +454,7 @@ Rcpp::List ccc_vc_cpp(
   if (use_ar1) {
     if (!std::isfinite(ar1_rho)) stop("ar1_rho is NA/NaN.");
     if (std::fabs(ar1_rho) >= 0.999) stop("ar1_rho must be in (-0.999,0.999).");
-    if (nt == 0) warning("use_ar1=TRUE but nt==0; AR(1) will be ignored.");
+    if (nt == 0) stop("The requested AR(1) residual structure cannot be estimated because the time dimension is empty.");
   }
 
   // subject indexing

@@ -142,6 +142,11 @@ the residual correlation at elapsed distance \eqn{d} is
 \eqn{\lambda} is the decay rate. Different methods have independent
 residuals. Times must be distinct within each subject and method.
 Visit identity still determines shared visit effects.
+Failure to estimate the requested residual covariance structure produces an
+informative error. Any decision to fit a simpler statistical model must be
+made explicitly by the analyst. Convergence failure does not constitute
+statistical evidence supporting residual independence. Independent residuals
+can be requested with \code{ar = "none"}.
 The fixed means are computed by GLS
 at the final fitted covariance. The fit uses all supplied readings,
 including subjects who contribute no comparison. Omit rows for unobserved

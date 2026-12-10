@@ -910,10 +910,22 @@ test_that("AR(1) recommendation distinguishes IID from positive serial correlati
   expect_gt(sm_ar1$ar1_rho_lag1[1], 0.1)
 })
 
-test_that("AR(1) fallback message aligns with ba_rm wording", {
-  expect_message(
-    matrixCorr:::inform_ccc_rm_ar1_fallback(pair_label = "A vs B", .verbose = TRUE),
-    "Requested AR\\(1\\) residual structure could not be fit for pair\\(s\\): A vs B; using iid residuals instead\\."
+test_that("requested AR(1) concordance is not replaced when a pair lacks repeated times", {
+  dat <- data.frame(
+    y = rnorm(12),
+    id = factor(rep(1:6, each = 2)),
+    method = factor(rep(c("A", "B"), 6)),
+    time = factor(rep("visit1", 12))
+  )
+  expect_error(
+    ccc_rm_reml(dat, "y", "id", method = "method", time = "time", ar = "ar1", verbose = FALSE),
+    "not identifiable",
+    class = "matrixCorr_covariance_error"
+  )
+  expect_error(
+    ccc_rm_reml(dat, "y", "id", method = "method", time = "time", ar = "ar1", verbose = TRUE),
+    "methods A and B",
+    class = "matrixCorr_covariance_error"
   )
 })
 

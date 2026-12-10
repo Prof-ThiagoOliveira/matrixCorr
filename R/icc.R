@@ -879,6 +879,12 @@ print.summary.icc_overall <- function(x,
 #' With very few visits per subject, \eqn{\rho} can be weakly identified; consider
 #' sensitivity checks over a plausible range.
 #'
+#' Failure to estimate the requested residual covariance structure produces an
+#' informative error. Any decision to fit a simpler statistical model must be
+#' made explicitly by the analyst. Convergence failure does not constitute
+#' statistical evidence supporting residual independence. Independent residuals
+#' can be requested with \code{ar = "none"}.
+#'
 #' @section Notes on stability and performance:
 #' All per-subject solves are \eqn{r\times r} with
 #' \eqn{r = 1 + n_m + n_t + q_Z}, so cost scales with the number of subjects and

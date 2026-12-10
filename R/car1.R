@@ -32,7 +32,9 @@
 }
 
 .mc_car1_blocks <- function(X, y, subject, series, elapsed, groups, decay,
-                             max_iter, tol, inference = FALSE) {
+                             max_iter, tol, inference = FALSE,
+                             estimator = "continuous-time repeated measures",
+                             pair = NULL) {
   max_iter <- check_scalar_int_pos(max_iter, arg = "max_iter")
   check_scalar_nonneg(tol, arg = "tol", strict = TRUE)
   if (any(!is.finite(elapsed))) abort_bad_arg("elapsed", message = "must be finite for retained readings.")
@@ -74,7 +76,14 @@
   })
   opt <- candidates[[which.min(vapply(candidates, `[[`, numeric(1L), "value"))]]
   fit <- evaluate(opt$par)
-  if (!length(fit)) cli::cli_abort("Continuous-time Gaussian ML fitting failed.")
+  if (!length(fit)) {
+    .mc_abort_covariance(
+      structure = "CAR(1)",
+      estimator = estimator,
+      reason = "the Gaussian maximum-likelihood objective could not be evaluated",
+      pair = pair
+    )
+  }
   score <- vapply(seq_along(opt$par), function(i) {
     left <- right <- opt$par
     left[i] <- max(lower[i], left[i] - 1e-5)
@@ -86,6 +95,14 @@
   }, 0.0)
   score_norm <- max(abs(score))
   converged <- opt$convergence == 0L && score_norm <= max(2e-5, tol)
+  if (!isTRUE(converged)) {
+    .mc_abort_covariance(
+      structure = "CAR(1)",
+      estimator = estimator,
+      reason = "Gaussian maximum-likelihood optimisation did not converge",
+      pair = pair
+    )
+  }
   rate <- if (estimated) exp(opt$par[k + 1L] - log(unit)) else decay
   variances <- c(expm1(opt$par[seq_len(k)]) * fit$sigma2_error, fit$sigma2_error)
   fit$beta <- as.numeric(fit$beta)
@@ -112,7 +129,7 @@
     fit$inference$score_norm <- score_norm
     fit$inference$boundary <- boundary
   }
-  if (weak || !converged) {
+  if (weak) {
     cli::cli_warn("Continuous-time Gaussian ML fit status: {status}.")
   }
   fit
@@ -153,11 +170,13 @@
 }
 
 .mc_car1_joint <- function(X, y, subject, method, time, elapsed, decay, include_method,
-                           include_time, max_iter, tol, ci) {
+                           include_time, max_iter, tol, ci,
+                           estimator = "ccc_rm_reml", pair = NULL) {
   groups <- cbind(subject = rep(1L, length(y)),
                   subject_method = if (include_method) method,
                   subject_time = if (include_time) time)
-  fit <- .mc_car1_blocks(X, y, subject, method, elapsed, groups, decay, max_iter, tol, ci)
+  fit <- .mc_car1_blocks(X, y, subject, method, elapsed, groups, decay, max_iter, tol, ci,
+                         estimator = estimator, pair = pair)
   active <- c(1L, if (include_method) 2L, if (include_time) 3L, 4L)
   v <- numeric(4L)
   v[active] <- fit$variances
@@ -253,7 +272,8 @@
 }
 
 .mc_car1_ba <- function(response, subject, method, time, elapsed, decay,
-                        include_slope, max_iter, tol, conf_level, multiplier) {
+                        include_slope, max_iter, tol, conf_level, multiplier,
+                        pair_label = NULL) {
   key <- paste(subject, time, sep = ":")
   if (anyDuplicated(data.frame(key, method))) {
     cli::cli_abort("Duplicate subject-method-visit rows are not supported for continuous-time Bland-Altman.")
@@ -279,7 +299,8 @@
              if (include_slope) (pair_mean - mean(pair_mean)) / mean_scale)
   group <- matrix(1L, length(first), 1L)
   fit <- .mc_car1_blocks(X, differences, subject[first], group[, 1L], u, group,
-                         decay, max_iter, tol, inference = TRUE)
+                         decay, max_iter, tol, inference = TRUE,
+                         estimator = "ba_rm", pair = pair_label)
   bias <- fit$beta[1L]
   sd <- sqrt(sum(fit$variances))
   endpoints <- bias + c(-1, 0, 1) * multiplier * sd

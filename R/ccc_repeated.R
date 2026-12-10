@@ -761,6 +761,15 @@ ccc_rm_ustat <- function(data,
 #' With very few visits per subject, \eqn{\rho} can be weakly identified; consider
 #' sensitivity checks over a plausible range.
 #'
+#' Failure to estimate the requested residual covariance structure produces an
+#' informative error. Any decision to fit a simpler statistical model must be
+#' made explicitly by the analyst. Convergence failure does not constitute
+#' statistical evidence supporting residual independence. Independent residuals
+#' can be requested with \code{ar = "none"}. Omitting \code{time} with that
+#' default still uses the U-statistic estimator. Requesting \code{ar = "ar1"}
+#' or \code{ar = "car1"} without the repeated measurements needed to identify
+#' that structure is an error.
+#'
 #' @section Notes on stability and performance:
 #' All per-subject solves are \eqn{\,r\times r} with \eqn{r=1+nm+nt+q_Z}, so cost
 #' scales with the number of subjects and the fixed-effects dimension rather
@@ -1265,6 +1274,13 @@ ccc_rm_reml <- function(data, response, subject,
   }
 
   if (is.null(time)) {
+    if (identical(ar, "ar1")) {
+      .mc_abort_covariance(
+        structure = "AR(1)",
+        estimator = "ccc_rm_reml",
+        reason = "no time index was supplied, so the autocorrelation is not identifiable"
+      )
+    }
     return(.ccc_rm_reml_no_time_fallback(
       df = df,
       response = response,
@@ -1800,24 +1816,6 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
 }
 
 #' @keywords internal
-inform_ccc_rm_ar1_fallback <- function(pair_label = NULL,
-                                       .verbose = getOption("matrixCorr.verbose", TRUE)) {
-  where <- if (length(pair_label)) {
-    sprintf(" for pair(s): %s", pair_label)
-  } else {
-    " for this fit"
-  }
-
-  inform_if_verbose(
-    sprintf(
-      "Requested AR(1) residual structure could not be fit%s; using iid residuals instead.",
-      where
-    ),
-    .verbose = .verbose
-  )
-}
-
-#' @keywords internal
 recommend_ar1_from_refit <- function(ans_iid, Xr, yr, subject, method_int, time_int, Laux, Z,
                                      max_iter = 100, tol = 1e-6, conf_level = 0.95,
                                      ci_mode_int,
@@ -2124,6 +2122,13 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   }
 
   if (is.null(time) && identical(out_class, "ccc_rm_reml")) {
+    if (identical(ar, "ar1")) {
+      .mc_abort_covariance(
+        structure = "AR(1)",
+        estimator = vc_engine_name,
+        reason = "no time index was supplied, so the autocorrelation is not identifiable"
+      )
+    }
     return(.ccc_rm_reml_no_time_fallback(
       df = df,
       response = response,
@@ -2172,7 +2177,6 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   ar1_pairs_mat    <- matrix(NA_integer_, Lm, Lm, dimnames = list(method_levels, method_levels))
   ar1_pval_mat     <- matrix(NA_real_,    Lm, Lm, dimnames = list(method_levels, method_levels))
   ar1_reco_mat     <- matrix(NA,          Lm, Lm, dimnames = list(method_levels, method_levels))
-  ar_used_mat      <- matrix(FALSE,       Lm, Lm, dimnames = list(method_levels, method_levels))
 
   for (i in 1:(Lm - 1L)) {
     for (j in (i + 1L):Lm) {
@@ -2307,15 +2311,15 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
           any(vapply(split(time_int, subj_int),
                      function(v) length(unique(v)) >= 2L, logical(1)))
       }
-      use_ar1_eff <- identical(ar, "ar1") && isTRUE(has_ar1_info)
-      ar_used_mat[i, j] <- ar_used_mat[j, i] <- isTRUE(use_ar1_eff)
-      # (Optional) message once if AR1 requested but not usable:
-      if (identical(ar, "ar1") && !use_ar1_eff) {
-        inform_ccc_rm_ar1_fallback(
-          pair_label = sprintf("%s vs %s", m1, m2),
-          .verbose = verbose
+      if (identical(ar, "ar1") && !isTRUE(has_ar1_info)) {
+        .mc_abort_covariance(
+          structure = "AR(1)",
+          estimator = if (isTRUE(return_pair_fit)) "agreement_rm" else vc_engine_name,
+          reason = "no subject has two or more distinct time points, so the autocorrelation is not identifiable",
+          pair = sprintf("methods %s and %s", m1, m2)
         )
       }
+      use_ar1_eff <- identical(ar, "ar1")
 
       Zp <- if (!identical(slope, "custom")) Laux$Z else {
         if (is.null(slope_Z)) NULL else as.matrix(slope_Z)[idx, , drop = FALSE]
@@ -2343,17 +2347,33 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         inc_subj_time_eff   <- if (is.null(inc_pair)) (Laux$nt > 0) else inc_pair$subj_time
 
         rho_used <- if (use_ar1_eff && is.na(ar_rho)) {
-          er <- estimate_rho(
-            Xp, y_sub, subj_int, method_int, time_int, Laux, Zp,
-            max_iter = max_iter, tol = tol, conf_level = conf_level,
-            ci_mode_int = ci_mode_int,
-            include_subj_method = inc_subj_method_eff,
-            include_subj_time   = inc_subj_time_eff,
-            sb_zero_tol = sb_zero_tol,
-            eval_single_visit = eval_single_visit,
-            time_weights = time_weights_kappa,
-            metric_mode = metric_mode
+          er <- tryCatch(
+            estimate_rho(
+              Xp, y_sub, subj_int, method_int, time_int, Laux, Zp,
+              max_iter = max_iter, tol = tol, conf_level = conf_level,
+              ci_mode_int = ci_mode_int,
+              include_subj_method = inc_subj_method_eff,
+              include_subj_time   = inc_subj_time_eff,
+              sb_zero_tol = sb_zero_tol,
+              eval_single_visit = eval_single_visit,
+              time_weights = time_weights_kappa,
+              metric_mode = metric_mode
+            ),
+            error = identity
           )
+          if (inherits(er, "error") || !is.finite(er$rho)) {
+            .mc_abort_covariance(
+              structure = "AR(1)",
+              estimator = if (isTRUE(return_pair_fit)) "agreement_rm" else vc_engine_name,
+              reason = if (inherits(er, "error")) {
+                conditionMessage(er)
+              } else {
+                "the autocorrelation estimate was not finite"
+              },
+              pair = sprintf("methods %s and %s", m1, m2),
+              parent = if (inherits(er, "error")) er else NULL
+            )
+          }
           er$profile$inference <- if (!ci) "not requested" else if (er$profile$status != "ok") {
             "unavailable"
           } else "conditional on estimated rho"
@@ -2372,7 +2392,9 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
           }
           value <- .mc_car1_joint(Xp, y_sub, subj_int, method_int, visit_pair, elapsed_pair,
                                   decay, inc_subj_method_eff, inc_subj_time_eff && has_time_levels,
-                                  max_iter, tol, ci)
+                                  max_iter, tol, ci,
+                                  estimator = if (isTRUE(return_pair_fit)) "agreement_rm" else vc_engine_name,
+                                  pair = sprintf("methods %s and %s", m1, m2))
           if (!return_pair_fit) value <- .mc_car1_legacy_ccc(
             value, Xp, subj_int, method_int, visit_pair, elapsed_pair, Laux,
             time_weights_kappa, eval_single_visit, ci, conf_level, ci_mode_int, sb_zero_tol
@@ -2394,6 +2416,15 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
             need_reml_loglik = FALSE
           ),
           error = function(e) {
+            if (isTRUE(use_ar1_eff)) {
+              .mc_abort_covariance(
+                structure = "AR(1)",
+                estimator = if (isTRUE(return_pair_fit)) "agreement_rm" else vc_engine_name,
+                reason = conditionMessage(e),
+                pair = sprintf("methods %s and %s", m1, m2),
+                parent = e
+              )
+            }
             if (return_pair_fit) {
               cli::cli_abort("Could not fit the joint repeated-measures model.", parent = e)
             }
@@ -2476,9 +2507,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
 
   residual_model_eff <- if (car1) {
     "car1"
-  } else if (!identical(ar, "ar1")) {
-    "iid"
-  } else if (any(ar_used_mat, na.rm = TRUE)) {
+  } else if (identical(ar, "ar1")) {
     "ar1"
   } else {
     "iid"

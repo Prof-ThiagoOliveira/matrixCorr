@@ -290,7 +290,10 @@ elapsed-time column, for example `elapsed = "minutes"`. The visit column
 still determines which readings match. This option is available in
 `ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()`.
 Supply a positive `decay` to fix it, or leave it at `NA_real_` to estimate
-it by Gaussian maximum likelihood.
+it by Gaussian maximum likelihood. Failure to estimate a requested AR(1) or
+CAR(1) residual structure produces an informative error. A simpler residual
+structure, including independent residuals (`ar = "none"`), must be requested
+explicitly.
 
 Agreement and reliability methods use the same general inspection
 pattern, but they target different quantities. The package includes
