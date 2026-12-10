@@ -362,6 +362,16 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
         anyDuplicated(names(defaults))) {
     abort_bad_arg("defaults", message = "must be a named list of estimator arguments.")
   }
+  blocked <- intersect(names(defaults), c("data", "group1", "group2"))
+  if (length(blocked)) {
+    abort_bad_arg(
+      "defaults",
+      message = paste0(
+        "{.arg ", blocked[[1L]],
+        "} is supplied by the workflow from {.arg data} and {.arg vars}."
+      )
+    )
+  }
   known <- unique(unlist(lapply(.mc_workflow_registry(), .mc_estimator_formals), use.names = FALSE))
   unknown <- setdiff(names(defaults), known)
   if (length(unknown)) {
@@ -382,10 +392,14 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     return(NULL)
   }
   if (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
-        abs(seed - round(seed)) > 0) {
-    abort_bad_arg("seed", message = "must be a single finite integer, or NULL.")
+        abs(seed - round(seed)) > 0 ||
+        seed > .Machine$integer.max || seed < -.Machine$integer.max) {
+    abort_bad_arg(
+      "seed",
+      message = "must be a single finite integer in the 32-bit range, or NULL."
+    )
   }
-  as.integer(seed)
+  as.integer(round(seed))
 }
 
 #' @noRd
@@ -748,10 +762,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' @noRd
 .mc_cached_groups <- function(cache, data, data_name, cols) {
-  key <- paste(c(if (is.na(data_name)) "data" else data_name, cols), collapse = "\r")
-  if (!nzchar(key)) {
-    key <- "data"
-  }
+  key <- .mc_cache_key(c(if (is.na(data_name)) "data" else data_name, cols))
   # The cache key must differ for different dataset objects that share a name
   # only within one fit_methods() call, where names are unique.
   if (is.null(cache[[key]])) {
@@ -801,10 +812,27 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 #' @noRd
 .mc_group_factor <- function(v) {
   if (is.factor(v)) {
-    observed <- intersect(levels(v), as.character(v))
+    observed <- intersect(levels(v), unique(as.character(v)))
     return(factor(as.character(v), levels = observed))
   }
+  # as.character() rounds doubles, so distinct values can become one group.
+  if (is.numeric(v) && !inherits(v, c("Date", "POSIXt", "difftime"))) {
+    u <- unique(v)
+    labels <- make.unique(vapply(u, .mc_value_label, character(1)), sep = " #")
+    return(factor(match(v, u), levels = seq_along(u), labels = labels))
+  }
   factor(as.character(v), levels = unique(as.character(v)))
+}
+
+#' Length-prefixed parts cannot collide when a name contains the separator.
+#' @noRd
+.mc_cache_key <- function(parts) {
+  parts <- as.character(parts)
+  parts[is.na(parts)] <- "NA"
+  if (!length(parts)) {
+    return("0:")
+  }
+  paste(sprintf("%d:%s", nchar(parts), parts), collapse = "\037")
 }
 
 #' @noRd
@@ -932,7 +960,13 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' @noRd
 .mc_value_token <- function(v) {
-  paste0(paste(class(v), collapse = "/"), "=", .mc_value_label(v))
+  body <- if (is.numeric(v) && length(v) == 1L &&
+                !inherits(v, c("Date", "POSIXt", "difftime"))) {
+    sprintf("%a", v)
+  } else {
+    .mc_value_label(v)
+  }
+  paste0(paste(class(v), collapse = "/"), "=", body)
 }
 
 #' @noRd
@@ -995,7 +1029,22 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' @noRd
 .mc_run_task <- function(task, data, seed, on_error, cache = NULL) {
-  prepared <- .mc_prepare_task(task, data, cache)
+  prepared <- tryCatch(
+    .mc_prepare_task(task, data, cache),
+    error = function(e) e
+  )
+  if (inherits(prepared, "error")) {
+    task$status <- "failed"
+    task$error <- conditionMessage(prepared)
+    task$rows <- NULL
+    if (identical(on_error, "stop")) {
+      .mc_task_abort(task, prepared)
+    }
+    return(list(
+      task = task,
+      fit = structure(list(message = conditionMessage(prepared)), class = "matrixCorr_failed_fit")
+    ))
+  }
   task <- prepared$task
   if (!is.null(seed) && is.null(task$args$seed)) {
     set.seed(.mc_task_seed(seed, task$task_id))
@@ -1050,6 +1099,13 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     }
   }
 
+  if (!is.null(task$method_col) && task$method_col %in% names(sliced)) {
+    lev <- .mc_column(sliced, task$method_col)
+    if (!is.factor(lev)) {
+      lev <- factor(lev)
+    }
+    task$method_levels <- levels(droplevels(lev))
+  }
   entry_role <- .mc_workflow_registry()[[task$estimator]]$role
   call <- .mc_build_call(task, sliced, entry_role, vars, cache)
   task$call_label <- call$label
@@ -1169,7 +1225,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   if (is.null(cache) || is.null(group_id) || !.mc_share_preparation()) {
     return(.mc_select_cols(sliced, vars))
   }
-  key <- paste(c(group_id, vars), collapse = "\r")
+  key <- .mc_cache_key(c(group_id, vars))
   if (identical(cache$frame_key, key)) {
     cache$frame_reuse <- cache$frame_reuse + 1L
     return(cache$frame)
@@ -1186,7 +1242,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 #' @noRd
 .mc_structural_facts <- function(cache, data, dataset_key) {
   token <- if (is.na(dataset_key)) "data" else dataset_key
-  key <- paste0("facts\r", token)
+  key <- paste0("facts\037", .mc_cache_key(token))
   if (!is.null(cache[[key]])) {
     return(cache[[key]])
   }
@@ -1323,7 +1379,10 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' @noRd
 .mc_collect_spec <- function(objects, keys, spec) {
-  if (length(objects) == 1L) {
+  group_cols <- setdiff(names(keys), c("task_id", "grouping", "group", "status"))
+  # One observed group is still a grouped fit. Only a scheme with no grouping
+  # columns is the native object.
+  if (length(objects) == 1L && !length(group_cols)) {
     return(objects[[1L]])
   }
   names(objects) <- .mc_fit_names(keys)
@@ -1725,6 +1784,8 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     row <- comp[i, , drop = FALSE]
     item1 <- if ("item1" %in% names(row) && !is.na(row$item1)) {
       as.character(row$item1)
+    } else if (length(task$method_levels) >= 2L) {
+      task$method_levels[[1L]]
     } else if (length(task$vars)) {
       task$vars[[1L]]
     } else {
@@ -1732,6 +1793,8 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     }
     item2 <- if ("item2" %in% names(row) && !is.na(row$item2)) {
       as.character(row$item2)
+    } else if (length(task$method_levels) >= 2L) {
+      task$method_levels[[2L]]
     } else if (length(task$vars) >= 2L) {
       task$vars[[2L]]
     } else {
@@ -1863,10 +1926,19 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   }
   if (is.factor(template)) {
     levels <- unique(unlist(lapply(values, function(v) {
-      if (is.factor(v)) levels(v) else character()
+      if (is.factor(v)) {
+        return(levels(v))
+      }
+      if (is.null(v)) {
+        return(character())
+      }
+      as.character(v[!is.na(v)])
     }), use.names = FALSE))
     chars <- unlist(lapply(values, function(v) {
-      if (is.factor(v)) as.character(v) else rep(NA_character_, length(v))
+      if (is.null(v)) {
+        return(character())
+      }
+      as.character(v)
     }), use.names = FALSE)
     return(factor(chars, levels = levels))
   }
@@ -1892,18 +1964,17 @@ plot.matrixCorr_fitset <- function(x,
                                    type = c("native", "estimates"),
                                    ...) {
   type <- match.arg(type)
-  if (is.null(name)) {
-    tasks <- .mc_select_tasks(
-      x,
-      estimator = estimator,
-      domain = domain,
-      dataset = dataset,
-      grouping = grouping
-    )
-    name <- unique(vapply(tasks, `[[`, "", "specification"))
-  }
-  if (!is.character(name) || length(name) != 1L) {
-    abort_bad_arg("name", message = "must name one specification.")
+  tasks <- .mc_select_tasks(
+    x,
+    name = name,
+    estimator = estimator,
+    domain = domain,
+    dataset = dataset,
+    grouping = grouping
+  )
+  name <- unique(vapply(tasks, `[[`, "", "specification"))
+  if (length(name) != 1L) {
+    abort_bad_arg("name", message = "must identify one specification. The selectors disagree.")
   }
   if (identical(type, "native")) {
     fit <- extract_fit(x, name = name, grouping = grouping, group = group)
@@ -1923,6 +1994,9 @@ plot.matrixCorr_fitset <- function(x,
     dataset = dataset,
     grouping = grouping
   )
+  if ("selected" %in% names(table)) {
+    table <- table[!table$selected %in% FALSE, , drop = FALSE]
+  }
   if (!is.null(group)) {
     for (nm in names(group)) {
       if (!nm %in% names(table)) {

@@ -32,6 +32,11 @@
 #' \code{estimate()} returns the primary estimate in its natural shape: a
 #' dense matrix-like result returns a plain numeric matrix, an edge-list
 #' result returns a data frame, and a scalar result returns a numeric value.
+#' A Bland-Altman result returns one row per pair with the historical columns
+#' \code{n_obs}, \code{bias}, \code{sd_loa}, \code{loa_low}, \code{loa_up},
+#' \code{width} and \code{loa_multiplier}, plus \code{loa_lower} and
+#' \code{loa_upper} for the same unrounded limits. Repeated-measures fits also
+#' keep variance components when the fitted object stores them.
 #' A matrixCorr sparse result returns the original S4 \code{Matrix} object
 #' unchanged, including its class and stored entries. An ordinary \code{Matrix}
 #' object without matrixCorr sparse metadata keeps the previous default method.
@@ -341,8 +346,17 @@ estimate.partial_corr <- function(x, ...) {
 #' @export
 estimate.ba <- function(x, ...) {
   comp <- .mc_ba_components(x)
-  keep <- intersect(c("item1", "item2", "bias", "loa_lower", "loa_upper"), names(comp))
-  comp[, keep, drop = FALSE]
+  keep <- intersect(
+    c(
+      "item1", "item2", "n_obs", "bias", "sd_loa", "loa_low", "loa_up",
+      "width", "loa_multiplier", "loa_lower", "loa_upper",
+      "sigma2_subject", "sigma2_resid", "residual_model", "ar1_rho"
+    ),
+    names(comp)
+  )
+  out <- comp[, keep, drop = FALSE]
+  rownames(out) <- NULL
+  out
 }
 
 #' @rdname estimate
@@ -1238,10 +1252,17 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     }
     .mc_num1(lines[[nm]])
   }
-  data.frame(
+  multiplier <- .mc_num1(x[["loa_multiplier", exact = TRUE]])
+  critical <- .mc_num1(x[["critical.diff", exact = TRUE]])
+  out <- data.frame(
     bias = bias,
+    sd_loa = if (is.finite(multiplier) && multiplier != 0) critical / multiplier else NA_real_,
+    loa_low = lower,
+    loa_up = upper,
     loa_lower = lower,
     loa_upper = upper,
+    width = upper - lower,
+    loa_multiplier = multiplier,
     bias_lwr = pull("mean.diff.ci.lower"),
     bias_upr = pull("mean.diff.ci.upper"),
     lo_lwr = pull("lower.limit.ci.lower"),
@@ -1251,6 +1272,14 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     n_obs = .mc_num1(x[["based.on", exact = TRUE]]),
     stringsAsFactors = FALSE
   )
+  if (!is.null(x[["sigma2_subject", exact = TRUE]]) && length(x[["sigma2_subject", exact = TRUE]]) == 1L) {
+    out$sigma2_subject <- .mc_num1(x[["sigma2_subject", exact = TRUE]])
+    out$sigma2_resid <- .mc_num1(x[["sigma2_resid", exact = TRUE]])
+    model <- x[["residual_model", exact = TRUE]]
+    out$residual_model <- if (length(model) == 1L) as.character(model) else NA_character_
+    out$ar1_rho <- .mc_num1(x[["ar1_rho", exact = TRUE]])
+  }
+  out
 }
 
 #' @noRd
@@ -1280,12 +1309,20 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   for (i in seq_len(m - 1L)) {
     for (j in (i + 1L):m) {
       k <- k + 1L
+      lo <- cell(lower, i, j)
+      up <- cell(upper, i, j)
+      multiplier <- .mc_num1(x[["loa_multiplier", exact = TRUE]])
       rows[[k]] <- data.frame(
         item1 = methods[[i]],
         item2 = methods[[j]],
         bias = cell(bias, i, j),
-        loa_lower = cell(lower, i, j),
-        loa_upper = cell(upper, i, j),
+        sd_loa = cell(x[["sd_loa", exact = TRUE]], i, j),
+        loa_low = lo,
+        loa_up = up,
+        loa_lower = lo,
+        loa_upper = up,
+        width = up - lo,
+        loa_multiplier = multiplier,
         bias_lwr = cell(x[["mean_ci_low", exact = TRUE]], i, j),
         bias_upr = cell(x[["mean_ci_high", exact = TRUE]], i, j),
         lo_lwr = cell(x[["loa_lower_ci_low", exact = TRUE]], i, j),
@@ -1295,6 +1332,20 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
         n_obs = cell(x[["n", exact = TRUE]], i, j),
         stringsAsFactors = FALSE
       )
+      if (!is.null(x[["sigma2_subject", exact = TRUE]])) {
+        rows[[k]]$sigma2_subject <- cell(x[["sigma2_subject", exact = TRUE]], i, j)
+        rows[[k]]$sigma2_resid <- cell(x[["sigma2_resid", exact = TRUE]], i, j)
+        rows[[k]]$residual_model <- if (is.null(x[["residual_model", exact = TRUE]])) {
+          NA_character_
+        } else {
+          as.character(x[["residual_model", exact = TRUE]][i, j])
+        }
+        rho <- x[["ar1_rho", exact = TRUE]]
+        if (is.null(rho)) {
+          rho <- x[["ar1_rho_pair", exact = TRUE]]
+        }
+        rows[[k]]$ar1_rho <- cell(rho, i, j)
+      }
     }
   }
   do.call(rbind, rows)

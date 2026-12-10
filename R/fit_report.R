@@ -87,14 +87,45 @@
 #' which can include the diagonal and is not a count of unique pairs.
 #' @noRd
 .mc_reported_pairs <- function(fit) {
+  if (inherits(fit, "corr_edge_list") || inherits(fit, "sparseMatrix")) {
+    return(.mc_unique_offdiag_pairs(fit))
+  }
+  if (is.matrix(fit) && nrow(fit) == ncol(fit) && ncol(fit) > 1L) {
+    return(.mc_offdiag_pairs(ncol(fit)))
+  }
+  NA_real_
+}
+
+#' Unique unordered off-diagonal pairs. Stored entries can include the diagonal
+#' and both triangles, so they are not a pair count.
+#' @noRd
+.mc_unique_offdiag_pairs <- function(fit) {
+  if (inherits(fit, "corr_edge_list")) {
+    i <- if ("row" %in% names(fit)) fit$row else fit[[1L]]
+    j <- if ("col" %in% names(fit)) fit$col else fit[[2L]]
+  } else {
+    trip <- Matrix::summary(fit)
+    i <- trip$i
+    j <- trip$j
+  }
+  off <- !is.na(i) & !is.na(j) & i != j
+  if (!any(off)) {
+    return(0)
+  }
+  length(unique(paste(
+    pmin(as.character(i[off]), as.character(j[off])),
+    pmax(as.character(i[off]), as.character(j[off])),
+    sep = "\037"
+  )))
+}
+
+#' @noRd
+.mc_stored_entries <- function(fit) {
   if (inherits(fit, "corr_edge_list")) {
     return(as.numeric(nrow(fit)))
   }
   if (inherits(fit, "sparseMatrix")) {
     return(as.numeric(Matrix::nnzero(fit)))
-  }
-  if (is.matrix(fit) && nrow(fit) == ncol(fit) && ncol(fit) > 1L) {
-    return(.mc_offdiag_pairs(ncol(fit)))
   }
   NA_real_
 }
@@ -514,6 +545,7 @@ summary.matrixCorr_fitset <- function(object,
     label = .mc_estimator_label(task$estimator),
     variables = p,
     pairs = n,
+    stored = .mc_stored_entries(fit),
     output = output,
     threshold = if (is.numeric(threshold) && length(threshold) == 1L) threshold else NA_real_,
     has_ci = has_ci,
@@ -905,7 +937,12 @@ print.summary.matrixCorr_fitset <- function(x, ..., digits = NULL) {
 #' @noRd
 .mc_overview_text <- function(item, digits = 4L) {
   pair_word <- if (identical(item$output, "sparse") || identical(item$output, "edge list") || identical(item$output, "edge_list")) {
-    "stored entries"
+    stored <- item$stored
+    if (is.finite(stored)) {
+      sprintf("off-diagonal pairs (%d stored entries)", stored)
+    } else {
+      "off-diagonal pairs"
+    }
   } else {
     "off-diagonal pairs"
   }
@@ -1037,13 +1074,32 @@ tidy.matrixCorr_fitset <- function(x,
   }), use.names = FALSE)
   out <- .mc_stack_frames(pieces)
   if (!nrow(out)) {
+    failed <- Filter(function(task) identical(task$status, "failed"), tasks)
+    if (length(failed)) {
+      abort_bad_arg(
+        "name",
+        message = paste0(
+          "no successful estimate matches this selection. ",
+          failed[[1L]]$specification, ": ", failed[[1L]]$error
+        )
+      )
+    }
     abort_bad_arg("name", message = "no successful estimate matches this selection.")
   }
+  failed <- Filter(function(task) identical(task$status, "failed"), tasks)
+  if (length(failed)) {
+    cli::cli_warn(c(
+      "{length(failed)} failed task(s) are omitted from this table.",
+      "x" = "{failed[[1L]]$specification}: {failed[[1L]]$error}",
+      "i" = "summary(fits, type = \"diagnostics\") identifies them."
+    ))
+  }
   if (!is.null(max_rows)) {
-    if (!is.numeric(max_rows) || length(max_rows) != 1L || max_rows < 1) {
-      abort_bad_arg("max_rows", message = "must be a single positive number.")
+    if (!is.numeric(max_rows) || length(max_rows) != 1L || !is.finite(max_rows) ||
+          max_rows < 1 || abs(max_rows - round(max_rows)) > 1e-8) {
+      abort_bad_arg("max_rows", message = "must be a single positive whole number.")
     }
-    max_rows <- as.integer(max_rows)
+    max_rows <- as.integer(round(max_rows))
     if (nrow(out) > max_rows) {
       omitted <- nrow(out) - max_rows
       out <- out[seq_len(max_rows), , drop = FALSE]
@@ -1239,7 +1295,18 @@ ci.matrixCorr_fitset <- function(x,
   specs <- intersect(names(x), specs)
   out <- lapply(specs, function(nm) {
     mine <- Filter(function(task) identical(task$specification, nm), tasks)
-    .mc_extract_tasks(x[[nm]], mine, extract)
+    tryCatch(
+      .mc_extract_tasks(x[[nm]], mine, extract),
+      matrixCorr_workflow_error = function(e) {
+        if (length(specs) == 1L) {
+          stop(e)
+        }
+        structure(
+          list(message = conditionMessage(e)),
+          class = "matrixCorr_failed_fit"
+        )
+      }
+    )
   })
   names(out) <- specs
   if (filtered && length(out) == 1L) {
@@ -1250,9 +1317,27 @@ ci.matrixCorr_fitset <- function(x,
 
 #' @noRd
 .mc_extract_tasks <- function(spec_fit, tasks, extract) {
+  failed <- Filter(function(task) identical(task$status, "failed"), tasks)
   successful <- Filter(function(task) identical(task$status, "success"), tasks)
   if (!length(successful)) {
+    if (length(failed)) {
+      cli::cli_abort(
+        c(
+          "This estimation task failed.",
+          setNames(vapply(failed, function(task) {
+            paste0(task$specification, " (", task$group_label, "): ", task$error)
+          }, character(1)), rep("x", length(failed)))
+        ),
+        class = "matrixCorr_workflow_error"
+      )
+    }
     return(NULL)
+  }
+  if (length(failed)) {
+    cli::cli_warn(c(
+      "{length(failed)} failed task(s) are omitted from this extraction.",
+      "i" = "summary(fits, type = \"diagnostics\") identifies them."
+    ))
   }
   if (!inherits(spec_fit, "matrixCorr_grouped_fit") && length(successful) == 1L) {
     return(extract(spec_fit))

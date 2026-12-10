@@ -269,6 +269,11 @@ stored level, recompute the original object with the desired level.}
 \code{estimate()} returns the primary estimate in its natural shape: a
 dense matrix-like result returns a plain numeric matrix, an edge-list
 result returns a data frame, and a scalar result returns a numeric value.
+A Bland-Altman result returns one row per pair with the historical columns
+\code{n_obs}, \code{bias}, \code{sd_loa}, \code{loa_low}, \code{loa_up},
+\code{width} and \code{loa_multiplier}, plus \code{loa_lower} and
+\code{loa_upper} for the same unrounded limits. Repeated-measures fits also
+keep variance components when the fitted object stores them.
 A matrixCorr sparse result returns the original S4 \code{Matrix} object
 unchanged, including its class and stored entries. An ordinary \code{Matrix}
 object without matrixCorr sparse metadata keeps the previous default method.

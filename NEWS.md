@@ -20,10 +20,20 @@
 
 ## New features
 
-* `estimate()` on a Bland-Altman fit returns the bias and both limits of
-  agreement at the native precision. Workflow summaries print four decimal
-  places, keep grouping identifiers in their own format, and point warnings
-  at `summary(fits, type = "diagnostics")`.
+* `estimate()` on a Bland-Altman fit returns the historical columns
+  (`n_obs`, `bias`, `sd_loa`, `loa_low`, `loa_up`, `width`,
+  `loa_multiplier`) at the native precision, together with `loa_lower` and
+  `loa_upper` for the same limits. It no longer rounds through `summary()`.
+  Workflow summaries print four decimal places, keep grouping identifiers in
+  their own format, and point warnings at
+  `summary(fits, type = "diagnostics")`.
+
+* Grouping no longer merges distinct numeric values that share a printed
+  form, and a character grouping value is not replaced by a missing value
+  when another dataset stores the same column as a factor. A specification
+  with one observed group stays grouped. Preparation failures and failed
+  tasks remain visible when `on_error = "continue"`. Shared preparation
+  keys cannot collide through a delimiter inside a name.
 
 * Automatic measurement selection now uses the same columns for every
   grouping scheme of a specification. A numeric column that stratifies one
