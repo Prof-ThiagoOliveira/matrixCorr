@@ -89,6 +89,17 @@
 #' matrix method. To call the matrix method on a two-column object, pass that
 #' object and leave `vars` unset.
 #'
+#' ## Preparation
+#'
+#' Within one call, group membership indices are built once for each dataset
+#' and grouping specification. An ungrouped task uses the original data object
+#' rather than a copy of every row. Measurement columns selected for the same
+#' group are materialised once and reused by later estimators in that call.
+#' Each estimator still applies its own validation, missing-data rule, and
+#' numerical method. Set `options(matrixCorr.share_preparation = FALSE)` to
+#' run every task from its own copy. The fitted objects do not retain the
+#' temporary data.
+#'
 #' ## What this does not do
 #'
 #' A single correlation, or one estimator split by a single column, may be
@@ -101,7 +112,9 @@
 #' @return A `matrixCorr_fitset`. Each specification is either the original
 #'   estimator object or, when that specification has more than one task, a
 #'   `matrixCorr_grouped_fit`. Provenance is stored on the object and printed
-#'   by [summary()]. [tidy()] stacks the estimates. [estimate()] and [ci()]
+#'   by [summary()]. The default summary reports estimates.
+#'   `summary(fits, type = "design")` reports the resolved specifications.
+#'   [tidy()] returns the rectangular estimates. [estimate()] and [ci()]
 #'   return the native extractions. [plot()] dispatches to the native plot
 #'   unless `type = "estimates"`.
 #'
@@ -145,13 +158,18 @@ fit_methods <- function(data,
     workflow_schemes <- list(ungrouped = character())
   }
 
+  cache <- new.env(parent = emptyenv())
+  cache$next_id <- 0L
+  cache$frame_build <- 0L
+  cache$frame_reuse <- 0L
   tasks <- .mc_expand_tasks(
     specs = specs,
     registry = registry,
     vars = vars,
     design = design,
     workflow_schemes = workflow_schemes,
-    defaults = defaults
+    defaults = defaults,
+    cache = cache
   )
 
   rng <- .mc_rng_capture(seed)
@@ -172,7 +190,8 @@ fit_methods <- function(data,
         task = task,
         data = registry$objects[[task$dataset_key]],
         seed = seed,
-        on_error = on_error
+        on_error = on_error,
+        cache = cache
       )
       tasks[[idx[[j]]]] <- outcome$task
       objects[[j]] <- outcome$fit
@@ -180,6 +199,8 @@ fit_methods <- function(data,
     keys <- .mc_task_key_frame(tasks[idx])
     fits[[nm]] <- .mc_collect_spec(objects, keys, specs[[nm]])
   }
+  cache$frame <- NULL
+  cache$frame_key <- NULL
 
   .mc_report_warnings(tasks)
 
@@ -363,8 +384,12 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 }
 
 #' @noRd
-.mc_expand_tasks <- function(specs, registry, vars, design, workflow_schemes, defaults) {
-  cache <- new.env(parent = emptyenv())
+.mc_expand_tasks <- function(specs, registry, vars, design, workflow_schemes, defaults,
+                            cache = NULL) {
+  if (is.null(cache)) {
+    cache <- new.env(parent = emptyenv())
+    cache$next_id <- 0L
+  }
   tasks <- list()
   for (nm in names(specs)) {
     spec <- specs[[nm]]
@@ -380,6 +405,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     .mc_check_columns_exist(data, unlist(schemes, use.names = FALSE), "group_by")
     for (scheme in names(schemes)) {
       cols <- schemes[[scheme]]
+      .mc_structural_facts(cache, data, data_name)
       measurements <- .mc_resolve_measurements(
         spec = spec,
         entry = entry,
@@ -388,7 +414,9 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
         workflow_vars = vars,
         group_cols = cols,
         data = data,
-        args = resolved_args$args
+        args = resolved_args$args,
+        cache = cache,
+        dataset_key = data_name
       )
       groups <- .mc_cached_groups(cache, data, data_name, cols)
       interface <- .mc_ba_interface(
@@ -547,7 +575,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 #' and do not contradict a more specific selection.
 #' @noRd
 .mc_resolve_measurements <- function(spec, entry, method_design, workflow_design,
-                                     workflow_vars, group_cols, data, args) {
+                                     workflow_vars, group_cols, data, args,
+                                     cache = NULL, dataset_key = NA_character_) {
   role <- entry$role
   if (role %in% c("repeated_wide", "repeated_long")) {
     chosen <- .mc_choose_response(
@@ -619,7 +648,14 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       group_cols,
       unlist(.mc_merge_design(method_design, workflow_design), use.names = FALSE)
     ))
-    chosen <- .mc_auto_vars(data, protected)
+    chosen <- if (is.null(cache)) {
+      .mc_auto_vars(data, protected)
+    } else {
+      setdiff(
+        .mc_structural_facts(cache, data, dataset_key)$numeric_columns,
+        protected
+      )
+    }
     if (length(chosen) < 2L) {
       abort_bad_arg(
         "vars",
@@ -708,7 +744,12 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   # The cache key must differ for different dataset objects that share a name
   # only within one fit_methods() call, where names are unique.
   if (is.null(cache[[key]])) {
-    cache[[key]] <- .mc_group_rows(data, cols)
+    groups <- .mc_group_rows(data, cols)
+    for (i in seq_along(groups)) {
+      cache$next_id <- cache$next_id + 1L
+      groups[[i]]$id <- cache$next_id
+    }
+    cache[[key]] <- groups
   }
   cache[[key]]
 }
@@ -873,7 +914,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     status = "pending",
     warnings = character(),
     error = NA_character_,
-    n_input = length(group$rows)
+    n_input = length(group$rows),
+    group_id = group$id
   )
 }
 
@@ -941,8 +983,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 # ---------------------------------------------------------------------------
 
 #' @noRd
-.mc_run_task <- function(task, data, seed, on_error) {
-  prepared <- .mc_prepare_task(task, data)
+.mc_run_task <- function(task, data, seed, on_error, cache = NULL) {
+  prepared <- .mc_prepare_task(task, data, cache)
   task <- prepared$task
   if (!is.null(seed) && is.null(task$args$seed)) {
     set.seed(.mc_task_seed(seed, task$task_id))
@@ -981,7 +1023,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' Fill automatic variables on the group-specific rows and build the call.
 #' @noRd
-.mc_prepare_task <- function(task, data) {
+.mc_prepare_task <- function(task, data, cache = NULL) {
   sliced <- .mc_slice_rows(data, task$rows)
   warnings <- character()
   vars <- task$vars
@@ -998,16 +1040,16 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   }
 
   entry_role <- .mc_workflow_registry()[[task$estimator]]$role
-  call <- .mc_build_call(task, sliced, entry_role, vars)
+  call <- .mc_build_call(task, sliced, entry_role, vars, cache)
   task$call_label <- call$label
   list(task = task, call = call$run, warnings = warnings)
 }
 
 #' @noRd
-.mc_build_call <- function(task, sliced, role, vars) {
+.mc_build_call <- function(task, sliced, role, vars, cache = NULL) {
   fn <- get(task$fun, mode = "function", inherits = TRUE)
   if (role %in% c("matrix", "ratings")) {
-    frame <- if (is.null(vars)) sliced else .mc_select_cols(sliced, vars)
+    frame <- .mc_shared_frame(cache, task$group_id, sliced, vars)
     args <- c(list(data = frame), task$args)
     label <- if (is.null(vars)) {
       paste0(task$fun, "(data)")
@@ -1016,16 +1058,17 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     }
   } else if (role == "paired") {
     if (identical(task$ba_interface, "vectors")) {
+      frame <- .mc_shared_frame(cache, task$group_id, sliced, vars)
       args <- c(
         list(
-          group1 = .mc_column(sliced, vars[[1L]]),
-          group2 = .mc_column(sliced, vars[[2L]])
+          group1 = .mc_column(frame, vars[[1L]]),
+          group2 = .mc_column(frame, vars[[2L]])
         ),
         task$args
       )
       label <- paste0("ba(", vars[[1L]], ", ", vars[[2L]], ")")
     } else {
-      frame <- if (is.null(vars)) sliced else .mc_select_cols(sliced, vars)
+      frame <- .mc_shared_frame(cache, task$group_id, sliced, vars)
       args <- c(list(group1 = frame), task$args)
       label <- "ba(data)"
     }
@@ -1091,8 +1134,70 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   )
 }
 
+#' Preparation reuse is local to one `fit_methods()` call and can be turned off.
+#' @noRd
+.mc_share_preparation <- function() {
+  isTRUE(getOption("matrixCorr.share_preparation", TRUE))
+}
+
+#' @noRd
+.mc_rows_cover_all <- function(rows, n) {
+  length(rows) == n && n > 0L &&
+    rows[[1L]] == 1 && rows[[n]] == n &&
+    !is.unsorted(rows, strictly = TRUE)
+}
+
+#' One materialised column selection at a time. A later estimator reuses it
+#' only when the group and the columns match. The previous frame is released
+#' when the key changes, and the caller releases the last frame at the end.
+#' @noRd
+.mc_shared_frame <- function(cache, group_id, sliced, vars) {
+  if (is.null(vars)) {
+    return(sliced)
+  }
+  if (is.null(cache) || is.null(group_id) || !.mc_share_preparation()) {
+    return(.mc_select_cols(sliced, vars))
+  }
+  key <- paste(c(group_id, vars), collapse = "\r")
+  if (identical(cache$frame_key, key)) {
+    cache$frame_reuse <- cache$frame_reuse + 1L
+    return(cache$frame)
+  }
+  frame <- .mc_select_cols(sliced, vars)
+  cache$frame_key <- key
+  cache$frame <- frame
+  cache$frame_build <- cache$frame_build + 1L
+  frame
+}
+
+#' Factual description of one dataset. It does not decide whether an
+#' estimator may use a row, and it does not record a single `validated` flag.
+#' @noRd
+.mc_structural_facts <- function(cache, data, dataset_key) {
+  token <- if (is.na(dataset_key)) "data" else dataset_key
+  key <- paste0("facts\r", token)
+  if (!is.null(cache[[key]])) {
+    return(cache[[key]])
+  }
+  facts <- list(
+    rows = nrow(data),
+    cols = ncol(data),
+    names = if (is.matrix(data)) colnames(data) else names(data),
+    double_matrix = is.matrix(data) && is.double(data),
+    numeric_columns = .mc_auto_vars(data, character()),
+    checks = c("dimensions", "column_names", "numeric_columns")
+  )
+  cache[[key]] <- facts
+  facts
+}
+
 #' @noRd
 .mc_slice_rows <- function(data, rows) {
+  # A group that is every row in order is the original object. Copying it
+  # would only give each estimator a private duplicate of the same rows.
+  if (.mc_share_preparation() && .mc_rows_cover_all(rows, nrow(data))) {
+    return(data)
+  }
   if (is.matrix(data)) {
     return(data[rows, , drop = FALSE])
   }
@@ -1299,6 +1404,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   task$rows <- NULL
   task$dataset_key <- NULL
   task$structural <- NULL
+  task$group_id <- NULL
   task
 }
 
@@ -1327,32 +1433,6 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 # Print, summary, subset
 # ---------------------------------------------------------------------------
 
-#' @export
-print.matrixCorr_fitset <- function(x, ...) {
-  tasks <- attr(x, "tasks")
-  status <- vapply(tasks, `[[`, "", "status")
-  warned <- vapply(tasks, function(task) length(task$warnings) > 0L, logical(1))
-  schemes <- unique(paste(vapply(tasks, `[[`, "", "specification"),
-                          vapply(tasks, `[[`, "", "scheme"), sep = "\r"))
-  datasets <- attr(x, "datasets")
-  cat("matrixCorr statistical workflow\n\n")
-  cat(sprintf("Datasets:              %d\n", nrow(datasets)))
-  cat(sprintf("Specifications:        %d\n", length(x)))
-  cat(sprintf("Grouping schemes:      %d\n", length(schemes)))
-  cat(sprintf("Estimation tasks:      %d\n\n", length(tasks)))
-  cat(sprintf("Successful:            %d\n", sum(status == "success")))
-  cat(sprintf("  of which warnings:   %d\n", sum(status == "success" & warned)))
-  cat(sprintf("Failed:                %d\n\n", sum(status == "failed")))
-  cat(sprintf("%-18s %-12s %s\n", "Specification", "Estimator", "Grouping"))
-  for (nm in names(x)) {
-    mine <- Filter(function(task) identical(task$specification, nm), tasks)
-    label <- .mc_estimator_label(mine[[1L]]$estimator)
-    groups <- paste(unique(vapply(mine, `[[`, "", "scheme")), collapse = ", ")
-    cat(sprintf("%-18s %-12s %s\n", nm, label, groups))
-  }
-  invisible(x)
-}
-
 #' @noRd
 .mc_estimator_label <- function(id) {
   switch(
@@ -1362,7 +1442,7 @@ print.matrixCorr_fitset <- function(x, ...) {
     kendall = "Kendall",
     ccc = "CCC",
     ba = "BA",
-    rmcorr = "rmcorr",
+    rmcorr = "RMcorr",
     icc = "ICC",
     ba_rm = "BA repeated",
     id
@@ -1390,39 +1470,6 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   invisible(x)
 }
 
-#' @export
-summary.matrixCorr_fitset <- function(object, ...) {
-  tasks <- attr(object, "tasks")
-  rows <- lapply(names(object), function(nm) {
-    mine <- Filter(function(task) identical(task$specification, nm), tasks)
-    first <- mine[[1L]]
-    warned <- sum(vapply(mine, function(task) length(task$warnings) > 0L, logical(1)))
-    data.frame(
-      name = nm,
-      estimator = first$estimator,
-      domain = first$domain,
-      estimand_scope = first$estimand,
-      dataset = if (is.na(first$dataset)) NA_character_ else first$dataset,
-      vars = paste(unique(unlist(lapply(mine, `[[`, "vars"))), collapse = ", "),
-      design_used = .mc_design_text(first$design_consumed),
-      design_unused = .mc_design_text(first$design_unused),
-      grouping = paste(unique(vapply(mine, `[[`, "", "scheme")), collapse = ", "),
-      n_tasks = length(mine),
-      n_success = sum(vapply(mine, function(task) task$status == "success", logical(1))),
-      n_warnings = warned,
-      n_failed = sum(vapply(mine, function(task) task$status == "failed", logical(1))),
-      stringsAsFactors = FALSE
-    )
-  })
-  out <- do.call(rbind, rows)
-  rownames(out) <- NULL
-  diagnostics <- .mc_diagnostic_frame(tasks)
-  structure(
-    out,
-    class = c("summary.matrixCorr_fitset", "data.frame"),
-    diagnostics = diagnostics
-  )
-}
 
 #' @noRd
 .mc_design_text <- function(design) {
@@ -1454,51 +1501,6 @@ summary.matrixCorr_fitset <- function(object, ...) {
   )
 }
 
-#' @export
-print.summary.matrixCorr_fitset <- function(x, ...) {
-  cat("matrixCorr workflow summary\n\n")
-  show <- x
-  class(show) <- "data.frame"
-  print(show, row.names = FALSE)
-  diagnostics <- attr(x, "diagnostics", exact = TRUE)
-  if (is.data.frame(diagnostics) && nrow(diagnostics) > 0L) {
-  keep <- diagnostics$status != "success" | diagnostics$n_warnings > 0L
-  keep[is.na(keep)] <- FALSE
-  failed <- diagnostics[keep, , drop = FALSE]
-  if (nrow(failed) > 0L) {
-    cat("\nTasks with warnings or failures\n")
-    keep <- failed[, c("name", "grouping", "group", "status", "n_warnings", "error"), drop = FALSE]
-    print(utils::head(keep, 20L), row.names = FALSE)
-    if (nrow(failed) > 20L) {
-      cat(sprintf("... %d further tasks\n", nrow(failed) - 20L))
-    }
-  }
-  }
-  cat(
-    "\nGrouping fits each estimator inside the named strata. ",
-    "It does not adjust for those columns.\n",
-    "A time-specific correlation is not a repeated-measures correlation.\n",
-    "Intervals are estimator-specific and are not simultaneous across groups.\n",
-    sep = ""
-  )
-  invisible(x)
-}
-
-#' @export
-`[.summary.matrixCorr_fitset` <- function(x, i, j, drop = FALSE) {
-  class(x) <- "data.frame"
-  attr(x, "diagnostics") <- NULL
-  if (missing(i) && missing(j)) {
-    return(x)
-  }
-  if (missing(j)) {
-    return(x[i, , drop = drop])
-  }
-  if (missing(i)) {
-    return(x[, j, drop = drop])
-  }
-  x[i, j, drop = drop]
-}
 
 #' @export
 `[.matrixCorr_fitset` <- function(x, i) {
@@ -1567,48 +1569,6 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
 }
 
 # ---------------------------------------------------------------------------
-# Extraction
-# ---------------------------------------------------------------------------
-
-#' @export
-tidy.matrixCorr_fitset <- function(x,
-                                   name = NULL,
-                                   grouping = NULL,
-                                   max_rows = NULL,
-                                   ...) {
-  tasks <- attr(x, "tasks")
-  if (!is.null(name)) {
-    tasks <- Filter(function(task) task$specification %in% name, tasks)
-  }
-  if (!is.null(grouping)) {
-    tasks <- Filter(function(task) task$scheme %in% grouping, tasks)
-  }
-  if (!length(tasks)) {
-    abort_bad_arg("name", message = "does not match a specification in this workflow.")
-  }
-  pieces <- lapply(tasks, function(task) {
-    .mc_tidy_task(task, x[[task$specification]])
-  })
-  out <- .mc_stack_frames(pieces)
-  attr(out, "grouping_na") <- "not_applicable"
-  if (!is.null(max_rows)) {
-    if (!is.numeric(max_rows) || length(max_rows) != 1L || max_rows < 1) {
-      abort_bad_arg("max_rows", message = "must be a single positive number.")
-    }
-    max_rows <- as.integer(max_rows)
-    if (nrow(out) > max_rows) {
-      omitted <- nrow(out) - max_rows
-      out <- out[seq_len(max_rows), , drop = FALSE]
-      attr(out, "truncated") <- TRUE
-      attr(out, "omitted_rows") <- omitted
-      cli::cli_warn(c(
-        "tidy() returned the first {max_rows} row(s).",
-        "i" = "{omitted} further row(s) were omitted because {.arg max_rows} was set."
-      ))
-    }
-  }
-  out
-}
 
 #' @noRd
 .mc_tidy_task <- function(task, spec_fit) {
@@ -1877,61 +1837,28 @@ tidy.matrixCorr_fitset <- function(x,
   unlist(values, use.names = FALSE)
 }
 
-#' @noRd
-.mc_map_spec <- function(fit, fn) {
-  if (inherits(fit, "matrixCorr_failed_fit")) {
-    return(NULL)
-  }
-  if (inherits(fit, "matrixCorr_grouped_fit")) {
-    out <- lapply(fit, fn)
-    names(out) <- names(fit)
-    return(out)
-  }
-  fn(fit)
-}
-
-#' @export
-estimate.matrixCorr_fitset <- function(x, ...) {
-  lapply(x, function(fit) {
-    .mc_map_spec(fit, function(object) {
-      extracted <- tryCatch(estimate(object), error = function(e) NULL)
-      if (!is.null(extracted)) {
-        return(extracted)
-      }
-      if (is.list(object) && !is.null(object$estimate)) {
-        return(object$estimate)
-      }
-      object
-    })
-  })
-}
-
-#' @export
-ci.matrixCorr_fitset <- function(x, ...) {
-  lapply(x, function(fit) {
-    .mc_map_spec(fit, function(object) {
-      extracted <- tryCatch(ci(object), error = function(e) NULL)
-      if (!is.null(extracted)) {
-        return(extracted)
-      }
-      native <- tryCatch(tidy(object), error = function(e) NULL)
-      if (is.data.frame(native) && all(c("lwr", "upr") %in% names(native))) {
-        keep <- intersect(c("item1", "item2", "estimate", "lwr", "upr"), names(native))
-        return(native[, keep, drop = FALSE])
-      }
-      NULL
-    })
-  })
-}
 
 #' @export
 plot.matrixCorr_fitset <- function(x,
                                    name = NULL,
+                                   estimator = NULL,
+                                   domain = NULL,
+                                   dataset = NULL,
                                    grouping = NULL,
                                    group = NULL,
                                    type = c("native", "estimates"),
                                    ...) {
   type <- match.arg(type)
+  if (is.null(name)) {
+    tasks <- .mc_select_tasks(
+      x,
+      estimator = estimator,
+      domain = domain,
+      dataset = dataset,
+      grouping = grouping
+    )
+    name <- unique(vapply(tasks, `[[`, "", "specification"))
+  }
   if (!is.character(name) || length(name) != 1L) {
     abort_bad_arg("name", message = "must name one specification.")
   }
@@ -1945,7 +1872,14 @@ plot.matrixCorr_fitset <- function(x,
     }
     return(plot(fit, ...))
   }
-  table <- tidy(x, name = name, grouping = grouping)
+  table <- tidy(
+    x,
+    name = name,
+    estimator = estimator,
+    domain = domain,
+    dataset = dataset,
+    grouping = grouping
+  )
   if (!is.null(group)) {
     for (nm in names(group)) {
       if (!nm %in% names(table)) {

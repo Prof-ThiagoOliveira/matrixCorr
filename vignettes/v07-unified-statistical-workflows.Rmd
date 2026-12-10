@@ -63,27 +63,28 @@ fits <- fit_methods(
   methods = c("pearson", "rmcorr", "ccc", "ba")
 )
 fits
+summary(fits)
+estimate(fits)
+ci(fits)
 ```
 
 The Pearson fit is the original `pearson_corr()` object. The repeated-measures
 fit is the original `rmcorr()` object. Time was supplied and was not used by
 either of those estimators: `rmcorr()` removes subject means. It does not fit
-a serial correlation.
-
-```{r scopes}
-summary(fits)[, c("name", "estimator", "estimand_scope", "design_used", "design_unused")]
-```
+a serial correlation. `summary(fits, type = "design")` records which roles
+were supplied and which estimator used them.
 
 Bland-Altman bias is in the measurement units. The correlations are not.
 A correlation near 1 does not say that the two methods agree: the UAV readings
 in this panel sit above the manual readings by a nearly constant amount.
-`tidy()` keeps the bias and the two limits of agreement on separate rows.
-The limits are not the confidence interval of the bias. Because the rows are
-repeated within subjects, the Bland-Altman intervals can assume independent
-pairs. The workflow records that warning and does not change the estimator.
+The summary lists the bias and the two limits of agreement on separate rows.
+The Lower and Upper columns are the confidence interval of that row.
+They are not the limits of agreement. Because the rows are repeated within
+subjects, the Bland-Altman intervals can assume independent pairs. The
+workflow records that warning and does not change the estimator.
 
-```{r tidy-ba}
-tidy(fits, name = "ba")[, c("statistic", "estimate", "lwr", "upr")]
+```{r summary-ba}
+summary(fits, name = "ba")
 ```
 
 ## Grouping is stratification
@@ -103,7 +104,8 @@ grouped <- fit_methods(
     time = "time"
   )
 )
-tidy(grouped, name = "pearson")[, c("grouping", "gender", "time", "estimate")]
+summary(grouped, grouping = "gender")
+tidy(grouped, name = "pearson")
 ```
 
 An `NA` under `gender` means that the task was not grouped by gender. It does
@@ -116,8 +118,8 @@ Each person contributes one row to a time-specific Pearson correlation.
 
 ## From individual estimators to a reusable protocol
 
-The same four fits can be written as separate calls. That is the right
-version when the analysis is this small.
+The association, concordance, and agreement fits can be written as separate
+calls. That is the right version when the analysis is this small.
 
 ```{r approach-a}
 standalone <- list(
@@ -165,8 +167,9 @@ saveRDS(protocol, "measurement_protocol.rds")
 ```
 
 Adding a repeated-measures specification, or a second dataset, does not
-require a new interface. An ICC on a ratings table and a Bland-Altman model
-on long data name their datasets. The tables are not joined.
+require a new interface. Pearson correlation on the measurement panel and
+ICC on a separate ratings table name their datasets. The tables are not
+joined.
 
 ```{r two-datasets}
 ratings <- data.frame(
@@ -192,19 +195,30 @@ mixed <- fit_methods(
     )
   )
 )
-tidy(mixed, name = "reliability")[, c("statistic", "estimate", "scope", "selected")]
+summary(mixed, name = "reliability")
 ```
 
-Only the coefficient selected by `model`, `type`, and `unit` is the ICC that
-was requested. The other rows are the rest of the ANOVA table that `icc()`
-returns. They are not alternative analyses chosen by the workflow.
+`tidy(mixed, name = "reliability")` still contains the other ANOVA
+coefficients. `selected` marks the coefficient requested by `model`, `type`,
+and `unit`. Those other rows are part of the table `icc()` returns. They are
+not alternative analyses chosen by the workflow.
 
 ## What is preserved
 
 Sparse and thresholded correlation objects stay in the form the estimator
-returned. `tidy()` is selective: pass `name` or `grouping` before asking for
-a long table, and pass `max_rows` only when you intend to truncate. Truncation
-is reported. It is not applied silently.
+returned. `summary()` describes a large correlation by its dimensions, the
+number of retained pairs, and the threshold. It does not expand every pair.
+`tidy()` does that only when the result is small enough to tabulate. Pass
+`name` or `grouping` before asking for a long table, and pass `max_rows`
+only when you intend to truncate. Truncation is reported. It is not applied
+silently.
+
+The printed tidy table hides columns that are empty for that selection.
+The data frame still contains them, so a later selection can use any column:
+
+```{r tidy-columns, eval = FALSE}
+tidy(fits, name = "ba")[, c("statistic", "estimate", "lwr", "upr")]
+```
 
 Intervals are the estimator's intervals. Group-specific intervals are not
 simultaneous, and overlap is not a test. The same people can appear in more

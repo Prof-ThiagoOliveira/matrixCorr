@@ -171,7 +171,7 @@ test_that("grouping schemes expand to observed combinations only", {
   )
 
   expect_length(attr(fits, "tasks"), 36L)
-  expect_identical(sum(summary(fits)$n_tasks), 36L)
+  expect_identical(sum(summary(fits, type = "design")$n_tasks), 36L)
   keys <- attr(fits$pearson, "keys")
   joint <- keys[keys$grouping == "gender_time", c("gender", "time")]
   expect_identical(nrow(joint), 6L)

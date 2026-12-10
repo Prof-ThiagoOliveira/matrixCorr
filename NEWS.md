@@ -20,6 +20,20 @@
 
 ## New features
 
+* `print()`, `summary()`, `tidy()`, `estimate()`, and `ci()` for a fitted
+  workflow now lead with the estimates. `summary(fits)` reports estimates
+  and intervals. `summary(fits, type = "design")` reports the resolved
+  specifications, and `type = "diagnostics"` reports warnings and failures.
+  The same selectors (`name`, `estimator`, `domain`, `dataset`, `grouping`)
+  apply to each accessor. A large or sparse correlation is described by its
+  dimensions. It is not expanded into every pair.
+
+* `fit_methods()` reuses group membership indices and, within one call, a
+  measurement-column selection that later estimators request for the same
+  rows. Estimators keep their own validation, missing-data rules, and
+  numerical methods. `options(matrixCorr.share_preparation = FALSE)` restores
+  a private copy for every task. Centred cross-products are not shared.
+
 * `method_spec()` and `fit_methods()` run several existing estimators from one
   protocol. A specification chooses the estimator, the dataset, the measurement
   columns, the design roles, and the grouping. `fit_methods()` expands that

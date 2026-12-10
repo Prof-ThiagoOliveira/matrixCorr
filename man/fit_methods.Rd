@@ -66,7 +66,9 @@ specification does not change the stream of an existing task.}
 A \code{matrixCorr_fitset}. Each specification is either the original
 estimator object or, when that specification has more than one task, a
 \code{matrixCorr_grouped_fit}. Provenance is stored on the object and printed
-by \code{\link[=summary]{summary()}}. \code{\link[=tidy]{tidy()}} stacks the estimates. \code{\link[=estimate]{estimate()}} and \code{\link[=ci]{ci()}}
+by \code{\link[=summary]{summary()}}. The default summary reports estimates.
+\code{summary(fits, type = "design")} reports the resolved specifications.
+\code{\link[=tidy]{tidy()}} returns the rectangular estimates. \code{\link[=estimate]{estimate()}} and \code{\link[=ci]{ci()}}
 return the native extractions. \code{\link[=plot]{plot()}} dispatches to the native plot
 unless \code{type = "estimates"}.
 }
@@ -121,6 +123,18 @@ Group-specific intervals are not simultaneous intervals.
 are first minus second when \code{mode = 1}. Three or more columns call the
 matrix method. To call the matrix method on a two-column object, pass that
 object and leave \code{vars} unset.
+}
+
+\subsection{Preparation}{
+
+Within one call, group membership indices are built once for each dataset
+and grouping specification. An ungrouped task uses the original data object
+rather than a copy of every row. Measurement columns selected for the same
+group are materialised once and reused by later estimators in that call.
+Each estimator still applies its own validation, missing-data rule, and
+numerical method. Set \code{options(matrixCorr.share_preparation = FALSE)} to
+run every task from its own copy. The fitted objects do not retain the
+temporary data.
 }
 
 \subsection{What this does not do}{
