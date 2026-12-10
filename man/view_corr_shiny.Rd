@@ -35,7 +35,18 @@ This helper lives in \code{Suggests}; it requires the \code{shiny} and
 an interactive widget when \code{plotly} is installed. Variable selection uses
 a searchable picker, and clustering controls let you reorder variables via
 hierarchical clustering on either absolute or signed correlations with a
-choice of linkage methods.
+choice of linkage methods. The existing status area reports the structural
+positive semidefiniteness classification stored on the selected result.
+Objects without that metadata are described as unknown. Symmetry and a
+unit diagonal are not treated as evidence. Display thresholds and diagonal
+masking hide entries for viewing. They are not estimator-level hard
+thresholding, and the masked display is not described as a verified
+positive semidefinite matrix. Complete, average, and single linkage stay
+available when positive semidefiniteness is not guaranteed. Ward, centroid,
+and median linkage add a notice that the signed dissimilarity
+\eqn{(1 - r)/2} is proportional to squared Euclidean distance for a valid
+correlation matrix, not Euclidean distance itself, so those geometry
+requirements are not established by the structural classification.
 }
 \examples{
 if (interactive()) {

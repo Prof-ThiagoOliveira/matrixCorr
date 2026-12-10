@@ -103,6 +103,9 @@
 #'   \item \emph{Sample:} \eqn{\Sigma = \hat\Sigma_{\mathrm{unb}}}.
 #'   \item \emph{Ridge:} \eqn{\Sigma = \hat\Sigma_{\mathrm{unb}} + \lambda I_p}
 #'         with user-supplied \eqn{\lambda \ge 0} (diagonal inflation).
+#'         Partial correlations obtained from a precision matrix need not be
+#'         positive semidefinite. The matrix result records
+#'         \code{psd_status = "not_guaranteed"}.
 #'   \item \emph{OAS (Oracle Approximating Shrinkage):}
 #'         shrink \eqn{\hat\Sigma_{\mathrm{MLE}}} towards a scaled identity
 #'         target \eqn{\mu_I I_p}, where \eqn{\mu_I = \mathrm{tr}(\hat\Sigma_{\mathrm{MLE}})/p}.

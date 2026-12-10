@@ -103,7 +103,17 @@
 #' @note `na_method = "complete"` is useful when a common analysis sample is
 #' required across all matrix entries. For covariance- or cross-product-based
 #' correlations, it also avoids the non-positive-semidefinite matrices that can
-#' arise from pairwise deletion.
+#' arise from pairwise deletion. A common complete sample, including data with
+#' no missing values, produces a Gram matrix of centred and scaled columns, so
+#' positive semidefiniteness is guaranteed when every coefficient is defined
+#' and finite. Pairwise deletion does not provide that guarantee. A positive
+#' hard threshold on sparse output does not preserve it, and an edge list or a
+#' result without the unit diagonal is not a complete joint correlation matrix.
+#' The structural classification is recorded in \code{psd_status} and
+#' \code{psd_reason}. Read them with \code{attr(result, "psd_status", exact = TRUE)}
+#' and \code{attr(result, "psd_reason", exact = TRUE)}. This is not a numerical
+#' eigenvalue check. Arbitrary changes to the stored entries can invalidate the
+#' recorded classification.
 #'
 #' @references
 #' Pearson, K. (1895). "Notes on regression and inheritance in the case of

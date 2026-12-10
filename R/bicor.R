@@ -127,11 +127,15 @@
 #' \strong{Handling missing values (\code{na_method}).}
 #' \itemize{
 #'   \item \code{"error"} (default): inputs must be finite; this yields a symmetric,
-#'         positive semidefinite (PSD) matrix since \eqn{R = \tilde X^\top \tilde X}.
+#'         positive semidefinite (PSD) matrix since \eqn{R = \tilde X^\top \tilde X},
+#'         provided every coefficient is defined and finite. The result records
+#'         that structural classification in \code{psd_status} and \code{psd_reason}.
 #'   \item \code{"pairwise"}: each \eqn{R_{jk}} is computed on the intersection of
 #'         rows where both columns are finite. Pairs with fewer than 5 overlapping
 #'         rows return \code{NA} (guarding against instability). Pairwise deletion can
-#'         break PSD, as in the Pearson case.
+#'         break PSD, as in the Pearson case, and the recorded status says that
+#'         positive semidefiniteness is not guaranteed. Complete-case deletion
+#'         restores the common transformed columns and the Gram-matrix guarantee.
 #' }
 #'
 #' \strong{Row weights (\code{w}).}
@@ -298,7 +302,20 @@ bicor <- function(
         "Median/MAD-based biweight mid-correlation (bicor); max_p_outliers = 1",
         ", MAD = raw; fallback = hybrid; NA mode = error."
       ),
-      symmetric = TRUE
+      symmetric = TRUE,
+      extra_attrs = .mc_psd_resolve(
+        list(
+          psd_basis_status = "guaranteed",
+          psd_basis_reason = paste(
+            "Gram matrix of one common set of transformed columns,",
+            "provided every coefficient is defined and finite."
+          )
+        ),
+        estimator_class = "bicor",
+        output = "matrix",
+        threshold = 0,
+        diag = TRUE
+      )
     ))
   }
 
@@ -383,6 +400,7 @@ bicor <- function(
       diag = output_cfg$diag,
       n_threads = n_threads
     )
+    psd_spec <- .mc_psd_gram_spec("bicor", na_method)
     return(.mc_finalize_triplets_output(
       triplets = trip,
       output = output_cfg$output,
@@ -393,7 +411,11 @@ bicor <- function(
       diag = output_cfg$diag,
       source_dim = as.integer(c(ncol(numeric_data), ncol(numeric_data))),
       source_dimnames = dn,
-      symmetric = TRUE
+      symmetric = TRUE,
+      extra_attrs = list(
+        psd_basis_status = psd_spec$status,
+        psd_basis_reason = psd_spec$reason
+      )
     ))
   }
 
@@ -460,6 +482,7 @@ bicor <- function(
   }
   diagnostics <- .mc_merge_diagnostics(diagnostics, diagnostics_extra)
 
+  psd_spec <- .mc_psd_gram_spec("bicor", na_method)
   out <- .mc_structure_corr_matrix(
     res,
     class_name = "bicor",
@@ -468,6 +491,10 @@ bicor <- function(
     symmetric = TRUE,
     diagnostics = diagnostics,
     extra_attrs = c(
+      list(
+        psd_basis_status = psd_spec$status,
+        psd_basis_reason = psd_spec$reason
+      ),
       if (!is.null(ci_attr)) {
         list(
           ci = ci_attr,

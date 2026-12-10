@@ -50,7 +50,11 @@
 #' {\sum_{i<j} r_{ij}^2}} (clamped to \eqn{[0,1]}), where
 #' \eqn{\widehat{\mathrm{Var}}(r_{ij}) \approx \frac{(1-r_{ij}^2)^2}{n-1}}.
 #' The returned estimator is \eqn{R_{\mathrm{shr}} = (1-\hat\lambda)R +
-#' \hat\lambda I}.
+#' \hat\lambda I}. Because \eqn{R} is a complete-data Pearson Gram matrix and
+#' the target is the identity, the convex combination remains positive
+#' semidefinite when every coefficient is defined and finite. The result
+#' records that structural guarantee. A later hard threshold or edge-list
+#' representation is classified separately.
 #'
 #' @note
 #' No missing values are permitted. Columns with fewer than two observations

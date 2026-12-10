@@ -20,7 +20,18 @@
 #'   an interactive widget when `plotly` is installed. Variable selection uses
 #'   a searchable picker, and clustering controls let you reorder variables via
 #'   hierarchical clustering on either absolute or signed correlations with a
-#'   choice of linkage methods.
+#'   choice of linkage methods. The existing status area reports the structural
+#'   positive semidefiniteness classification stored on the selected result.
+#'   Objects without that metadata are described as unknown. Symmetry and a
+#'   unit diagonal are not treated as evidence. Display thresholds and diagonal
+#'   masking hide entries for viewing. They are not estimator-level hard
+#'   thresholding, and the masked display is not described as a verified
+#'   positive semidefinite matrix. Complete, average, and single linkage stay
+#'   available when positive semidefiniteness is not guaranteed. Ward, centroid,
+#'   and median linkage add a notice that the signed dissimilarity
+#'   \eqn{(1 - r)/2} is proportional to squared Euclidean distance for a valid
+#'   correlation matrix, not Euclidean distance itself, so those geometry
+#'   requirements are not established by the structural classification.
 #'
 #' @importFrom rlang .data
 #' @examples
@@ -287,6 +298,10 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
       cluster_mode <- input$cluster_mode %||% "none"
       cluster_method <- input$cluster_method %||% "complete"
       status_messages <- range_filter$message
+      status_messages <- c(
+        status_messages,
+        .mc_psd_viewer_notice(info$psd_status, info$psd_reason)
+      )
       if (!identical(cluster_mode, "none")) {
         if (nrow(M) < 3L) {
           status_messages <- c(status_messages, "Clustering requires at least three variables.")
@@ -321,6 +336,15 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
         } else {
           diag(M) <- diag_map
         }
+      }
+      if (isTRUE(thr > 0) || isTRUE(input$mask_diag)) {
+        status_messages <- c(
+          status_messages,
+          paste(
+            "The displayed matrix has masked entries and is not the complete joint",
+            "correlation matrix. This view is not a verified positive semidefinite matrix."
+          )
+        )
       }
       if (isTRUE(input$show_values) && prod(dim(M)) > .mc_heatmap_label_limit(use_plotly = use_plotly)) {
         status_messages <- c(
@@ -517,7 +541,10 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     matrix = mat,
     signed = signed,
     label = desc,
-    class = paste(cls, collapse = ", ")
+    class = paste(cls, collapse = ", "),
+    psd_status = .mc_psd_one(attr(obj, "psd_status", exact = TRUE)) %||% "unknown",
+    psd_reason = .mc_psd_one(attr(obj, "psd_reason", exact = TRUE)) %||%
+      "No structural positive semidefiniteness classification is recorded for this object."
   )
 }
 
@@ -535,6 +562,15 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   )
   method_key <- match.arg(tolower(method), names(allowed_methods))
   method <- allowed_methods[[method_key]]
+  geometry_message <- if (method %in% c("ward.D", "ward.D2", "centroid", "median")) {
+    paste(
+      "This linkage method has Euclidean geometry requirements that are not",
+      "established by the current correlation-derived dissimilarity.",
+      "Interpret the resulting ordering with caution."
+    )
+  } else {
+    NULL
+  }
 
   base_mat <- pmax(pmin(mat, 1), -1)
   dist_mat <- switch(
@@ -552,7 +588,10 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   if (inherits(dist_obj, "try-error") || is.null(dist_obj)) {
     return(list(
       matrix = mat,
-      message = "Unable to compute a distance matrix for clustering.",
+      message = c(
+        "Unable to compute a distance matrix for clustering.",
+        geometry_message
+      ),
       order = seq_len(nrow(mat))
     ))
   }
@@ -567,13 +606,13 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     }
     return(list(
       matrix = mat,
-      message = paste("Clustering failed:", msg),
+      message = c(paste("Clustering failed:", msg), geometry_message),
       order = seq_len(nrow(mat))
     ))
   }
 
   ord <- hc$order
-  list(matrix = mat[ord, ord, drop = FALSE], message = NULL, order = ord)
+  list(matrix = mat[ord, ord, drop = FALSE], message = geometry_message, order = ord)
 }
 
 .mc_filter_matrix_by_range <- function(mat, corr_range = NULL, use_abs = FALSE) {

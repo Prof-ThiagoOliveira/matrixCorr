@@ -130,6 +130,251 @@
   keep[[1L]]
 }
 
+#' Structural positive semidefiniteness classification
+#'
+#' The status describes the matrix as constructed. It is not a numerical
+#' eigenvalue check. A guarantee is conditional on every relevant coefficient
+#' being defined and finite. `psd_basis_*` records the classification before
+#' output shaping so a later representation can be reassessed. Hard
+#' thresholding sets `psd_values_altered` so a later dense copy does not
+#' recover a guarantee the stored entries no longer have.
+#' @keywords internal
+#' @noRd
+.mc_psd_statuses <- function() {
+  c("guaranteed", "not_guaranteed", "not_applicable", "unknown")
+}
+
+.mc_psd_unknown_reason <- function() {
+  "No structural positive semidefiniteness classification is recorded for this estimator."
+}
+
+.mc_psd_gram_spec <- function(estimator_class, na_method) {
+  if (!estimator_class %in% c("pearson_corr", "spearman_rho", "pbcor", "wincor", "bicor")) {
+    return(NULL)
+  }
+  if (identical(na_method, "pairwise")) {
+    return(list(
+      status = "not_guaranteed",
+      reason = "Pairwise deletion uses different observations for different pairs."
+    ))
+  }
+  list(
+    status = "guaranteed",
+    reason = paste(
+      "Gram matrix of one common set of transformed columns,",
+      "provided every coefficient is defined and finite."
+    )
+  )
+}
+
+.mc_psd_class_default <- function(estimator_class) {
+  guaranteed <- function(reason) list(status = "guaranteed", reason = reason)
+  not_guaranteed <- function(reason) list(status = "not_guaranteed", reason = reason)
+  not_applicable <- function(reason) list(status = "not_applicable", reason = reason)
+  switch(
+    estimator_class,
+    skipped_corr = not_guaranteed("Pair-specific outlier screening."),
+    kendall_matrix = not_guaranteed(
+      "Kendall tau is a pairwise concordance coefficient, not a Gram matrix of one set of transformed columns."
+    ),
+    shrinkage_corr = guaranteed(paste(
+      "Shrinkage toward the identity preserves positive semidefiniteness of the",
+      "complete-data Pearson correlation, provided every coefficient is defined and finite."
+    )),
+    dcor = not_guaranteed(
+      "Distance correlation is a pairwise dependence coefficient, not a Gram matrix of standardised variables."
+    ),
+    bcdcor = not_guaranteed(
+      "Bias-corrected distance correlation is a pairwise dependence coefficient, not a Gram matrix of standardised variables."
+    ),
+    robust_dcor = not_guaranteed(
+      "Robust distance correlation is a pairwise dependence coefficient, not a Gram matrix of standardised variables."
+    ),
+    rmcorr_matrix = not_guaranteed(
+      "Repeated-measures correlations are pair-specific within-subject associations."
+    ),
+    tetrachoric_corr = not_guaranteed(
+      "Pairwise latent correlations need not form a positive semidefinite matrix."
+    ),
+    polychoric_corr = not_guaranteed(
+      "Pairwise latent correlations need not form a positive semidefinite matrix."
+    ),
+    polyserial_corr = not_guaranteed(
+      "Pairwise latent correlations need not form a positive semidefinite matrix."
+    ),
+    biserial_corr = not_guaranteed(
+      "Pairwise latent correlations need not form a positive semidefinite matrix."
+    ),
+    partial_corr_matrix = not_guaranteed(
+      "Partial correlations derived from a precision matrix need not be positive semidefinite."
+    ),
+    chatterjee_xi = not_applicable(
+      "Chatterjee xi is a directed association coefficient, not a joint correlation matrix."
+    ),
+    hsic = not_applicable(
+      "The result is a kernel dependence matrix, not a joint correlation matrix."
+    ),
+    ccc = not_applicable(
+      "The result is an agreement matrix, not a joint correlation matrix."
+    ),
+    robust_ccc = not_applicable(
+      "The result is an agreement matrix, not a joint correlation matrix."
+    ),
+    cohen_kappa = not_applicable(
+      "The result is an agreement matrix, not a joint correlation matrix."
+    ),
+    weighted_kappa = not_applicable(
+      "The result is an agreement matrix, not a joint correlation matrix."
+    ),
+    gwet_ac = not_applicable(
+      "The result is an agreement matrix, not a joint correlation matrix."
+    ),
+    cia = not_applicable(
+      "The result is an agreement matrix, not a joint correlation matrix."
+    ),
+    NULL
+  )
+}
+
+.mc_psd_one <- function(x) {
+  if (is.null(x) || !length(x) || anyNA(x) || !nzchar(as.character(x[[1L]]))) {
+    return(NULL)
+  }
+  as.character(x[[1L]])
+}
+
+.mc_psd_resolve <- function(extra_attrs,
+                            estimator_class = NULL,
+                            output = "matrix",
+                            threshold = 0,
+                            diag = TRUE) {
+  extra_attrs <- extra_attrs %||% list()
+  basis_status <- .mc_psd_one(extra_attrs$psd_basis_status) %||%
+    .mc_psd_one(extra_attrs$psd_status)
+  basis_reason <- .mc_psd_one(extra_attrs$psd_basis_reason) %||%
+    .mc_psd_one(extra_attrs$psd_reason)
+  if (is.null(basis_status)) {
+    spec <- if (is.character(estimator_class) && length(estimator_class)) {
+      .mc_psd_class_default(estimator_class[[1L]])
+    } else {
+      NULL
+    }
+    if (is.null(spec)) {
+      basis_status <- "unknown"
+      basis_reason <- basis_reason %||% .mc_psd_unknown_reason()
+    } else {
+      basis_status <- spec$status
+      basis_reason <- spec$reason
+    }
+  }
+  if (!basis_status %in% .mc_psd_statuses()) {
+    basis_status <- "unknown"
+    basis_reason <- .mc_psd_unknown_reason()
+  }
+  if (is.null(basis_reason) || !nzchar(basis_reason)) {
+    basis_reason <- .mc_psd_unknown_reason()
+  }
+
+  threshold <- suppressWarnings(as.numeric(threshold)[[1L]])
+  if (!is.finite(threshold)) threshold <- 0
+  diag <- isTRUE(diag)
+  output <- if (is.character(output) && length(output)) output[[1L]] else "matrix"
+  altered <- isTRUE(extra_attrs$psd_values_altered) || threshold > 0
+
+  if (identical(output, "edge_list")) {
+    status <- "not_applicable"
+    reason <- "An edge list is not a complete joint correlation matrix."
+  } else if (!diag) {
+    status <- "not_applicable"
+    reason <- "The output omits the conventional unit diagonal."
+  } else if (altered) {
+    status <- "not_guaranteed"
+    reason <- "Hard thresholding does not preserve positive semidefiniteness."
+  } else {
+    status <- basis_status
+    reason <- basis_reason
+  }
+
+  extra_attrs$psd_status <- status
+  extra_attrs$psd_reason <- reason
+  extra_attrs$psd_basis_status <- basis_status
+  extra_attrs$psd_basis_reason <- basis_reason
+  extra_attrs$psd_values_altered <- altered
+  extra_attrs
+}
+
+.mc_stamp_psd <- function(x, status, reason, output, threshold, diag) {
+  .mc_set_attrs(
+    x,
+    .mc_psd_resolve(
+      list(psd_basis_status = status, psd_basis_reason = reason),
+      output = output,
+      threshold = threshold,
+      diag = diag
+    )
+  )
+}
+
+.mc_psd_print_lines <- function(x) {
+  status <- .mc_psd_one(attr(x, "psd_status", exact = TRUE)) %||% "unknown"
+  reason <- .mc_psd_one(attr(x, "psd_reason", exact = TRUE))
+  if (is.null(reason)) {
+    reason <- if (identical(status, "unknown")) {
+      "No structural positive semidefiniteness classification is recorded for this object."
+    } else {
+      .mc_psd_unknown_reason()
+    }
+  }
+  if (!status %in% .mc_psd_statuses()) status <- "unknown"
+  label <- switch(
+    status,
+    guaranteed = "guaranteed when every coefficient is defined and finite",
+    not_guaranteed = "not guaranteed",
+    not_applicable = "not applicable",
+    "unknown"
+  )
+  c(
+    paste0("Positive semidefiniteness: ", label),
+    paste0("Reason: ", reason)
+  )
+}
+
+.mc_copy_psd_attrs <- function(to, from) {
+  for (nm in c("psd_status", "psd_reason", "psd_basis_status", "psd_basis_reason")) {
+    val <- attr(from, nm, exact = TRUE)
+    if (!is.null(val)) attr(to, nm) <- val
+  }
+  to
+}
+
+.mc_psd_viewer_notice <- function(status, reason = NULL) {
+  status <- .mc_psd_one(status) %||% "unknown"
+  reason <- .mc_psd_one(reason)
+  body <- switch(
+    status,
+    guaranteed = paste(
+      "Positive semidefiniteness follows from the construction when every coefficient",
+      "is defined and finite. This is a structural statement, not a numerical eigenvalue check."
+    ),
+    not_guaranteed = paste(
+      "Positive semidefiniteness is not guaranteed for this result.",
+      "Check matrix suitability before applying covariance-based multivariate analyses."
+    ),
+    not_applicable = paste(
+      "This result is not a complete joint correlation matrix.",
+      "A positive semidefiniteness guarantee does not apply."
+    ),
+    paste(
+      "Structural positive semidefiniteness is unknown for this result.",
+      "Symmetry or a unit diagonal is not evidence of positive semidefiniteness."
+    )
+  )
+  if (!is.null(reason) && nzchar(reason)) {
+    body <- paste(body, reason)
+  }
+  body
+}
+
 #' Collect non-structural attributes for propagation across outputs
 #' @keywords internal
 #' @noRd
@@ -182,6 +427,13 @@
                                 extra_attrs = list(),
                                 extra_classes = character()) {
   check_matrix_dims(mat, arg = "mat")
+  extra_attrs <- .mc_psd_resolve(
+    extra_attrs,
+    estimator_class = estimator_class,
+    output = output,
+    threshold = threshold,
+    diag = diag
+  )
   cls <- unique(c(
     "corr_matrix",
     estimator_class,
@@ -231,6 +483,13 @@
                                 symmetric = NULL,
                                 package_name = "matrixCorr",
                                 extra_attrs = list()) {
+  extra_attrs <- .mc_psd_resolve(
+    extra_attrs,
+    estimator_class = estimator_class,
+    output = output,
+    threshold = threshold,
+    diag = diag
+  )
   out <- x
   attr(out, "method") <- method
   attr(out, "description") <- description
@@ -271,6 +530,13 @@
                                    symmetric = NULL,
                                    package_name = "matrixCorr",
                                    extra_attrs = list()) {
+  extra_attrs <- .mc_psd_resolve(
+    extra_attrs,
+    estimator_class = estimator_class,
+    output = "edge_list",
+    threshold = threshold,
+    diag = diag
+  )
   pos <- attr(df, "corr_pair_pos", exact = TRUE)
   if (!is.null(pos) && !is.null(rownames(pos)) && !is.null(rownames(df))) {
     idx <- match(rownames(df), rownames(pos))

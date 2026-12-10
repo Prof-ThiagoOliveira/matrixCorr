@@ -666,11 +666,30 @@ baAB <- ba_rm(
 print(baAB)
 plot(baAB)
 
-data_AB$minutes <- 2 * data_AB$time
+# Continuous-time AR(1) on a short, irregular schedule.
+# Method B differs from A by a subject-specific shift plus CAR(1) noise.
+set.seed(7)
+decay <- log(2) / 4
+minutes <- c(0, 2, 5, 9)
+continuous <- do.call(rbind, lapply(seq_len(16L), function(id) {
+  baseline <- rnorm(1, mean = 50, sd = 6)
+  shift <- rnorm(1, mean = 1.2, sd = 0.8)
+  corr <- exp(-decay * abs(outer(minutes, minutes, "-")))
+  noise <- drop(t(chol(1.5^2 * corr)) \%*\% rnorm(length(minutes)))
+  data.frame(
+    y = c(rep(baseline, 4), rep(baseline, 4) + shift + noise),
+    subject = id,
+    method = rep(c("A", "B"), each = 4),
+    time = rep(seq_along(minutes), 2),
+    minutes = rep(minutes, 2),
+    check.names = FALSE
+  )
+}))
 ba_continuous <- ba_rm(
-  data_AB, "y", "subject", "method", "time",
-  ar = "car1", elapsed = "minutes", decay = log(2) / 2
+  continuous, "y", "subject", "method", "time",
+  ar = "car1", elapsed = "minutes", decay = decay
 )
+print(ba_continuous)
 ba_continuous$car1
 
 }

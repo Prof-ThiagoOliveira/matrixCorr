@@ -273,11 +273,15 @@ equals \code{stats::cor(..., method="pearson")} when the NA policy matches.
 \strong{Handling missing values (\code{na_method}).}
 \itemize{
 \item \code{"error"} (default): inputs must be finite; this yields a symmetric,
-positive semidefinite (PSD) matrix since \eqn{R = \tilde X^\top \tilde X}.
+positive semidefinite (PSD) matrix since \eqn{R = \tilde X^\top \tilde X},
+provided every coefficient is defined and finite. The result records
+that structural classification in \code{psd_status} and \code{psd_reason}.
 \item \code{"pairwise"}: each \eqn{R_{jk}} is computed on the intersection of
 rows where both columns are finite. Pairs with fewer than 5 overlapping
 rows return \code{NA} (guarding against instability). Pairwise deletion can
-break PSD, as in the Pearson case.
+break PSD, as in the Pearson case, and the recorded status says that
+positive semidefiniteness is not guaranteed. Complete-case deletion
+restores the common transformed columns and the Gram-matrix guarantee.
 }
 
 \strong{Row weights (\code{w}).}

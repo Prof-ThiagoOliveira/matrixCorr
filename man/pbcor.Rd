@@ -225,6 +225,11 @@ If a column yields an undefined bent-score denominator, the corresponding row
 and column are returned as \code{NA}. With \code{na_method = "pairwise"},
 each pair is recomputed on its complete-case overlap. As with pairwise
 Pearson correlation, this pairwise path can break positive semidefiniteness.
+The complete-data and common complete-case paths record a structural
+guarantee, conditional on every coefficient being defined and finite.
+Pairwise deletion records that the guarantee does not apply. Read
+\code{attr(result, "psd_status", exact = TRUE)}. The status is not a
+numerical eigenvalue check.
 
 When \code{p_value = TRUE}, the method-specific test statistic for a pairwise
 estimate \eqn{r_{pb}} based on \eqn{n_{ij}} complete observations is

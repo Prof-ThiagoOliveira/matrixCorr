@@ -123,7 +123,10 @@
 #' \code{na_method = "pairwise"}, each pair is recomputed on its overlap of
 #' non-missing rows. As with Pearson correlation, the complete-data path yields
 #' a symmetric positive semidefinite matrix, whereas pairwise deletion can
-#' break positive semidefiniteness. If the Winsorized variance of a column is
+#' break positive semidefiniteness. The result records that distinction in
+#' \code{psd_status} and \code{psd_reason}. The guarantee is conditional on
+#' every coefficient being defined and finite, and it is not a numerical
+#' eigenvalue check. If the Winsorized variance of a column is
 #' zero, correlations involving that column are returned as \code{NA}.
 #'
 #' When \code{p_value = TRUE}, inference follows the method-specific test based

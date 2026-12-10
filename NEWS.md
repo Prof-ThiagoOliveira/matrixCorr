@@ -12,8 +12,20 @@
   completed under an automatically simplified model may now terminate with
   an error.
 
+## Bug fixes
+
+* The `ba_rm()` continuous-time example is now a short panel simulated from
+  the CAR(1) model it fits. The previous example reused a long discrete AR(1)
+  series, whose Gaussian likelihood did not converge.
+
 ## New features
 
+* Correlation results record a structural positive semidefiniteness
+  classification in `psd_status` and `psd_reason`. The classification follows
+  from the estimator construction and the output representation. It does not
+  eigen-decompose the matrix or change any coefficient. Inspection methods and
+  `view_corr_shiny()` report it. A guarantee is conditional on every
+  coefficient being defined and finite.
 * Discrete AR(1) estimation searches from -0.99 to 0.99 on the Fisher scale.
   Repeated-measures CCC, ICC, and Bland–Altman fits expose the sampled
   likelihood and flag search-bound and weakly identified estimates.

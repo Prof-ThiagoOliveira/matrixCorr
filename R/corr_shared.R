@@ -339,8 +339,9 @@
   input <- .mc_prepare_corr_input(data, na_cfg = na_cfg, min_n = min_n)
   diagnostics <- NULL
   ci_attr <- NULL
+  psd_spec <- .mc_psd_gram_spec(estimator_class, na_cfg$na_method)
 
-  .mc_with_omp_threads(
+  out <- .mc_with_omp_threads(
     n_threads,
     {
       direct <- .mc_try_direct_triplet_output(
@@ -426,6 +427,17 @@
       }
     }
   )
+  if (!is.null(psd_spec)) {
+    out <- .mc_stamp_psd(
+      out,
+      status = psd_spec$status,
+      reason = psd_spec$reason,
+      output = output_cfg$output,
+      threshold = output_cfg$threshold,
+      diag = output_cfg$diag
+    )
+  }
+  out
 }
 
 .mc_inference_corr_wrapper <- function(data,
@@ -488,8 +500,9 @@
   }
   colnames_data <- colnames(numeric_data)
   dn <- if (is.null(colnames_data)) NULL else .mc_square_dimnames(colnames_data)
+  psd_spec <- .mc_psd_gram_spec(estimator_class, na_method)
 
-  .mc_with_omp_threads(
+  out <- .mc_with_omp_threads(
     n_threads,
     {
       direct <- .mc_try_direct_triplet_output(
@@ -580,4 +593,15 @@
       }
     }
   )
+  if (!is.null(psd_spec)) {
+    out <- .mc_stamp_psd(
+      out,
+      status = psd_spec$status,
+      reason = psd_spec$reason,
+      output = output_cfg$output,
+      threshold = output_cfg$threshold,
+      diag = output_cfg$diag
+    )
+  }
+  out
 }

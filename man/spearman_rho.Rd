@@ -223,8 +223,12 @@ Columns with zero rank variance (all values equal) are returned as \code{NA}
 along their row/column; the corresponding diagonal entry is also \code{NA}.
 
 When \code{na_method = "pairwise"}, each \eqn{(i,j)} estimate is recomputed
-on the pairwise complete-case overlap of columns \eqn{i} and \eqn{j}. When
-\code{ci = TRUE}, confidence intervals are computed in 'C++' using the
+on the pairwise complete-case overlap of columns \eqn{i} and \eqn{j}.
+Ranks computed once on a common sample make Spearman's matrix a Pearson
+Gram matrix of those ranks, so positive semidefiniteness is guaranteed when
+every coefficient is defined and finite. Pairwise deletion does not inherit
+that guarantee. The result records the distinction in \code{psd_status}.
+When \code{ci = TRUE}, confidence intervals are computed in 'C++' using the
 jackknife Euclidean-likelihood method of de Carvalho and Marques (2012).
 For a pairwise estimate \eqn{U = \hat\rho_S}, delete-one jackknife
 pseudo-values are formed as

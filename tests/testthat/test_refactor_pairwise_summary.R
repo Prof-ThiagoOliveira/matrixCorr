@@ -84,6 +84,7 @@ reference_pairwise_summary <- function(object,
   }
 
   out <- matrixCorr:::.mc_finalize_summary_df(df, class_name = class_name)
+  out <- matrixCorr:::.mc_copy_psd_attrs(out, object)
   attr(out, "overview") <- overview
   attr(out, "has_ci") <- include_ci
   if (!is.null(include_p)) attr(out, "has_p") <- include_p

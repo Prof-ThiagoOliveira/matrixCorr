@@ -319,6 +319,7 @@ print.summary.corr_result <- function(x,
   }
   digest <- digest[!is.na(digest) & nzchar(digest)]
   .mc_print_named_digest(digest, header = header)
+  cat(paste(.mc_psd_print_lines(x), collapse = "\n"), "\n", sep = "")
   cat("\n")
 
   preview <- as.data.frame(x, stringsAsFactors = FALSE, check.names = FALSE)
@@ -777,6 +778,7 @@ plot.dgCMatrix <- function(x,
     pairs
   }
   attr(pairs, "overview") <- overview
+  pairs <- .mc_copy_psd_attrs(pairs, object)
   attr(pairs, "method") <- overview$method
   attr(pairs, "output") <- overview$output
   attr(pairs, "threshold") <- overview$threshold
@@ -950,6 +952,7 @@ plot.dgCMatrix <- function(x,
   )
   digest <- digest[!is.na(digest) & nzchar(digest)]
   .mc_print_named_digest(digest, header = header)
+  cat(paste(.mc_psd_print_lines(x), collapse = "\n"), "\n", sep = "")
   cat("\n")
 
   if ("value" %in% names(df)) {
@@ -1597,6 +1600,7 @@ plot.dgCMatrix <- function(x,
   rownames(df) <- NULL
 
   out <- .mc_finalize_summary_df(df, class_name = class_name)
+  out <- .mc_copy_psd_attrs(out, object)
   attr(out, "overview") <- overview %||% .mc_summary_corr_matrix(object)
   attr(out, "has_ci") <- has_ci
   if (!is.null(include_p)) {
