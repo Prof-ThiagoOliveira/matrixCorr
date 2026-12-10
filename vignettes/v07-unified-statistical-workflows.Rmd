@@ -1,0 +1,217 @@
+---
+title: "7. Unified statistical workflows with matrixCorr"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{7. Unified statistical workflows with matrixCorr}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  warning = FALSE,
+  message = FALSE
+)
+```
+
+```{r setup}
+library(matrixCorr)
+```
+
+## When the workflow is the wrong tool
+
+A single association does not need a protocol.
+
+```{r direct}
+cor(c(1, 2, 3, 4), c(1.1, 1.9, 3.2, 3.8))
+```
+
+Splitting one estimator by one column is also already easy in base R, and in
+dplyr if you use it. `fit_methods()` does not replace that. It is for a
+protocol that mixes estimands, data layouts, or design roles, and that you
+want to run again on another study.
+
+The workflow does not choose an estimator, adjust for covariates, reshape
+wide data into long data, or rank the results. Pearson correlation,
+repeated-measures correlation, concordance, Bland-Altman analysis, and ICC
+answer different questions. A larger number is not a better method.
+
+## A small measurement panel
+
+```{r panel}
+measurements <- data.frame(
+  subject = rep(c("S1", "S2", "S3", "S4"), each = 3),
+  time = rep(1:3, times = 4),
+  gender = rep(c("Female", "Male"), each = 6),
+  uav = c(10, 12, 13, 11, 12, 14, 20, 21, 23, 19, 22, 24),
+  manual = c(9.6, 11.5, 12.7, 10.8, 11.9, 13.6, 19.4, 20.6, 22.5, 18.7, 21.4, 23.6)
+)
+```
+
+`subject` and `time` are numeric-looking identifiers in many real files. They
+are not measurement columns just because they are numbers. Here they are
+declared once. Pearson correlation does not receive them, and it is not
+turned into a repeated-measures correlation.
+
+```{r simple}
+fits <- fit_methods(
+  measurements,
+  vars = c("uav", "manual"),
+  design = list(subject = "subject", time = "time"),
+  methods = c("pearson", "rmcorr", "ccc", "ba")
+)
+fits
+```
+
+The Pearson fit is the original `pearson_corr()` object. The repeated-measures
+fit is the original `rmcorr()` object. Time was supplied and was not used by
+either of those estimators: `rmcorr()` removes subject means. It does not fit
+a serial correlation.
+
+```{r scopes}
+summary(fits)[, c("name", "estimator", "estimand_scope", "design_used", "design_unused")]
+```
+
+Bland-Altman bias is in the measurement units. The correlations are not.
+A correlation near 1 does not say that the two methods agree: the UAV readings
+in this panel sit above the manual readings by a nearly constant amount.
+`tidy()` keeps the bias and the two limits of agreement on separate rows.
+The limits are not the confidence interval of the bias. Because the rows are
+repeated within subjects, the Bland-Altman intervals can assume independent
+pairs. The workflow records that warning and does not change the estimator.
+
+```{r tidy-ba}
+tidy(fits, name = "ba")[, c("statistic", "estimate", "lwr", "upr")]
+```
+
+## Grouping is stratification
+
+A character vector is one joint scheme. A named list is several schemes.
+`character(0)` is an ungrouped scheme. This is not an adjustment for gender
+or time.
+
+```{r schemes}
+grouped <- fit_methods(
+  measurements,
+  vars = c("uav", "manual"),
+  methods = c("pearson", "ccc"),
+  group_by = list(
+    overall = character(0),
+    gender = "gender",
+    time = "time"
+  )
+)
+tidy(grouped, name = "pearson")[, c("grouping", "gender", "time", "estimate")]
+```
+
+An `NA` under `gender` means that the task was not grouped by gender. It does
+not mean that the gender was missing. Rows with a missing grouping value stop
+the workflow; they are not dropped and they are not given a level.
+
+Correlation within one time point is not repeated-measures correlation.
+Each person contributes one row to a time-specific Pearson correlation.
+`rmcorr()` uses the repeated rows of each person.
+
+## From individual estimators to a reusable protocol
+
+The same four fits can be written as separate calls. That is the right
+version when the analysis is this small.
+
+```{r approach-a}
+standalone <- list(
+  association = pearson_corr(measurements[, c("uav", "manual")]),
+  concordance = ccc(measurements[, c("uav", "manual")]),
+  agreement = ba(measurements$uav, measurements$manual)
+)
+```
+
+Stratifying those calls by gender is a split and a loop. The same loop is
+what a dplyr and purrr pipeline expresses. The package does not require
+either one.
+
+```{r approach-b}
+pieces <- split(measurements, measurements$gender)
+by_gender <- lapply(pieces, function(group) {
+  list(
+    association = pearson_corr(group[, c("uav", "manual")]),
+    agreement = ba(group$uav, group$manual)
+  )
+})
+by_gender$Female$association
+```
+
+The workflow version keeps the original objects and records which design
+roles each estimator used. The protocol can be saved and applied to another
+experiment. It does not contain the data.
+
+```{r approach-c}
+protocol <- list(
+  association = method_spec("pearson"),
+  concordance = method_spec("ccc"),
+  agreement = method_spec("ba", vars = c("uav", "manual"))
+)
+workflow <- fit_methods(
+  measurements,
+  vars = c("uav", "manual"),
+  methods = protocol
+)
+identical(workflow$association, standalone$association)
+```
+
+```{r save-protocol, eval = FALSE}
+saveRDS(protocol, "measurement_protocol.rds")
+```
+
+Adding a repeated-measures specification, or a second dataset, does not
+require a new interface. An ICC on a ratings table and a Bland-Altman model
+on long data name their datasets. The tables are not joined.
+
+```{r two-datasets}
+ratings <- data.frame(
+  rater_a = c(1, 2, 3, 4, 5, 6),
+  rater_b = c(1.2, 1.8, 3.1, 3.9, 5.2, 5.7),
+  rater_c = c(0.8, 2.1, 2.7, 4.2, 4.9, 6.1)
+)
+mixed <- fit_methods(
+  data = list(heights = measurements, ratings = ratings),
+  methods = list(
+    association = method_spec(
+      "pearson",
+      dataset = "heights",
+      vars = c("uav", "manual")
+    ),
+    reliability = method_spec(
+      "icc",
+      dataset = "ratings",
+      model = "twoway_mixed",
+      type = "consistency",
+      unit = "single",
+      scope = "overall"
+    )
+  )
+)
+tidy(mixed, name = "reliability")[, c("statistic", "estimate", "scope", "selected")]
+```
+
+Only the coefficient selected by `model`, `type`, and `unit` is the ICC that
+was requested. The other rows are the rest of the ANOVA table that `icc()`
+returns. They are not alternative analyses chosen by the workflow.
+
+## What is preserved
+
+Sparse and thresholded correlation objects stay in the form the estimator
+returned. `tidy()` is selective: pass `name` or `grouping` before asking for
+a long table, and pass `max_rows` only when you intend to truncate. Truncation
+is reported. It is not applied silently.
+
+Intervals are the estimator's intervals. Group-specific intervals are not
+simultaneous, and overlap is not a test. The same people can appear in more
+than one time-specific correlation, so those estimates are not independent
+replicates.
+
+A grouped data frame is rejected. Ungroup it and set `group_by` if you want
+the stratification to be part of the protocol. Filtering and transformation
+stay outside matrixCorr, including in a pipe whose last step is
+`fit_methods()`.

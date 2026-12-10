@@ -20,6 +20,15 @@
 
 ## New features
 
+* `method_spec()` and `fit_methods()` run several existing estimators from one
+  protocol. A specification chooses the estimator, the dataset, the measurement
+  columns, the design roles, and the grouping. `fit_methods()` expands that
+  protocol into one task per observed group and calls the existing functions.
+  Pearson correlation is not replaced by a repeated-measures correlation, and
+  grouping does not adjust for the grouping columns. The original fitted
+  objects are retained. `tidy()`, `estimate()`, `ci()`, and `plot()` provide a
+  common way to inspect them. See the vignette
+  "Unified statistical workflows with matrixCorr".
 * Correlation results record a structural positive semidefiniteness
   classification in `psd_status` and `psd_reason`. The classification follows
   from the estimator construction and the output representation. It does not
