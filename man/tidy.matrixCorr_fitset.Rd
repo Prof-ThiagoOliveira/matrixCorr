@@ -32,6 +32,10 @@ A data frame of class \code{matrixCorr_tidy}.
 \description{
 The returned data frame keeps a stable set of columns. Printing it shows
 the estimate columns and omits columns that are missing throughout the
-selection. \code{dplyr} and \code{data.table} can still select any stored column.
+selection. Printing uses four decimal places by default (\code{digits}) and does
+not change the stored numbers. Grouping columns keep their own
+representation. A grouping field that does not apply to a row is printed
+as an em dash; the stored value remains missing.
+\code{dplyr} and \code{data.table} can still select any stored column.
 A result with more than 2000 pairs is not expanded.
 }

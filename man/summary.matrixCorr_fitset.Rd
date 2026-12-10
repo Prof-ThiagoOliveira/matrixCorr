@@ -12,6 +12,7 @@
   dataset = NULL,
   grouping = NULL,
   type = c("results", "design", "diagnostics"),
+  digits = 4L,
   ...
 )
 }
@@ -23,6 +24,10 @@ that is not present in the workflow is an error. Several matches are all
 reported. Selectors that do not intersect are an error.}
 
 \item{type}{\code{"results"}, \code{"design"}, or \code{"diagnostics"}.}
+
+\item{digits}{Decimal places used when printing estimates. The stored
+results are not rounded. A value that would look like exact 0, 1, or -1
+is printed with extra precision. Default 4, as for matrix printing.}
 
 \item{...}{Passed to the design and diagnostic printers.}
 }

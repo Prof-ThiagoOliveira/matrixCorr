@@ -51,7 +51,10 @@
 #'
 #' Estimator arguments: specification, then `defaults`, then the estimator.
 #' Measurement columns: specification `vars`, then workflow `vars`, then the
-#' numeric columns that are not design or grouping columns. For `rmcorr()` and
+#' numeric columns that are not design columns and are not grouping columns
+#' of any scheme of that specification. A numeric time column used to stratify
+#' one scheme is therefore not a measurement in the ungrouped scheme.
+#' For `rmcorr()` and
 #' `ba_rm()`, an explicit `response` argument and `design$response` compete
 #' with `vars`; two different selections are an error.
 #' Grouping: specification, then workflow, then one ungrouped fit. `NULL` on a
@@ -269,10 +272,12 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
           message = paste0("column {.val ", nm, "} is not a grouping column of this specification.")
         )
       }
-      keep <- keep & .mc_value_equal(keys[[nm]], group[[nm]])
+      equal <- .mc_value_equal(keys[[nm]], group[[nm]])
+      equal[is.na(equal)] <- FALSE
+      keep <- keep & equal
     }
   }
-  if (!any(keep)) {
+  if (!isTRUE(any(keep))) {
     abort_bad_arg("group", message = "does not match a fitted group.")
   }
   chosen <- fit[keep]
@@ -403,6 +408,10 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       schemes <- workflow_schemes
     }
     .mc_check_columns_exist(data, unlist(schemes, use.names = FALSE), "group_by")
+    # Automatic selection must use one measurement set for every scheme of
+    # this specification. A numeric grouping column of one scheme is not a
+    # measurement in the others.
+    specification_groups <- unique(unlist(schemes, use.names = FALSE))
     for (scheme in names(schemes)) {
       cols <- schemes[[scheme]]
       .mc_structural_facts(cache, data, data_name)
@@ -413,6 +422,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
         workflow_design = design,
         workflow_vars = vars,
         group_cols = cols,
+        specification_groups = specification_groups,
         data = data,
         args = resolved_args$args,
         cache = cache,
@@ -576,7 +586,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 #' @noRd
 .mc_resolve_measurements <- function(spec, entry, method_design, workflow_design,
                                      workflow_vars, group_cols, data, args,
-                                     cache = NULL, dataset_key = NA_character_) {
+                                     cache = NULL, dataset_key = NA_character_,
+                                     specification_groups = group_cols) {
   role <- entry$role
   if (role %in% c("repeated_wide", "repeated_long")) {
     chosen <- .mc_choose_response(
@@ -645,7 +656,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     explicit <- TRUE
   } else {
     protected <- unique(c(
-      group_cols,
+      specification_groups,
       unlist(.mc_merge_design(method_design, workflow_design), use.names = FALSE)
     ))
     chosen <- if (is.null(cache)) {
@@ -871,7 +882,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       "vars",
       message = paste0(
         "specification {.val ", specification,
-        "} needs at least two columns for {.fn ba}."
+        "} needs at least two measurement columns."
       )
     )
   }
@@ -1291,7 +1302,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   bullets <- c(
     paste0(
       length(flagged),
-      " estimation task(s) produced warnings. summary() identifies the tasks."
+      " estimation task(s) produced warnings. summary(fits, type = \"diagnostics\") identifies the tasks."
     ),
     setNames(shown, rep("!", length(shown)))
   )
@@ -1590,12 +1601,40 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   group_cols <- setdiff(names(meta), c(
     "name", "dataset", "domain", "method", "estimand_scope", "grouping"
   ))
+  level <- .mc_known_conf_level(fit, task)
+  if (is.finite(level) && any(is.finite(body$lwr) | is.finite(body$upr))) {
+    body$conf_level <- level
+  }
   lead <- c(
     "name", "dataset", "domain", "method", "estimand_scope", "statistic",
     "grouping", group_cols, "item1", "item2", "estimate", "lwr", "upr",
-    "n_complete", "n_subjects"
+    "conf_level", "n_complete", "n_subjects"
   )
   body[, c(intersect(lead, names(body)), setdiff(names(body), lead)), drop = FALSE]
+}
+
+#' Confidence level only when the native object or the resolved arguments state it.
+#' @noRd
+.mc_known_conf_level <- function(fit, task) {
+  for (nm in c("conf.level", "conf_level")) {
+    value <- attr(fit, nm, exact = TRUE)
+    if (is.null(value) && is.list(fit)) {
+      value <- fit[[nm]]
+    }
+    value <- suppressWarnings(as.numeric(value))
+    if (length(value) == 1L && is.finite(value)) {
+      return(value)
+    }
+  }
+  for (nm in c("conf_level", "conf.level")) {
+    if (!is.null(task$args[[nm]])) {
+      value <- suppressWarnings(as.numeric(task$args[[nm]]))
+      if (length(value) == 1L && is.finite(value)) {
+        return(value)
+      }
+    }
+  }
+  NA_real_
 }
 
 #' @noRd
@@ -1634,8 +1673,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     return(.mc_tidy_icc_overall(fit))
   }
   if (inherits(fit, c("ba", "ba_matrix", "ba_repeated", "ba_repeated_matrix"))) {
-    native <- tidy(fit)
-    return(.mc_reshape_ba(native, task))
+    return(.mc_tidy_ba_native(fit, task))
   }
   native <- tidy(fit)
   .mc_harmonise_tidy(native, task)
@@ -1678,30 +1716,35 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   if (is.numeric(value) && length(value) == 1L) value else NA_real_
 }
 
-#' One row per limit. Limits are not stored as the interval of the bias.
+#' One row per limit, using the native unrounded estimates.
+#' Limits are not stored as the interval of the bias.
 #' @noRd
-.mc_reshape_ba <- function(native, task) {
-  pieces <- lapply(seq_len(nrow(native)), function(i) {
-    row <- native[i, , drop = FALSE]
-    item1 <- if ("item1" %in% names(row)) row$item1 else task$vars[[1L]]
-    item2 <- if ("item2" %in% names(row)) row$item2 else task$vars[[2L]]
-    n_obs <- if ("n_obs" %in% names(row)) row$n_obs else NA_real_
+.mc_tidy_ba_native <- function(fit, task) {
+  comp <- .mc_ba_components(fit)
+  pieces <- lapply(seq_len(nrow(comp)), function(i) {
+    row <- comp[i, , drop = FALSE]
+    item1 <- if ("item1" %in% names(row) && !is.na(row$item1)) {
+      as.character(row$item1)
+    } else if (length(task$vars)) {
+      task$vars[[1L]]
+    } else {
+      NA_character_
+    }
+    item2 <- if ("item2" %in% names(row) && !is.na(row$item2)) {
+      as.character(row$item2)
+    } else if (length(task$vars) >= 2L) {
+      task$vars[[2L]]
+    } else {
+      NA_character_
+    }
     data.frame(
       statistic = c("bias", "loa_lower", "loa_upper"),
       item1 = item1,
       item2 = item2,
-      estimate = c(row$bias, row$loa_low, row$loa_up),
-      lwr = c(
-        if ("bias_lwr" %in% names(row)) row$bias_lwr else NA_real_,
-        if ("lo_lwr" %in% names(row)) row$lo_lwr else NA_real_,
-        if ("up_lwr" %in% names(row)) row$up_lwr else NA_real_
-      ),
-      upr = c(
-        if ("bias_upr" %in% names(row)) row$bias_upr else NA_real_,
-        if ("lo_upr" %in% names(row)) row$lo_upr else NA_real_,
-        if ("up_upr" %in% names(row)) row$up_upr else NA_real_
-      ),
-      n_complete = n_obs,
+      estimate = c(row$bias, row$loa_lower, row$loa_upper),
+      lwr = c(row$bias_lwr, row$lo_lwr, row$up_lwr),
+      upr = c(row$bias_upr, row$lo_upr, row$up_upr),
+      n_complete = row$n_obs,
       n_subjects = NA_real_,
       stringsAsFactors = FALSE
     )
@@ -1932,10 +1975,12 @@ plot.matrixCorr_fitset <- function(x,
 
 #' @noRd
 .mc_estimate_axis <- function(table, grouping) {
-  group_cols <- setdiff(
-    names(table),
-    c(.mc_tidy_reserved(), "pair", ".axis")
-  )
+  declared <- attr(table, "group_columns", exact = TRUE)
+  group_cols <- if (is.null(declared)) {
+    setdiff(names(table), c(.mc_tidy_reserved(), "pair", ".axis"))
+  } else {
+    intersect(declared, names(table))
+  }
   # Grouping columns are those that are not part of the core schema and are
   # not entirely missing for this selection.
   candidates <- group_cols[vapply(group_cols, function(nm) {

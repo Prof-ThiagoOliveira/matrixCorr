@@ -20,6 +20,15 @@
 
 ## New features
 
+* `estimate()` on a Bland-Altman fit returns the bias and both limits of
+  agreement at the native precision. Workflow summaries print four decimal
+  places, keep grouping identifiers in their own format, and point warnings
+  at `summary(fits, type = "diagnostics")`.
+
+* Automatic measurement selection now uses the same columns for every
+  grouping scheme of a specification. A numeric column that stratifies one
+  scheme is not added to the other schemes.
+
 * `print()`, `summary()`, `tidy()`, `estimate()`, and `ci()` for a fitted
   workflow now lead with the estimates. `summary(fits)` reports estimates
   and intervals. `summary(fits, type = "design")` reports the resolved

@@ -83,7 +83,10 @@ or rank the results.
 
 Estimator arguments: specification, then \code{defaults}, then the estimator.
 Measurement columns: specification \code{vars}, then workflow \code{vars}, then the
-numeric columns that are not design or grouping columns. For \code{rmcorr()} and
+numeric columns that are not design columns and are not grouping columns
+of any scheme of that specification. A numeric time column used to stratify
+one scheme is therefore not a measurement in the ungrouped scheme.
+For \code{rmcorr()} and
 \code{ba_rm()}, an explicit \code{response} argument and \code{design$response} compete
 with \code{vars}; two different selections are an error.
 Grouping: specification, then workflow, then one ungrouped fit. \code{NULL} on a

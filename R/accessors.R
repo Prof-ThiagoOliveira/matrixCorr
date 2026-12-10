@@ -339,7 +339,11 @@ estimate.partial_corr <- function(x, ...) {
 
 #' @rdname estimate
 #' @export
-estimate.ba <- function(x, ...) .mc_ba_estimate_columns(tidy(x, ...))
+estimate.ba <- function(x, ...) {
+  comp <- .mc_ba_components(x)
+  keep <- intersect(c("item1", "item2", "bias", "loa_lower", "loa_upper"), names(comp))
+  comp[, keep, drop = FALSE]
+}
 
 #' @rdname estimate
 #' @export
@@ -1211,6 +1215,98 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     attr(out, "conf.level") <- conf_level[1L]
   }
   .mc_clean_extractor_metadata(out)
+}
+
+#' Native bias and both limits, without the rounding used by summary().
+#' @noRd
+.mc_ba_components <- function(x) {
+  if (inherits(x, "ba_matrix") || inherits(x, "ba_repeated_matrix")) {
+    return(.mc_ba_matrix_components(x))
+  }
+  if (is.null(x[["mean.diffs", exact = TRUE]]) ||
+        is.null(x[["lower.limit", exact = TRUE]]) ||
+        is.null(x[["upper.limit", exact = TRUE]])) {
+    abort_bad_arg("x", message = "does not contain Bland-Altman estimates.")
+  }
+  bias <- .mc_num1(x[["mean.diffs", exact = TRUE]])
+  lower <- .mc_num1(x[["lower.limit", exact = TRUE]])
+  upper <- .mc_num1(x[["upper.limit", exact = TRUE]])
+  lines <- x[["CI.lines", exact = TRUE]]
+  pull <- function(nm) {
+    if (is.null(lines)) {
+      return(NA_real_)
+    }
+    .mc_num1(lines[[nm]])
+  }
+  data.frame(
+    bias = bias,
+    loa_lower = lower,
+    loa_upper = upper,
+    bias_lwr = pull("mean.diff.ci.lower"),
+    bias_upr = pull("mean.diff.ci.upper"),
+    lo_lwr = pull("lower.limit.ci.lower"),
+    lo_upr = pull("lower.limit.ci.upper"),
+    up_lwr = pull("upper.limit.ci.lower"),
+    up_upr = pull("upper.limit.ci.upper"),
+    n_obs = .mc_num1(x[["based.on", exact = TRUE]]),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' @noRd
+.mc_ba_matrix_components <- function(x) {
+  methods <- x[["methods", exact = TRUE]]
+  bias <- x[["bias", exact = TRUE]]
+  lower <- x[["loa_lower", exact = TRUE]]
+  upper <- x[["loa_upper", exact = TRUE]]
+  if (is.null(methods) && is.matrix(bias)) {
+    methods <- rownames(bias)
+  }
+  if (is.null(methods) || is.null(bias) || is.null(lower) || is.null(upper)) {
+    abort_bad_arg("x", message = "does not contain Bland-Altman estimates.")
+  }
+  m <- length(methods)
+  if (m < 2L) {
+    abort_bad_arg("x", message = "does not contain Bland-Altman estimates.")
+  }
+  cell <- function(mat, i, j) {
+    if (is.null(mat)) {
+      return(NA_real_)
+    }
+    .mc_num1(mat[i, j])
+  }
+  rows <- vector("list", m * (m - 1L) / 2L)
+  k <- 0L
+  for (i in seq_len(m - 1L)) {
+    for (j in (i + 1L):m) {
+      k <- k + 1L
+      rows[[k]] <- data.frame(
+        item1 = methods[[i]],
+        item2 = methods[[j]],
+        bias = cell(bias, i, j),
+        loa_lower = cell(lower, i, j),
+        loa_upper = cell(upper, i, j),
+        bias_lwr = cell(x[["mean_ci_low", exact = TRUE]], i, j),
+        bias_upr = cell(x[["mean_ci_high", exact = TRUE]], i, j),
+        lo_lwr = cell(x[["loa_lower_ci_low", exact = TRUE]], i, j),
+        lo_upr = cell(x[["loa_lower_ci_high", exact = TRUE]], i, j),
+        up_lwr = cell(x[["loa_upper_ci_low", exact = TRUE]], i, j),
+        up_upr = cell(x[["loa_upper_ci_high", exact = TRUE]], i, j),
+        n_obs = cell(x[["n", exact = TRUE]], i, j),
+        stringsAsFactors = FALSE
+      )
+    }
+  }
+  do.call(rbind, rows)
+}
+
+#' @noRd
+.mc_num1 <- function(x) {
+  value <- suppressWarnings(as.numeric(x))
+  if (!length(value) || all(is.na(value))) {
+    return(NA_real_)
+  }
+  value[[1L]]
 }
 
 .mc_ba_estimate_columns <- function(df) {

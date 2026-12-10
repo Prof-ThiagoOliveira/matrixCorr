@@ -78,7 +78,7 @@ Bland-Altman bias is in the measurement units. The correlations are not.
 A correlation near 1 does not say that the two methods agree: the UAV readings
 in this panel sit above the manual readings by a nearly constant amount.
 The summary lists the bias and the two limits of agreement on separate rows.
-The Lower and Upper columns are the confidence interval of that row.
+The Lower CI and Upper CI columns are the confidence interval of that row.
 They are not the limits of agreement. Because the rows are repeated within
 subjects, the Bland-Altman intervals can assume independent pairs. The
 workflow records that warning and does not change the estimator.
@@ -108,9 +108,10 @@ summary(grouped, grouping = "gender")
 tidy(grouped, name = "pearson")
 ```
 
-An `NA` under `gender` means that the task was not grouped by gender. It does
-not mean that the gender was missing. Rows with a missing grouping value stop
-the workflow; they are not dropped and they are not given a level.
+A dash under `gender` means that the task was not grouped by gender. The
+stored value is missing, and it is not a missing gender. Rows with a
+missing grouping value stop the workflow; they are not dropped and they
+are not given a level.
 
 Correlation within one time point is not repeated-measures correlation.
 Each person contributes one row to a time-specific Pearson correlation.

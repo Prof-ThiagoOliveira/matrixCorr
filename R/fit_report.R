@@ -73,18 +73,30 @@
 }
 
 #' @noRd
+.mc_offdiag_pairs <- function(p) {
+  p <- as.numeric(p)
+  if (!is.finite(p) || p < 2) {
+    return(0)
+  }
+  p * (p - 1) / 2
+}
+
+#' Stored size used only to decide whether a table may be expanded.
+#' For a square dense matrix this is the number of off-diagonal pairs.
+#' For a sparse matrix or an edge list it is the number of stored entries,
+#' which can include the diagonal and is not a count of unique pairs.
+#' @noRd
 .mc_reported_pairs <- function(fit) {
   if (inherits(fit, "corr_edge_list")) {
-    return(nrow(fit))
+    return(as.numeric(nrow(fit)))
   }
   if (inherits(fit, "sparseMatrix")) {
-    return(as.integer(Matrix::nnzero(fit)))
+    return(as.numeric(Matrix::nnzero(fit)))
   }
   if (is.matrix(fit) && nrow(fit) == ncol(fit) && ncol(fit) > 1L) {
-    p <- ncol(fit)
-    return(as.integer(p * (p - 1L) / 2L))
+    return(.mc_offdiag_pairs(ncol(fit)))
   }
-  NA_integer_
+  NA_real_
 }
 
 #' @noRd
@@ -140,11 +152,90 @@
 }
 
 #' @noRd
-.mc_fmt_num <- function(x) {
-  out <- rep("", length(x))
-  ok <- is.finite(x)
-  out[ok] <- formatC(x[ok], format = "f", digits = 3)
-  out
+.mc_display_digits <- function(digits) {
+  if (length(digits) != 1L || !is.numeric(digits) || !is.finite(digits) ||
+        digits < 0 || digits > 22 || abs(digits - round(digits)) > 1e-8) {
+    abort_bad_arg("digits", message = "must be a single integer from 0 to 22.")
+  }
+  as.integer(round(digits))
+}
+
+#' Format an estimate for display. Exact 0, 1 and -1 stay exact.
+#' A value that would otherwise look like one of those is printed with
+#' enough extra precision to show that it is not.
+#' @noRd
+.mc_fmt_num <- function(x, digits = 4L) {
+  digits <- .mc_display_digits(digits)
+  vapply(x, function(value) .mc_fmt_one(value, digits), character(1))
+}
+
+#' @noRd
+.mc_fmt_one <- function(value, digits) {
+  if (!is.finite(value)) {
+    return("")
+  }
+  label <- formatC(value, format = "f", digits = digits)
+  for (special in c(0, 1, -1)) {
+    if (value == special) {
+      return(label)
+    }
+    if (identical(label, formatC(special, format = "f", digits = digits))) {
+      if (abs(value) > 0 && abs(value) < 10^(-digits)) {
+        return(formatC(value, format = "g", digits = max(3L, digits)))
+      }
+      for (extra in (digits + 1L):12L) {
+        expanded <- formatC(value, format = "f", digits = extra)
+        if (!identical(expanded, formatC(special, format = "f", digits = extra))) {
+          return(expanded)
+        }
+      }
+      return(formatC(value, format = "g", digits = 8L))
+    }
+  }
+  label
+}
+
+#' Grouping identifiers keep their own representation.
+#' @noRd
+.mc_fmt_identifier <- function(x) {
+  if (inherits(x, "POSIXt")) {
+    return(format(x))
+  }
+  if (inherits(x, "Date")) {
+    return(format(x, "%Y-%m-%d"))
+  }
+  if (is.factor(x) || is.character(x) || is.logical(x)) {
+    return(as.character(x))
+  }
+  if (is.integer(x)) {
+    return(as.character(x))
+  }
+  ifelse(is.finite(x), format(x, trim = TRUE, scientific = FALSE, drop0trailing = TRUE), NA_character_)
+}
+
+#' Printed mark for a grouping field that does not apply to the row.
+#' The underlying value stays missing.
+#' @noRd
+.mc_fmt_group_column <- function(col, name, applicable) {
+  natural <- .mc_fmt_identifier(col)
+  if (is.null(applicable)) {
+    natural[is.na(natural)] <- "NA"
+    return(natural)
+  }
+  vapply(seq_along(natural), function(i) {
+    fields <- if (!nzchar(applicable[[i]])) {
+      character()
+    } else {
+      strsplit(applicable[[i]], "\037", fixed = TRUE)[[1L]]
+    }
+    if (!name %in% fields) {
+      return("\u2014")
+    }
+    if (is.na(natural[[i]])) {
+      return("NA")
+    }
+    natural[[i]]
+  }, character(1))
 }
 
 #' @noRd
@@ -238,20 +329,24 @@ print.matrixCorr_fitset <- function(x, ...) {
 #' @noRd
 .mc_print_notes <- function(tasks) {
   notes <- character()
-  warned <- Filter(function(task) length(task$warnings) > 0L, tasks)
-  ba_warned <- any(vapply(warned, function(task) identical(task$estimator, "ba"), logical(1)))
-  if (ba_warned) {
+  warned <- Filter(function(task) {
+    identical(task$status, "success") && length(task$warnings) > 0L
+  }, tasks)
+  if (length(warned)) {
+    messages <- unique(unlist(lapply(warned, `[[`, "warnings"), use.names = FALSE))
     notes <- c(
       notes,
-      "Repeated observations detected.",
-      "Bland-Altman intervals assume independent paired differences."
+      sprintf("%d successful task(s) with warnings.", length(warned)),
+      messages,
+      "summary(fits, type = \"diagnostics\") identifies the tasks."
     )
-  } else if (length(warned)) {
-    notes <- c(notes, "An interval may assume independent pairs. The estimator was not changed.")
   }
   failed <- sum(vapply(tasks, function(task) identical(task$status, "failed"), logical(1)))
   if (failed > 0L) {
     notes <- c(notes, sprintf("%d task(s) failed.", failed))
+    if (!length(warned)) {
+      notes <- c(notes, "summary(fits, type = \"diagnostics\") identifies the tasks.")
+    }
   }
   notes
 }
@@ -269,6 +364,9 @@ print.matrixCorr_fitset <- function(x, ...) {
 #'   that is not present in the workflow is an error. Several matches are all
 #'   reported. Selectors that do not intersect are an error.
 #' @param type `"results"`, `"design"`, or `"diagnostics"`.
+#' @param digits Decimal places used when printing estimates. The stored
+#'   results are not rounded. A value that would look like exact 0, 1, or -1
+#'   is printed with extra precision. Default 4, as for matrix printing.
 #' @param ... Passed to the design and diagnostic printers.
 #'
 #' @return For `type = "results"`, a summary object. For `"design"`, a data
@@ -284,8 +382,10 @@ summary.matrixCorr_fitset <- function(object,
                                        dataset = NULL,
                                        grouping = NULL,
                                        type = c("results", "design", "diagnostics"),
+                                       digits = 4L,
                                        ...) {
   type <- match.arg(type)
+  digits <- .mc_display_digits(digits)
   tasks <- .mc_select_tasks(
     object,
     name = name,
@@ -301,7 +401,7 @@ summary.matrixCorr_fitset <- function(object,
     out <- .mc_diagnostic_frame(tasks)
     return(structure(out, class = c("summary.matrixCorr_fitset", "data.frame")))
   }
-  .mc_results_summary(object, tasks)
+  .mc_results_summary(object, tasks, digits = digits)
 }
 
 #' @noRd
@@ -339,7 +439,7 @@ summary.matrixCorr_fitset <- function(object,
 }
 
 #' @noRd
-.mc_results_summary <- function(object, tasks) {
+.mc_results_summary <- function(object, tasks, digits = 4L) {
   records <- list()
   icc <- list()
   overviews <- list()
@@ -374,15 +474,21 @@ summary.matrixCorr_fitset <- function(object,
     attr(piece, "mc_groups") <- names(task$group)
     records[[length(records) + 1L]] <- piece
   }
+  warned <- Filter(function(task) {
+    identical(task$status, "success") && length(task$warnings) > 0L
+  }, tasks)
   structure(
     list(
       records = records,
       icc = icc,
       overviews = overviews,
       failures = failures,
-      schemes = unique(vapply(tasks, `[[`, "", "scheme"))
+      schemes = unique(vapply(tasks, `[[`, "", "scheme")),
+      warning_messages = unique(unlist(lapply(warned, `[[`, "warnings"), use.names = FALSE)),
+      n_warned = length(warned)
     ),
-    class = "summary.matrixCorr_fitset"
+    class = "summary.matrixCorr_fitset",
+    digits = digits
   )
 }
 
@@ -416,11 +522,17 @@ summary.matrixCorr_fitset <- function(object,
 }
 
 #' @export
-print.summary.matrixCorr_fitset <- function(x, ...) {
+print.summary.matrixCorr_fitset <- function(x, ..., digits = NULL) {
   if (is.data.frame(x)) {
     return(.mc_print_table_summary(x, ...))
   }
-  .mc_print_result_summary(x)
+  if (is.null(digits)) {
+    digits <- attr(x, "digits", exact = TRUE)
+  }
+  if (is.null(digits)) {
+    digits <- 4L
+  }
+  .mc_print_result_summary(x, digits = .mc_display_digits(digits))
   invisible(x)
 }
 
@@ -449,7 +561,7 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
 }
 
 #' @noRd
-.mc_print_result_summary <- function(x) {
+.mc_print_result_summary <- function(x, digits = 4L) {
   if (!length(x$records) && !length(x$icc) && !length(x$overviews) && !length(x$failures)) {
     cat("No estimates to report.\n")
     return(invisible(x))
@@ -488,7 +600,7 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
     }
     pieces <- Filter(function(piece) identical(piece$grouping[[1L]], scheme), x$records)
     if (length(pieces) && .mc_can_unify(pieces)) {
-      .mc_print_estimate_block(.mc_stack_frames(pieces), .mc_group_names(pieces))
+      .mc_print_estimate_block(.mc_stack_frames(pieces), .mc_group_names(pieces), digits)
       cat("\n")
     } else {
       scheme_domains <- intersect(domains, domain_of(pieces, function(piece) piece$domain[[1L]]))
@@ -496,18 +608,18 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
         cat(.mc_domain_title(domain), "\n\n", sep = "")
         domain_pieces <- Filter(function(piece) identical(piece$domain[[1L]], domain), pieces)
         if (length(domain_pieces)) {
-          .mc_print_estimate_block(.mc_stack_frames(domain_pieces), .mc_group_names(domain_pieces))
+          .mc_print_estimate_block(.mc_stack_frames(domain_pieces), .mc_group_names(domain_pieces), digits)
           cat("\n")
         }
       }
     }
     icc_pieces <- Filter(function(piece) identical(piece$grouping[[1L]], scheme), x$icc)
     if (length(icc_pieces)) {
-      .mc_print_icc_block(.mc_stack_frames(icc_pieces), .mc_group_names(icc_pieces))
+      .mc_print_icc_block(.mc_stack_frames(icc_pieces), .mc_group_names(icc_pieces), digits)
       cat("\n")
     }
     for (item in Filter(function(item) identical(item$scheme, scheme), x$overviews)) {
-      cat(.mc_overview_text(item), "\n", sep = "")
+      cat(.mc_overview_text(item, digits), "\n", sep = "")
     }
     if (length(Filter(function(item) identical(item$scheme, scheme), x$overviews))) {
       cat("\n")
@@ -531,7 +643,30 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
   if (length(x$schemes) > 1L && has_interval) {
     cat("Intervals belong to each estimator. They are not simultaneous across groups.\n")
   }
+  .mc_print_result_diagnostics(x)
   invisible(x)
+}
+
+#' @noRd
+.mc_print_result_diagnostics <- function(x) {
+  n_warned <- x$n_warned %||% 0L
+  n_failed <- length(x$failures)
+  if (!n_warned && !n_failed) {
+    return(invisible(NULL))
+  }
+  cat("\nDiagnostics:\n")
+  if (n_warned) {
+    cat(sprintf("  %d successful task(s) with warnings.\n", n_warned))
+    messages <- x$warning_messages
+    if (length(messages)) {
+      cat(paste0("  ", messages, collapse = "\n"), "\n", sep = "")
+    }
+  }
+  if (n_failed) {
+    cat(sprintf("  %d failed task(s).\n", n_failed))
+  }
+  cat("  summary(fits, type = \"diagnostics\") identifies the tasks.\n")
+  invisible(NULL)
 }
 
 #' @noRd
@@ -546,16 +681,37 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
 }
 
 #' @noRd
-.mc_print_estimate_block <- function(df, group_cols) {
+.mc_print_estimate_block <- function(df, group_cols, digits = 4L) {
   groups <- .mc_present_group_cols(df, group_cols)
+  level_note <- .mc_conf_level_note(df)
+  if (!is.null(level_note)) {
+    cat(level_note, "\n\n", sep = "")
+  }
   if (.mc_can_widen(df, groups)) {
     if (any(!is.na(df$item1))) {
       cat(sprintf("%s and %s\n\n", df$item1[[which(!is.na(df$item1))[1L]]], df$item2[[which(!is.na(df$item1))[1L]]]))
     }
-    .mc_print_aligned(.mc_wide_estimates(df, groups))
+    .mc_print_aligned(.mc_wide_estimates(df, groups, digits))
     return(invisible(NULL))
   }
-  .mc_print_aligned(.mc_long_estimates(df, groups))
+  .mc_print_aligned(.mc_long_estimates(df, groups, digits))
+}
+
+#' @noRd
+.mc_conf_level_note <- function(df) {
+  if (!"conf_level" %in% names(df) || !all(is.finite(df$lwr) | is.finite(df$upr))) {
+    return(NULL)
+  }
+  levels <- unique(df$conf_level[is.finite(df$conf_level)])
+  if (length(levels) == 1L) {
+    return(sprintf("%s confidence intervals", .mc_fmt_conf_level(levels)))
+  }
+  NULL
+}
+
+#' @noRd
+.mc_fmt_conf_level <- function(level) {
+  sprintf("%g%%", level * 100)
 }
 
 #' @noRd
@@ -611,15 +767,16 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
 }
 
 #' @noRd
-.mc_long_estimates <- function(df, groups) {
+.mc_long_estimates <- function(df, groups, digits = 4L) {
   out <- data.frame(Estimator = .mc_estimator_column(df), stringsAsFactors = FALSE)
   datasets <- df$dataset[!is.na(df$dataset)]
   if (length(unique(datasets)) > 1L) {
     out$Dataset <- ifelse(is.na(df$dataset), "", df$dataset)
   }
   for (nm in groups) {
-    out[[.mc_pretty_name(nm)]] <- as.character(df[[nm]])
-    out[[.mc_pretty_name(nm)]][is.na(df[[nm]])] <- ""
+    shown <- .mc_fmt_identifier(df[[nm]])
+    shown[is.na(shown)] <- "NA"
+    out[[.mc_pretty_name(nm)]] <- shown
   }
   if (any(!is.na(df$item1))) {
     out[["Variable 1"]] <- ifelse(is.na(df$item1), "", as.character(df$item1))
@@ -630,16 +787,28 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
   if (show_statistic) {
     out$Statistic <- vapply(df$statistic, .mc_statistic_label, character(1))
   }
-  out$Estimate <- .mc_fmt_num(df$estimate)
+  out$Estimate <- .mc_fmt_num(df$estimate, digits)
   if (any(is.finite(df$lwr) | is.finite(df$upr))) {
-    out$Lower <- .mc_fmt_num(df$lwr)
-    out$Upper <- .mc_fmt_num(df$upr)
+    out[["Lower CI"]] <- .mc_fmt_num(df$lwr, digits)
+    out[["Upper CI"]] <- .mc_fmt_num(df$upr, digits)
+    if ("conf_level" %in% names(df)) {
+      has_interval <- is.finite(df$lwr) | is.finite(df$upr)
+      levels <- unique(df$conf_level[has_interval & is.finite(df$conf_level)])
+      mixed <- length(levels) > 1L || (length(levels) == 1L && !all(has_interval))
+      if (mixed) {
+        out$Level <- ifelse(
+          has_interval & is.finite(df$conf_level),
+          .mc_fmt_conf_level(df$conf_level),
+          ""
+        )
+      }
+    }
   }
   out
 }
 
 #' @noRd
-.mc_wide_estimates <- function(df, groups) {
+.mc_wide_estimates <- function(df, groups, digits = 4L) {
   labels <- .mc_estimator_column(df)
   df$.label <- labels
   keys <- unique(df[groups])
@@ -655,13 +824,33 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
       if (any(hit)) {
         row <- df[which(hit)[[1L]], , drop = FALSE]
         values[[i]] <- if (is.finite(row$lwr) && is.finite(row$upr)) {
-          sprintf("%s [%s, %s]", .mc_fmt_num(row$estimate), .mc_fmt_num(row$lwr), .mc_fmt_num(row$upr))
+          cell <- sprintf(
+            "%s [%s, %s]",
+            .mc_fmt_num(row$estimate, digits),
+            .mc_fmt_num(row$lwr, digits),
+            .mc_fmt_num(row$upr, digits)
+          )
+          levels <- if ("conf_level" %in% names(df)) {
+            unique(df$conf_level[is.finite(df$lwr) & is.finite(df$conf_level)])
+          } else {
+            numeric()
+          }
+          if (length(levels) > 1L && is.finite(row$conf_level)) {
+            cell <- paste(cell, .mc_fmt_conf_level(row$conf_level))
+          }
+          cell
         } else {
-          .mc_fmt_num(row$estimate)
+          .mc_fmt_num(row$estimate, digits)
         }
       }
     }
     out[[label]] <- values
+  }
+  pretty <- vapply(groups, .mc_pretty_name, character(1))
+  for (nm in pretty) {
+    shown <- .mc_fmt_identifier(out[[nm]])
+    shown[is.na(shown)] <- "NA"
+    out[[nm]] <- shown
   }
   out
 }
@@ -672,7 +861,7 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
 }
 
 #' @noRd
-.mc_print_icc_block <- function(df, group_cols) {
+.mc_print_icc_block <- function(df, group_cols, digits = 4L) {
   groups <- .mc_present_group_cols(df, group_cols)
   for (i in seq_len(nrow(df))) {
     row <- df[i, , drop = FALSE]
@@ -680,7 +869,9 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
     if (length(groups)) {
       cat(sprintf(
         "  Group: %s\n",
-        paste(vapply(groups, function(nm) paste(.mc_pretty_name(nm), row[[nm]]), character(1)), collapse = ", ")
+        paste(vapply(groups, function(nm) {
+          paste(.mc_pretty_name(nm), .mc_fmt_identifier(row[[nm]]))
+        }, character(1)), collapse = ", ")
       ))
     }
     if (length(unique(df$name)) > 1L || !identical(row$name, row$method)) {
@@ -690,12 +881,18 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
     cat(sprintf("  Type: %s\n", .mc_icc_phrase(row$type, "type")))
     cat(sprintf("  Unit: %s\n", .mc_icc_phrase(row$unit, "unit")))
     cat(sprintf("  Scope: %s\n", .mc_icc_phrase(row$scope, "scope")))
-    cat(sprintf("  ICC: %s\n", .mc_fmt_num(row$estimate)))
+    cat(sprintf("  ICC: %s\n", .mc_fmt_num(row$estimate, digits)))
     if (is.finite(row$lwr) && is.finite(row$upr)) {
+      level <- if ("conf_level" %in% names(row) && is.finite(row$conf_level)) {
+        paste0(.mc_fmt_conf_level(row$conf_level), " ")
+      } else {
+        ""
+      }
       cat(sprintf(
-        "  Confidence interval: [%s, %s]\n",
-        .mc_fmt_num(row$lwr),
-        .mc_fmt_num(row$upr)
+        "  %sconfidence interval: [%s, %s]\n",
+        level,
+        .mc_fmt_num(row$lwr, digits),
+        .mc_fmt_num(row$upr, digits)
       ))
     }
     if (i < nrow(df)) {
@@ -706,15 +903,15 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
 }
 
 #' @noRd
-.mc_overview_text <- function(item) {
+.mc_overview_text <- function(item, digits = 4L) {
   pair_word <- if (identical(item$output, "sparse") || identical(item$output, "edge list") || identical(item$output, "edge_list")) {
-    "retained pairs"
+    "stored entries"
   } else {
-    "pairs"
+    "off-diagonal pairs"
   }
   threshold <- ""
   if (is.finite(item$threshold) && item$threshold > 0) {
-    threshold <- sprintf(", threshold %s", .mc_fmt_num(item$threshold))
+    threshold <- sprintf(", threshold %s", .mc_fmt_num(item$threshold, digits))
   }
   interval <- if (isTRUE(item$has_ci)) ", confidence intervals stored" else ", no confidence interval"
   group <- if (!identical(item$group, "all")) sprintf(" (%s)", item$group) else ""
@@ -782,7 +979,11 @@ print.summary.matrixCorr_fitset <- function(x, ...) {
 #'
 #' The returned data frame keeps a stable set of columns. Printing it shows
 #' the estimate columns and omits columns that are missing throughout the
-#' selection. `dplyr` and `data.table` can still select any stored column.
+#' selection. Printing uses four decimal places by default (`digits`) and does
+#' not change the stored numbers. Grouping columns keep their own
+#' representation. A grouping field that does not apply to a row is printed
+#' as an em dash; the stored value remains missing.
+#' `dplyr` and `data.table` can still select any stored column.
 #' A result with more than 2000 pairs is not expanded.
 #'
 #' @param x A `matrixCorr_fitset`.
@@ -827,6 +1028,13 @@ tidy.matrixCorr_fitset <- function(x,
     }
     .mc_tidy_task(task, x[[task$specification]])
   })
+  applicable <- unlist(lapply(seq_along(tasks), function(i) {
+    piece <- pieces[[i]]
+    if (!is.data.frame(piece) || !nrow(piece)) {
+      return(character())
+    }
+    rep(paste(names(tasks[[i]]$group), collapse = "\037"), nrow(piece))
+  }), use.names = FALSE)
   out <- .mc_stack_frames(pieces)
   if (!nrow(out)) {
     abort_bad_arg("name", message = "no successful estimate matches this selection.")
@@ -839,6 +1047,7 @@ tidy.matrixCorr_fitset <- function(x,
     if (nrow(out) > max_rows) {
       omitted <- nrow(out) - max_rows
       out <- out[seq_len(max_rows), , drop = FALSE]
+      applicable <- applicable[seq_len(max_rows)]
       attr(out, "truncated") <- TRUE
       attr(out, "omitted_rows") <- omitted
       cli::cli_warn(c(
@@ -848,26 +1057,47 @@ tidy.matrixCorr_fitset <- function(x,
     }
   }
   attr(out, "grouping_na") <- "not_applicable"
+  attr(out, "group_applicable") <- applicable
+  attr(out, "group_columns") <- unique(unlist(
+    lapply(tasks, function(task) names(task$group)),
+    use.names = FALSE
+  ))
   class(out) <- c("matrixCorr_tidy", "data.frame")
   out
 }
 
 #' @export
-print.matrixCorr_tidy <- function(x, ...) {
+print.matrixCorr_tidy <- function(x, ..., digits = 4L) {
+  digits <- .mc_display_digits(digits)
   show <- as.data.frame(x, stringsAsFactors = FALSE)
   if ("statistic" %in% names(show)) {
     show$statistic <- vapply(as.character(show$statistic), .mc_statistic_label, character(1))
   }
+  attr(show, "group_columns") <- attr(x, "group_columns", exact = TRUE)
   keep <- .mc_tidy_display_cols(show)
   cat(sprintf("matrixCorr estimates: %d row(s)\n\n", nrow(x)))
   n <- min(nrow(show), 20L)
   if (n > 0L) {
     shown <- show[seq_len(n), keep, drop = FALSE]
-    shown[] <- lapply(shown, function(col) {
-      if (is.numeric(col)) .mc_fmt_num(col) else as.character(col)
-    })
-    names(shown)[names(shown) == "lwr"] <- "Lower"
-    names(shown)[names(shown) == "upr"] <- "Upper"
+    applicable <- attr(x, "group_applicable", exact = TRUE)
+    if (!is.null(applicable)) {
+      applicable <- applicable[seq_len(n)]
+    }
+    groups <- attr(x, "group_columns", exact = TRUE) %||% character()
+    for (nm in names(shown)) {
+      if (nm %in% groups) {
+        shown[[nm]] <- .mc_fmt_group_column(shown[[nm]], nm, applicable)
+      } else if (identical(nm, "conf_level")) {
+        shown[[nm]] <- ifelse(is.finite(shown[[nm]]), .mc_fmt_conf_level(shown[[nm]]), "")
+      } else if (is.numeric(shown[[nm]])) {
+        shown[[nm]] <- .mc_fmt_num(shown[[nm]], digits)
+      } else {
+        shown[[nm]] <- as.character(shown[[nm]])
+      }
+    }
+    names(shown)[names(shown) == "lwr"] <- "Lower CI"
+    names(shown)[names(shown) == "upr"] <- "Upper CI"
+    names(shown)[names(shown) == "conf_level"] <- "Level"
     names(shown)[names(shown) == "item1"] <- "Variable 1"
     names(shown)[names(shown) == "item2"] <- "Variable 2"
     .mc_print_aligned(shown)
@@ -887,16 +1117,21 @@ print.matrixCorr_tidy <- function(x, ...) {
   if ("grouping" %in% names(df) && !all(df$grouping %in% c("ungrouped", "overall"))) {
     core <- c(core, "grouping")
   }
-  schemes <- if ("grouping" %in% names(df)) unique(as.character(df$grouping)) else character()
-  extras <- setdiff(names(df), .mc_tidy_reserved())
-  extras <- extras[vapply(extras, function(nm) {
-    !all(is.na(df[[nm]])) && any(vapply(schemes, function(scheme) {
-      grepl(nm, scheme, fixed = TRUE)
-    }, logical(1)))
-  }, logical(1))]
-  core <- c(core, extras)
+  groups <- attr(df, "group_columns", exact = TRUE)
+  if (is.null(groups)) {
+    groups <- character()
+  }
+  groups <- intersect(groups, names(df))
+  groups <- groups[vapply(groups, function(nm) !all(is.na(df[[nm]])), logical(1))]
+  core <- c(core, groups)
   if (any(is.finite(df$lwr) | is.finite(df$upr))) {
     core <- c(core, "lwr", "upr")
+  }
+  if ("conf_level" %in% names(df) && any(is.finite(df$conf_level))) {
+    levels <- unique(df$conf_level[is.finite(df$conf_level)])
+    if (length(levels) > 1L) {
+      core <- c(core, "conf_level")
+    }
   }
   optional <- c("model", "type", "unit", "scope", "selected")
   for (nm in optional) {
@@ -923,8 +1158,11 @@ estimate.matrixCorr_fitset <- function(x,
     dataset = dataset,
     grouping = grouping,
     extract = function(object) {
-      extracted <- tryCatch(estimate(object), error = function(e) NULL)
-      if (!is.null(extracted)) {
+      extracted <- .mc_call_or_absent(
+        estimate(object),
+        absent = "does not expose a matrixCorr estimate"
+      )
+      if (!inherits(extracted, "matrixCorr_absent_extraction")) {
         return(extracted)
       }
       if (is.list(object) && !is.null(object$estimate) && length(object$estimate) == 1L) {
@@ -951,16 +1189,38 @@ ci.matrixCorr_fitset <- function(x,
     dataset = dataset,
     grouping = grouping,
     extract = function(object) {
-      extracted <- tryCatch(ci(object), error = function(e) NULL)
-      if (!is.null(extracted)) {
+      extracted <- .mc_call_or_absent(
+        ci(object),
+        absent = "No confidence intervals are available"
+      )
+      if (!inherits(extracted, "matrixCorr_absent_extraction")) {
         return(extracted)
       }
-      native <- tryCatch(tidy(object), error = function(e) NULL)
+      native <- tryCatch(tidy(object), error = function(e) {
+        if (grepl("does not expose a tidy matrixCorr representation", conditionMessage(e), fixed = TRUE)) {
+          return(NULL)
+        }
+        stop(e)
+      })
       if (is.data.frame(native) && all(c("lwr", "upr") %in% names(native))) {
         keep <- intersect(c("item1", "item2", "estimate", "lwr", "upr"), names(native))
         return(native[, keep, drop = FALSE])
       }
       NULL
+    }
+  )
+}
+
+#' An expected "not available" condition is not an extraction failure.
+#' @noRd
+.mc_call_or_absent <- function(expr, absent) {
+  tryCatch(
+    expr,
+    error = function(e) {
+      if (grepl(absent, conditionMessage(e), fixed = TRUE)) {
+        return(structure(list(), class = "matrixCorr_absent_extraction"))
+      }
+      stop(e)
     }
   )
 }

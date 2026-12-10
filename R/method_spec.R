@@ -135,7 +135,7 @@
   c(
     "name", "dataset", "domain", "method", "estimand_scope", "statistic",
     "grouping", "item1", "item2", "estimate", "lwr", "upr", "n_complete",
-    "n_subjects", "n_input", "n_obs", "n_raters", "conf.level", "ci_method",
+    "n_subjects", "n_input", "n_obs", "n_raters", "conf.level", "conf_level", "ci_method",
     "model", "type", "unit", "scope", "selected", "test_statistic",
     "task_id", "status"
   )
