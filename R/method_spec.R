@@ -10,84 +10,172 @@
 #'
 #' @return A named list of registry entries.
 #' @noRd
-.mc_workflow_registry <- function() {
-  list(
-    pearson = .mc_registry_entry(
-      id = "pearson",
-      fun = "pearson_corr",
-      domain = "association",
-      role = "matrix",
-      estimand = "pooled_association",
-      independent_ci = "argument"
-    ),
-    spearman = .mc_registry_entry(
-      id = "spearman",
-      fun = "spearman_rho",
-      domain = "association",
-      role = "matrix",
-      estimand = "pooled_association",
-      independent_ci = "argument"
-    ),
-    kendall = .mc_registry_entry(
-      id = "kendall",
-      fun = "kendall_tau",
-      domain = "association",
-      role = "matrix",
-      estimand = "pooled_association",
-      independent_ci = "argument"
-    ),
-    ccc = .mc_registry_entry(
-      id = "ccc",
-      fun = "ccc",
-      domain = "concordance",
-      role = "matrix",
-      estimand = "concordance",
-      independent_ci = "argument"
-    ),
-    ba = .mc_registry_entry(
-      id = "ba",
-      fun = "ba",
-      domain = "agreement",
-      role = "paired",
-      estimand = "agreement",
-      independent_ci = "always",
-      dimensionless = FALSE
-    ),
-    rmcorr = .mc_registry_entry(
-      id = "rmcorr",
-      fun = "rmcorr",
-      domain = "association",
-      role = "repeated_wide",
-      estimand = "within_subject_association",
-      required = "subject",
-      consumes = c(subject = "subject"),
-      independent_ci = "no"
-    ),
-    icc = .mc_registry_entry(
-      id = "icc",
-      fun = "icc",
-      domain = "reliability",
-      role = "ratings",
-      estimand = "reliability",
-      independent_ci = "no"
-    ),
-    ba_rm = .mc_registry_entry(
-      id = "ba_rm",
-      fun = "ba_rm",
-      domain = "agreement",
-      role = "repeated_long",
-      estimand = "repeated_agreement",
-      required = c("response", "subject", "method", "time"),
-      consumes = c(
-        response = "response",
-        subject = "subject",
-        method = "method",
-        time = "time"
+.mc_workflow_registry <- local({
+  registry <- NULL
+  function() {
+    if (is.null(registry)) registry <<- list(
+      pearson = .mc_registry_entry(
+        id = "pearson",
+        fun = "pearson_corr",
+        domain = "association",
+        role = "matrix",
+        estimand = "pooled_association",
+        independent_ci = "argument"
       ),
-      independent_ci = "no",
-      dimensionless = FALSE
+      spearman = .mc_registry_entry(
+        id = "spearman",
+        fun = "spearman_rho",
+        domain = "association",
+        role = "matrix",
+        estimand = "pooled_association",
+        independent_ci = "argument"
+      ),
+      kendall = .mc_registry_entry(
+        id = "kendall",
+        fun = "kendall_tau",
+        domain = "association",
+        role = "matrix",
+        estimand = "pooled_association",
+        independent_ci = "argument"
+      ),
+      bicor = .mc_registry_entry("bicor", "bicor", "association", "matrix",
+                                  "robust_association", independent_ci = "argument"),
+      pbcor = .mc_registry_entry("pbcor", "pbcor", "association", "matrix",
+                                  "robust_association", independent_ci = "argument"),
+      wincor = .mc_registry_entry("wincor", "wincor", "association", "matrix",
+                                   "robust_association", independent_ci = "argument"),
+      dcor = .mc_registry_entry("dcor", "dcor", "association", "matrix",
+                                 "nonlinear_dependence", independent_ci = "argument"),
+      bcdcor = .mc_registry_entry("bcdcor", "bcdcor", "association", "matrix",
+                                   "nonlinear_dependence", independent_ci = "argument"),
+      robust_dcor = .mc_registry_entry("robust_dcor", "robust_dcor", "association", "matrix",
+                                        "nonlinear_dependence", independent_ci = "argument"),
+      lancaster = .mc_registry_entry("lancaster", "lancaster_corr", "association", "matrix",
+                                      "nonlinear_dependence", independent_ci = "argument"),
+      hsic = .mc_registry_entry("hsic", "hsic", "association", "matrix",
+                                 "kernel_dependence", independent_ci = "argument"),
+      xi = .mc_registry_entry("xi", "xi_corr", "association", "matrix",
+                               "directional_dependence", independent_ci = "argument"),
+      pcorr = .mc_registry_entry("pcorr", "pcorr", "association", "matrix",
+                                  "conditional_association", independent_ci = "argument"),
+      shrinkage = .mc_registry_entry("shrinkage", "shrinkage_corr", "association", "matrix",
+                                      "regularised_association", independent_ci = "no"),
+      robust_ccc = .mc_registry_entry("robust_ccc", "robust_ccc", "concordance", "matrix",
+                                       "concordance", independent_ci = "argument"),
+      ccc = .mc_registry_entry(
+        id = "ccc",
+        fun = "ccc",
+        domain = "concordance",
+        role = "matrix",
+        estimand = "concordance",
+        independent_ci = "argument"
+      ),
+      cohen_kappa = .mc_registry_entry(
+        "cohen_kappa", "cohen_kappa", "agreement", "categorical", "categorical_agreement",
+        independent_ci = "argument"
+      ),
+      weighted_kappa = .mc_registry_entry(
+        "weighted_kappa", "weighted_kappa", "agreement", "categorical", "categorical_agreement",
+        independent_ci = "argument"
+      ),
+      multirater_kappa = .mc_registry_entry(
+        "multirater_kappa", "multirater_kappa", "agreement", "categorical", "categorical_agreement",
+        independent_ci = "argument"
+      ),
+      gwet_ac = .mc_registry_entry(
+        "gwet_ac", "gwet_ac", "agreement", "categorical", "categorical_agreement",
+        independent_ci = "argument"
+      ),
+      krippendorff_alpha = .mc_registry_entry(
+        "krippendorff_alpha", "krippendorff_alpha", "reliability", "categorical", "categorical_reliability",
+        independent_ci = "argument"
+      ),
+      tetrachoric = .mc_registry_entry(
+        "tetrachoric", "tetrachoric", "association", "categorical", "latent_association",
+        independent_ci = "argument"
+      ),
+      polychoric = .mc_registry_entry(
+        "polychoric", "polychoric", "association", "categorical", "latent_association",
+        independent_ci = "argument"
+      ),
+      ba = .mc_registry_entry(
+        id = "ba",
+        fun = "ba",
+        domain = "agreement",
+        role = "paired",
+        estimand = "agreement",
+        independent_ci = "always",
+        dimensionless = FALSE
+      ),
+      rmcorr = .mc_registry_entry(
+        id = "rmcorr",
+        fun = "rmcorr",
+        domain = "association",
+        role = "repeated_wide",
+        estimand = "within_subject_association",
+        required = "subject",
+        consumes = c(subject = "subject"),
+        independent_ci = "no"
+      ),
+      icc = .mc_registry_entry(
+        id = "icc",
+        fun = "icc",
+        domain = "reliability",
+        role = "ratings",
+        estimand = "reliability",
+        independent_ci = "no"
+      ),
+      ccc_rm_reml = .mc_registry_entry(
+        "ccc_rm_reml", "ccc_rm_reml", "concordance", "repeated_long", "repeated_concordance",
+        required = c("response", "subject", "method"), consumes = .mc_long_roles()
+      ),
+      ccc_rm_ustat = .mc_registry_entry(
+        "ccc_rm_ustat", "ccc_rm_ustat", "concordance", "repeated_long", "repeated_concordance",
+        required = c("response", "subject", "method"), consumes = .mc_long_roles()
+      ),
+      icc_rm_reml = .mc_registry_entry(
+        "icc_rm_reml", "icc_rm_reml", "reliability", "repeated_long", "repeated_reliability",
+        required = c("response", "subject", "method"), consumes = .mc_long_roles()
+      ),
+      ccc_glmm = .mc_registry_entry(
+        "ccc_glmm", "ccc_glmm", "concordance", "repeated_long", "repeated_concordance",
+        required = c("response", "subject", "method"),
+        consumes = c(response = "response", subject = "subject", method = "method",
+                     replicate = "replicate")
+      ),
+      cia = .mc_registry_entry(
+        "cia", "cia", "agreement", "repeated_long", "replicated_agreement",
+        required = c("response", "subject", "method", "replicate"),
+        consumes = c(response = "response", subject = "subject", method = "method",
+                     replicate = "replicate")
+      ),
+      agreement_rm_avg = .mc_registry_entry(
+        "agreement_rm_avg", "agreement_rm_avg", "agreement", "repeated_long", "repeated_agreement",
+        required = names(.mc_long_roles()), consumes = .mc_long_roles(), dimensionless = FALSE
+      ),
+      agreement_rm_visit = .mc_registry_entry(
+        "agreement_rm_visit", "agreement_rm_visit", "agreement", "repeated_long", "repeated_agreement",
+        required = names(.mc_long_roles()), consumes = .mc_long_roles(), dimensionless = FALSE
+      ),
+      ba_rm = .mc_registry_entry(
+        id = "ba_rm",
+        fun = "ba_rm",
+        domain = "agreement",
+        role = "repeated_long",
+        estimand = "repeated_agreement",
+        required = c("response", "subject", "method", "time"),
+        consumes = .mc_long_roles(),
+        independent_ci = "no",
+        dimensionless = FALSE
+      )
     )
-  )
+    registry
+  }
+})
+
+.mc_long_roles <- function() {
+  roles <- c("response", "subject", "method", "time")
+  stats::setNames(roles, roles)
 }
 
 #' @noRd
@@ -117,7 +205,12 @@
 #' Aliases resolved before a specification is stored.
 #' @noRd
 .mc_estimator_aliases <- function() {
-  c(bland_altman = "ba")
+  c(pearson_corr = "pearson", spearman_rho = "spearman", kendall_tau = "kendall",
+    bland_altman = "ba", bland_altman_repeated = "ba_rm", distance_corr = "dcor",
+    lancaster_corr = "lancaster", xi_corr = "xi", shrinkage_corr = "shrinkage",
+    partial_correlation = "pcorr", schafer_corr = "shrinkage",
+    biweight_mid_corr = "bicor", ccc_lmm_reml = "ccc_rm_reml",
+    ccc_pairwise_u_stat = "ccc_rm_ustat")
 }
 
 #' Roles a design list may name.
@@ -126,7 +219,7 @@
 #' not a role in this version.
 #' @noRd
 .mc_design_roles <- function() {
-  c("subject", "time", "method", "response")
+  c("subject", "time", "method", "response", "replicate", "key")
 }
 
 #' Column names reserved by the rectangular result.
@@ -183,7 +276,8 @@
 #' @noRd
 .mc_estimator_formals <- function(entry) {
   fn <- get(entry$fun, mode = "function", inherits = TRUE)
-  setdiff(names(formals(fn)), "...")
+  blocked <- if (entry$role == "categorical" || entry$id == "xi") c("...", "y") else "..."
+  setdiff(names(formals(fn)), blocked)
 }
 
 #' Reject arguments the native function does not declare.
@@ -307,7 +401,7 @@
         message = paste0("role {.val ", role, "} must name one or more columns.")
       )
     }
-    if (role != "response" && length(value) != 1L) {
+    if (!role %in% c("response", "key") && length(value) != 1L) {
       abort_bad_arg(
         "design",
         message = paste0("role {.val ", role, "} must name exactly one column.")
@@ -404,9 +498,17 @@
 #' specification to [fit_methods()], which can apply the same protocol to
 #' another dataset.
 #'
-#' @param estimator Estimator name. Supported names are `pearson`,
-#'   `spearman`, `kendall`, `ccc`, `ba`, `rmcorr`, `icc`, and `ba_rm`.
-#'   `bland_altman` is an alias of `ba`.
+#' @param estimator Estimator name. Numeric association methods include
+#'   `pearson`, `spearman`, `kendall`, `bicor`, `pbcor`, `wincor`,
+#'   `dcor`, `bcdcor`, `robust_dcor`, `lancaster`, `hsic`, `xi`,
+#'   `pcorr`, and `shrinkage`. Concordance and reliability methods include
+#'   `ccc`, `robust_ccc`, `ccc_rm_reml`, `ccc_rm_ustat`, `ccc_glmm`,
+#'   `icc`, and `icc_rm_reml`. Repeated correlation uses `rmcorr`.
+#'   Continuous agreement methods include `ba`, `ba_rm`, `cia`,
+#'   `agreement_rm_avg`, and `agreement_rm_visit`. Categorical and latent
+#'   methods include `cohen_kappa`, `weighted_kappa`, `multirater_kappa`,
+#'   `gwet_ac`, `krippendorff_alpha`, `polychoric`, and `tetrachoric`.
+#'   Native names such as `pearson_corr` and `xi_corr` are also accepted.
 #' @param ... Arguments of that estimator, evaluated in the ordinary way.
 #'   Names that are not formals of the estimator are an error. In particular,
 #'   `ci = TRUE` is an error for `ba()` because `ba()` has no `ci` argument.
@@ -419,7 +521,8 @@
 #'   them. `NULL` inherits the workflow selection, or the numeric measurement
 #'   columns when the workflow does not set one.
 #' @param design Named list of column roles used by this estimator. Supported
-#'   roles are `subject`, `time`, `method`, and `response`. `NULL` inherits
+#'   roles include `subject`, `time`, `method`, `response`, `replicate`,
+#'   and `key`. `NULL` inherits
 #'   the workflow design. A role the estimator does not consume is recorded
 #'   and is not forwarded.
 #' @param group_by Grouping for this estimator only. `NULL` inherits the
@@ -591,18 +694,25 @@ print.matrixCorr_spec <- function(x, ...) {
     specs <- lapply(methods, function(id) {
       method_spec(id)
     })
+    ids <- vapply(specs, `[[`, "", "estimator")
+    if (anyDuplicated(ids) && !anyDuplicated(methods)) {
+      abort_bad_arg("methods", message = "Aliases resolve to the same estimator. Name separate specifications to run it twice.")
+    }
     names(specs) <- methods
   } else if (is.list(methods) && !is.data.frame(methods)) {
     if (!length(methods)) {
       abort_bad_arg("methods", message = "must contain at least one specification.")
     }
-    if (is.null(names(methods)) || any(!nzchar(names(methods)))) {
-      abort_bad_arg("methods", message = "list elements must be named.")
+    labels <- names(methods) %||% rep("", length(methods))
+    for (i in which(is.na(labels) | !nzchar(labels))) {
+      entry <- methods[[i]]
+      if (!inherits(entry, "matrixCorr_spec") || is.null(entry$name)) {
+        abort_bad_arg("methods", message = "list elements must be named or supply a specification name.")
+      }
+      labels[[i]] <- entry$name
     }
-    specs <- lapply(names(methods), function(nm) {
-      .mc_coerce_method(methods[[nm]], nm)
-    })
-    names(specs) <- names(methods)
+    specs <- Map(.mc_coerce_method, unname(methods), unname(labels))
+    names(specs) <- labels
   } else {
     abort_bad_arg(
       "methods",

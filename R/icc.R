@@ -113,6 +113,11 @@
 #' @param n_threads Integer number of OpenMP threads.
 #' @param verbose Logical; if `TRUE`, report how many threads are requested.
 #'
+#' Pairwise `tidy()` keeps undefined pairs and their complete observation counts.
+#' If confidence intervals were requested, their columns are retained even when
+#' the bounds are undefined. Sums of squares in the overall ANOVA are reported
+#' in the original measurement units squared.
+#'
 #' @return
 #' For `scope = "pairwise"`, if `ci = FALSE`, a symmetric matrix of class
 #' `icc`. If `ci = TRUE`, a list with elements `est`, `lwr.ci`, and `upr.ci`

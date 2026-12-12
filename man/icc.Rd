@@ -134,7 +134,12 @@ deletion once across all analysed columns before ICC estimation.}
 
 \item{n_threads}{Integer number of OpenMP threads.}
 
-\item{verbose}{Logical; if \code{TRUE}, report how many threads are requested.}
+\item{verbose}{Logical; if \code{TRUE}, report how many threads are requested.
+
+Pairwise \code{tidy()} keeps undefined pairs and their complete observation counts.
+If confidence intervals were requested, their columns are retained even when
+the bounds are undefined. Sums of squares in the overall ANOVA are reported
+in the original measurement units squared.}
 
 \item{...}{Passed to the underlying print helper.}
 

@@ -440,6 +440,10 @@ tidy.partial_corr <- function(x,
                               ...) {
   if (!is.null(x$pcor)) {
     triangle <- match.arg(triangle)
+    inference <- x$inference %||% attr(x, "inference", exact = TRUE)
+    if (is.matrix(x$p_value) && is.null(inference$p_value)) {
+      inference$p_value <- x$p_value
+    }
     pcor_obj <- .mc_structure_corr_matrix(
       x$pcor,
       class_name = "partial_corr_matrix",
@@ -449,7 +453,7 @@ tidy.partial_corr <- function(x,
       extra_attrs = list(
         ci = x$ci %||% attr(x, "ci", exact = TRUE),
         diagnostics = x$diagnostics %||% attr(x, "diagnostics", exact = TRUE),
-        inference = x$inference %||% attr(x, "inference", exact = TRUE),
+        inference = inference,
         conf.level = x$conf.level %||% attr(x, "conf.level", exact = TRUE),
         ci.method = x$ci.method %||% attr(x, "ci.method", exact = TRUE)
       )
@@ -483,6 +487,12 @@ tidy.default <- function(x,
                          ...) {
   check_bool(diag, arg = "diag")
   triangle <- match.arg(triangle)
+  if (inherits(x, "icc_overall")) {
+    return(x$coefficients)
+  }
+  if (inherits(x, "icc") && is.matrix(x)) {
+    return(.mc_tidy_estimate_matrix(x, x, diag, triangle))
+  }
   if (is.list(x) && .mc_is_matrixcorr_like(x) && !is.null(x[["est", exact = TRUE]])) {
     return(.mc_tidy_estimate_list(x, diag = diag, triangle = triangle))
   }
@@ -706,7 +716,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   .mc_confint_ba(tidy(object, ...), level = NULL)
 }
 
-.mc_clean_extractor_metadata <- function(df) {
+.mc_clean_extractor_metadata <- function(df, keep_n_complete = FALSE) {
   if (!is.data.frame(df)) {
     return(df)
   }
@@ -724,7 +734,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   attr(df, "ci.method") <- NULL
   attr(df, "ci_method") <- NULL
 
-  if ("n_complete" %in% names(df)) {
+  if (!keep_n_complete && "n_complete" %in% names(df)) {
     n_complete <- unique(stats::na.omit(df$n_complete))
     if (length(n_complete) <= 1L) {
       df$n_complete <- NULL
@@ -1050,7 +1060,12 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     )
   }
 
-  out <- .mc_clean_extractor_metadata(.mc_drop_all_na_columns(out))
+  keep <- if (isTRUE(symmetric) && !inherits(x, "corr_edge_list")) {
+    c("item1", "item2", "estimate")
+  } else {
+    character()
+  }
+  out <- .mc_clean_extractor_metadata(.mc_drop_all_na_columns(out, keep = keep))
   rownames(out) <- NULL
   out
 }
@@ -1333,12 +1348,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   triangle <- match.arg(triangle)
   est <- x[["est", exact = TRUE]]
   if (is.matrix(est)) {
-    out <- .mc_matrix_estimate_table(est, diag = diag, triangle = triangle)
-    if (is.matrix(x$lwr.ci)) out$lwr <- x$lwr.ci[cbind(out$.i, out$.j)]
-    if (is.matrix(x$upr.ci)) out$upr <- x$upr.ci[cbind(out$.i, out$.j)]
-    out$.i <- out$.j <- NULL
-    attr(out, "conf.level") <- x[["conf.level", exact = TRUE]] %||% attr(x, "conf.level", exact = TRUE)
-    return(.mc_clean_extractor_metadata(.mc_drop_all_na_columns(out)))
+    return(.mc_tidy_estimate_matrix(est, x, diag, triangle))
   }
   out <- data.frame(
     estimate = as.numeric(est)[1L],
@@ -1349,6 +1359,26 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   if (!is.null(x$upr.ci)) out$upr <- as.numeric(x$upr.ci)[1L]
   attr(out, "conf.level") <- x[["conf.level", exact = TRUE]] %||% attr(x, "conf.level", exact = TRUE)
   .mc_clean_extractor_metadata(.mc_drop_all_na_columns(out))
+}
+
+.mc_tidy_estimate_matrix <- function(est, x, diag, triangle) {
+  out <- .mc_matrix_estimate_table(est, diag = diag, triangle = triangle)
+  idx <- cbind(out$.i, out$.j)
+  if (is.list(x)) {
+    if (is.matrix(x$lwr.ci)) out$lwr <- as.numeric(x$lwr.ci[idx])
+    if (is.matrix(x$upr.ci)) out$upr <- as.numeric(x$upr.ci[idx])
+  }
+  is_icc <- inherits(x, "icc")
+  size <- if (is_icc) attr(x, "diagnostics", exact = TRUE)$n_complete else NULL
+  if (is.matrix(size) && identical(dim(size), dim(est))) {
+    out$n_complete <- as.integer(size[idx])
+  }
+  out$.i <- out$.j <- NULL
+  attr(out, "conf.level") <- attr(x, "conf.level", exact = TRUE)
+  if (!is_icc) {
+    out <- .mc_drop_all_na_columns(out, keep = c("item1", "item2", "estimate"))
+  }
+  .mc_clean_extractor_metadata(out, keep_n_complete = is_icc)
 }
 
 .mc_tidy_named_estimate_list <- function(x) {
@@ -1367,7 +1397,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
       out[[nm]] <- value[[1L]]
     }
   }
-  .mc_clean_extractor_metadata(.mc_tidy_summary_df(.mc_drop_all_na_columns(out)))
+  .mc_clean_extractor_metadata(.mc_tidy_summary_df(.mc_drop_all_na_columns(out, keep = "estimate")))
 }
 
 .mc_matrix_estimate_table <- function(mat,
@@ -1412,7 +1442,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     out$bootstrap_reps <- as.integer(ci$bootstrap_reps %||% NA_integer_)[1L]
     out$n_complete <- as.integer(ci$n_complete %||% NA_integer_)[1L]
   }
-  .mc_clean_extractor_metadata(.mc_drop_all_na_columns(out))
+  .mc_clean_extractor_metadata(.mc_drop_all_na_columns(out, keep = "estimate"))
 }
 
 .mc_confint_from_tidy <- function(df, level = NULL) {
@@ -1430,15 +1460,15 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   out
 }
 
-.mc_drop_all_na_columns <- function(df) {
+.mc_drop_all_na_columns <- function(df, keep = character()) {
   if (!is.data.frame(df) || !ncol(df)) {
     return(df)
   }
-  keep <- vapply(df, function(z) {
+  populated <- vapply(df, function(z) {
     if (is.list(z)) {
       return(TRUE)
     }
     !all(is.na(z))
   }, logical(1L))
-  df[, keep, drop = FALSE]
+  df[, populated | names(df) %in% keep, drop = FALSE]
 }

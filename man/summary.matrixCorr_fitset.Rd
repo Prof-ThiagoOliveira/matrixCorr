@@ -40,9 +40,16 @@ data frame with one row per selected task.
 The default summary reports estimates and, where the estimator returned
 them, confidence intervals. \code{type = "design"} reports how each
 specification was resolved. \code{type = "diagnostics"} reports task status,
-warnings, and errors. A correlation with more than 2000 pairs is described
+warnings, errors and, for successful ICC tasks, the numbers of finite
+estimates and requested estimands. Pairwise counts exclude the diagonal.
+A completed ICC task with zero finite estimates has no estimable coefficient
+under the requested configuration.
+A correlation with more than 2000 pairs is described
 by its dimensions. It is not expanded into a pair table.
 }
 \seealso{
 \code{\link[=fit_methods]{fit_methods()}}, \code{\link[=tidy.matrixCorr_fitset]{tidy.matrixCorr_fitset()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

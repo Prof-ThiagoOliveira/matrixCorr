@@ -33,16 +33,41 @@ dplyr if you use it. `fit_methods()` does not replace that. It is for a
 protocol that mixes estimands, data layouts, or design roles, and that you
 want to run again on another study.
 
-The workflow does not choose an estimator, adjust for covariates, reshape
-wide data into long data, or rank the results. Pearson correlation,
+Choose the estimator for each scientific question. The workflow can align
+wide and long measurements when the design identifies observations. Pearson correlation,
 repeated-measures correlation, concordance, Bland-Altman analysis, and ICC
 answer different questions. A larger number is not a better method.
+
+## Correlations with one set of measurements
+
+```{r robust-workflow}
+cars <- mtcars[c("mpg", "disp", "wt")]
+correlations <- fit_methods(cars, methods = c("pearson", "spearman", "bicor"))
+tidy(correlations)
+```
+
+Use named specifications when estimators need different settings. Shared
+interval defaults apply where supported. The design summary records the
+unavailable interval for ridge partial correlation.
+
+```{r conditional-workflow}
+conditional <- fit_methods(
+  cars,
+  methods = list(
+    marginal = method_spec("pearson"),
+    conditional = method_spec("pcorr", method = "ridge"),
+    robust = method_spec("bicor")
+  ),
+  defaults = list(ci = TRUE)
+)
+summary(conditional, type = "design")
+```
 
 ## A small measurement panel
 
 ```{r panel}
 measurements <- data.frame(
-  subject = rep(c("S1", "S2", "S3", "S4"), each = 3),
+  subject = factor(rep(c("S1", "S2", "S3", "S4"), each = 3)),
   time = rep(1:3, times = 4),
   gender = rep(c("Female", "Male"), each = 6),
   uav = c(10, 12, 13, 11, 12, 14, 20, 21, 23, 19, 22, 24),
@@ -60,7 +85,7 @@ fits <- fit_methods(
   measurements,
   vars = c("uav", "manual"),
   design = list(subject = "subject", time = "time"),
-  methods = c("pearson", "rmcorr", "ccc", "ba")
+  methods = c("pearson", "rmcorr", "ccc", "icc", "ba", "ba_rm")
 )
 fits
 summary(fits)
@@ -86,6 +111,23 @@ workflow records that warning and does not change the estimator.
 ```{r summary-ba}
 summary(fits, name = "ba")
 ```
+
+When the input is wide, the BA-RM task stacks the selected measurement
+columns using the declared subject and time. Missing cells become absent
+measurements. The same protocol can use a
+long table with `design = list(subject = "subject", time = "time", method =
+"method", response = "value")`. Literal measurement columns keep their
+usual meaning. When converting a long table, `vars` can select method
+levels. Put additional observation-identifying columns in `design$key`
+when subject and time alone are insufficient. Repeated entries with the
+same key and method raise an error.
+
+For categorical ratings, select the rating columns and use methods such as
+`cohen_kappa`, `weighted_kappa`, and `multirater_kappa` without converting
+factors to numeric codes. Use the direct native interfaces for mixed
+continuous and categorical blocks (`biserial()`, `polyserial()`),
+condition-specific CIA (`cia_rm()`), probability of agreement models
+(`prob_agree()`), and diagnostic outlier screening (`skipped_corr()`).
 
 ## Grouping is stratification
 
@@ -227,6 +269,5 @@ than one time-specific correlation, so those estimates are not independent
 replicates.
 
 A grouped data frame is rejected. Ungroup it and set `group_by` if you want
-the stratification to be part of the protocol. Filtering and transformation
-stay outside matrixCorr, including in a pipe whose last step is
-`fit_methods()`.
+the stratification to be part of the protocol. Apply scientific filtering and transformations before passing the data
+to `fit_methods()`.

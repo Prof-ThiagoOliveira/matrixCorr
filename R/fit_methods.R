@@ -3,26 +3,29 @@
 #' Fit several matrixCorr estimators on one protocol.
 #'
 #' `fit_methods()` binds data to a statistical protocol, expands grouping
-#' schemes into estimation tasks, and calls the existing estimators. It does
-#' not implement a second estimation engine, and it does not reshape, adjust,
-#' or rank the results.
+#' schemes into estimation tasks, and calls the existing estimators. When
+#' the design identifies repeated observations, it can prepare the layout
+#' required by each estimator.
 #'
-#' @param data A data frame or numeric matrix, or a named list of those.
+#' @param data A data frame or matrix, or a named list of those.
 #'   A grouped data frame is rejected: ungroup it and set `group_by` if
 #'   stratification is intended. Datasets in a list are never merged.
 #' @param methods Estimators to fit. A character vector uses each estimator's
 #'   own defaults. A named list of argument lists uses the list names as the
 #'   specification names and, unless `estimator` is set inside a list, as the
-#'   estimator names. A named list of [method_spec()] objects uses the list
-#'   names as the specification names.
+#'   estimator names. A list of [method_spec()] objects uses the list names
+#'   where supplied and each specification's own name otherwise. When both
+#'   names are supplied, they must agree. Names must be unique.
 #' @param vars Measurement columns shared by the protocol, in the order the
 #'   estimators should see them. A specification can replace them with its own
-#'   `vars`. When both are `NULL`, numeric columns are used, except columns
+#'   `vars`. When both are `NULL`, numeric workflows select numeric columns and
+#'   categorical workflows also select factors, characters and logicals, except columns
 #'   named by `design` or by the grouping scheme of that task. A numeric
 #'   column is not assumed to be a measurement once it has been declared as a
 #'   design or grouping column.
 #' @param design Shared column roles. Supported roles are `subject`, `time`,
-#'   `method`, and `response`. A specification can replace individual roles.
+#'   `method`, `response`, `replicate`, and `key`. A specification can replace
+#'   individual roles.
 #'   A role is forwarded only when that estimator uses it. Supplying `subject`
 #'   does not turn a Pearson correlation into a repeated-measures correlation,
 #'   and supplying `time` does not adjust an estimator for time.
@@ -32,8 +35,10 @@
 #'   These are separate analyses, not an adjustment for the grouping columns.
 #' @param defaults Arguments forwarded to every estimator that declares them.
 #'   An explicit specification argument wins. A default the estimator does not
-#'   declare is recorded and is not an error. An unknown default, one that no
-#'   supported estimator declares, is an error.
+#'   declare is recorded and is not an error. Recognised inference defaults
+#'   that are unavailable for the selected method are also recorded. A shared
+#'   `p_value` request maps to `return_p_value` for sample partial correlation.
+#'   An unknown default is an error.
 #' @param on_error `"stop"` (the default) or `"continue"`. Unknown estimators,
 #'   duplicated names, unknown datasets, missing columns, contradictory design
 #'   roles, illegal arguments, and missing grouping values are configuration
@@ -49,18 +54,40 @@
 #' @details
 #' ## Precedence
 #'
-#' Estimator arguments: specification, then `defaults`, then the estimator.
-#' Measurement columns: specification `vars`, then workflow `vars`, then the
-#' numeric columns that are not design columns and are not grouping columns
-#' of any scheme of that specification. A numeric time column used to stratify
-#' one scheme is therefore not a measurement in the ungrouped scheme.
-#' For `rmcorr()` and
-#' `ba_rm()`, an explicit `response` argument and `design$response` compete
-#' with `vars`; two different selections are an error.
-#' Grouping: specification, then workflow, then one ungrouped fit. `NULL` on a
-#' specification inherits. `character(0)` on a specification disables grouping.
-#' Design: an explicit estimator argument, then the specification design, then
-#' the workflow design. The same role may not name two different columns.
+#' \itemize{
+#'   \item **Estimator arguments:** specification, then `defaults`, then
+#'     the estimator.
+#'   \item **Measurement columns:** specification `vars`, then workflow
+#'     `vars`, then numeric columns that are neither design columns nor
+#'     grouping columns in any grouping scheme of that specification.
+#'     A numeric time column used to stratify one scheme is therefore
+#'     excluded from the measurements in the ungrouped scheme.
+#'   \item **Response selection:** for `rmcorr()` and `ba_rm()`, an explicit
+#'     `response` argument and `design$response` compete with `vars`.
+#'     Conflicting selections result in an error.
+#'   \item **Grouping:** specification, then workflow, then a single
+#'     ungrouped fit. A specification with `NULL` inherits the workflow
+#'     grouping, whereas `character(0)` explicitly disables grouping.
+#'   \item **Design:** an explicit estimator argument, then the specification
+#'     design, then the workflow design. Assigning different columns to
+#'     the same design role results in an error.
+#' }
+#'
+#' ## Preparing repeated observations
+#'
+#' With wide data, `subject` and `time` identify a row. Estimators that need
+#' long data receive one row per observed selected measurement, in `vars`
+#' order. A missing wide cell is an absent measurement in the long layout.
+#' With long data, `subject`, `time`, `method`, and `response` identify the
+#' matching measurements. Existing selections of literal columns take
+#' precedence. Otherwise `vars` can select method levels or be omitted to use
+#' the observed levels. Factor methods keep their level order. An absent
+#' measurement becomes a missing cell in the wide representation.
+#'
+#' The optional `design$key` adds columns to the subject and time key.
+#' It only affects alignment and is distinct from a native `replicate` role.
+#' Duplicate observation identities are errors. Prepare specialised
+#' row-dependent design matrices directly with the native estimator.
 #'
 #' ## Grouping
 #'
@@ -81,7 +108,7 @@
 #' estimator's own default requests them. `ba()` always returns an interval
 #' because that is what `ba()` does; it has no `ci` argument. When a subject
 #' column is supplied and a task's rows repeat subjects, an estimator whose
-#' interval assumes independent pairs keeps that interval and records a
+#' inference assumes independent pairs keeps that inference and records a
 #' warning. A task that has one row per subject does not get that warning.
 #' Group-specific intervals are not simultaneous intervals.
 #'
@@ -144,6 +171,7 @@
 #' )
 #' fits
 #'
+#' @author Thiago de Paula Oliveira
 #' @export
 fit_methods <- function(data,
                         methods,
@@ -207,6 +235,7 @@ fit_methods <- function(data,
   }
   cache$frame <- NULL
   cache$frame_key <- NULL
+  cache$layout_frame <- NULL
 
   .mc_report_warnings(tasks)
 
@@ -237,6 +266,7 @@ fit_methods <- function(data,
 #' @return The object returned by the native estimator, or a
 #'   `matrixCorr_grouped_fit` when several groups remain.
 #'
+#' @author Thiago de Paula Oliveira
 #' @export
 extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   if (!inherits(x, "matrixCorr_fitset")) {
@@ -413,9 +443,10 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     cache$next_id <- 0L
   }
   tasks <- list()
+  estimators <- .mc_workflow_registry()
   for (nm in names(specs)) {
     spec <- specs[[nm]]
-    entry <- .mc_workflow_registry()[[spec$estimator]]
+    entry <- estimators[[spec$estimator]]
     data_name <- .mc_resolve_dataset_name(spec, registry)
     data <- registry$objects[[if (registry$single) "data" else spec$dataset]]
     supplied <- .mc_design_for_dataset(spec, design, data, entry)
@@ -429,10 +460,17 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     # this specification. A numeric grouping column of one scheme is not a
     # measurement in the others.
     specification_groups <- unique(unlist(schemes, use.names = FALSE))
+    layout <- .mc_measurement_layout(spec, entry, supplied, resolved_args$args,
+                                     data, vars, specification_groups)
+    if (!is.null(layout)) supplied <- layout$design
     for (scheme in names(schemes)) {
       cols <- schemes[[scheme]]
       .mc_structural_facts(cache, data, data_name)
-      measurements <- .mc_resolve_measurements(
+      measurements <- if (!is.null(layout)) {
+        list(vars = layout$vars,
+             response = if (entry$role == "repeated_long") supplied$response else layout$vars,
+             explicit = !is.null(spec$vars) || !is.null(vars))
+      } else .mc_resolve_measurements(
         spec = spec,
         entry = entry,
         method_design = spec$design,
@@ -469,7 +507,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
           from_defaults = resolved_args$applied,
           defaults_ignored = resolved_args$ignored,
           ba_interface = interface,
-          whole = isTRUE(measurements$whole)
+          whole = isTRUE(measurements$whole),
+          layout = layout
         )
       }
     }
@@ -529,7 +568,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     if (all(supplied[[role]] %in% have)) {
       next
     }
-    needed <- role %in% names(entry$consumes) || role %in% method_roles ||
+    needed <- role == "key" || role %in% names(entry$consumes) || role %in% method_roles ||
       role %in% entry$required
     if (needed) {
       .mc_check_columns_exist(data, supplied[[role]], "design")
@@ -581,15 +620,29 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   applied <- character()
   ignored <- character()
   extra <- list()
-  for (nm in names(defaults)) {
-    if (nm %in% names(args)) {
+  partial <- identical(entry$id, "pcorr")
+  settings <- c(args, defaults[setdiff(names(defaults), names(args))])
+  unavailable <- switch(entry$id,
+    pcorr = if (!identical(settings$method %||% "sample", "sample")) c("ci", "return_p_value"),
+    robust_dcor = if (!identical(settings$inference, "permutation")) "p_value",
+    krippendorff_alpha = c(
+      if (!identical(settings$method, "analytical")) "p_value",
+      if (identical(settings$se_method, "none")) c("ci", "p_value")
+    ),
+    multirater_kappa = if (identical(settings$se_method, "none")) c("ci", "p_value"),
+    gwet_ac = if (identical(settings$se_method, "none")) c("ci", "p_value")
+  )
+  for (requested in names(defaults)) {
+    nm <- if (partial && requested == "p_value") "return_p_value" else requested
+    if (nm %in% names(args) || (requested != nm && nm %in% names(defaults))) {
       next
     }
-    if (nm %in% allowed) {
-      extra[[nm]] <- defaults[[nm]]
+    if (nm %in% allowed &&
+        !(nm %in% unavailable && isTRUE(defaults[[requested]]))) {
+      extra[[nm]] <- defaults[[requested]]
       applied <- c(applied, nm)
     } else {
-      ignored <- c(ignored, nm)
+      ignored <- c(ignored, requested)
     }
   }
   list(args = c(args, extra), applied = applied, ignored = ignored)
@@ -629,7 +682,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
         "design",
         message = paste0(
           "specification {.val ", spec$name,
-          "} needs one {.val response} column for {.fn ba_rm}."
+          "} needs one {.val response} column for {.fn ", entry$fun, "}."
         )
       )
     }
@@ -676,7 +729,12 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       specification_groups,
       unlist(.mc_merge_design(method_design, workflow_design), use.names = FALSE)
     ))
-    chosen <- if (is.null(cache)) {
+    chosen <- if (role == "categorical" && is.data.frame(data)) {
+      categorical <- vapply(data, function(x) {
+        is.factor(x) || is.character(x) || is.logical(x) || .mc_is_measurement_column(x)
+      }, logical(1))
+      setdiff(names(data)[categorical], protected)
+    } else if (is.null(cache)) {
       .mc_auto_vars(data, protected)
     } else {
       setdiff(
@@ -857,7 +915,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 #' @noRd
 .mc_new_task <- function(specification, entry, dataset, dataset_key, scheme, group,
                          vars, response, supplied, method_design, args, explicit,
-                         from_defaults, defaults_ignored, ba_interface, whole = FALSE) {
+                         from_defaults, defaults_ignored, ba_interface, whole = FALSE,
+                         layout = NULL) {
   if (is.null(method_design)) {
     method_design <- list()
   }
@@ -905,7 +964,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   for (role in names(consumed)) {
     unused[[role]] <- NULL
   }
-  if (entry$role %in% c("matrix", "ratings", "paired") && length(vars) < 2L && !isTRUE(whole)) {
+  if (entry$role %in% c("matrix", "ratings", "categorical", "paired") && length(vars) < 2L && !isTRUE(whole)) {
     abort_bad_arg(
       "vars",
       message = paste0(
@@ -929,6 +988,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     specification = specification,
     estimator = entry$id,
     fun = entry$fun,
+    role = entry$role,
+    layout = layout,
     domain = entry$domain,
     estimand = .mc_estimand(entry, forward),
     dimensionless = entry$dimensionless,
@@ -1082,20 +1143,33 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   task$status <- "success"
   task$rows <- NULL
   task$sample <- .mc_sample_note(fit)
+  if (inherits(fit, "icc_overall")) {
+    coefs <- fit$coefficients
+    task$icc_available <- sum(is.finite(coefs$estimate[coefs$selected]))
+    task$icc_requested <- 1
+  } else if (inherits(fit, "icc")) {
+    mat <- estimate(fit)
+    task$icc_requested <- choose(ncol(mat), 2)
+    task$icc_available <- sum(vapply(seq_len(ncol(mat) - 1L), function(j) {
+      sum(is.finite(mat[seq_len(j), j + 1L]))
+    }, numeric(1)))
+  }
   list(task = task, fit = fit)
 }
 
 #' Fill automatic variables on the group-specific rows and build the call.
 #' @noRd
 .mc_prepare_task <- function(task, data, cache = NULL) {
-  sliced <- .mc_slice_rows(data, task$rows)
+  sliced <- .mc_prepare_layout(task, .mc_slice_rows(data, task$rows), cache)
+  if (!is.null(task$layout)) task$n_prepared <- nrow(sliced)
   warnings <- character()
   vars <- task$vars
-  if (!is.null(vars)) {
+  if (!is.null(vars) && (is.null(task$layout) || task$layout$type == "long to wide")) {
     .mc_check_columns_exist(sliced, vars, "vars")
   }
 
-  if (identical(task$independent_ci, "argument") && isTRUE(task$args$ci) ||
+  inference <- isTRUE(task$args$ci) || isTRUE(task$args$p_value) || isTRUE(task$args$return_p_value)
+  if (identical(task$independent_ci, "argument") && inference ||
         identical(task$independent_ci, "always")) {
     note <- .mc_dependence_warning(task, sliced)
     if (!is.null(note)) {
@@ -1110,7 +1184,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     }
     task$method_levels <- levels(droplevels(lev))
   }
-  entry_role <- .mc_workflow_registry()[[task$estimator]]$role
+  entry_role <- task$role
   call <- .mc_build_call(task, sliced, entry_role, vars, cache)
   task$call_label <- call$label
   list(task = task, call = call$run, warnings = warnings)
@@ -1119,8 +1193,14 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 #' @noRd
 .mc_build_call <- function(task, sliced, role, vars, cache = NULL) {
   fn <- get(task$fun, mode = "function", inherits = TRUE)
-  if (role %in% c("matrix", "ratings")) {
-    frame <- .mc_shared_frame(cache, task$group_id, sliced, vars)
+  group_id <- task$group_id
+  if (!is.null(task$layout)) {
+    design <- task$layout$design
+    group_id <- .mc_cache_key(c(group_id, task$layout$type, names(design),
+                                unlist(design, use.names = FALSE)))
+  }
+  if (role %in% c("matrix", "ratings", "categorical")) {
+    frame <- .mc_shared_frame(cache, group_id, sliced, vars)
     args <- c(list(data = frame), task$args)
     label <- if (is.null(vars)) {
       paste0(task$fun, "(data)")
@@ -1129,7 +1209,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     }
   } else if (role == "paired") {
     if (identical(task$ba_interface, "vectors")) {
-      frame <- .mc_shared_frame(cache, task$group_id, sliced, vars)
+      frame <- .mc_shared_frame(cache, group_id, sliced, vars)
       args <- c(
         list(
           group1 = .mc_column(frame, vars[[1L]]),
@@ -1139,7 +1219,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       )
       label <- paste0("ba(", vars[[1L]], ", ", vars[[2L]], ")")
     } else {
-      frame <- .mc_shared_frame(cache, task$group_id, sliced, vars)
+      frame <- .mc_shared_frame(cache, group_id, sliced, vars)
       args <- c(list(group1 = frame), task$args)
       label <- "ba(data)"
     }
@@ -1150,17 +1230,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     )
     label <- paste0("rmcorr(response = c(", paste(vars, collapse = ", "), "), subject = ", task$subject, ")")
   } else if (role == "repeated_long") {
-    args <- c(
-      list(
-        data = sliced,
-        response = task$structural$response,
-        subject = task$structural$subject,
-        method = task$structural$method,
-        time = task$structural$time
-      ),
-      task$args
-    )
-    label <- "ba_rm(data, response, subject, method, time)"
+    args <- c(list(data = sliced), task$structural, task$args)
+    label <- paste0(task$fun, "(data, ", paste(names(task$structural), collapse = ", "), ")")
   } else {
     cli::cli_abort("Unsupported estimator role.", class = "matrixCorr_error")
   }
@@ -1183,7 +1254,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     "' uses ", task$fun,
     " on repeated observations within '", subject,
     "' (group: ", task$group_label,
-    "). The estimate is the requested one. Its interval may assume independent observational pairs."
+    "). The estimate is the requested one. Its inference may assume independent observational pairs."
   )
 }
 
@@ -1562,10 +1633,13 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     grouping = vapply(tasks, `[[`, "", "scheme"),
     group = vapply(tasks, `[[`, "", "group_label"),
     status = vapply(tasks, `[[`, "", "status"),
+    n_estimated = vapply(tasks, function(task) task$icc_available %||% NA_real_, numeric(1)),
+    n_estimands = vapply(tasks, function(task) task$icc_requested %||% NA_real_, numeric(1)),
     n_warnings = vapply(tasks, function(task) length(task$warnings), integer(1)),
     warnings = vapply(tasks, function(task) paste(task$warnings, collapse = " | "), character(1)),
     error = vapply(tasks, `[[`, "", "error"),
     n_input = vapply(tasks, `[[`, 0L, "n_input"),
+    n_prepared = vapply(tasks, function(task) task$n_prepared %||% NA_integer_, integer(1)),
     call = vapply(tasks, function(task) {
       if (is.null(task$call_label)) NA_character_ else task$call_label
     }, character(1)),
@@ -1652,10 +1726,13 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     return(NULL)
   }
   body <- .mc_tidy_native(fit, task)
-  if (!nrow(body)) {
-    return(NULL)
-  }
   meta <- .mc_tidy_meta(task, nrow(body))
+  collisions <- names(body) %in% names(task$group)
+  if (any(collisions)) {
+    existing <- unique(c(names(body)[!collisions], names(meta)))
+    renamed <- make.unique(c(existing, paste0("native.", names(body)[collisions])))
+    names(body)[collisions] <- utils::tail(renamed, sum(collisions))
+  }
   for (nm in names(meta)) {
     body[[nm]] <- meta[[nm]]
   }
@@ -1736,8 +1813,58 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   if (inherits(fit, c("ba", "ba_matrix", "ba_repeated", "ba_repeated_matrix"))) {
     return(.mc_tidy_ba_native(fit, task))
   }
-  native <- tidy(fit)
+  if (inherits(fit, c("agreement_rm_avg", "agreement_rm_visit"))) {
+    return(.mc_tidy_repeated_agreement(fit, task))
+  }
+  scalar <- .mc_workflow_rating_value(fit)
+  if (!is.null(scalar)) {
+    native <- data.frame(
+      item1 = NA_character_, item2 = NA_character_, estimate = scalar,
+      lwr = fit$lwr.ci, upr = fit$upr.ci, p_value = fit$p_value,
+      statistic = fit$statistic, se = fit$se, n_items = fit$n_items
+    )
+  } else {
+    native <- tidy(fit)
+  }
+  if (inherits(fit, "corr_edge_list") && is.data.frame(native) && !ncol(native)) {
+    # Native edge tidy uses a zero-column frame when no selected pairs remain.
+    # Adapt canonical empty and diagonal-only payloads, leaving invalid mappings
+    # to the normal schema error.
+    pairs <- .mc_resolve_indexed_pairs(fit)
+    if (nrow(pairs) == nrow(fit) && all(is.finite(pairs$i) & pairs$i == pairs$j)) {
+      native <- data.frame(item1 = character(), item2 = character(), estimate = numeric())
+    }
+  }
   .mc_harmonise_tidy(native, task)
+}
+
+.mc_tidy_repeated_agreement <- function(fit, task) {
+  native <- tidy(fit)
+  metrics <- c(ccc = "estimate", bias = "bias", lower_limit = "lower_limit", upper_limit = "upper_limit")
+  intervals <- attr(fit, "ci", exact = TRUE)$intervals
+  pieces <- lapply(names(metrics), function(metric) {
+    piece <- native[, setdiff(names(native), unname(metrics)), drop = FALSE]
+    label <- switch(metric, lower_limit = "loa_lower", upper_limit = "loa_upper", metric)
+    piece$statistic <- rep(label, nrow(piece))
+    piece$estimate <- native[[metrics[[metric]]]]
+    if (is.data.frame(intervals)) {
+      selected <- intervals[intervals$metric == metric, , drop = FALSE]
+      rows <- match(seq_len(nrow(piece)), selected$comparison)
+      piece$lwr <- selected$lwr[rows]
+      piece$upr <- selected$upr[rows]
+      piece$se <- selected$se[rows]
+    }
+    piece
+  })
+  .mc_harmonise_tidy(do.call(rbind, pieces), task)
+}
+
+.mc_workflow_rating_value <- function(fit) {
+  if (!is.list(fit)) return(NULL)
+  if (inherits(fit, "multirater_kappa")) return(fit$kappa)
+  if (inherits(fit, "krippendorff_alpha")) return(fit$alpha)
+  if (inherits(fit, "gwet_ac")) return(fit$ac)
+  NULL
 }
 
 #' @noRd
@@ -1751,8 +1878,12 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     estimate = coefs$estimate,
     lwr = if ("lwr" %in% names(coefs)) coefs$lwr else NA_real_,
     upr = if ("upr" %in% names(coefs)) coefs$upr else NA_real_,
-    n_complete = NA_real_,
+    n_complete = .mc_scalar_attr(fit, "n_complete"),
     n_subjects = .mc_scalar_attr(fit, "n_subjects"),
+    test_statistic = coefs$statistic,
+    df1 = coefs$df1,
+    df2 = coefs$df2,
+    p_value = coefs$p_value,
     n_raters = .mc_scalar_attr(fit, "n_raters"),
     model = attr(fit, "model", exact = TRUE),
     type = attr(fit, "type", exact = TRUE),
@@ -1919,43 +2050,38 @@ print.matrixCorr_failed_fit <- function(x, ...) {
 
 #' @noRd
 .mc_harmonise_tidy <- function(native, task) {
-  if (!is.data.frame(native)) {
-    native <- as.data.frame(native, stringsAsFactors = FALSE)
+  if (!is.data.frame(native) || !"estimate" %in% names(native) ||
+      !is.numeric(native$estimate)) {
+    stop(sprintf("Malformed native tidy result for specification '%s' (%s): expected a numeric estimate column.",
+                 task$specification, task$estimator), call. = FALSE)
   }
+  n <- nrow(native)
   if ("statistic" %in% names(native) && is.numeric(native$statistic)) {
     names(native)[names(native) == "statistic"] <- "test_statistic"
   }
-  if (!"statistic" %in% names(native)) {
-    native$statistic <- switch(
-      task$estimator,
-      pearson = "r",
-      spearman = "rho",
-      kendall = "tau",
-      ccc = "ccc",
-      rmcorr = "rmcorr",
-      task$estimator
-    )
+  label <- switch(task$estimator, pearson = "r", spearman = "rho",
+                  kendall = "tau", ccc = "ccc", rmcorr = "rmcorr",
+                  task$estimator)
+  defaults <- list(
+    statistic = label,
+    item1 = if (length(task$vars)) task$vars[[1L]] else NA_character_,
+    item2 = if (length(task$vars) >= 2L) task$vars[[2L]] else NA_character_,
+    lwr = NA_real_,
+    upr = NA_real_,
+    n_complete = native$n_obs %||% NA_real_,
+    n_subjects = NA_real_
+  )
+  for (nm in setdiff(names(defaults), names(native))) {
+    native[[nm]] <- rep_len(defaults[[nm]], n)
   }
-  if (!"item1" %in% names(native)) {
-    native$item1 <- if (length(task$vars)) task$vars[[1L]] else NA_character_
-  }
-  if (!"item2" %in% names(native)) {
-    native$item2 <- if (length(task$vars) >= 2L) task$vars[[2L]] else NA_character_
-  }
-  if (!"lwr" %in% names(native)) native$lwr <- NA_real_
-  if (!"upr" %in% names(native)) native$upr <- NA_real_
-  if (!"n_complete" %in% names(native)) {
-    native$n_complete <- if ("n_obs" %in% names(native)) native$n_obs else NA_real_
-  }
-  if (!"n_subjects" %in% names(native)) native$n_subjects <- NA_real_
+  for (nm in c("statistic", "item1", "item2")) native[[nm]] <- as.character(native[[nm]])
   keep_first <- c("statistic", "item1", "item2", "estimate", "lwr", "upr", "n_complete", "n_subjects")
-  rest <- setdiff(names(native), keep_first)
-  native[, c(keep_first, rest), drop = FALSE]
+  native[, c(keep_first, setdiff(names(native), keep_first)), drop = FALSE]
 }
 
 #' @noRd
 .mc_stack_frames <- function(pieces) {
-  pieces <- Filter(function(piece) is.data.frame(piece) && nrow(piece) > 0L, pieces)
+  pieces <- Filter(is.data.frame, pieces)
   if (!length(pieces)) {
     return(data.frame())
   }
@@ -2109,6 +2235,10 @@ plot.matrixCorr_fitset <- function(x,
   }
   table <- table[table$estimand_scope %in% c(
     "pooled_association", "within_subject_association", "concordance",
+    "robust_association", "nonlinear_dependence", "kernel_dependence",
+    "directional_dependence", "conditional_association", "regularised_association",
+    "repeated_concordance", "repeated_reliability", "latent_association",
+    "categorical_agreement", "categorical_reliability", "replicated_agreement",
     "pairwise_reliability", "overall_reliability", "reliability"
   ), , drop = FALSE]
   if (!nrow(table)) {

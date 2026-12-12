@@ -383,7 +383,7 @@ NULL
 }
 
 .mc_top_pair_by <- function(df, which_idx, digits = 4) {
-  if (!nrow(df) || is.na(which_idx) || which_idx < 1L || which_idx > nrow(df)) {
+  if (!nrow(df) || length(which_idx) != 1L || is.na(which_idx) || which_idx < 1L || which_idx > nrow(df)) {
     return(NULL)
   }
   row <- df[which_idx, , drop = FALSE]
@@ -405,7 +405,7 @@ NULL
       most_positive = NULL
     ))
   }
-  est <- tbl$estimate
+  est <- replace(tbl$estimate, !is.finite(tbl$estimate), NA_real_)
   list(
     most_negative = .mc_top_pair_by(tbl, which.min(est), digits = digits),
     most_positive = .mc_top_pair_by(tbl, which.max(est), digits = digits)

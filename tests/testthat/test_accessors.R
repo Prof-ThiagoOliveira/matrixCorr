@@ -228,7 +228,7 @@ test_that("generic tidy handles list-style CI outputs", {
   expect_equal(dimnames(est), dimnames(fit$est))
   expect_true(all(c("item1", "item2", "estimate") %in% names(td)))
   expect_true(all(c("item1", "item2", "lwr", "upr") %in% names(ci_df)))
-  expect_false("n_complete" %in% names(td))
+  expect_identical(td$n_complete, rep(nrow(X), choose(ncol(X), 2L)))
   expect_false(any(td$item1 == td$item2))
   expect_equal(nrow(td), choose(ncol(X), 2L))
 })

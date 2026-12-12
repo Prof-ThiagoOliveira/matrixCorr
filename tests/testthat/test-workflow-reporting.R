@@ -304,3 +304,60 @@ test_that("tidy prints values for grouping names that contain separators", {
   expect_match(paste(capture.output(print(rows)), collapse = "\n"), "north")
   expect_match(paste(capture.output(print(rows)), collapse = "\n"), "south")
 })
+
+test_that("undefined ICC results coexist with successful workflow reporting", {
+  x <- data.frame(a = 1, b = 1, c = 1)[rep(1L, 8L), ]
+  y <- data.frame(a = 1:8, b = (1:8)^2, c = 1)
+  specs <- list(method_spec("icc", name = "constant", dataset = "x", ci = TRUE),
+                method_spec("icc", name = "partial", dataset = "y", ci = TRUE),
+                overall = method_spec("icc", dataset = "y", vars = c("a", "b"),
+                                      scope = "overall", ci = TRUE))
+  f <- fit_methods(list(x = x, y = y), methods = specs)
+  out <- tidy(f)
+  const <- out[out$name == "constant", ]
+  expect_identical(nrow(const), 3L)
+  expect_true(all(is.na(const$estimate)))
+  expect_equal(const$n_complete, rep(8, 3))
+  dg <- summary(f, type = "diagnostics")
+  expect_equal(dg$n_estimated, c(0, 1, 1))
+  expect_equal(dg$n_estimands, c(3, 3, 1))
+  expect_no_error(summary(f))
+  expect_no_error(ci(f))
+  native <- extract_fit(f, "overall")$coefficients
+  overall <- out[out$name == "overall", ]
+  expect_equal(overall$p_value, native$p_value)
+  expect_equal(overall$test_statistic, native$statistic)
+})
+
+test_that("native tidy harmonisation handles empty and malformed results distinctly", {
+  task <- list(estimator = "icc", specification = "report", vars = c("a", "b"))
+  empty <- matrixCorr:::.mc_harmonise_tidy(data.frame(estimate = numeric()), task)
+  expect_equal(nrow(empty), 0L)
+  expect_type(empty$statistic, "character")
+  expect_type(empty$lwr, "double")
+  expect_error(matrixCorr:::.mc_harmonise_tidy(data.frame(item1 = "a"), task),
+               "Malformed native tidy result.*report")
+})
+
+test_that("zero available correlation pairs keep a typed workflow schema", {
+  dat <- data.frame(a = rep(1, 6), b = rep(2, 6))
+  native <- tidy(pearson_corr(dat, ci = TRUE))
+  expect_identical(nrow(native), 0L)
+  expect_type(native$estimate, "double")
+  expect_type(native$item1, "character")
+  fits <- fit_methods(dat, methods = method_spec("pearson", ci = TRUE))
+  table <- tidy(fits)
+  expect_identical(nrow(table), 0L)
+  expect_type(table$estimate, "double")
+  expect_no_error(summary(fits))
+})
+
+test_that("an empty thresholded edge workflow reports zero estimates", {
+  dat <- data.frame(a = c(-1, -1, 1, 1), b = c(-1, 1, -1, 1))
+  for (include_diagonal in c(FALSE, TRUE)) {
+    fits <- fit_methods(dat, methods = method_spec("pearson", output = "edge_list",
+                                                   threshold = .9, diag = include_diagonal))
+    expect_equal(nrow(tidy(fits)), 0L)
+    expect_type(tidy(fits)$estimate, "double")
+  }
+})
