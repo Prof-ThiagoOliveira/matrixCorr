@@ -151,8 +151,20 @@
   switch(
     estimand,
     pooled_association = "Association",
+    robust_association = "Robust association",
+    nonlinear_dependence = "Nonlinear dependence",
+    kernel_dependence = "Kernel dependence",
+    directional_dependence = "Directional dependence",
+    conditional_association = "Conditional association",
+    regularised_association = "Regularised association",
+    repeated_concordance = "Repeated-measures concordance",
+    repeated_reliability = "Repeated-measures reliability",
+    latent_association = "Latent association",
+    categorical_agreement = "Categorical agreement",
+    categorical_reliability = "Categorical reliability",
     within_subject_association = "Within-subject association",
     concordance = "Concordance",
+    replicated_agreement = "Replicated agreement",
     agreement = "Agreement",
     repeated_agreement = "Repeated agreement",
     pairwise_reliability = "Pairwise reliability",
@@ -388,7 +400,11 @@ print.matrixCorr_fitset <- function(x, ...) {
 #' The default summary reports estimates and, where the estimator returned
 #' them, confidence intervals. `type = "design"` reports how each
 #' specification was resolved. `type = "diagnostics"` reports task status,
-#' warnings, and errors. A correlation with more than 2000 pairs is described
+#' warnings, errors and, for successful ICC tasks, the numbers of finite
+#' estimates and requested estimands. Pairwise counts exclude the diagonal.
+#' A completed ICC task with zero finite estimates has no estimable coefficient
+#' under the requested configuration.
+#' A correlation with more than 2000 pairs is described
 #' by its dimensions. It is not expanded into a pair table.
 #'
 #' @param object A `matrixCorr_fitset`.
@@ -406,6 +422,7 @@ print.matrixCorr_fitset <- function(x, ...) {
 #'   data frame with one row per selected task.
 #'
 #' @seealso [fit_methods()], [tidy.matrixCorr_fitset()]
+#' @author Thiago de Paula Oliveira
 #' @export
 summary.matrixCorr_fitset <- function(object,
                                        name = NULL,
@@ -452,6 +469,8 @@ summary.matrixCorr_fitset <- function(object,
       vars = paste(unique(unlist(lapply(mine, `[[`, "vars"), use.names = FALSE)), collapse = ", "),
       design_used = .mc_design_text(first$design_consumed),
       design_unused = .mc_design_text(first$design_unused),
+      preparation = if (is.null(first$layout)) "native" else first$layout$type,
+      defaults_ignored = paste(first$defaults_ignored, collapse = ", "),
       grouping = paste(unique(vapply(mine, `[[`, "", "scheme")), collapse = ", "),
       n_tasks = length(mine),
       n_success = sum(vapply(mine, function(task) identical(task$status, "success"), logical(1))),
@@ -1032,6 +1051,7 @@ print.summary.matrixCorr_fitset <- function(x, ..., digits = NULL) {
 #' @param ... Unused.
 #'
 #' @return A data frame of class `matrixCorr_tidy`.
+#' @author Thiago de Paula Oliveira
 #' @export
 tidy.matrixCorr_fitset <- function(x,
                                     name = NULL,
@@ -1081,7 +1101,7 @@ tidy.matrixCorr_fitset <- function(x,
     rep(list(names(tasks[[i]]$group)), nrow(piece))
   }), recursive = FALSE, use.names = FALSE)
   out <- .mc_stack_frames(pieces)
-  if (!nrow(out)) {
+  if (!ncol(out)) {
     failed <- Filter(function(task) identical(task$status, "failed"), tasks)
     if (length(failed)) {
       abort_bad_arg(
@@ -1222,6 +1242,8 @@ estimate.matrixCorr_fitset <- function(x,
         row <- match(selected, object$coefficients$coefficient)
         return(stats::setNames(object$coefficients$estimate[row], selected))
       }
+      rating <- .mc_workflow_rating_value(object)
+      if (!is.null(rating)) return(rating)
       extracted <- .mc_call_or_absent(
         estimate(object),
         absent = "does not expose a matrixCorr estimate"

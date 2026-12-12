@@ -16,9 +16,17 @@ method_spec(
 )
 }
 \arguments{
-\item{estimator}{Estimator name. Supported names are \code{pearson},
-\code{spearman}, \code{kendall}, \code{ccc}, \code{ba}, \code{rmcorr}, \code{icc}, and \code{ba_rm}.
-\code{bland_altman} is an alias of \code{ba}.}
+\item{estimator}{Estimator name. Numeric association methods include
+\code{pearson}, \code{spearman}, \code{kendall}, \code{bicor}, \code{pbcor}, \code{wincor},
+\code{dcor}, \code{bcdcor}, \code{robust_dcor}, \code{lancaster}, \code{hsic}, \code{xi},
+\code{pcorr}, and \code{shrinkage}. Concordance and reliability methods include
+\code{ccc}, \code{robust_ccc}, \code{ccc_rm_reml}, \code{ccc_rm_ustat}, \code{ccc_glmm},
+\code{icc}, and \code{icc_rm_reml}. Repeated correlation uses \code{rmcorr}.
+Continuous agreement methods include \code{ba}, \code{ba_rm}, \code{cia},
+\code{agreement_rm_avg}, and \code{agreement_rm_visit}. Categorical and latent
+methods include \code{cohen_kappa}, \code{weighted_kappa}, \code{multirater_kappa},
+\code{gwet_ac}, \code{krippendorff_alpha}, \code{polychoric}, and \code{tetrachoric}.
+Native names such as \code{pearson_corr} and \code{xi_corr} are also accepted.}
 
 \item{...}{Arguments of that estimator, evaluated in the ordinary way.
 Names that are not formals of the estimator are an error. In particular,
@@ -36,7 +44,8 @@ them. \code{NULL} inherits the workflow selection, or the numeric measurement
 columns when the workflow does not set one.}
 
 \item{design}{Named list of column roles used by this estimator. Supported
-roles are \code{subject}, \code{time}, \code{method}, and \code{response}. \code{NULL} inherits
+roles include \code{subject}, \code{time}, \code{method}, \code{response}, \code{replicate},
+and \code{key}. \code{NULL} inherits
 the workflow design. A role the estimator does not consume is recorded
 and is not forwarded.}
 

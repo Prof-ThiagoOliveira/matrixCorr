@@ -63,3 +63,15 @@ test_that("the three method interfaces become the same specification class", {
   expect_equal(character_fit$ccc, spec_fit$ccc)
   expect_s3_class(attr(spec_fit, "specs")$pearson, "matrixCorr_spec")
 })
+
+test_that("workflow list names resolve without overwriting explicit names", {
+  a <- method_spec("pearson", name = "first")
+  b <- method_spec("spearman", name = "second")
+  x <- data.frame(a = 1:8, b = (1:8)^2)
+  expect_named(fit_methods(x, methods = list(a, b)), c("first", "second"))
+  expect_named(fit_methods(x, methods = list(first = a, another = "spearman")),
+               c("first", "another"))
+  expect_error(fit_methods(x, methods = list(wrong = a)), "stored under")
+  expect_error(fit_methods(x, methods = list(a, a)), "reuses")
+  expect_error(fit_methods(x, methods = list(method_spec("pearson"))), "must be named")
+})

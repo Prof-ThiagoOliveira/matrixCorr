@@ -16,25 +16,28 @@ fit_methods(
 )
 }
 \arguments{
-\item{data}{A data frame or numeric matrix, or a named list of those.
+\item{data}{A data frame or matrix, or a named list of those.
 A grouped data frame is rejected: ungroup it and set \code{group_by} if
 stratification is intended. Datasets in a list are never merged.}
 
 \item{methods}{Estimators to fit. A character vector uses each estimator's
 own defaults. A named list of argument lists uses the list names as the
 specification names and, unless \code{estimator} is set inside a list, as the
-estimator names. A named list of \code{\link[=method_spec]{method_spec()}} objects uses the list
-names as the specification names.}
+estimator names. A list of \code{\link[=method_spec]{method_spec()}} objects uses the list names
+where supplied and each specification's own name otherwise. When both
+names are supplied, they must agree. Names must be unique.}
 
 \item{vars}{Measurement columns shared by the protocol, in the order the
 estimators should see them. A specification can replace them with its own
-\code{vars}. When both are \code{NULL}, numeric columns are used, except columns
+\code{vars}. When both are \code{NULL}, numeric workflows select numeric columns and
+categorical workflows also select factors, characters and logicals, except columns
 named by \code{design} or by the grouping scheme of that task. A numeric
 column is not assumed to be a measurement once it has been declared as a
 design or grouping column.}
 
 \item{design}{Shared column roles. Supported roles are \code{subject}, \code{time},
-\code{method}, and \code{response}. A specification can replace individual roles.
+\code{method}, \code{response}, \code{replicate}, and \code{key}. A specification can replace
+individual roles.
 A role is forwarded only when that estimator uses it. Supplying \code{subject}
 does not turn a Pearson correlation into a repeated-measures correlation,
 and supplying \code{time} does not adjust an estimator for time.}
@@ -46,8 +49,10 @@ These are separate analyses, not an adjustment for the grouping columns.}
 
 \item{defaults}{Arguments forwarded to every estimator that declares them.
 An explicit specification argument wins. A default the estimator does not
-declare is recorded and is not an error. An unknown default, one that no
-supported estimator declares, is an error.}
+declare is recorded and is not an error. Recognised inference defaults
+that are unavailable for the selected method are also recorded. A shared
+\code{p_value} request maps to \code{return_p_value} for sample partial correlation.
+An unknown default is an error.}
 
 \item{on_error}{\code{"stop"} (the default) or \code{"continue"}. Unknown estimators,
 duplicated names, unknown datasets, missing columns, contradictory design
@@ -76,25 +81,48 @@ unless \code{type = "estimates"}.
 }
 \description{
 \code{fit_methods()} binds data to a statistical protocol, expands grouping
-schemes into estimation tasks, and calls the existing estimators. It does
-not implement a second estimation engine, and it does not reshape, adjust,
-or rank the results.
+schemes into estimation tasks, and calls the existing estimators. When
+the design identifies repeated observations, it can prepare the layout
+required by each estimator.
 }
 \details{
 \subsection{Precedence}{
 
-Estimator arguments: specification, then \code{defaults}, then the estimator.
-Measurement columns: specification \code{vars}, then workflow \code{vars}, then the
-numeric columns that are not design columns and are not grouping columns
-of any scheme of that specification. A numeric time column used to stratify
-one scheme is therefore not a measurement in the ungrouped scheme.
-For \code{rmcorr()} and
-\code{ba_rm()}, an explicit \code{response} argument and \code{design$response} compete
-with \code{vars}; two different selections are an error.
-Grouping: specification, then workflow, then one ungrouped fit. \code{NULL} on a
-specification inherits. \code{character(0)} on a specification disables grouping.
-Design: an explicit estimator argument, then the specification design, then
-the workflow design. The same role may not name two different columns.
+\itemize{
+\item \strong{Estimator arguments:} specification, then \code{defaults}, then
+the estimator.
+\item \strong{Measurement columns:} specification \code{vars}, then workflow
+\code{vars}, then numeric columns that are neither design columns nor
+grouping columns in any grouping scheme of that specification.
+A numeric time column used to stratify one scheme is therefore
+excluded from the measurements in the ungrouped scheme.
+\item \strong{Response selection:} for \code{rmcorr()} and \code{ba_rm()}, an explicit
+\code{response} argument and \code{design$response} compete with \code{vars}.
+Conflicting selections result in an error.
+\item \strong{Grouping:} specification, then workflow, then a single
+ungrouped fit. A specification with \code{NULL} inherits the workflow
+grouping, whereas \code{character(0)} explicitly disables grouping.
+\item \strong{Design:} an explicit estimator argument, then the specification
+design, then the workflow design. Assigning different columns to
+the same design role results in an error.
+}
+}
+
+\subsection{Preparing repeated observations}{
+
+With wide data, \code{subject} and \code{time} identify a row. Estimators that need
+long data receive one row per observed selected measurement, in \code{vars}
+order. A missing wide cell is an absent measurement in the long layout.
+With long data, \code{subject}, \code{time}, \code{method}, and \code{response} identify the
+matching measurements. Existing selections of literal columns take
+precedence. Otherwise \code{vars} can select method levels or be omitted to use
+the observed levels. Factor methods keep their level order. An absent
+measurement becomes a missing cell in the wide representation.
+
+The optional \code{design$key} adds columns to the subject and time key.
+It only affects alignment and is distinct from a native \code{replicate} role.
+Duplicate observation identities are errors. Prepare specialised
+row-dependent design matrices directly with the native estimator.
 }
 
 \subsection{Grouping}{
@@ -117,7 +145,7 @@ Intervals are requested only when the specification, the defaults, or the
 estimator's own default requests them. \code{ba()} always returns an interval
 because that is what \code{ba()} does; it has no \code{ci} argument. When a subject
 column is supplied and a task's rows repeat subjects, an estimator whose
-interval assumes independent pairs keeps that interval and records a
+inference assumes independent pairs keeps that inference and records a
 warning. A task that has one row per subject does not get that warning.
 Group-specific intervals are not simultaneous intervals.
 }
@@ -174,4 +202,7 @@ fits
 }
 \seealso{
 \code{\link[=method_spec]{method_spec()}}, \code{\link[=extract_fit]{extract_fit()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

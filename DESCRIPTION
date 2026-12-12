@@ -1,7 +1,7 @@
 Package: matrixCorr
 Type: Package
 Title: Collection of Correlation, Agreement, and Reliability Estimators
-Version: 0.13.1
+Version: 0.14.0
 Authors@R: c(
     person(
         given = "Thiago de Paula",
@@ -27,6 +27,9 @@ Description: Compute correlation, association, agreement, and reliability
     coefficient, Poisson GLMM concordance for count data, and
     repeated-measures intraclass/concordance correlation, including robust
     concordance based on minimum covariance determinant estimates.
+    A unified workflow interface supports fitting multiple estimators across
+    datasets and grouping schemes, with shared design specifications and
+    consistent result inspection.
     Implemented with optimized C++ backends using BLAS/OpenMP and memory-aware
     symmetric updates, and returns standard R objects with print/summary/plot
     methods plus optional Shiny viewers for matrix inspection. Methods based

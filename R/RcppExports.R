@@ -217,12 +217,12 @@ hsic_matrix_pairwise_cpp <- function(X, kernel_code, bandwidth_code, normalise, 
     .Call(`_matrixCorr_hsic_matrix_pairwise_cpp`, X, kernel_code, bandwidth_code, normalise, estimator_code, return_inference, B, seed)
 }
 
-icc_matrix_cpp <- function(X, form_code = 0L, average_unit = FALSE, pairwise_complete = FALSE, return_ci = FALSE, conf_level = 0.95, n_threads = 1L) {
-    .Call(`_matrixCorr_icc_matrix_cpp`, X, form_code, average_unit, pairwise_complete, return_ci, conf_level, n_threads)
+icc_matrix_cpp <- function(input, form_code = 0L, average_unit = FALSE, pairwise_complete = FALSE, return_ci = FALSE, conf_level = 0.95, n_threads = 1L) {
+    .Call(`_matrixCorr_icc_matrix_cpp`, input, form_code, average_unit, pairwise_complete, return_ci, conf_level, n_threads)
 }
 
-icc_overall_cpp <- function(X, return_ci = FALSE, conf_level = 0.95) {
-    .Call(`_matrixCorr_icc_overall_cpp`, X, return_ci, conf_level)
+icc_overall_cpp <- function(input, return_ci = FALSE, conf_level = 0.95) {
+    .Call(`_matrixCorr_icc_overall_cpp`, input, return_ci, conf_level)
 }
 
 kendall_matrix_cpp <- function(mat) {

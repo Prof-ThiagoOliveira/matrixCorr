@@ -13,61 +13,20 @@ downloads](https://cranlogs.r-pkg.org/badges/grand-total/matrixCorr)
 [![test-coverage.yaml](https://github.com/Prof-ThiagoOliveira/matrixCorr/actions/workflows/test-coverage.yaml/badge.svg)](https://github.com/Prof-ThiagoOliveira/matrixCorr/actions/workflows/test-coverage.yaml)
 <!-- badges: end -->
 
-`matrixCorr` computes correlation and related association matrices from
-small to high-dimensional data using simple, consistent functions and
-sensible defaults. It includes shrinkage and robust options for noisy or
-**p \>= n** settings, plus convenient print/plot/summary methods.
+`matrixCorr` provides a consistent R interface for correlation,
+dependence, agreement and reliability estimation, from small datasets to
+high-dimensional applications. It supports wide and repeated-measures
+data, robust estimators, and shrinkage for settings where the number of
+variables exceeds the sample size.
+
+Estimators can be used individually or combined in a unified statistical
+workflow with `fit_methods()` and `method_spec()`. Results follow a
+common S3 interface with inspection, extraction and visualisation
+methods.
+
 Performance-critical paths are implemented in C++ with BLAS/OpenMP and
-memory-aware symmetric updates. The API accepts base matrices and data
-frames and returns standard R objects via a consistent S3 interface.
-
-Contributions from other researchers who want to add new correlation
-methods are very welcome. A central goal of `matrixCorr` is to keep
-efficient correlation and agreement estimation in one package with a
-common interface and consistent outputs, so methods can be extended,
-compared, and used without repeated translation across packages.
-
-Supported measures include Pearson, Spearman, Kendall, distance
-correlation, partial correlation, kernel dependence via the
-Hilbert-Schmidt independence criterion, directed Chatterjee rank
-correlation, robust biweight mid-correlation, percentage bend,
-Winsorized, skipped correlation, and latent categorical/ordinal
-correlations (tetrachoric, polychoric, polyserial, and biserial), plus
-repeated-measures correlation; agreement tools cover Cohen’s kappa for
-nominal ratings, weighted Cohen’s kappa for ordered two-rater agreement,
-Gwet’s AC1/AC2, multi-rater kappa for nominal panel agreement,
-Krippendorff’s alpha for panel-level reliability, Bland-Altman
-(two-method and repeated-measures), the coefficient of individual
-agreement for replicated and repeated-measures designs, Lin’s
-concordance correlation coefficient (including MCD-based robust
-concordance, repeated-measures LMM/REML extensions, and Poisson GLMM
-count-data CCC), and intraclass correlation for both wide and
-repeated-measures designs.
-
-## Features
-
-| Area | Functions and tools |
-|----|----|
-| Backend | High-performance C++ backend using `Rcpp` |
-| General correlations | `pearson_corr()`, `spearman_rho()`, `kendall_tau()` |
-| Robust correlations | `bicor()`, `pbcor()`, `wincor()`, `skipped_corr()` |
-| Lancaster correlation | `lancaster_corr()` for rank- and moment-based dependence, confidence intervals, and permutation tests |
-| Distance correlation | `dcor()`, `bcdcor()`, `robust_dcor()` |
-| Kernel dependence | `hsic()` for raw biased/unbiased HSIC, normalised kCor-style dependence, kernel bandwidth rules, and permutation p-values |
-| Partial correlation | `pcorr()` |
-| Directed dependence | `xi_corr()` for Chatterjee rank correlation, with directed/asymmetric matrices and m-out-of-n bootstrap confidence intervals |
-| Latent categorical/ordinal correlations | `tetrachoric()`, `polychoric()`, `polyserial()`, `biserial()` |
-| Repeated-measures correlation | `rmcorr()` |
-| Shrinkage for $p >> n$ | `shrinkage_corr()` |
-| Agreement: two-rater categorical ratings | `cohen_kappa()` and `gwet_ac()` for nominal AC1/AC2 agreement, `weighted_kappa()` for ordered categories |
-| Agreement: multi-rater and panel reliability | `multirater_kappa()`, `gwet_ac()` for panel AC1/AC2 agreement, `krippendorff_alpha()` |
-| Agreement: Bland-Altman | Two-method or pairwise wide-input `ba()`, repeated-measures `ba_rm()` |
-| Agreement: individual agreement | Replicated long-format `cia()`, repeated-measures `cia_rm()` |
-| Agreement: probability of agreement | `prob_agree()` |
-| Agreement: concordance | Pairwise Lin’s CCC `ccc()`, MCD-based robust CCC `robust_ccc()`, repeated-measures LMM/REML `ccc_rm_reml()`, Poisson GLMM count-data CCC `ccc_glmm()`, non-parametric `ccc_rm_ustat()` |
-| Agreement: repeated-measures CCC and limits of agreement | Subject averages `agreement_rm_avg()`, single readings at matched visits `agreement_rm_visit()` |
-| Agreement: intraclass correlation | Wide-data `icc()` with pairwise and overall scope, repeated-measures REML `icc_rm_reml()` |
-| Interactive viewers | Matrix-style Shiny viewers, including the repeated-measures correlation viewer `view_rmcorr_shiny()` |
+memory-aware symmetric updates. The package accepts base matrices and
+data frames.
 
 ## Installation
 
@@ -80,24 +39,9 @@ install.packages("matrixCorr")
 remotes::install_github("Prof-ThiagoOliveira/matrixCorr")
 ```
 
-## Thread settings (`n_threads`)
-
-Most computational functions expose an `n_threads` argument and default
-to:
-
-``` r
-getOption("matrixCorr.threads", 1L)
-```
-
-To define a package-wide default once per session:
-
-``` r
-options(matrixCorr.threads = parallel::detectCores(logical = FALSE))
-```
-
 ## Quick start
 
-### Wide-data correlation workflow
+### 1. Correlation with wide data
 
 ``` r
 library(matrixCorr)
@@ -114,6 +58,8 @@ print(R_pear, digits = 2)
 #>   method      : pearson
 #>   dimensions  : 6 x 6
 #>   ci          : yes
+#> Positive semidefiniteness: guaranteed when every coefficient is defined and finite
+#> Reason: Gram matrix of one common set of transformed columns, provided every coefficient is defined and finite.
 #> 
 #>       V1    V2    V3    V4    V5    V6
 #> V1  1.00  0.02  0.04 -0.02 -0.07  0.01
@@ -134,30 +80,23 @@ summary(R_pear)
 #>   ci_method   : fisher_z
 #>   ci_width    : 0.222 to 0.226
 #>   cross_zero  : 13 pair(s)
+#> Positive semidefiniteness: guaranteed when every coefficient is defined and finite
+#> Reason: Gram matrix of one common set of transformed columns, provided every coefficient is defined and finite.
 #> 
-#>  item1 item2 estimate n_complete lwr     upr     fisher_z statistic p_value
-#>  V3    V6    -0.1410  300        -0.2502 -0.0282 -0.1419  -2.4459   0.0144 
-#>  V2    V6    0.1272   300        0.0142  0.2371  0.1279   2.2047    0.0275 
-#>  V3    V5    0.0776   300        -0.0360 0.1892  0.0778   1.3401    0.1802 
-#>  V4    V5    0.0724   300        -0.0412 0.1841  0.0725   1.2491    0.2116 
-#>  V1    V5    -0.0650  300        -0.1770 0.0486  -0.0651  -1.1222   0.2618 
-#>  ...   ...   ...      ...        ...     ...     ...      ...       ...    
-#>  V2    V4    0.0335   300        -0.0801 0.1462  0.0335   0.5773    0.5638 
-#>  V4    V6    0.0324   300        -0.0811 0.1451  0.0324   0.5584    0.5766 
-#>  V1    V2    0.0236   300        -0.0899 0.1365  0.0236   0.4064    0.6845 
-#>  V1    V4    -0.0185  300        -0.1315 0.0949  -0.0185  -0.3187   0.7500 
-#>  V1    V6    0.0130   300        -0.1004 0.1261  0.0130   0.2243    0.8225 
+#>  item1 item2 estimate n   95% CI             p_value
+#>  V3    V6    -0.1410  300 [-0.2502, -0.0282] 0.0144 
+#>  V2    V6     0.1272  300 [0.0142, 0.2371]   0.0275 
+#>  V3    V5     0.0776  300 [-0.0360, 0.1892]  0.1802 
+#>  V4    V5     0.0724  300 [-0.0412, 0.1841]  0.2116 
+#>  V1    V5    -0.0650  300 [-0.1770, 0.0486]  0.2618 
+#>  ...   ...   ...      ... ...                ...    
+#>  V2    V4     0.0335  300 [-0.0801, 0.1462]  0.5638 
+#>  V4    V6     0.0324  300 [-0.0811, 0.1451]  0.5766 
+#>  V1    V2     0.0236  300 [-0.0899, 0.1365]  0.6845 
+#>  V1    V4    -0.0185  300 [-0.1315, 0.0949]  0.7500 
+#>  V1    V6     0.0130  300 [-0.1004, 0.1261]  0.8225 
 #> ... 5 more rows not shown (omitted)
 #> Use as.data.frame()/tidy()/as.matrix() to inspect the full result.
-#> 
-#> Strongest pairs by |estimate|
-#> 
-#>  item1 item2 estimate n_complete lwr     upr     fisher_z statistic p_value
-#>  V3    V6    -0.1410  300        -0.2502 -0.0282 -0.1419  -2.4459   0.0144 
-#>  V2    V6    0.1272   300        0.0142  0.2371  0.1279   2.2047    0.0275 
-#>  V3    V5    0.0776   300        -0.0360 0.1892  0.0778   1.3401    0.1802 
-#>  V4    V5    0.0724   300        -0.0412 0.1841  0.0725   1.2491    0.2116 
-#>  V1    V5    -0.0650  300        -0.1770 0.0486  -0.0651  -1.1222   0.2618
 plot(R_bicor)
 ```
 
@@ -174,7 +113,7 @@ normalised kCor-style output; use `normalise = FALSE` to return raw HSIC
 estimates, and `p_value = TRUE` for permutation-based independence
 tests.
 
-### Agreement and repeated-measures workflow
+### 2. Agreement with wide data
 
 For wide data with discordant outliers, `robust_ccc()` replaces the
 classical means, variances, and covariance in Lin’s coefficient with
@@ -198,7 +137,7 @@ c(
   classical = estimate(fit_ccc)[1, 2],
   robust = estimate(fit_robust_ccc)[1, 2]
 )
-#>  classical     robust
+#>  classical     robust 
 #> -0.1085298  0.9892595
 ```
 
@@ -206,6 +145,55 @@ Use `robust_ccc()` when an approximately elliptical, unimodal core is a
 reasonable model and resistance to contamination is required. It is not
 a distribution-free replacement for `ccc()`; `alpha` controls the
 robustness and efficiency trade-off.
+
+### 3. Unified statistical workflows
+
+Use `fit_methods()` to run several estimators under a shared protocol.
+The following example uses the wide dataset from the previous section to
+estimate both association and concordance with confidence intervals:
+
+``` r
+fits <- fit_methods(
+  wide_agreement,
+  methods = c("pearson", "spearman", "ccc"),
+  vars = c("reference", "method"),
+  defaults = list(ci = TRUE)
+)
+
+summary(fits)
+#> 95% confidence intervals
+#> 
+#> Estimator  Variable 1  Variable 2  Estimate  Lower CI  Upper CI
+#> Pearson    reference   method      -0.1117   -0.4090   0.2070  
+#> Spearman   reference   method      0.8362    0.5403    1.0000  
+#> CCC        reference   method      -0.1085   -0.3953   0.1975
+```
+
+Use `tidy()` to extract a data frame with consistent column names and
+full numeric precision. For example, the estimates and confidence
+intervals can be passed directly to a plotting function without
+estimator-specific extraction:
+
+``` r
+results <- tidy(fits)
+
+ggplot2::ggplot(results, ggplot2::aes(estimate, name, colour = name)) +
+  ggplot2::geom_vline(xintercept = 0, linetype = 2, colour = "grey60") +
+  ggplot2::geom_errorbar(ggplot2::aes(xmin = lwr, xmax = upr), width = 0.15) +
+  ggplot2::geom_point(size = 3) +
+  ggplot2::labs(x = "Estimate (95% CI)", y = NULL) +
+  ggplot2::theme_minimal() +
+  ggplot2::theme(legend.position = "none")
+```
+
+<img src="man/figures/README-unified-workflow-plot-1.png" alt="" width="100%" />
+
+The same tabular interface supports filtering, combining and reporting
+results across estimators, datasets and grouping schemes. Pearson
+correlation and CCC measure different statistical quantities; their
+intervals are not a formal test of the difference between them.
+
+### 4. Agreement with repeated measures
 
 ``` r
 set.seed(6)
@@ -288,28 +276,58 @@ estimate(fit_visit)
 For measurements at irregular times, use `ar = "car1"` and pass an
 elapsed-time column, for example `elapsed = "minutes"`. The visit column
 still determines which readings match. This option is available in
-`ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()`.
-Supply a positive `decay` to fix it, or leave it at `NA_real_` to estimate
-it by Gaussian maximum likelihood. Failure to estimate a requested AR(1) or
-CAR(1) residual structure produces an informative error. A simpler residual
-structure, including independent residuals (`ar = "none"`), must be requested
-explicitly.
+`ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and
+`ba_rm()`. Supply a positive `decay` to fix it, or leave it at
+`NA_real_` to estimate it by Gaussian maximum likelihood. Failure to
+estimate a requested AR(1) or CAR(1) residual structure produces an
+informative error. A simpler residual structure, including independent
+residuals (`ar = "none"`), must be requested explicitly.
 
-Agreement and reliability methods use the same general inspection
-pattern, but they target different quantities. The package includes
-Cohen’s kappa for nominal two-rater ratings, weighted kappa for ordered
-two-rater ratings, Gwet’s AC1/AC2, multi-rater kappa for nominal panel
-agreement, Krippendorff’s alpha for panel-level reliability,
-Bland-Altman analysis, concordance correlation, and intraclass
-correlation for both wide and repeated-measures designs.
+## Supported estimators and tools
+
+| Area | Functions and tools |
+|----|----|
+| General correlations | `pearson_corr()`, `spearman_rho()`, `kendall_tau()` |
+| Robust correlations | `bicor()`, `pbcor()`, `wincor()`, `skipped_corr()` |
+| Lancaster correlation | `lancaster_corr()` for rank- and moment-based dependence, confidence intervals, and permutation tests |
+| Distance correlation | `dcor()`, `bcdcor()`, `robust_dcor()` |
+| Kernel dependence | `hsic()` for raw biased/unbiased HSIC, normalised kCor-style dependence, kernel bandwidth rules, and permutation p-values |
+| Partial correlation | `pcorr()` |
+| Directed dependence | `xi_corr()` for Chatterjee rank correlation, with directed/asymmetric matrices and m-out-of-n bootstrap confidence intervals |
+| Latent categorical/ordinal correlations | `tetrachoric()`, `polychoric()`, `polyserial()`, `biserial()` |
+| Repeated-measures correlation | `rmcorr()` |
+| Shrinkage for $p >> n$ | `shrinkage_corr()` |
+| Agreement: two-rater categorical ratings | `cohen_kappa()` and `gwet_ac()` for nominal AC1/AC2 agreement, `weighted_kappa()` for ordered categories |
+| Agreement: multi-rater and panel reliability | `multirater_kappa()`, `gwet_ac()` for panel AC1/AC2 agreement, `krippendorff_alpha()` |
+| Agreement: Bland-Altman | Two-method or pairwise wide-input `ba()`, repeated-measures `ba_rm()` |
+| Agreement: individual agreement | Replicated long-format `cia()`, repeated-measures `cia_rm()` |
+| Agreement: probability of agreement | `prob_agree()` |
+| Agreement: concordance | Pairwise Lin’s CCC `ccc()`, MCD-based robust CCC `robust_ccc()`, repeated-measures LMM/REML `ccc_rm_reml()`, Poisson GLMM count-data CCC `ccc_glmm()`, non-parametric `ccc_rm_ustat()` |
+| Agreement: repeated-measures CCC and limits of agreement | Subject averages `agreement_rm_avg()`, single readings at matched visits `agreement_rm_visit()` |
+| Agreement: intraclass correlation | Wide-data `icc()` with pairwise and overall scope, repeated-measures REML `icc_rm_reml()` |
+| Unified statistical workflows | `method_spec()`, `fit_methods()` for multiple estimators, datasets, and grouping schemes, with common result inspection |
+| Interactive viewers | Matrix-style Shiny viewers, including the repeated-measures correlation viewer `view_rmcorr_shiny()` |
+
+## Computational settings
+
+Most computational functions expose an `n_threads` argument and default
+to:
+
+``` r
+getOption("matrixCorr.threads", 1L)
+```
+
+To define a package-wide default once per session:
+
+``` r
+options(matrixCorr.threads = parallel::detectCores(logical = FALSE))
+```
 
 ## Vignettes
 
 The package documentation is organised as a set of workflow vignettes.
 The README is intentionally brief; the vignettes are the main user
 guide.
-
-Start here:
 
 - `vignette("v01-matrixCorr-introduction", package = "matrixCorr")`
   introduces the package structure, common object behaviour, and shared
@@ -327,6 +345,9 @@ Start here:
 - `vignette("v06-repeated-measures-workflows", package = "matrixCorr")`
   covers repeated-measures correlation, repeated agreement, and repeated
   reliability workflows.
+- `vignette("v07-unified-statistical-workflows", package = "matrixCorr")`
+  covers reusable protocols combining multiple estimators, datasets,
+  design roles, and grouping schemes.
 
 If you want a compact overview of the available estimators, start with
 the introduction vignette and then move to the workflow family that
@@ -334,12 +355,15 @@ matches your data layout and scientific question.
 
 ## Contributing
 
-Issues and pull requests are welcome. Please see `CONTRIBUTING.md` for
-guidelines and `cran-comments.md`/`DESCRIPTION` for package metadata.
+Contributions from researchers wishing to extend the available
+estimators are welcome, as are issues and pull requests. Please see
+`CONTRIBUTING.md` for guidelines and `cran-comments.md`/`DESCRIPTION`
+for package metadata.
 
 ## License
 
-GPL (>= 3) [Thiago de Paula Oliveira](https://orcid.org/0000-0002-4555-2584)
+GPL (\>= 3) [Thiago de Paula
+Oliveira](https://orcid.org/0000-0002-4555-2584)
 
-This is a copyleft license: modified versions distributed to others must be
-distributed under the same GPL terms.
+This is a copyleft license: modified versions distributed to others must
+be distributed under the same GPL terms.

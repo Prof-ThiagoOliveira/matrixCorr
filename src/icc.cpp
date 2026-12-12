@@ -2,6 +2,7 @@
 // [[Rcpp::depends(RcppArmadillo)]]
 // [[Rcpp::plugins(openmp)]]
 #include <RcppArmadillo.h>
+#include "centered_crossproducts.h"
 #include <cmath>
 #include <vector>
 
@@ -27,39 +28,68 @@ inline bool is_positive_finite(const double x) {
   return std::isfinite(x) && x > 0.0;
 }
 
+// Work in common binary units only when quadratic moments risk leaving
+// normal floating-point range. Missing observations are left untouched.
+int icc_scale(const arma::mat& X, arma::mat& scaled) {
+  double magnitude = 0.0;
+  for (double value : X) {
+    if (std::isfinite(value)) magnitude = std::max(magnitude, std::abs(value));
+  }
+  if (magnitude == 0.0 || (magnitude >= 1e-120 && magnitude <= 1e120)) return 0;
+
+  const int exponent = std::ilogb(magnitude);
+  scaled = X;
+  scaled.transform([exponent](double value) { return std::ldexp(value, -exponent); });
+  return exponent;
+}
+
+// Algebraic form of the Satterthwaite numerator that does not cancel
+// to round-off when between-subject variation is zero or very small.
+double icc_agreement_df(double msr, double msc, double mse, double n,
+                        double k, double single) {
+  const double f_rater = msc / mse;
+  const double contrast = k * single * f_rater;
+  const double offset = n * (1.0 + (k - 1.0) * single) - k * single;
+  const double denom = msr + (k - 1.0) * mse + k * (msc - mse) / n;
+  const double subject_term = (msr / denom) * ((n - 1.0) * k + k * f_rater);
+  const double norm = std::hypot(std::sqrt(n - 1.0) * contrast, offset);
+  const double ratio = subject_term / norm;
+  return (k - 1.0) * (n - 1.0) * ratio * ratio;
+}
+
 struct PairMoments {
   int n = 0;
-  double sum_x = 0.0;
-  double sum_y = 0.0;
-  double sum_x2 = 0.0;
-  double sum_y2 = 0.0;
-  double sum_xy = 0.0;
+  double origin_x = 0.0, origin_y = 0.0;
+  double sum_x = 0.0, sum_y = 0.0;
+  bool varied_x = false, varied_y = false;
+  double ss_sum = 0.0, ss_diff = 0.0;
+
+  void add(double x, double y) {
+    if (n++ == 0) {
+      origin_x = x;
+      origin_y = y;
+    }
+    x -= origin_x;
+    y -= origin_y;
+    sum_x += x;
+    sum_y += y;
+    varied_x |= x != 0.0;
+    varied_y |= y != 0.0;
+    const double plus = x + y, minus = x - y;
+    ss_sum += plus * plus;
+    ss_diff += minus * minus;
+  }
 };
 
-inline bool compute_overlap_moments(const arma::uvec& idx_j,
-                                    const arma::uvec& idx_k,
-                                    const double* colj_ptr,
-                                    const double* colk_ptr,
-                                    const int min_n,
-                                    PairMoments& out) {
-  const std::size_t possible = std::min(idx_j.n_elem, idx_k.n_elem);
-  if (possible < static_cast<std::size_t>(min_n)) return false;
-
-  out = PairMoments{};
-
+inline PairMoments compute_overlap_moments(const arma::uvec& idx_j,
+                                            const arma::uvec& idx_k,
+                                            const double* x, const double* y) {
+  PairMoments out;
   arma::uword ia = 0u, ib = 0u;
   while (ia < idx_j.n_elem && ib < idx_k.n_elem) {
-    const arma::uword a = idx_j[ia];
-    const arma::uword b = idx_k[ib];
+    const arma::uword a = idx_j[ia], b = idx_k[ib];
     if (a == b) {
-      const double x = colj_ptr[a];
-      const double y = colk_ptr[b];
-      out.n += 1;
-      out.sum_x += x;
-      out.sum_y += y;
-      out.sum_x2 += x * x;
-      out.sum_y2 += y * y;
-      out.sum_xy += x * y;
+      out.add(x[a], y[b]);
       ++ia;
       ++ib;
     } else if (a < b) {
@@ -68,45 +98,24 @@ inline bool compute_overlap_moments(const arma::uvec& idx_j,
       ++ib;
     }
   }
-
-  return out.n >= min_n;
+  return out;
 }
 
-inline bool icc_pair_from_moments(const PairMoments& moments,
-                                  const int form_code,
-                                  const bool average_unit,
-                                  const bool return_ci,
-                                  const double conf_level,
-                                  double& estimate,
-                                  double& lwr,
-                                  double& upr) {
+inline bool icc_pair_from_anova(const int n,
+                                const double ssr,
+                                const double sse,
+                                const double ssc,
+                                const int form_code,
+                                const bool average_unit,
+                                const bool return_ci,
+                                const double conf_level,
+                                double& estimate,
+                                double& lwr,
+                                double& upr) {
   estimate = NA_REAL;
   lwr = NA_REAL;
   upr = NA_REAL;
-
-  const int n = moments.n;
-  if (n < 2) return false;
-
   const double n_d = static_cast<double>(n);
-  const double mean_x = moments.sum_x / n_d;
-  const double mean_y = moments.sum_y / n_d;
-
-  double ss_x = moments.sum_x2 - (moments.sum_x * moments.sum_x) / n_d;
-  double ss_y = moments.sum_y2 - (moments.sum_y * moments.sum_y) / n_d;
-  const double cov_num = moments.sum_xy - (moments.sum_x * moments.sum_y) / n_d;
-
-  const double tol_x = 1e-12 * std::max(1.0, moments.sum_x2);
-  const double tol_y = 1e-12 * std::max(1.0, moments.sum_y2);
-  if (ss_x < 0.0 && std::abs(ss_x) <= tol_x) ss_x = 0.0;
-  if (ss_y < 0.0 && std::abs(ss_y) <= tol_y) ss_y = 0.0;
-
-  const double ssr = 0.5 * (ss_x + ss_y + 2.0 * cov_num);
-  const double sse = 0.5 * (ss_x + ss_y - 2.0 * cov_num);
-  const double mean_d = mean_x - mean_y;
-  const double ssc = 0.5 * n_d * mean_d * mean_d;
-
-  if (!is_positive_finite(ss_x) || !is_positive_finite(ss_y)) return false;
-
   const double df_subject = static_cast<double>(n - 1);
   const double df_error = static_cast<double>(n - 1);
   const double df_within = static_cast<double>(n);
@@ -137,6 +146,7 @@ inline bool icc_pair_from_moments(const PairMoments& moments,
     ? (k * single_est) / (1.0 + (k - 1.0) * single_est)
     : single_est;
 
+  if (!std::isfinite(estimate)) estimate = NA_REAL;
   if (!return_ci) return true;
 
   const double alpha = 1.0 - conf_level;
@@ -165,14 +175,7 @@ inline bool icc_pair_from_moments(const PairMoments& moments,
     const double Fj = msc / mse;
     if (!std::isfinite(Fj) || Fj < 0.0) return true;
 
-    const double vn = (k - 1.0) * df_subject *
-      std::pow(k * single_est * Fj + n_d * (1.0 + (k - 1.0) * single_est) - k * single_est, 2.0);
-    const double vd =
-      df_subject * k * k * single_est * single_est * Fj * Fj +
-      std::pow(n_d * (1.0 + (k - 1.0) * single_est) - k * single_est, 2.0);
-    if (!is_positive_finite(vn) || !is_positive_finite(vd)) return true;
-
-    const double v = vn / vd;
+    const double v = icc_agreement_df(msr, msc, mse, n_d, k, single_est);
     if (!is_positive_finite(v)) return true;
 
     const double F_hi = icc_upper_f(alpha, df_subject, v);
@@ -196,49 +199,30 @@ inline bool icc_pair_from_moments(const PairMoments& moments,
   return true;
 }
 
-inline bool icc_pair_complete_core(const double* x,
-                                   const double* y,
-                                   const int n,
-                                   const int form_code,
-                                   const bool average_unit,
-                                   const bool return_ci,
-                                   const double conf_level,
-                                   double& estimate,
-                                   double& lwr,
-                                   double& upr) {
-  PairMoments moments;
-  moments.n = n;
-  for (int i = 0; i < n; ++i) {
-    const double xi = x[i];
-    const double yi = y[i];
-    moments.sum_x += xi;
-    moments.sum_y += yi;
-    moments.sum_x2 += xi * xi;
-    moments.sum_y2 += yi * yi;
-    moments.sum_xy += xi * yi;
+// Near a zero sum-of-squares, recompute the transformed observations
+// directly instead of subtracting nearly equal cross-products.
+double icc_pair_ss(const double* x, const double* y, arma::uword n,
+                   double origin_x, double origin_y, double centre, double sign) {
+  double ss = 0.0;
+  for (arma::uword i = 0; i < n; ++i) {
+    const double deviation = ((x[i] - origin_x) + sign * (y[i] - origin_y)) - centre;
+    ss += deviation * deviation;
   }
-  return icc_pair_from_moments(
-    moments,
-    form_code,
-    average_unit,
-    return_ci,
-    conf_level,
-    estimate,
-    lwr,
-    upr
-  );
+  return 0.5 * ss;
 }
 
 } // namespace
 
 // [[Rcpp::export]]
-Rcpp::List icc_matrix_cpp(const arma::mat& X,
+Rcpp::List icc_matrix_cpp(const arma::mat& input,
                           const int form_code = 0,
                           const bool average_unit = false,
                           const bool pairwise_complete = false,
                           const bool return_ci = false,
                           const double conf_level = 0.95,
                           const int n_threads = 1) {
+  arma::mat scaled;
+  const arma::mat& X = icc_scale(input, scaled) == 0 ? input : scaled;
   const arma::uword n = X.n_rows;
   const arma::uword p = X.n_cols;
   if (n < 2u || p < 2u) Rcpp::stop("Need >= 2 rows and >= 2 columns.");
@@ -262,14 +246,14 @@ Rcpp::List icc_matrix_cpp(const arma::mat& X,
   omp_set_num_threads(std::max(1, n_threads));
 #endif
 
-  if (!pairwise_complete) {
-    if (!X.is_finite()) {
-      Rcpp::stop("X contains NA/NaN/Inf; please handle missingness upstream.");
-    }
-
+  const bool complete = X.is_finite();
+  if (!complete && !pairwise_complete) {
+    Rcpp::stop("X contains NA/NaN/Inf; please handle missingness upstream.");
+  }
+  if (complete) {
     const double n_d = static_cast<double>(n);
-    const arma::vec col_means = arma::mean(X, 0).t();
-    const arma::mat cross = X.t() * X;
+    const matrixCorr_detail::centered_crossproducts::ColumnCenters centres(X);
+    const arma::mat cross = centres.crossprod(X, 0, p, 0, p);
 
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
@@ -277,17 +261,24 @@ Rcpp::List icc_matrix_cpp(const arma::mat& X,
     for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
       const arma::uword uj = static_cast<arma::uword>(j);
       for (arma::uword k = uj + 1u; k < p; ++k) {
-        PairMoments moments;
-        moments.n = static_cast<int>(n);
-        moments.sum_x = col_means[uj] * n_d;
-        moments.sum_y = col_means[k] * n_d;
-        moments.sum_x2 = cross(uj, uj);
-        moments.sum_y2 = cross(k, k);
-        moments.sum_xy = cross(uj, k);
-
+        const double sx = centres.sum_squares[uj], sy = centres.sum_squares[k];
+        const double average_ss = 0.5 * (sx + sy);
+        double ssr = average_ss + cross(uj, k);
+        double sse = average_ss - cross(uj, k);
+        // A small contrast relative to its component norms loses precision.
+        const double cancellation = std::sqrt(std::numeric_limits<double>::epsilon()) * average_ss;
+        if (ssr <= cancellation && sx > 0.0 && sy > 0.0) {
+          ssr = icc_pair_ss(X.colptr(uj), X.colptr(k), n, centres.origin[uj], centres.origin[k],
+                           centres.mean_offset[uj] + centres.mean_offset[k], 1.0);
+        }
+        if (sse <= cancellation && sx > 0.0 && sy > 0.0) {
+          sse = icc_pair_ss(X.colptr(uj), X.colptr(k), n, centres.origin[uj], centres.origin[k],
+                           centres.mean_offset[uj] - centres.mean_offset[k], -1.0);
+        }
+        const double gap = centres.mean_difference(uj, k);
         double estimate = NA_REAL, ci_l = NA_REAL, ci_u = NA_REAL;
-        const bool ok = icc_pair_from_moments(
-          moments,
+        const bool ok = sx > 0.0 && sy > 0.0 && icc_pair_from_anova(
+          static_cast<int>(n), ssr, sse, 0.5 * n_d * gap * gap,
           form_code,
           average_unit,
           return_ci,
@@ -327,16 +318,40 @@ Rcpp::List icc_matrix_cpp(const arma::mat& X,
 
       for (arma::uword k = uj + 1u; k < p; ++k) {
         const arma::uvec& idx_k = finite_idx[k];
-        PairMoments moments;
-        if (!compute_overlap_moments(idx_j, idx_k, colj_ptr, X.colptr(k), 2, moments)) {
-          n_complete(uj, k) = 0;
-          n_complete(k, uj) = 0;
+        const PairMoments moments = compute_overlap_moments(idx_j, idx_k, colj_ptr, X.colptr(k));
+        const double count = moments.n;
+        if (count < 2.0) {
+          n_complete(uj, k) = n_complete(k, uj) = moments.n;
           continue;
         }
-
+        const double mx = moments.sum_x / count, my = moments.sum_y / count;
+        const double plus = mx + my, minus = mx - my;
+        double ssr = 0.5 * (moments.ss_sum - count * plus * plus);
+        double sse = 0.5 * (moments.ss_diff - count * minus * minus);
+        // Repeat only contrasts for which subtraction loses precision.
+        const double guard = std::sqrt(std::numeric_limits<double>::epsilon());
+        const bool retry_r = ssr <= guard * moments.ss_sum;
+        const bool retry_e = sse <= guard * moments.ss_diff;
+        if (moments.varied_x && moments.varied_y && (retry_r || retry_e)) {
+          if (retry_r) ssr = 0.0;
+          if (retry_e) sse = 0.0;
+          arma::uword i = 0, j = 0;
+          while (i < idx_j.n_elem && j < idx_k.n_elem) {
+            const arma::uword row = idx_j[i], other = idx_k[j];
+            if (row == other) {
+              const double x = (colj_ptr[row] - moments.origin_x) - mx;
+              const double y = (X(row, k) - moments.origin_y) - my;
+              if (retry_r) ssr += 0.5 * (x + y) * (x + y);
+              if (retry_e) sse += 0.5 * (x - y) * (x - y);
+            }
+            if (row <= other) ++i;
+            if (other <= row) ++j;
+          }
+        }
+        const double gap = (moments.origin_x - moments.origin_y) + minus;
         double estimate = NA_REAL, ci_l = NA_REAL, ci_u = NA_REAL;
-        const bool ok = icc_pair_from_moments(
-          moments,
+        const bool ok = moments.varied_x && moments.varied_y && icc_pair_from_anova(
+          moments.n, ssr, sse, 0.5 * count * gap * gap,
           form_code,
           average_unit,
           return_ci,
@@ -378,9 +393,12 @@ Rcpp::List icc_matrix_cpp(const arma::mat& X,
 }
 
 // [[Rcpp::export]]
-Rcpp::List icc_overall_cpp(const arma::mat& X,
+Rcpp::List icc_overall_cpp(const arma::mat& input,
                            const bool return_ci = false,
                            const double conf_level = 0.95) {
+  arma::mat scaled;
+  const int exponent = icc_scale(input, scaled);
+  const arma::mat& X = exponent == 0 ? input : scaled;
   const arma::uword n = X.n_rows;
   const arma::uword k = X.n_cols;
   if (n < 2u || k < 2u) {
@@ -395,15 +413,31 @@ Rcpp::List icc_overall_cpp(const arma::mat& X,
 
   const double n_d = static_cast<double>(n);
   const double k_d = static_cast<double>(k);
-  const double grand_mean = arma::mean(arma::vectorise(X));
-  const arma::rowvec col_means = arma::mean(X, 0);
-  const arma::colvec row_means = arma::mean(X, 1);
-
+  const double origin = X(0, 0);
+  arma::vec row_means(n, arma::fill::zeros);
+  arma::vec col_means(k, arma::fill::zeros);
+  for (arma::uword j = 0; j < k; ++j) {
+    for (arma::uword i = 0; i < n; ++i) {
+      const double z = X(i, j) - origin;
+      row_means[i] += z;
+      col_means[j] += z;
+    }
+  }
+  row_means /= k_d;
+  col_means /= n_d;
+  const double grand_mean = arma::mean(col_means);
   const double ss_subject = k_d * arma::accu(arma::square(row_means - grand_mean));
-  const double ss_rater = n_d * arma::accu(arma::square(col_means.t() - grand_mean));
-  const double ss_total = arma::accu(arma::square(X - grand_mean));
-  const double ss_error = ss_total - ss_subject - ss_rater;
-  const double ss_within = ss_total - ss_subject;
+  const double ss_rater = n_d * arma::accu(arma::square(col_means - grand_mean));
+  double ss_error = 0.0;
+  for (arma::uword j = 0; j < k; ++j) {
+    const double rater_effect = col_means[j] - grand_mean;
+    for (arma::uword i = 0; i < n; ++i) {
+      const double residual = ((X(i, j) - origin) - row_means[i]) - rater_effect;
+      ss_error += residual * residual;
+    }
+  }
+  const double ss_within = ss_error + ss_rater;
+  const auto original_units = [exponent](double value) { return std::ldexp(value, 2 * exponent); };
 
   const double df_subject = n_d - 1.0;
   const double df_rater = k_d - 1.0;
@@ -468,27 +502,20 @@ Rcpp::List icc_overall_cpp(const arma::mat& X,
     }
 
     if (std::isfinite(icc2) && is_positive_finite(ms_error)) {
-      const double fj = ms_rater / ms_error;
-      const double vn = (k_d - 1.0) * (n_d - 1.0) *
-        std::pow(k_d * icc2 * fj + n_d * (1.0 + (k_d - 1.0) * icc2) - k_d * icc2, 2.0);
-      const double vd = (n_d - 1.0) * k_d * k_d * icc2 * icc2 * fj * fj +
-        std::pow(n_d * (1.0 + (k_d - 1.0) * icc2) - k_d * icc2, 2.0);
-      if (is_positive_finite(vn) && is_positive_finite(vd)) {
-        const double v = vn / vd;
-        if (is_positive_finite(v)) {
-          const double f2u = icc_upper_f(alpha, n_d - 1.0, v);
-          const double f2l = icc_upper_f(alpha, v, n_d - 1.0);
-          if (std::isfinite(f2u) && std::isfinite(f2l)) {
-            const double num_l = n_d * (ms_subject - f2u * ms_error);
-            const double den_l = f2u * (k_d * ms_rater + (k_d * n_d - k_d - n_d) * ms_error) + n_d * ms_subject;
-            const double num_u = n_d * (f2l * ms_subject - ms_error);
-            const double den_u = k_d * ms_rater + (k_d * n_d - k_d - n_d) * ms_error + n_d * f2l * ms_subject;
-            if (is_positive_finite(den_l) && is_positive_finite(den_u)) {
-              lwr[1] = num_l / den_l;
-              upr[1] = num_u / den_u;
-              lwr[4] = lwr[1] * k_d / (1.0 + lwr[1] * (k_d - 1.0));
-              upr[4] = upr[1] * k_d / (1.0 + upr[1] * (k_d - 1.0));
-            }
+      const double v = icc_agreement_df(ms_subject, ms_rater, ms_error, n_d, k_d, icc2);
+      if (is_positive_finite(v)) {
+        const double f2u = icc_upper_f(alpha, n_d - 1.0, v);
+        const double f2l = icc_upper_f(alpha, v, n_d - 1.0);
+        if (std::isfinite(f2u) && std::isfinite(f2l)) {
+          const double num_l = n_d * (ms_subject - f2u * ms_error);
+          const double den_l = f2u * (k_d * ms_rater + (k_d * n_d - k_d - n_d) * ms_error) + n_d * ms_subject;
+          const double num_u = n_d * (f2l * ms_subject - ms_error);
+          const double den_u = k_d * ms_rater + (k_d * n_d - k_d - n_d) * ms_error + n_d * f2l * ms_subject;
+          if (is_positive_finite(den_l) && is_positive_finite(den_u)) {
+            lwr[1] = num_l / den_l;
+            upr[1] = num_u / den_u;
+            lwr[4] = lwr[1] * k_d / (1.0 + lwr[1] * (k_d - 1.0));
+            upr[4] = upr[1] * k_d / (1.0 + upr[1] * (k_d - 1.0));
           }
         }
       }
@@ -530,16 +557,16 @@ Rcpp::List icc_overall_cpp(const arma::mat& X,
   Rcpp::List anova = Rcpp::List::create(
     Rcpp::_["component"] = Rcpp::CharacterVector::create("subjects", "raters", "residual"),
     Rcpp::_["df"] = Rcpp::NumericVector::create(df_subject, df_rater, df_error),
-    Rcpp::_["sum_sq"] = Rcpp::NumericVector::create(ss_subject, ss_rater, ss_error),
-    Rcpp::_["mean_sq"] = Rcpp::NumericVector::create(ms_subject, ms_rater, ms_error),
-    Rcpp::_["statistic"] = Rcpp::NumericVector::create(f11, is_positive_finite(ms_error) ? ms_rater / ms_error : NA_REAL, NA_REAL),
+    Rcpp::_["sum_sq"] = Rcpp::NumericVector::create(original_units(ss_subject), original_units(ss_rater), original_units(ss_error)),
+    Rcpp::_["mean_sq"] = Rcpp::NumericVector::create(original_units(ms_subject), original_units(ms_rater), original_units(ms_error)),
+    Rcpp::_["statistic"] = Rcpp::NumericVector::create(f21, is_positive_finite(ms_error) ? ms_rater / ms_error : NA_REAL, NA_REAL),
     Rcpp::_["p_value"] = Rcpp::NumericVector::create(p21, is_positive_finite(ms_error) ? -std::expm1(R::pf(ms_rater / ms_error, df_rater, df_error, 1, 1)) : NA_REAL, NA_REAL)
   );
   anova.attr("class") = "data.frame";
   anova.attr("row.names") = Rcpp::IntegerVector::create(NA_INTEGER, -3);
 
   Rcpp::NumericVector mean_squares =
-    Rcpp::NumericVector::create(ms_subject, ms_rater, ms_error, ms_within);
+    Rcpp::NumericVector::create(original_units(ms_subject), original_units(ms_rater), original_units(ms_error), original_units(ms_within));
   mean_squares.names() =
     Rcpp::CharacterVector::create("ms_subject", "ms_rater", "ms_error", "ms_within");
 

@@ -1,4 +1,4 @@
-# matrixCorr 0.13.1
+# matrixCorr 0.14.0
 
 ## Breaking changes
 
@@ -13,6 +13,14 @@
   an error.
 
 ## Bug fixes
+
+* ICC computes ANOVA sums of squares in centred coordinates and uses common
+  binary scaling at extreme finite measurement scales. Pairwise tidy output
+  retains undefined estimates, requested interval columns and sample counts.
+* Workflow diagnostics distinguish the number of finite ICC estimates from
+  the number requested. Workflow tables retain the overall ICC test statistics
+  and p-values and accept unnamed specification entries with explicit names.
+
 
 * `pcorr()` rejects classical p-value requests for rank-deficient samples or
   fits requiring covariance repair. Point estimation and standalone interval

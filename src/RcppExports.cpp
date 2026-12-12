@@ -864,32 +864,32 @@ BEGIN_RCPP
 END_RCPP
 }
 // icc_matrix_cpp
-Rcpp::List icc_matrix_cpp(const arma::mat& X, const int form_code, const bool average_unit, const bool pairwise_complete, const bool return_ci, const double conf_level, const int n_threads);
-RcppExport SEXP _matrixCorr_icc_matrix_cpp(SEXP XSEXP, SEXP form_codeSEXP, SEXP average_unitSEXP, SEXP pairwise_completeSEXP, SEXP return_ciSEXP, SEXP conf_levelSEXP, SEXP n_threadsSEXP) {
+Rcpp::List icc_matrix_cpp(const arma::mat& input, const int form_code, const bool average_unit, const bool pairwise_complete, const bool return_ci, const double conf_level, const int n_threads);
+RcppExport SEXP _matrixCorr_icc_matrix_cpp(SEXP inputSEXP, SEXP form_codeSEXP, SEXP average_unitSEXP, SEXP pairwise_completeSEXP, SEXP return_ciSEXP, SEXP conf_levelSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type input(inputSEXP);
     Rcpp::traits::input_parameter< const int >::type form_code(form_codeSEXP);
     Rcpp::traits::input_parameter< const bool >::type average_unit(average_unitSEXP);
     Rcpp::traits::input_parameter< const bool >::type pairwise_complete(pairwise_completeSEXP);
     Rcpp::traits::input_parameter< const bool >::type return_ci(return_ciSEXP);
     Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
     Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(icc_matrix_cpp(X, form_code, average_unit, pairwise_complete, return_ci, conf_level, n_threads));
+    rcpp_result_gen = Rcpp::wrap(icc_matrix_cpp(input, form_code, average_unit, pairwise_complete, return_ci, conf_level, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
 // icc_overall_cpp
-Rcpp::List icc_overall_cpp(const arma::mat& X, const bool return_ci, const double conf_level);
-RcppExport SEXP _matrixCorr_icc_overall_cpp(SEXP XSEXP, SEXP return_ciSEXP, SEXP conf_levelSEXP) {
+Rcpp::List icc_overall_cpp(const arma::mat& input, const bool return_ci, const double conf_level);
+RcppExport SEXP _matrixCorr_icc_overall_cpp(SEXP inputSEXP, SEXP return_ciSEXP, SEXP conf_levelSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type input(inputSEXP);
     Rcpp::traits::input_parameter< const bool >::type return_ci(return_ciSEXP);
     Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
-    rcpp_result_gen = Rcpp::wrap(icc_overall_cpp(X, return_ci, conf_level));
+    rcpp_result_gen = Rcpp::wrap(icc_overall_cpp(input, return_ci, conf_level));
     return rcpp_result_gen;
 END_RCPP
 }
