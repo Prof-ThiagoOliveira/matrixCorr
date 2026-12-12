@@ -14,8 +14,6 @@ test_that("structural facts and group indices are reused inside one call", {
   dat <- preparation_measurements()
   cache <- new.env(parent = emptyenv())
   cache$next_id <- 0L
-  cache$frame_build <- 0L
-  cache$frame_reuse <- 0L
 
   first <- .mc_cached_groups(cache, dat, "measurements", "gender")
   second <- .mc_cached_groups(cache, dat, "measurements", "gender")
@@ -38,35 +36,36 @@ test_that("structural facts and group indices are reused inside one call", {
 test_that("the same measurement selection is reused and can be turned off", {
   dat <- preparation_measurements()
   cache <- new.env(parent = emptyenv())
-  cache$frame_build <- 0L
-  cache$frame_reuse <- 0L
   vars <- c("uav", "manual", "sensor")
+  select_cols <- .mc_select_cols
+  selections <- 0L
+  local_mocked_bindings(.mc_select_cols = function(...) {
+    selections <<- selections + 1L
+    select_cols(...)
+  })
 
   expect_equal(.mc_slice_rows(dat, seq_len(nrow(dat))), dat)
   one <- .mc_shared_frame(cache, 1L, dat, vars)
   two <- .mc_shared_frame(cache, 1L, dat, vars)
   expect_equal(one, two)
-  expect_equal(cache$frame_build, 1L)
-  expect_equal(cache$frame_reuse, 1L)
+  expect_equal(selections, 1L)
 
   other <- .mc_shared_frame(cache, 2L, dat, vars)
   expect_equal(other, one)
-  expect_equal(cache$frame_build, 2L)
-  expect_equal(cache$frame_reuse, 1L)
+  expect_equal(selections, 2L)
 
   female <- dat[dat$gender == "Female", , drop = FALSE]
   male <- dat[dat$gender == "Male", , drop = FALSE]
   .mc_shared_frame(cache, 3L, female, vars)
   male_frame <- .mc_shared_frame(cache, 4L, male, vars)
-  expect_equal(cache$frame_build, 4L)
+  expect_equal(selections, 4L)
   expect_equal(male_frame$uav, male$uav)
 
   old <- options(matrixCorr.share_preparation = FALSE)
   on.exit(options(old), add = TRUE)
   expect_equal(.mc_slice_rows(dat, seq_len(nrow(dat))), dat)
   .mc_shared_frame(cache, 1L, dat, vars)
-  expect_equal(cache$frame_build, 4L)
-  expect_equal(cache$frame_reuse, 1L)
+  expect_equal(selections, 5L)
 })
 
 test_that("shared preparation matches native estimators and the private-copy path", {
@@ -121,4 +120,21 @@ test_that("shared preparation matches native estimators and the private-copy pat
     expect_identical(shared[[name]], private[[name]], info = name)
   }
   expect_null(attr(shared, "tasks")[[1L]]$group_id)
+})
+
+test_that("private preparation preserves automatic row names in complete-case fits", {
+  data <- preparation_measurements()
+  data$uav[1L] <- NA_real_
+  vars <- c("uav", "manual", "sensor")
+  spec <- method_spec("rmcorr", vars = vars, subject = "subject", keep_data = TRUE,
+                      na_method = "complete", ci_method = "none")
+  old <- options(matrixCorr.share_preparation = FALSE)
+  on.exit(options(old), add = TRUE)
+  private <- fit_methods(data, methods = spec)
+  options(matrixCorr.share_preparation = TRUE)
+  shared <- fit_methods(data, methods = spec)
+  native <- rmcorr(data, response = vars, subject = "subject", keep_data = TRUE,
+                   na_method = "complete", ci_method = "none")
+  expect_identical(private$rmcorr, native)
+  expect_identical(shared$rmcorr, native)
 })

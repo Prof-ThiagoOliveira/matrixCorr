@@ -103,7 +103,7 @@
 #' group are materialised once and reused by later estimators in that call.
 #' Each estimator still applies its own validation, missing-data rule, and
 #' numerical method. Set `options(matrixCorr.share_preparation = FALSE)` to
-#' run every task from its own copy. The fitted objects do not retain the
+#' materialise each task's measurement selection independently. The fitted objects do not retain the
 #' temporary data.
 #'
 #' ## What this does not do
@@ -168,8 +168,6 @@ fit_methods <- function(data,
 
   cache <- new.env(parent = emptyenv())
   cache$next_id <- 0L
-  cache$frame_build <- 0L
-  cache$frame_reuse <- 0L
   tasks <- .mc_expand_tasks(
     specs = specs,
     registry = registry,
@@ -1233,13 +1231,11 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   }
   key <- .mc_cache_key(c(group_id, vars))
   if (identical(cache$frame_key, key)) {
-    cache$frame_reuse <- cache$frame_reuse + 1L
     return(cache$frame)
   }
   frame <- .mc_select_cols(sliced, vars)
   cache$frame_key <- key
   cache$frame <- frame
-  cache$frame_build <- cache$frame_build + 1L
   frame
 }
 
@@ -1266,9 +1262,9 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' @noRd
 .mc_slice_rows <- function(data, rows) {
-  # A group that is every row in order is the original object. Copying it
-  # would only give each estimator a private duplicate of the same rows.
-  if (.mc_share_preparation() && .mc_rows_cover_all(rows, nrow(data))) {
+  # Re-subsetting all rows can change automatic data-frame row names.
+  # Preserve the original object when no rows are excluded or reordered.
+  if (.mc_rows_cover_all(rows, nrow(data))) {
     return(data)
   }
   if (is.matrix(data)) {

@@ -141,7 +141,7 @@ rather than a copy of every row. Measurement columns selected for the same
 group are materialised once and reused by later estimators in that call.
 Each estimator still applies its own validation, missing-data rule, and
 numerical method. Set \code{options(matrixCorr.share_preparation = FALSE)} to
-run every task from its own copy. The fitted objects do not retain the
+materialise each task's measurement selection independently. The fitted objects do not retain the
 temporary data.
 }
 
