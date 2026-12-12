@@ -25,7 +25,9 @@
   weighted kappa, and the normal interval for Chatterjee’s xi handle
   confidence levels close to one.
 * Off-diagonal Lin concordance can be zero when one measurement is constant
-  and the denominator is positive. The delta interval is undefined in this case.
+  and the denominator is positive. The delta interval is undefined in this
+  case. When both variances are positive, the delta interval uses the
+  continuous limit at zero correlation.
 * The two-vector interface of `kendall_tau()` rejects matrix operands.
 
 

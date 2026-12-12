@@ -133,3 +133,18 @@ test_that("an unrelated extreme column does not erase ordinary CCC pairs", {
   extended <- cbind(x, extreme = seq_len(nrow(x)) * 1e200)
   expect_equal(estimate(ccc(extended))[1L, 2L], ref, tolerance = 1e-12)
 })
+
+test_that("Lin's delta interval uses the finite limit at zero correlation", {
+  a <- rep(c(-1, 1), 20)
+  b <- rep(c(-1, -1, 1, 1), 10)
+  for (y in list(b, 2 * b + 3)) {
+    mat <- cbind(a = a, b = y)
+    cb <- 2 * sqrt(mean((a - mean(a))^2) * mean((y - mean(y))^2)) /
+      (mean((a - mean(a))^2) + mean((y - mean(y))^2) + (mean(a) - mean(y))^2)
+    delta <- qnorm(.975) * cb / sqrt(length(a) - 2)
+    expect_equal(estimate(ccc(mat, ci = TRUE))[1L, 2L], 0)
+    interval <- ci(ccc(mat, ci = TRUE))
+    expect_equal(c(interval$lwr[1L, 2L], interval$upr[1L, 2L]),
+                 tanh(c(-delta, delta)), tolerance = 1e-12)
+  }
+})

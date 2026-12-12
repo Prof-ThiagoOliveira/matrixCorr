@@ -121,15 +121,21 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
       // CCC estimate
       const double p_val = ccc_from_moments(gap, var_x, var_y, cov_xy);
 
-      // components for delta-method SE
-      const double r   = cov_xy / std::sqrt(var_x * var_y);
-      const double u   = -gap / std::pow(var_x * var_y, 0.25);
-      const double sep = se_delta(r, p_val, u, n);                 // SE on p
-      const double set = sep / (1.0 - p_val * p_val);              // SE on Fisher z
-
       double lci = NA_REAL, uci = NA_REAL;
-      if (var_x > 0.0 && var_y > 0.0) {
-        ci_from_z(p_val, set, zcrit, lci, uci);
+      if (var_x > 0.0 && var_y > 0.0 && n > 2) {
+        const double sd_product = std::sqrt(var_x * var_y);
+        const double r = cov_xy / sd_product;
+        const double u2 = gap * gap / sd_product;
+        double se = se_delta(r, p_val, -gap / std::pow(var_x * var_y, 0.25), n);
+        if (std::isfinite(r) && std::abs(r) < 1e-12) {
+          // Rewrite the terms containing p/r using Lin's bias correction.
+          const double cb = 2.0 * sd_product / (var_x + var_y + gap * gap);
+          const double pu2 = p_val == 0.0 ? 0.0 : p_val * u2;
+          const double variance = (1.0 - r * r) * (1.0 - p_val * p_val) +
+            2.0 * r * (1.0 - p_val) * pu2 - 0.5 * pu2 * pu2;
+          se = cb * std::sqrt(variance / (static_cast<double>(n) - 2.0));
+        }
+        ci_from_z(p_val, se / (1.0 - p_val * p_val), zcrit, lci, uci);
       }
 
       put(est, i, j, p_val);
