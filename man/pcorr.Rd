@@ -274,7 +274,8 @@ two-sided test p-values for the sample partial correlations, using
   \sqrt{\frac{n - p}{1 - \mathrm{pcor}_{ij}^2}}}
 with \eqn{n - p} degrees of freedom. These p-values are returned only for
 \code{method = "sample"}, where they match the standard full-model partial
-correlation test.
+correlation test. Rank-deficient samples and fits requiring diagonal
+repair are rejected when a p-value is requested.
 
 When \code{ci = TRUE}, the function reports Fisher-\eqn{z} confidence
 intervals for the sample partial correlations. For a partial correlation

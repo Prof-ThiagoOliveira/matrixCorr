@@ -14,12 +14,73 @@
 
 ## Bug fixes
 
+* `pcorr()` rejects classical p-value requests for rank-deficient samples or
+  fits requiring covariance repair. Point estimation and standalone interval
+  requests keep their existing behaviour for these inputs.
+* Pearson correlation and Lin concordance preserve their respective scale
+  invariances for extreme finite units in the tested ranges. Repeated-measures
+  correlation rescales cross-products when their products fall outside normal
+  floating-point range. Confidence intervals for Pearson, Lin concordance,
+  repeated-measures correlation, sample partial correlation, normal-based
+  Kendall, Cohen and weighted kappa, and Chatterjee’s xi handle
+  confidence levels close to one. Bland–Altman and classical ICC also
+  evaluate the small upper tail directly when needed. Multi-rater kappa
+  uses stable upper tails for extreme Wald intervals and p-values.
+* Lin concordance uses pair-specific scaling when columns of very different
+  magnitudes make matrix-wide scaling unsuitable.
+* Off-diagonal Lin concordance can be zero when one measurement is constant
+  and the denominator is positive. The delta interval is undefined in this
+  case. When both variances are positive, the delta interval uses the
+  continuous limit at zero correlation.
+* The two-vector interface of `kendall_tau()` rejects matrix operands.
+
+
 * The `ba_rm()` continuous-time example is now a short panel simulated from
   the CAR(1) model it fits. The previous example reused a long discrete AR(1)
   series, whose Gaussian likelihood did not converge.
 
 ## New features
 
+* Workflow tables use full precision for Bland-Altman bias and agreement
+  limits. The native Bland-Altman accessors retain their historical output.
+  Workflow summaries print four decimal places, keep grouping identifiers in
+  their own format, and point warnings at
+  `summary(fits, type = "diagnostics")`.
+
+* Grouping no longer merges distinct numeric values that share a printed
+  form, and a character grouping value is not replaced by a missing value
+  when another dataset stores the same column as a factor. A specification
+  with one observed group stays grouped. Preparation failures and failed
+  tasks remain visible when `on_error = "continue"`. Shared preparation
+  keys cannot collide through a delimiter inside a name.
+
+* Automatic measurement selection now uses the same columns for every
+  grouping scheme of a specification. A numeric column that stratifies one
+  scheme is not added to the other schemes.
+
+* `print()`, `summary()`, `tidy()`, `estimate()`, and `ci()` for a fitted
+  workflow now lead with the estimates. `summary(fits)` reports estimates
+  and intervals. `summary(fits, type = "design")` reports the resolved
+  specifications, and `type = "diagnostics"` reports warnings and failures.
+  The same selectors (`name`, `estimator`, `domain`, `dataset`, `grouping`)
+  apply to each accessor. A large or sparse correlation is described by its
+  dimensions. It is not expanded into every pair.
+
+* `fit_methods()` reuses group membership indices and, within one call, a
+  measurement-column selection that later estimators request for the same
+  rows. Estimators keep their own validation, missing-data rules, and
+  numerical methods. `options(matrixCorr.share_preparation = FALSE)` restores
+  a private copy for every task. Centred cross-products are not shared.
+
+* `method_spec()` and `fit_methods()` run several existing estimators from one
+  protocol. A specification chooses the estimator, the dataset, the measurement
+  columns, the design roles, and the grouping. `fit_methods()` expands that
+  protocol into one task per observed group and calls the existing functions.
+  Pearson correlation is not replaced by a repeated-measures correlation, and
+  grouping does not adjust for the grouping columns. The original fitted
+  objects are retained. `tidy()`, `estimate()`, `ci()`, and `plot()` provide a
+  common way to inspect them. See the vignette
+  "Unified statistical workflows with matrixCorr".
 * Correlation results record a structural positive semidefiniteness
   classification in `psd_status` and `psd_reason`. The classification follows
   from the estimator construction and the output representation. It does not

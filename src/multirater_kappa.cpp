@@ -35,12 +35,15 @@ inline JackknifeStats finalize_inference_from_se(const double estimate,
 
   out.se = se;
   out.statistic = estimate / se;
-  if (irr_style_p_value) {
-    out.p_value = 2.0 * (1.0 - R::pnorm5(std::fabs(out.statistic), 0.0, 1.0, 1, 0));
+  const double abs_stat = std::fabs(out.statistic);
+  if (irr_style_p_value && abs_stat < 5.0) {
+    out.p_value = 2.0 * (1.0 - R::pnorm5(abs_stat, 0.0, 1.0, 1, 0));
   } else {
-    out.p_value = 2.0 * R::pnorm5(std::fabs(out.statistic), 0.0, 1.0, 0, 0);
+    out.p_value = 2.0 * R::pnorm5(abs_stat, 0.0, 1.0, 0, 0);
   }
-  const double z = R::qnorm5(0.5 * (1.0 + conf_level), 0.0, 1.0, 1, 0);
+  const double upper = 0.5 * (1.0 + conf_level);
+  const double z = upper < 1.0 ? R::qnorm5(upper, 0.0, 1.0, 1, 0)
+                               : R::qnorm5(0.5 * (1.0 - conf_level), 0.0, 1.0, 0, 0);
   out.lwr = std::max(-1.0, estimate - z * se);
   out.upr = std::min(1.0, estimate + z * se);
   return out;

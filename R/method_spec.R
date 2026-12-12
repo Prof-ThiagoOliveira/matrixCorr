@@ -1,0 +1,684 @@
+# Statistical specifications and the estimator registry.
+#
+# A specification records an analysis. It does not fit it, and it does not
+# carry a dataset. `fit_methods()` resolves specifications against data.
+
+#' Estimators the workflow can dispatch in this version.
+#'
+#' The registry is intentionally smaller than the package. An estimator is
+#' listed only when the workflow tests its input adapter and its extraction.
+#'
+#' @return A named list of registry entries.
+#' @noRd
+.mc_workflow_registry <- function() {
+  list(
+    pearson = .mc_registry_entry(
+      id = "pearson",
+      fun = "pearson_corr",
+      domain = "association",
+      role = "matrix",
+      estimand = "pooled_association",
+      independent_ci = "argument"
+    ),
+    spearman = .mc_registry_entry(
+      id = "spearman",
+      fun = "spearman_rho",
+      domain = "association",
+      role = "matrix",
+      estimand = "pooled_association",
+      independent_ci = "argument"
+    ),
+    kendall = .mc_registry_entry(
+      id = "kendall",
+      fun = "kendall_tau",
+      domain = "association",
+      role = "matrix",
+      estimand = "pooled_association",
+      independent_ci = "argument"
+    ),
+    ccc = .mc_registry_entry(
+      id = "ccc",
+      fun = "ccc",
+      domain = "concordance",
+      role = "matrix",
+      estimand = "concordance",
+      independent_ci = "argument"
+    ),
+    ba = .mc_registry_entry(
+      id = "ba",
+      fun = "ba",
+      domain = "agreement",
+      role = "paired",
+      estimand = "agreement",
+      independent_ci = "always",
+      dimensionless = FALSE
+    ),
+    rmcorr = .mc_registry_entry(
+      id = "rmcorr",
+      fun = "rmcorr",
+      domain = "association",
+      role = "repeated_wide",
+      estimand = "within_subject_association",
+      required = "subject",
+      consumes = c(subject = "subject"),
+      independent_ci = "no"
+    ),
+    icc = .mc_registry_entry(
+      id = "icc",
+      fun = "icc",
+      domain = "reliability",
+      role = "ratings",
+      estimand = "reliability",
+      independent_ci = "no"
+    ),
+    ba_rm = .mc_registry_entry(
+      id = "ba_rm",
+      fun = "ba_rm",
+      domain = "agreement",
+      role = "repeated_long",
+      estimand = "repeated_agreement",
+      required = c("response", "subject", "method", "time"),
+      consumes = c(
+        response = "response",
+        subject = "subject",
+        method = "method",
+        time = "time"
+      ),
+      independent_ci = "no",
+      dimensionless = FALSE
+    )
+  )
+}
+
+#' @noRd
+.mc_registry_entry <- function(id,
+                               fun,
+                               domain,
+                               role,
+                               estimand,
+                               required = character(),
+                               consumes = character(),
+                               independent_ci = c("no", "argument", "always"),
+                               dimensionless = TRUE) {
+  independent_ci <- match.arg(independent_ci)
+  list(
+    id = id,
+    fun = fun,
+    domain = domain,
+    role = role,
+    estimand = estimand,
+    required = required,
+    consumes = consumes,
+    independent_ci = independent_ci,
+    dimensionless = dimensionless
+  )
+}
+
+#' Aliases resolved before a specification is stored.
+#' @noRd
+.mc_estimator_aliases <- function() {
+  c(bland_altman = "ba")
+}
+
+#' Roles a design list may name.
+#'
+#' A role is included only when a supported estimator consumes it. `rater` is
+#' not a role in this version.
+#' @noRd
+.mc_design_roles <- function() {
+  c("subject", "time", "method", "response")
+}
+
+#' Column names reserved by the rectangular result.
+#' @noRd
+.mc_tidy_reserved <- function() {
+  c(
+    "name", "dataset", "domain", "method", "estimand_scope", "statistic",
+    "grouping", "item1", "item2", "estimate", "lwr", "upr", "n_complete",
+    "n_subjects", "n_input", "n_obs", "n_raters", "conf.level", "conf_level", "ci_method",
+    "model", "type", "unit", "scope", "selected", "test_statistic",
+    "task_id", "status"
+  )
+}
+
+#' Constructor formals that must not hide a native argument.
+#' @noRd
+.mc_spec_reserved <- function() {
+  c("estimator", "name", "dataset", "vars", "design", "group_by")
+}
+
+#' @noRd
+.mc_match_estimator <- function(estimator) {
+  if (!is.character(estimator) || length(estimator) != 1L ||
+        !nzchar(estimator) || is.na(estimator)) {
+    abort_bad_arg(
+      "estimator",
+      message = "must be a single estimator name, such as {.val pearson}."
+    )
+  }
+  aliases <- .mc_estimator_aliases()
+  if (estimator %in% names(aliases)) {
+    estimator <- unname(aliases[[estimator]])
+  }
+  registry <- .mc_workflow_registry()
+  if (!estimator %in% names(registry)) {
+    abort_bad_arg(
+      "estimator",
+      message = paste0(
+        "{.val ", estimator, "} is not a supported workflow estimator. ",
+        "Supported estimators: ",
+        paste0("{.val ", names(registry), "}", collapse = ", "),
+        "."
+      ),
+      .hint = paste(
+        "Aliases:",
+        paste(paste0(names(aliases), " -> ", aliases), collapse = ", "),
+        "."
+      )
+    )
+  }
+  estimator
+}
+
+#' @noRd
+.mc_estimator_formals <- function(entry) {
+  fn <- get(entry$fun, mode = "function", inherits = TRUE)
+  setdiff(names(formals(fn)), "...")
+}
+
+#' Reject arguments the native function does not declare.
+#'
+#' Dots in the native signature are not a back door. Only documented formals
+#' are forwarded.
+#' @noRd
+.mc_validate_estimator_args <- function(entry, args, arg = "...") {
+  if (!length(args)) {
+    return(invisible(args))
+  }
+  if (is.null(names(args)) || any(!nzchar(names(args)))) {
+    abort_bad_arg(arg, message = "estimator arguments must be named.")
+  }
+  allowed <- .mc_estimator_formals(entry)
+  unknown <- setdiff(names(args), allowed)
+  if (length(unknown)) {
+    abort_bad_arg(
+      arg,
+      message = paste0(
+        "{.val ", unknown[[1L]], "} is not an argument of {.fn ",
+        entry$fun, "}."
+      ),
+      .hint = "Shared defaults that do not apply to an estimator are skipped. An argument supplied for that estimator is not."
+    )
+  }
+  blocked <- intersect(names(args), c("data", "group1", "group2"))
+  if (length(blocked)) {
+    abort_bad_arg(
+      arg,
+      message = paste0(
+        "{.arg ", blocked[[1L]],
+        "} is supplied by the workflow from {.arg data} and {.arg vars}."
+      )
+    )
+  }
+  invisible(args)
+}
+
+#' @noRd
+.mc_validate_native_args <- function(entry, native_args) {
+  if (is.null(native_args)) {
+    return(list())
+  }
+  if (!is.list(native_args) ||
+        is.null(names(native_args)) ||
+        any(!nzchar(names(native_args)))) {
+    abort_bad_arg(
+      "native_args",
+      message = "must be a named list of native arguments whose names collide with {.fn method_spec}."
+    )
+  }
+  reserved <- intersect(.mc_estimator_formals(entry), .mc_spec_reserved())
+  extra <- setdiff(names(native_args), reserved)
+  if (length(extra)) {
+    abort_bad_arg(
+      "native_args",
+      message = paste0(
+        "{.val ", extra[[1L]],
+        "} does not collide with the specification constructor. Pass it in {.arg ...}."
+      )
+    )
+  }
+  .mc_validate_estimator_args(entry, native_args, arg = "native_args")
+  native_args
+}
+
+#' @noRd
+.mc_validate_vars <- function(vars) {
+  if (is.null(vars)) {
+    return(NULL)
+  }
+  if (!is.character(vars) || !length(vars) || anyNA(vars) || any(!nzchar(vars))) {
+    abort_bad_arg(
+      "vars",
+      message = "must be a character vector of measurement-column names."
+    )
+  }
+  if (anyDuplicated(vars)) {
+    abort_bad_arg("vars", message = "contains a duplicated column name.")
+  }
+  vars
+}
+
+#' Validate and return a design with its names preserved.
+#' @noRd
+.mc_design_list <- function(design) {
+  if (is.null(design)) {
+    return(NULL)
+  }
+  if (!is.list(design) || is.data.frame(design) ||
+        is.null(names(design)) || any(!nzchar(names(design)))) {
+    abort_bad_arg(
+      "design",
+      message = "must be a named list of column roles, such as {.code list(subject = \"subject\", time = \"time\")}."
+    )
+  }
+  raw_names <- names(design)
+  if (anyDuplicated(raw_names)) {
+    abort_bad_arg("design", message = "names the same role twice.")
+  }
+  unknown <- setdiff(raw_names, .mc_design_roles())
+  if (length(unknown)) {
+    abort_bad_arg(
+      "design",
+      message = paste0(
+        "role {.val ", unknown[[1L]],
+        "} is not used by a supported estimator. Supported roles: ",
+        paste0("{.val ", .mc_design_roles(), "}", collapse = ", "),
+        "."
+      )
+    )
+  }
+  out <- vector("list", length(design))
+  names(out) <- raw_names
+  for (role in raw_names) {
+    value <- design[[role]]
+    if (!is.character(value) || !length(value) || anyNA(value) || any(!nzchar(value))) {
+      abort_bad_arg(
+        "design",
+        message = paste0("role {.val ", role, "} must name one or more columns.")
+      )
+    }
+    if (role != "response" && length(value) != 1L) {
+      abort_bad_arg(
+        "design",
+        message = paste0("role {.val ", role, "} must name exactly one column.")
+      )
+    }
+    if (anyDuplicated(value)) {
+      abort_bad_arg(
+        "design",
+        message = paste0("role {.val ", role, "} repeats a column name.")
+      )
+    }
+    out[[role]] <- value
+  }
+  out
+}
+
+#' Normalise a grouping specification.
+#'
+#' `NULL` means "inherit" when this is a method specification, and "no
+#' grouping" when this is the workflow argument. The caller decides.
+#' A character vector is one scheme. A named list is one scheme per element.
+#' `character(0)` is one scheme that disables grouping.
+#'
+#' @return A named list of character vectors, or `NULL` when inheriting.
+#' @noRd
+.mc_grouping_schemes <- function(group_by, arg = "group_by") {
+  if (is.null(group_by)) {
+    return(NULL)
+  }
+  if (is.character(group_by)) {
+    if (anyNA(group_by)) {
+      abort_bad_arg(arg, message = "cannot contain missing column names.")
+    }
+    if (!length(group_by)) {
+      return(list(ungrouped = character()))
+    }
+    if (any(!nzchar(group_by)) || anyDuplicated(group_by)) {
+      abort_bad_arg(arg, message = "must name each grouping column once.")
+    }
+    scheme <- paste(group_by, collapse = "_")
+    out <- list(group_by)
+    names(out) <- scheme
+    return(out)
+  }
+  if (is.list(group_by) && !is.data.frame(group_by)) {
+    if (!length(group_by)) {
+      abort_bad_arg(arg, message = "a list of grouping schemes cannot be empty.")
+    }
+    if (is.null(names(group_by)) || any(!nzchar(names(group_by)))) {
+      abort_bad_arg(
+        arg,
+        message = "a list of grouping schemes must name every scheme."
+      )
+    }
+    if (anyDuplicated(names(group_by))) {
+      abort_bad_arg(arg, message = "reuses a grouping-scheme name.")
+    }
+    out <- lapply(names(group_by), function(nm) {
+      value <- group_by[[nm]]
+      if (is.null(value)) {
+        abort_bad_arg(
+          arg,
+          message = paste0(
+            "scheme {.val ", nm,
+            "} is NULL. Use {.code character(0)} to request no grouping."
+          )
+        )
+      }
+      if (!is.character(value) || anyNA(value) || any(!nzchar(value)) ||
+            anyDuplicated(value)) {
+        abort_bad_arg(
+          arg,
+          message = paste0(
+            "scheme {.val ", nm,
+            "} must be a character vector of column names, or {.code character(0)}."
+          )
+        )
+      }
+      value
+    })
+    names(out) <- names(group_by)
+    return(out)
+  }
+  abort_bad_arg(
+    arg,
+    message = "must be NULL, a character vector, or a named list of character vectors."
+  )
+}
+
+#' Specify one statistical analysis.
+#'
+#' `method_spec()` records an estimator and the arguments that belong to it.
+#' It does not load data and it does not estimate anything. Pass the
+#' specification to [fit_methods()], which can apply the same protocol to
+#' another dataset.
+#'
+#' @param estimator Estimator name. Supported names are `pearson`,
+#'   `spearman`, `kendall`, `ccc`, `ba`, `rmcorr`, `icc`, and `ba_rm`.
+#'   `bland_altman` is an alias of `ba`.
+#' @param ... Arguments of that estimator, evaluated in the ordinary way.
+#'   Names that are not formals of the estimator are an error. In particular,
+#'   `ci = TRUE` is an error for `ba()` because `ba()` has no `ci` argument.
+#'   `data`, `group1`, and `group2` are reserved for the workflow.
+#' @param name Optional specification name. When the specification is an
+#'   element of a named list, that name is used and `name` must agree with it.
+#' @param dataset Name of one dataset when [fit_methods()] receives a named
+#'   list of datasets. Leave `NULL` when there is a single dataset.
+#' @param vars Measurement columns, in the order the estimator should see
+#'   them. `NULL` inherits the workflow selection, or the numeric measurement
+#'   columns when the workflow does not set one.
+#' @param design Named list of column roles used by this estimator. Supported
+#'   roles are `subject`, `time`, `method`, and `response`. `NULL` inherits
+#'   the workflow design. A role the estimator does not consume is recorded
+#'   and is not forwarded.
+#' @param group_by Grouping for this estimator only. `NULL` inherits the
+#'   workflow grouping. `character(0)` disables grouping. A character vector
+#'   is one joint scheme. A named list is several schemes; use
+#'   `character(0)` inside that list for an ungrouped scheme.
+#' @param native_args Native arguments whose names are the same as arguments
+#'   of `method_spec()`. The only such argument among the supported estimators
+#'   is `rmcorr(estimator = ...)`. Pass it as
+#'   `native_args = list(estimator = "weighted")`.
+#'
+#' @details
+#' Grouping stratifies the analysis. It does not adjust, residualise, or
+#' change the estimator. A Pearson specification grouped by time estimates
+#' association within each occasion. It is not a repeated-measures
+#' correlation, even when the design names a subject column.
+#'
+#' The same column must not be requested by an explicit estimator argument
+#' and by a design role under two different names. The workflow reports that
+#' contradiction and does not choose one.
+#'
+#' @return An object of class `matrixCorr_spec`. It can be saved with
+#'   [saveRDS()] and reused. It does not contain a dataset.
+#'
+#' @examples
+#' protocol <- list(
+#'   association = method_spec("pearson", ci = TRUE),
+#'   agreement = method_spec("ba", vars = c("uav", "manual"))
+#' )
+#' protocol$association
+#'
+#' @export
+method_spec <- function(estimator,
+                        ...,
+                        name = NULL,
+                        dataset = NULL,
+                        vars = NULL,
+                        design = NULL,
+                        group_by = NULL,
+                        native_args = NULL) {
+  args <- list(...)
+  if (length(args) && (is.null(names(args)) || any(!nzchar(names(args))))) {
+    abort_bad_arg(
+      "...",
+      message = paste(
+        "contains an unnamed value.",
+        "The workflow id is {.arg estimator}.",
+        "Pass {.fn rmcorr}'s own {.arg estimator} argument as {.code native_args = list(estimator = \"weighted\")}."
+      )
+    )
+  }
+  estimator <- .mc_match_estimator(estimator)
+  entry <- .mc_workflow_registry()[[estimator]]
+  .mc_validate_estimator_args(entry, args)
+  native_args <- .mc_validate_native_args(entry, native_args)
+  overlap <- intersect(names(args), names(native_args))
+  if (length(overlap)) {
+    abort_bad_arg(
+      "native_args",
+      message = paste0(
+        "{.val ", overlap[[1L]], "} is already supplied as an estimator argument."
+      )
+    )
+  }
+  args <- c(args, native_args)
+  if (!is.null(name) &&
+        (!is.character(name) || length(name) != 1L || !nzchar(name) || is.na(name))) {
+    abort_bad_arg("name", message = "must be a single non-missing name.")
+  }
+  if (!is.null(dataset) &&
+        (!is.character(dataset) || length(dataset) != 1L ||
+           !nzchar(dataset) || is.na(dataset))) {
+    abort_bad_arg("dataset", message = "must be a single dataset name.")
+  }
+  vars <- .mc_validate_vars(vars)
+  design <- .mc_design_list(design)
+  # Validate the shape now. NULL stays NULL so fit_methods() can inherit.
+  .mc_grouping_schemes(group_by)
+  .mc_reject_group_name_collisions(group_by)
+
+  structure(
+    list(
+      estimator = estimator,
+      name = name,
+      dataset = dataset,
+      vars = vars,
+      design = design,
+      group_by = group_by,
+      args = args
+    ),
+    class = "matrixCorr_spec"
+  )
+}
+
+#' @noRd
+.mc_reject_group_name_collisions <- function(group_by) {
+  schemes <- .mc_grouping_schemes(group_by)
+  if (!length(schemes)) {
+    return(invisible(NULL))
+  }
+  cols <- unique(unlist(schemes, use.names = FALSE))
+  hit <- intersect(cols, .mc_tidy_reserved())
+  if (length(hit)) {
+    abort_bad_arg(
+      "group_by",
+      message = paste0(
+        "column {.val ", hit[[1L]],
+        "} collides with a column in the workflow result. Rename it in the data before grouping."
+      )
+    )
+  }
+  invisible(NULL)
+}
+
+#' @export
+print.matrixCorr_spec <- function(x, ...) {
+  cat("matrixCorr specification\n")
+  cat("  Estimator: ", x$estimator, "\n", sep = "")
+  if (!is.null(x$name)) {
+    cat("  Name:      ", x$name, "\n", sep = "")
+  }
+  if (!is.null(x$dataset)) {
+    cat("  Dataset:   ", x$dataset, "\n", sep = "")
+  }
+  if (!is.null(x$vars)) {
+    cat("  Variables: ", paste(x$vars, collapse = ", "), "\n", sep = "")
+  }
+  if (!is.null(x$design)) {
+    roles <- paste(names(x$design), unlist(x$design), sep = " = ")
+    cat("  Design:    ", paste(roles, collapse = "; "), "\n", sep = "")
+  }
+  if (!is.null(x$group_by)) {
+    cat("  Grouping:  ", .mc_grouping_label(x$group_by), "\n", sep = "")
+  }
+  if (length(x$args)) {
+    cat("  Arguments: ", paste(names(x$args), collapse = ", "), "\n", sep = "")
+  }
+  invisible(x)
+}
+
+#' @noRd
+.mc_grouping_label <- function(group_by) {
+  schemes <- .mc_grouping_schemes(group_by)
+  if (!length(schemes)) {
+    return("inherit")
+  }
+  paste(vapply(names(schemes), function(nm) {
+    cols <- schemes[[nm]]
+    if (!length(cols)) {
+      nm
+    } else {
+      paste0(nm, " [", paste(cols, collapse = ", "), "]")
+    }
+  }, character(1)), collapse = "; ")
+}
+
+#' Turn the three method interfaces into a named list of specifications.
+#' @noRd
+.mc_normalise_methods <- function(methods) {
+  if (inherits(methods, "matrixCorr_spec")) {
+    label <- methods$name %||% methods$estimator
+    methods <- list(methods)
+    names(methods) <- label
+  }
+  if (is.character(methods)) {
+    if (!length(methods) || anyNA(methods) || any(!nzchar(methods))) {
+      abort_bad_arg("methods", message = "must name at least one estimator.")
+    }
+    specs <- lapply(methods, function(id) {
+      method_spec(id)
+    })
+    names(specs) <- methods
+  } else if (is.list(methods) && !is.data.frame(methods)) {
+    if (!length(methods)) {
+      abort_bad_arg("methods", message = "must contain at least one specification.")
+    }
+    if (is.null(names(methods)) || any(!nzchar(names(methods)))) {
+      abort_bad_arg("methods", message = "list elements must be named.")
+    }
+    specs <- lapply(names(methods), function(nm) {
+      .mc_coerce_method(methods[[nm]], nm)
+    })
+    names(specs) <- names(methods)
+  } else {
+    abort_bad_arg(
+      "methods",
+      message = "must be a character vector, a named list of argument lists, or a named list of {.fn method_spec} objects."
+    )
+  }
+  if (anyDuplicated(names(specs))) {
+    dup <- names(specs)[duplicated(names(specs))][[1L]]
+    abort_bad_arg(
+      "methods",
+      message = paste0(
+        "reuses the specification name {.val ", dup,
+        "}. Name each specification once."
+      )
+    )
+  }
+  specs
+}
+
+#' @noRd
+.mc_coerce_method <- function(entry, nm) {
+  if (inherits(entry, "matrixCorr_spec")) {
+    if (!is.null(entry$name) && !identical(entry$name, nm)) {
+      abort_bad_arg(
+        "methods",
+        message = paste0(
+          "specification {.val ", entry$name,
+          "} is stored under the name {.val ", nm, "}."
+        )
+      )
+    }
+    entry$name <- nm
+    return(entry)
+  }
+  if (is.character(entry) && length(entry) == 1L) {
+    spec <- method_spec(entry)
+    spec$name <- nm
+    return(spec)
+  }
+  if (is.list(entry) && !is.data.frame(entry)) {
+    # A named argument list: the list name is the estimator, unless `estimator`
+    # is set inside the list. The list name is always the specification name.
+    if ("estimator" %in% names(entry)) {
+      estimator <- entry$estimator
+      entry$estimator <- NULL
+    } else {
+      estimator <- nm
+    }
+    reserved <- intersect(names(entry), .mc_spec_reserved())
+    # `estimator` was removed. The remaining reserved names are specification
+    # fields. Everything else is a native argument.
+    fields <- entry[reserved]
+    native <- entry[setdiff(names(entry), c(reserved, "native_args"))]
+    native_args <- entry[["native_args"]]
+    spec <- do.call(
+      method_spec,
+      c(
+        list(
+          estimator = estimator,
+          name = nm,
+          dataset = fields$dataset,
+          vars = fields$vars,
+          design = fields$design,
+          group_by = fields$group_by,
+          native_args = native_args
+        ),
+        native
+      )
+    )
+    return(spec)
+  }
+  abort_bad_arg(
+    "methods",
+    message = paste0(
+      "element {.val ", nm,
+      "} must be a {.fn method_spec} or a list of estimator arguments."
+    )
+  )
+}

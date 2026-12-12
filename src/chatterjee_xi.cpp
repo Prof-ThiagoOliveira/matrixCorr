@@ -371,7 +371,9 @@ void bootstrap_ci_pair(const std::vector<double>& x,
 
   if (boot.size() < 2u) return;
   const double alpha = 1.0 - conf_level;
-  const double z = R::qnorm(1.0 - alpha / 2.0, 0.0, 1.0, 1, 0);
+  const double upper = 1.0 - alpha / 2.0;
+  const double z = upper < 1.0 ? R::qnorm(upper, 0.0, 1.0, 1, 0)
+                               : R::qnorm(alpha / 2.0, 0.0, 1.0, 0, 0);
 
   if (method == "dette_kroll") {
     const double sd_boot = sample_sd(boot);

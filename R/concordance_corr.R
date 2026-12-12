@@ -186,7 +186,23 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     numeric_data <- cc$data
     diagnostics_extra <- cc$diagnostics
   }
+  # A common scale preserves the mean difference and both variance terms.
+  limits <- range(numeric_data, 0, na.rm = TRUE)
+  if (any(!is.finite(limits))) {
+    limits <- range(numeric_data, 0, finite = TRUE)
+  }
+  magnitude <- max(abs(limits))
   mat <- numeric_data
+  if (is.finite(magnitude) && magnitude > 0 &&
+      (magnitude < 1e-70 || magnitude > 1e70)) {
+    column_max <- vapply(seq_len(ncol(mat)), function(j) {
+      max(abs(range(mat[, j], 0, finite = TRUE)))
+    }, numeric(1))
+    # Leave mixed scales alone if a common divisor would erase smaller pairs.
+    if (all(column_max == 0 | column_max / magnitude >= 1e-60)) {
+      mat <- mat / magnitude
+    }
+  }
   colnames_data <- colnames(numeric_data)
   dn <- .mc_square_dimnames(colnames_data)
   if (!is.null(diagnostics_extra)) {
@@ -399,7 +415,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     xi <- mat[, i]
     ok_i <- is.finite(xi)
     n_complete[i, i] <- sum(ok_i)
-    if (sum(ok_i) < 2L || stats::var(xi[ok_i]) == 0) {
+    if (sum(ok_i) < 2L || all(xi[ok_i] == xi[which(ok_i)[1L]])) {
       est[i, i] <- NA_real_
       lwr[i, i] <- NA_real_
       upr[i, i] <- NA_real_
@@ -417,9 +433,6 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
           next
         }
         pair_mat <- mat[keep, c(i, j), drop = FALSE]
-        if (stats::var(pair_mat[, 1L]) == 0 || stats::var(pair_mat[, 2L]) == 0) {
-          next
-        }
         if (isTRUE(ci)) {
           pair_ci <- ccc_with_ci_cpp(pair_mat, conf_level)
           est[i, j] <- est[j, i] <- pair_ci$est[1L, 2L]

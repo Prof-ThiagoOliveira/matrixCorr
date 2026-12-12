@@ -78,7 +78,8 @@ List bland_altman_cpp(NumericVector group1,
 
   // -- t quantiles for CIs ------------------------------
   const double t1 = R::qt((1.0 - conf_level) / 2.0, n - 1, /*lower_tail*/1, /*log_p*/0);
-  const double t2 = R::qt((conf_level + 1.0) / 2.0,       n - 1, /*lower_tail*/1, /*log_p*/0);
+  const double upper_prob = (conf_level + 1.0) / 2.0;
+  const double t2 = upper_prob < 1.0 ? R::qt(upper_prob, n - 1, 1, 0) : -t1;
 
   // SEs per Bland & Altman 1986
   const double se_limit = sd_diffs * std::sqrt(3.0 / n);

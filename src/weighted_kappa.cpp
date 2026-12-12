@@ -130,7 +130,9 @@ WeightedKappaStats compute_weighted_kappa_from_counts(
   out.se = se;
   out.statistic = estimate / se;
   out.p_value = 2.0 * R::pnorm5(std::fabs(out.statistic), 0.0, 1.0, 0, 0);
-  const double z = R::qnorm5(0.5 * (1.0 + conf_level), 0.0, 1.0, 1, 0);
+  const double upper = 0.5 * (1.0 + conf_level);
+  const double z = upper < 1.0 ? R::qnorm5(upper, 0.0, 1.0, 1, 0)
+                               : R::qnorm5(0.5 * (1.0 - conf_level), 0.0, 1.0, 0, 0);
   out.lwr = std::max(-1.0, estimate - z * se);
   out.upr = std::min(1.0, estimate + z * se);
   return out;

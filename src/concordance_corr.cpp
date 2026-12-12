@@ -11,6 +11,7 @@ using namespace matrixCorr_detail;
 using matrixCorr_detail::centered_crossproducts::ColumnCenters;
 using matrixCorr_detail::centered_crossproducts::needs_centering;
 using matrixCorr_detail::moments::col_means_vars_pop;
+using matrixCorr_detail::ccc_bits::ccc_from_stats_via_cov;
 using matrixCorr_detail::ccc_bits::ccc_from_stats_via_r;
 using matrixCorr_detail::norm1::qnorm01;
 using matrixCorr_detail::ccc_se::se_delta;
@@ -22,13 +23,32 @@ using matrixCorr_detail::symm::put;
 
 namespace {
 
+double ccc_from_moments(double gap, double vx, double vy, double cov) {
+  return std::isnormal(vx * vy) && vx > 0.0 && vy > 0.0
+    ? ccc_from_stats_via_r(gap, 0.0, vx, vy, cov)
+    : ccc_from_stats_via_cov(gap, 0.0, vx, vy, cov);
+}
+
+struct CccMoments {
+  double gap, var_x, var_y, cov;
+};
+
 struct CccColumns {
   arma::vec means;
   arma::vec vars;
   ColumnCenters centers;
+  arma::uvec extreme;
 
   explicit CccColumns(const arma::mat& X) {
     col_means_vars_pop(X, means, vars);
+    extreme.zeros(X.n_cols);
+    for (arma::uword j = 0; j < X.n_cols; ++j) {
+      if (!std::isfinite(vars[j]) || vars[j] < 1e-140 || vars[j] > 1e140 ||
+          std::abs(means[j]) > 1e70) {
+        const double magnitude = arma::abs(X.col(j)).max();
+        extreme[j] = magnitude > 0 && (magnitude < 1e-70 || magnitude > 1e70);
+      }
+    }
     for (arma::uword j = 0; j < X.n_cols; ++j) {
       if (needs_centering(means[j], vars[j])) {
         centers = ColumnCenters(X);
@@ -55,6 +75,22 @@ struct CccColumns {
     }
     return cov;
   }
+
+  CccMoments pair(const arma::mat& X, arma::uword j, arma::uword k, double cov) const {
+    if (extreme[j] || extreme[k]) {
+      // A pair-specific common divisor preserves Lin's estimand when an
+      // unrelated column makes a matrix-wide divisor unsuitable.
+      const double scale = std::max(arma::abs(X.col(j)).max(),
+                                    arma::abs(X.col(k)).max());
+      arma::mat pair(X.n_rows, 2);
+      pair.col(0) = X.col(j) / scale;
+      pair.col(1) = X.col(k) / scale;
+      const CccColumns scaled(pair);
+      return {scaled.mean_difference(0, 1), scaled.vars[0], scaled.vars[1],
+              scaled.covariance(pair)(0, 1)};
+    }
+    return {mean_difference(j, k), vars[j], vars[k], cov};
+  }
 };
 
 } // namespace
@@ -72,12 +108,8 @@ arma::mat ccc_cpp(const arma::mat& X) {
 #endif
   for (int i = 0; i < p; ++i) {
     for (int j = i + 1; j < p; ++j) {
-      const double gap = columns.mean_difference(i, j);
-      const double var_x = columns.vars[i];
-      const double var_y = columns.vars[j];
-      const double cov_xy = cov(static_cast<arma::uword>(i), static_cast<arma::uword>(j));
-
-      const double pij = ccc_from_stats_via_r(gap, 0.0, var_x, var_y, cov_xy);
+      const auto m = columns.pair(X, i, j, cov(i, j));
+      const double pij = ccc_from_moments(m.gap, m.var_x, m.var_y, m.cov);
 
       put(result, i, j, pij);
     }
@@ -99,28 +131,36 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
   const arma::mat cov = columns.covariance(X);
 
   const double alpha  = 1.0 - conf_level;
-  const double zcrit  = qnorm01(1.0 - alpha / 2.0);
+  const double upper = 1.0 - alpha / 2.0;
+  const double zcrit = upper < 1.0 ? qnorm01(upper) : R::qnorm(alpha / 2.0, 0.0, 1.0, 0, 0);
 
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
   for (int i = 0; i < p; ++i) {
     for (int j = i + 1; j < p; ++j) {
-      const double gap = columns.mean_difference(i, j);
-      const double var_x = columns.vars[i], var_y = columns.vars[j];
-      const double cov_xy = cov(static_cast<arma::uword>(i), static_cast<arma::uword>(j));
+      const auto m = columns.pair(X, i, j, cov(i, j));
+      const double gap = m.gap, var_x = m.var_x, var_y = m.var_y, cov_xy = m.cov;
 
       // CCC estimate
-      const double p_val = ccc_from_stats_via_r(gap, 0.0, var_x, var_y, cov_xy);
+      const double p_val = ccc_from_moments(gap, var_x, var_y, cov_xy);
 
-      // components for delta-method SE
-      const double r   = cov_xy / std::sqrt(var_x * var_y);
-      const double u   = -gap / std::pow(var_x * var_y, 0.25);
-      const double sep = se_delta(r, p_val, u, n);                 // SE on p
-      const double set = sep / (1.0 - p_val * p_val);              // SE on Fisher z
-
-      double lci = 0.0, uci = 0.0;
-      ci_from_z(p_val, set, zcrit, lci, uci);                      // Fisher-z CI
+      double lci = NA_REAL, uci = NA_REAL;
+      if (var_x > 0.0 && var_y > 0.0 && n > 2) {
+        const double sd_product = std::sqrt(var_x * var_y);
+        const double r = cov_xy / sd_product;
+        const double u2 = gap * gap / sd_product;
+        double se = se_delta(r, p_val, -gap / std::pow(var_x * var_y, 0.25), n);
+        if (std::isfinite(r) && std::abs(r) < 1e-12) {
+          // Rewrite the terms containing p/r using Lin's bias correction.
+          const double cb = 2.0 * sd_product / (var_x + var_y + gap * gap);
+          const double pu2 = p_val == 0.0 ? 0.0 : p_val * u2;
+          const double variance = (1.0 - r * r) * (1.0 - p_val * p_val) +
+            2.0 * r * (1.0 - p_val) * pu2 - 0.5 * pu2 * pu2;
+          se = cb * std::sqrt(variance / (static_cast<double>(n) - 2.0));
+        }
+        ci_from_z(p_val, se / (1.0 - p_val * p_val), zcrit, lci, uci);
+      }
 
       put(est, i, j, p_val);
       put(lwr, i, j, lci);
@@ -198,13 +238,8 @@ Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X,
               static_cast<arma::uword>(r),
               static_cast<arma::uword>(c)
             ) / n_d;
-            val = ccc_from_stats_via_r(
-              columns.mean_difference(gj, gk),
-              0.0,
-              columns.vars[gj],
-              columns.vars[gk],
-              cov_xy
-            );
+            const auto m = columns.pair(X, gj, gk, cov_xy);
+            val = ccc_from_moments(m.gap, m.var_x, m.var_y, m.cov);
           }
           blk(static_cast<arma::uword>(r), static_cast<arma::uword>(c)) = val;
         }
