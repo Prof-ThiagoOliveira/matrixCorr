@@ -17,6 +17,12 @@ constexpr int ICC_FORM_1 = 0;
 constexpr int ICC_FORM_2 = 1;
 constexpr int ICC_FORM_3 = 2;
 
+inline double icc_upper_f(double alpha, double df1, double df2) {
+  const double upper = 1.0 - alpha / 2.0;
+  return upper < 1.0 ? R::qf(upper, df1, df2, 1, 0)
+                     : R::qf(alpha / 2.0, df1, df2, 0, 0);
+}
+
 inline bool is_positive_finite(const double x) {
   return std::isfinite(x) && x > 0.0;
 }
@@ -140,8 +146,8 @@ inline bool icc_pair_from_moments(const PairMoments& moments,
     if (!is_positive_finite(msw)) return true;
     const double F = msr / msw;
     if (!std::isfinite(F) || F < 0.0) return true;
-    const double F_lo = F / R::qf(1.0 - alpha / 2.0, df_subject, static_cast<double>(n), 1, 0);
-    const double F_hi = F * R::qf(1.0 - alpha / 2.0, static_cast<double>(n), df_subject, 1, 0);
+    const double F_lo = F / icc_upper_f(alpha, df_subject, static_cast<double>(n));
+    const double F_hi = F * icc_upper_f(alpha, static_cast<double>(n), df_subject);
     if (!std::isfinite(F_lo) || !std::isfinite(F_hi)) return true;
     lwr = (F_lo - 1.0) / (F_lo + (k - 1.0));
     upr = (F_hi - 1.0) / (F_hi + (k - 1.0));
@@ -149,8 +155,8 @@ inline bool icc_pair_from_moments(const PairMoments& moments,
     if (!is_positive_finite(mse)) return true;
     const double F = msr / mse;
     if (!std::isfinite(F) || F < 0.0) return true;
-    const double F_lo = F / R::qf(1.0 - alpha / 2.0, df_subject, df_error, 1, 0);
-    const double F_hi = F * R::qf(1.0 - alpha / 2.0, df_error, df_subject, 1, 0);
+    const double F_lo = F / icc_upper_f(alpha, df_subject, df_error);
+    const double F_hi = F * icc_upper_f(alpha, df_error, df_subject);
     if (!std::isfinite(F_lo) || !std::isfinite(F_hi)) return true;
     lwr = (F_lo - 1.0) / (F_lo + (k - 1.0));
     upr = (F_hi - 1.0) / (F_hi + (k - 1.0));
@@ -169,8 +175,8 @@ inline bool icc_pair_from_moments(const PairMoments& moments,
     const double v = vn / vd;
     if (!is_positive_finite(v)) return true;
 
-    const double F_hi = R::qf(1.0 - alpha / 2.0, df_subject, v, 1, 0);
-    const double F_lo = R::qf(1.0 - alpha / 2.0, v, df_subject, 1, 0);
+    const double F_hi = icc_upper_f(alpha, df_subject, v);
+    const double F_lo = icc_upper_f(alpha, v, df_subject);
     if (!std::isfinite(F_lo) || !std::isfinite(F_hi)) return true;
 
     const double denom_lo = F_hi * (k * msc + (k * n_d - k - n_d) * mse) + n_d * msr;
@@ -440,8 +446,8 @@ Rcpp::List icc_overall_cpp(const arma::mat& X,
     const double alpha = 1.0 - conf_level;
 
     if (std::isfinite(f11) && df_subject > 0.0 && df_within > 0.0) {
-      const double f1l = f11 / R::qf(1.0 - alpha / 2.0, df_subject, df_within, 1, 0);
-      const double f1u = f11 * R::qf(1.0 - alpha / 2.0, df_within, df_subject, 1, 0);
+      const double f1l = f11 / icc_upper_f(alpha, df_subject, df_within);
+      const double f1u = f11 * icc_upper_f(alpha, df_within, df_subject);
       if (std::isfinite(f1l) && std::isfinite(f1u)) {
         lwr[0] = (f1l - 1.0) / (f1l + (k_d - 1.0));
         upr[0] = (f1u - 1.0) / (f1u + (k_d - 1.0));
@@ -451,8 +457,8 @@ Rcpp::List icc_overall_cpp(const arma::mat& X,
     }
 
     if (std::isfinite(f21) && df_subject > 0.0 && df_error > 0.0) {
-      const double f3l = f21 / R::qf(1.0 - alpha / 2.0, df_subject, df_error, 1, 0);
-      const double f3u = f21 * R::qf(1.0 - alpha / 2.0, df_error, df_subject, 1, 0);
+      const double f3l = f21 / icc_upper_f(alpha, df_subject, df_error);
+      const double f3u = f21 * icc_upper_f(alpha, df_error, df_subject);
       if (std::isfinite(f3l) && std::isfinite(f3u)) {
         lwr[2] = (f3l - 1.0) / (f3l + (k_d - 1.0));
         upr[2] = (f3u - 1.0) / (f3u + (k_d - 1.0));
@@ -470,8 +476,8 @@ Rcpp::List icc_overall_cpp(const arma::mat& X,
       if (is_positive_finite(vn) && is_positive_finite(vd)) {
         const double v = vn / vd;
         if (is_positive_finite(v)) {
-          const double f2u = R::qf(1.0 - alpha / 2.0, n_d - 1.0, v, 1, 0);
-          const double f2l = R::qf(1.0 - alpha / 2.0, v, n_d - 1.0, 1, 0);
+          const double f2u = icc_upper_f(alpha, n_d - 1.0, v);
+          const double f2l = icc_upper_f(alpha, v, n_d - 1.0);
           if (std::isfinite(f2u) && std::isfinite(f2l)) {
             const double num_l = n_d * (ms_subject - f2u * ms_error);
             const double den_l = f2u * (k_d * ms_rater + (k_d * n_d - k_d - n_d) * ms_error) + n_d * ms_subject;

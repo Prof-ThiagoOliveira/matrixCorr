@@ -1343,7 +1343,9 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
   const double mu0 = beta_center;
 
   const double alpha = 1.0 - std::min(std::max(conf_level, 0.0), 1.0);
-  const double z = R::qnorm(1.0 - 0.5 * alpha, 0.0, 1.0, 1, 0);
+  const double upper = 1.0 - 0.5 * alpha;
+  const double z = upper < 1.0 ? R::qnorm(upper, 0.0, 1.0, 1, 0)
+                               : R::qnorm(0.5 * alpha, 0.0, 1.0, 0, 0);
   double loa_multiplier = loa_multiplier_arg;
   if (!std::isfinite(loa_multiplier) || loa_multiplier <= 0.0) loa_multiplier = z;
 

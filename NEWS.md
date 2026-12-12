@@ -23,7 +23,9 @@
   floating-point range. Pearson, Lin concordance, repeated-measures correlation
   sample partial correlation, Kendall normal-based intervals, and Cohen and
   weighted kappa, and the normal interval for Chatterjee’s xi handle
-  confidence levels close to one.
+  confidence levels close to one. Bland–Altman and classical ICC also
+  evaluate the small upper tail directly when needed. Multi-rater kappa
+  uses stable upper tails for extreme Wald intervals and p-values.
 * Off-diagonal Lin concordance can be zero when one measurement is constant
   and the denominator is positive. The delta interval is undefined in this
   case. When both variances are positive, the delta interval uses the

@@ -148,3 +148,54 @@ test_that("Lin's delta interval uses the finite limit at zero correlation", {
                  tanh(c(-delta, delta)), tolerance = 1e-12)
   }
 })
+
+test_that("agreement intervals evaluate the small tail without making it zero", {
+  level <- 1 - .Machine$double.eps / 2
+  a <- seq_len(24)
+  b <- a + rep(c(-1, .15, 1, 2), 6)
+  fit <- ba(a, b, conf_level = level)
+  d <- a - b
+  ref <- mean(d) + qt((1 - level) / 2, length(d) - 1, lower.tail = FALSE) *
+    sd(d) / sqrt(length(d))
+  expect_equal(unname(fit$CI.lines["mean.diff.ci.upper"]), ref, tolerance = 1e-12)
+  expect_true(all(is.finite(fit$CI.lines)))
+
+  g <- expand.grid(method = factor(c("A", "B")), time = 1:4, subject = 1:14)
+  g$y <- g$subject + g$time + ifelse(g$method == "B",
+    .5 + sin(g$subject + 2 * g$time) / 3, 0)
+  usual <- ba_rm(g, "y", "subject", "method", "time")
+  extreme <- ba_rm(g, "y", "subject", "method", "time", conf_level = level)
+  bounds <- c("mean.diff.ci.lower", "mean.diff.ci.upper")
+  ref <- usual$mean.diffs + (usual$CI.lines[bounds] - usual$mean.diffs) *
+    qnorm((1 - level) / 2, lower.tail = FALSE) / qnorm(.975)
+  expect_equal(extreme$CI.lines[bounds], ref, tolerance = 1e-12)
+
+  ratings <- cbind(a = a, b = b, c = a + rep(c(1, -2, 1), 8))
+  fit <- icc(ratings, model = "oneway", scope = "overall", ci = TRUE,
+             conf_level = level)
+  n <- nrow(ratings)
+  k <- ncol(ratings)
+  F <- (k * var(rowMeans(ratings))) /
+    (sum((ratings - rowMeans(ratings))^2) / (n * (k - 1)))
+  fl <- F / qf((1 - level) / 2, n - 1, n * (k - 1), lower.tail = FALSE)
+  fu <- F * qf((1 - level) / 2, n * (k - 1), n - 1, lower.tail = FALSE)
+  row <- fit$coefficients[fit$coefficients$coefficient == "ICC1", ]
+  expect_equal(c(row$lwr, row$upr),
+               (c(fl, fu) - 1) / (c(fl, fu) + k - 1), tolerance = 1e-12)
+})
+
+test_that("Fleiss kappa Wald inference preserves small tails", {
+  set.seed(20)
+  latent <- sample(1:3, 180, replace = TRUE)
+  ratings <- sapply(seq_len(4L), function(rater) {
+    ifelse(runif(180) < .7, latent, sample(1:3, 180, replace = TRUE))
+  })
+  level <- 1 - .Machine$double.eps / 2
+  result <- multirater_kappa(ratings, ci = TRUE, p_value = TRUE, conf_level = level)
+  expected_p <- 2 * pnorm(abs(result$statistic), lower.tail = FALSE)
+  expected_ci <- result$kappa + c(-1, 1) * result$se *
+    qnorm((1 - level) / 2, lower.tail = FALSE)
+  expect_gt(result$p_value, 0)
+  expect_equal(result$p_value / expected_p, 1, tolerance = 1e-12)
+  expect_equal(c(result$lwr.ci, result$upr.ci), expected_ci, tolerance = 1e-12)
+})
