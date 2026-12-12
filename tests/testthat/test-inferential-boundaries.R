@@ -199,3 +199,22 @@ test_that("Fleiss kappa Wald inference preserves small tails", {
   expect_equal(result$p_value / expected_p, 1, tolerance = 1e-12)
   expect_equal(c(result$lwr.ci, result$upr.ci), expected_ci, tolerance = 1e-12)
 })
+
+
+test_that("mixed-scale CCC preserves identifiable pairs in every output path", {
+  x <- seq_len(12) - 6.5
+  y <- x + rep(c(-1, 1), 6)
+  for (scale in c(1e-160, 1e160)) {
+    original <- cbind(a = x, b = x * scale, c = y * scale)
+    expected <- 2 * mean(x * y) / (mean(x^2) + mean(y^2))
+    for (na_method in c("error", "pairwise")) {
+      fitted <- ccc(original, ci = TRUE, na_method = na_method)
+      pair <- ccc(cbind(b = x, c = y), ci = TRUE, na_method = na_method)
+      expect_equal(estimate(fitted)[2:3, 2:3], estimate(pair), tolerance = 1e-12)
+      expect_equal(ci(fitted)$lwr[2:3, 2:3], ci(pair)$lwr, tolerance = 1e-12)
+    }
+    expect_equal(estimate(ccc(original))[2, 3], expected, tolerance = 1e-12)
+    sparse <- ccc(original, output = "sparse", threshold = .5)
+    expect_equal(sparse[2, 3], expected, tolerance = 1e-12)
+  }
+})

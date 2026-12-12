@@ -29,13 +29,26 @@ double ccc_from_moments(double gap, double vx, double vy, double cov) {
     : ccc_from_stats_via_cov(gap, 0.0, vx, vy, cov);
 }
 
+struct CccMoments {
+  double gap, var_x, var_y, cov;
+};
+
 struct CccColumns {
   arma::vec means;
   arma::vec vars;
   ColumnCenters centers;
+  arma::uvec extreme;
 
   explicit CccColumns(const arma::mat& X) {
     col_means_vars_pop(X, means, vars);
+    extreme.zeros(X.n_cols);
+    for (arma::uword j = 0; j < X.n_cols; ++j) {
+      if (!std::isfinite(vars[j]) || vars[j] < 1e-140 || vars[j] > 1e140 ||
+          std::abs(means[j]) > 1e70) {
+        const double magnitude = arma::abs(X.col(j)).max();
+        extreme[j] = magnitude > 0 && (magnitude < 1e-70 || magnitude > 1e70);
+      }
+    }
     for (arma::uword j = 0; j < X.n_cols; ++j) {
       if (needs_centering(means[j], vars[j])) {
         centers = ColumnCenters(X);
@@ -62,6 +75,22 @@ struct CccColumns {
     }
     return cov;
   }
+
+  CccMoments pair(const arma::mat& X, arma::uword j, arma::uword k, double cov) const {
+    if (extreme[j] || extreme[k]) {
+      // A pair-specific common divisor preserves Lin's estimand when an
+      // unrelated column makes a matrix-wide divisor unsuitable.
+      const double scale = std::max(arma::abs(X.col(j)).max(),
+                                    arma::abs(X.col(k)).max());
+      arma::mat pair(X.n_rows, 2);
+      pair.col(0) = X.col(j) / scale;
+      pair.col(1) = X.col(k) / scale;
+      const CccColumns scaled(pair);
+      return {scaled.mean_difference(0, 1), scaled.vars[0], scaled.vars[1],
+              scaled.covariance(pair)(0, 1)};
+    }
+    return {mean_difference(j, k), vars[j], vars[k], cov};
+  }
 };
 
 } // namespace
@@ -79,12 +108,8 @@ arma::mat ccc_cpp(const arma::mat& X) {
 #endif
   for (int i = 0; i < p; ++i) {
     for (int j = i + 1; j < p; ++j) {
-      const double gap = columns.mean_difference(i, j);
-      const double var_x = columns.vars[i];
-      const double var_y = columns.vars[j];
-      const double cov_xy = cov(static_cast<arma::uword>(i), static_cast<arma::uword>(j));
-
-      const double pij = ccc_from_moments(gap, var_x, var_y, cov_xy);
+      const auto m = columns.pair(X, i, j, cov(i, j));
+      const double pij = ccc_from_moments(m.gap, m.var_x, m.var_y, m.cov);
 
       put(result, i, j, pij);
     }
@@ -114,9 +139,8 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
 #endif
   for (int i = 0; i < p; ++i) {
     for (int j = i + 1; j < p; ++j) {
-      const double gap = columns.mean_difference(i, j);
-      const double var_x = columns.vars[i], var_y = columns.vars[j];
-      const double cov_xy = cov(static_cast<arma::uword>(i), static_cast<arma::uword>(j));
+      const auto m = columns.pair(X, i, j, cov(i, j));
+      const double gap = m.gap, var_x = m.var_x, var_y = m.var_y, cov_xy = m.cov;
 
       // CCC estimate
       const double p_val = ccc_from_moments(gap, var_x, var_y, cov_xy);
@@ -214,12 +238,8 @@ Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X,
               static_cast<arma::uword>(r),
               static_cast<arma::uword>(c)
             ) / n_d;
-            val = ccc_from_moments(
-              columns.mean_difference(gj, gk),
-              columns.vars[gj],
-              columns.vars[gk],
-              cov_xy
-            );
+            const auto m = columns.pair(X, gj, gk, cov_xy);
+            val = ccc_from_moments(m.gap, m.var_x, m.var_y, m.cov);
           }
           blk(static_cast<arma::uword>(r), static_cast<arma::uword>(c)) = val;
         }

@@ -415,7 +415,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     xi <- mat[, i]
     ok_i <- is.finite(xi)
     n_complete[i, i] <- sum(ok_i)
-    if (sum(ok_i) < 2L || stats::var(xi[ok_i]) == 0) {
+    if (sum(ok_i) < 2L || all(xi[ok_i] == xi[which(ok_i)[1L]])) {
       est[i, i] <- NA_real_
       lwr[i, i] <- NA_real_
       upr[i, i] <- NA_real_
