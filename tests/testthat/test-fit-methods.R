@@ -343,13 +343,13 @@ test_that("tidy keeps limits of agreement out of the bias interval", {
   points <- estimate(fits$ba)
   intervals <- ci(fits$ba)
   expect_identical(table$statistic, c("bias", "loa_lower", "loa_upper"))
-  expect_equal(table$estimate, c(points$bias, points$loa_lower, points$loa_upper))
+  expect_equal(table$estimate, c(points$bias, points$loa_low, points$loa_up))
   expect_equal(table$lwr[table$statistic == "bias"], unname(intervals$bias[["lwr"]]))
   expect_equal(table$lwr[table$statistic == "loa_lower"], unname(intervals$loa_low[["lwr"]]))
-  expect_false(isTRUE(all.equal(table$lwr[table$statistic == "bias"], points$loa_lower)))
+  expect_false(isTRUE(all.equal(table$lwr[table$statistic == "bias"], points$loa_low)))
   expect_equal(points$bias, as.numeric(fits$ba$mean.diffs))
-  expect_equal(points$loa_lower, as.numeric(fits$ba$lower.limit))
-  expect_equal(points$loa_upper, as.numeric(fits$ba$upper.limit))
+  expect_equal(points$loa_low, as.numeric(fits$ba$lower.limit))
+  expect_equal(points$loa_up, as.numeric(fits$ba$upper.limit))
 })
 
 test_that("tidy selection and truncation happen on the requested rows", {

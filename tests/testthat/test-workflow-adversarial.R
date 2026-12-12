@@ -229,15 +229,13 @@ test_that("estimate() keeps the historical Bland-Altman columns at native precis
   y <- c(1.4, 1.8, 3.1, 4.2, 5.5, 7.4)
   fit <- ba(x, y)
   est <- estimate(fit)
-  expect_true(all(c(
-    "n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier",
-    "loa_lower", "loa_upper"
-  ) %in% names(est)))
+  expect_equal(
+    setdiff(names(est), c("item1", "item2")),
+    c("n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier")
+  )
   expect_equal(est$bias, as.numeric(fit$mean.diffs))
   expect_equal(est$loa_low, as.numeric(fit$lower.limit))
   expect_equal(est$loa_up, as.numeric(fit$upper.limit))
-  expect_equal(est$loa_lower, est$loa_low)
-  expect_equal(est$loa_upper, est$loa_up)
   expect_equal(est$n_obs, as.numeric(fit$based.on))
   expect_equal(est$sd_loa, as.numeric(fit$critical.diff) / as.numeric(fit$loa_multiplier))
   expect_equal(est$width, as.numeric(fit$upper.limit - fit$lower.limit))
@@ -309,7 +307,7 @@ test_that("shared and private preparation agree for a deterministic workflow", {
   expect_identical(shared$ba, private$ba)
   expect_identical(shared$pearson, pearson_corr(dat[, c("x", "y")]))
   expect_identical(shared$ccc, ccc(dat[, c("x", "y")]))
-  expect_equal(shared$ba$mean.diffs, ba(dat$x, dat$y)$mean.diffs)
+  expect_identical(shared$ba, ba(dat$x, dat$y))
 })
 
 test_that("reordered stochastic specifications keep their own results", {
@@ -342,6 +340,43 @@ test_that("reordered stochastic specifications keep their own results", {
   )
   expect_identical(forward$first, reverse$first)
   expect_identical(forward$second, reverse$second)
+})
+
+test_that("task identities do not collide when a name contains the separator", {
+  left <- matrixCorr:::.mc_cache_key(c("pearson", "pearson", "gender", "character=a\037b"))
+  right <- matrixCorr:::.mc_cache_key(c("pearson\037pearson", "gender", "character=a", "b"))
+  expect_false(identical(left, right))
+  dat <- panel()
+  dat$g <- c("a\037b", "a\037b", "a", "a", "b", "b")
+  fits <- fit_methods(dat, vars = c("x", "y"), methods = "pearson", group_by = "g")
+  ids <- vapply(attr(fits, "tasks"), `[[`, "", "task_id")
+  expect_equal(length(unique(ids)), length(ids))
+  expect_equal(
+    extract_fit(fits, name = "pearson", group = list(g = "a\037b")),
+    pearson_corr(dat[dat$g == "a\037b", c("x", "y")])
+  )
+})
+
+test_that("repeated-measures method labels follow factor level order", {
+  long <- data.frame(
+    subject = rep(1:6, each = 4),
+    time = rep(1:2, 12),
+    method = factor(rep(rep(c("UAV", "Manual"), each = 2), 6), levels = c("UAV", "Manual")),
+    y = rep(c(1, 2, 3, 4, 6, 7, 1.4, 1.8, 3.1, 4.2, 5.5, 7.4), length.out = 24)
+  )
+  native <- ba_rm(long, response = "y", subject = "subject", method = "method", time = "time")
+  fits <- fit_methods(
+    long,
+    methods = method_spec(
+      "ba_rm", response = "y", subject = "subject", method = "method", time = "time"
+    )
+  )
+  expect_identical(fits[[1L]], native)
+  tab <- tidy(fits)
+  expect_equal(unique(tab$item1), "UAV")
+  expect_equal(unique(tab$item2), "Manual")
+  expect_equal(unique(tab$estimate[tab$statistic == "bias"]), as.numeric(native$mean.diffs))
+  expect_false(identical(unique(tab$item1), "Manual"))
 })
 
 test_that("missing grouping values and conflicting roles stop before estimation", {

@@ -84,7 +84,7 @@ test_that("Bland-Altman intervals are not printed as the limits of agreement", {
   expect_match(text, "Lower CI")
   expect_match(text, "95% confidence intervals")
   expect_equal(bias, points$bias)
-  expect_false(isTRUE(all.equal(table$lwr[table$statistic == "bias"], points$loa_lower)))
+  expect_false(isTRUE(all.equal(table$lwr[table$statistic == "bias"], points$loa_low)))
   expect_equal(table$lwr[table$statistic == "loa_lower"], unname(ci(fits$ba)$loa_low[["lwr"]]))
   printed <- paste(capture.output(table), collapse = "\n")
   expect_match(printed, "matrixCorr estimates")

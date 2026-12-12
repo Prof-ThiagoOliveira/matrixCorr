@@ -32,11 +32,13 @@
 #' \code{estimate()} returns the primary estimate in its natural shape: a
 #' dense matrix-like result returns a plain numeric matrix, an edge-list
 #' result returns a data frame, and a scalar result returns a numeric value.
-#' A Bland-Altman result returns one row per pair with the historical columns
+#' A Bland-Altman result returns one row per pair using the historical columns
 #' \code{n_obs}, \code{bias}, \code{sd_loa}, \code{loa_low}, \code{loa_up},
-#' \code{width} and \code{loa_multiplier}, plus \code{loa_lower} and
-#' \code{loa_upper} for the same unrounded limits. Repeated-measures fits also
-#' keep variance components when the fitted object stores them.
+#' \code{width} and \code{loa_multiplier}. The values are the unrounded fitted
+#' fields. \code{summary()} still rounds for display. Repeated-measures fits
+#' also keep variance components when the fitted object stores them. Workflow
+#' tables name the two limits \code{loa_lower} and \code{loa_upper}; those
+#' names are not added to the native estimate.
 #' A matrixCorr sparse result returns the original S4 \code{Matrix} object
 #' unchanged, including its class and stored entries. An ordinary \code{Matrix}
 #' object without matrixCorr sparse metadata keeps the previous default method.
@@ -349,7 +351,7 @@ estimate.ba <- function(x, ...) {
   keep <- intersect(
     c(
       "item1", "item2", "n_obs", "bias", "sd_loa", "loa_low", "loa_up",
-      "width", "loa_multiplier", "loa_lower", "loa_upper",
+      "width", "loa_multiplier",
       "sigma2_subject", "sigma2_resid", "residual_model", "ar1_rho"
     ),
     names(comp)

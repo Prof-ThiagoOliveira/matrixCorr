@@ -917,10 +917,13 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
   forward <- args[setdiff(names(args), names(structural))]
   group_values <- group$values
-  task_id <- paste(
-    c(specification, entry$id, scheme, vapply(group_values, .mc_value_token, character(1))),
-    collapse = "\037"
-  )
+  # Length-prefixed, like the preparation cache. A unit separator inside a
+  # name or a group label must not alias another task, because the task id
+  # also selects the bootstrap seed.
+  task_id <- .mc_cache_key(c(
+    specification, entry$id, scheme,
+    vapply(group_values, .mc_value_token, character(1))
+  ))
   list(
     task_id = task_id,
     specification = specification,

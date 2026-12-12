@@ -6,11 +6,12 @@ test_that("Bland-Altman point estimates keep the native values and direction", {
   est <- estimate(forward)
   back <- estimate(reverse)
   expect_equal(est$bias, as.numeric(forward$mean.diffs))
-  expect_equal(est$loa_lower, as.numeric(forward$lower.limit))
-  expect_equal(est$loa_upper, as.numeric(forward$upper.limit))
+  expect_equal(est$loa_low, as.numeric(forward$lower.limit))
+  expect_equal(est$loa_up, as.numeric(forward$upper.limit))
+  expect_false(any(c("loa_lower", "loa_upper") %in% names(est)))
   expect_equal(back$bias, -est$bias)
-  expect_equal(back$loa_lower, -est$loa_upper)
-  expect_equal(back$loa_upper, -est$loa_lower)
+  expect_equal(back$loa_low, -est$loa_up)
+  expect_equal(back$loa_up, -est$loa_low)
   expect_false(isTRUE(all.equal(est$bias, summary(forward)$bias)))
 
   wide <- data.frame(uav = x, manual = y, sensor = y + 0.3)
@@ -21,7 +22,7 @@ test_that("Bland-Altman point estimates keep the native values and direction", {
     matrix_fit$bias["uav", "sensor"],
     matrix_fit$bias["manual", "sensor"]
   ))
-  expect_equal(matrix_est$loa_lower[[1L]], matrix_fit$loa_lower["uav", "manual"])
+  expect_equal(matrix_est$loa_low[[1L]], matrix_fit$loa_lower["uav", "manual"])
 
   long <- data.frame(
     subject = rep(1:6, each = 4),
@@ -32,8 +33,8 @@ test_that("Bland-Altman point estimates keep the native values and direction", {
   repeated <- ba_rm(long, response = "y", subject = "subject", method = "method", time = "time")
   repeated_est <- estimate(repeated)
   expect_equal(repeated_est$bias, as.numeric(repeated$mean.diffs))
-  expect_equal(repeated_est$loa_lower, as.numeric(repeated$lower.limit))
-  expect_equal(repeated_est$loa_upper, as.numeric(repeated$upper.limit))
+  expect_equal(repeated_est$loa_low, as.numeric(repeated$lower.limit))
+  expect_equal(repeated_est$loa_up, as.numeric(repeated$upper.limit))
 
   fits <- fit_methods(
     data.frame(uav = x, manual = y),
