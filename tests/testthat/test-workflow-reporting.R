@@ -75,7 +75,6 @@ test_that("Bland-Altman intervals are not printed as the limits of agreement", {
   dat <- reporting_panel()
   fits <- suppressWarnings(fit_methods(dat, vars = c("uav", "manual"), methods = "ba"))
   table <- tidy(fits)
-  points <- estimate(fits$ba)
   bias <- table$estimate[table$statistic == "bias"]
   limit <- table$estimate[table$statistic == "loa_lower"]
   text <- paste(capture.output(summary(fits)), collapse = "\n")
@@ -83,8 +82,8 @@ test_that("Bland-Altman intervals are not printed as the limits of agreement", {
   expect_match(text, .mc_fmt_num(limit), fixed = TRUE)
   expect_match(text, "Lower CI")
   expect_match(text, "95% confidence intervals")
-  expect_equal(bias, points$bias)
-  expect_false(isTRUE(all.equal(table$lwr[table$statistic == "bias"], points$loa_low)))
+  expect_equal(bias, as.numeric(fits$ba$mean.diffs))
+  expect_false(isTRUE(all.equal(table$lwr[table$statistic == "bias"], limit)))
   expect_equal(table$lwr[table$statistic == "loa_lower"], unname(ci(fits$ba)$loa_low[["lwr"]]))
   printed <- paste(capture.output(table), collapse = "\n")
   expect_match(printed, "matrixCorr estimates")
@@ -119,6 +118,11 @@ test_that("ICC summary shows the requested coefficient and keeps the ANOVA table
   full <- tidy(fits)
   expect_true(sum(full$selected) == 1L)
   expect_gt(nrow(full), 1L)
+  selected <- fits$icc$coefficients[fits$icc$coefficients$coefficient == "ICC3", ]
+  expect_identical(estimate(fits)$icc, c(ICC3 = selected$estimate))
+  expect_identical(ci(fits)$icc$lwr, c(ICC3 = selected$lwr))
+  expect_identical(ci(fits)$icc$upr, c(ICC3 = selected$upr))
+  expect_length(estimate(extract_fit(fits, "icc")), 6L)
   expect_equal(fits$icc, icc(
     ratings,
     model = "twoway_mixed",
@@ -219,4 +223,84 @@ test_that("multiple datasets are identified in the summary", {
   expect_match(text, "heights")
   expect_match(text, "ratings")
   expect_match(paste(capture.output(fits), collapse = "\n"), "heights")
+})
+
+test_that("printed tidy groups come from task metadata, not the scheme name", {
+  dat <- data.frame(
+    gender = rep(c("F", "M"), each = 6),
+    uav = c(1, 2, 3, 2, 3, 4, 10, 11, 12, 11, 12, 13),
+    manual = c(1.2, 2.1, 2.8, 1.5, 2.4, 3.2, 8, 9, 10, 8.5, 9.2, 10.1)
+  )
+  fits <- fit_methods(
+    dat,
+    vars = c("uav", "manual"),
+    methods = "pearson",
+    group_by = list(demographic = "gender")
+  )
+  table <- tidy(fits)
+  expect_true("gender" %in% names(table))
+  expect_identical(attr(table, "group_columns"), "gender")
+  printed <- paste(capture.output(table), collapse = "\n")
+  expect_match(printed, "gender")
+  expect_match(printed, "F")
+  expect_match(printed, "M")
+})
+
+test_that("small non-zero estimates are not printed as zero", {
+  expect_false(identical(.mc_fmt_num(1.23e-7), "0.000"))
+  expect_match(.mc_fmt_num(1.23e-7), "1.23e-07")
+  expect_equal(.mc_offdiag_pairs(50000), 50000 * 49999 / 2)
+  expect_true(is.finite(.mc_offdiag_pairs(50000)))
+})
+
+test_that("two pearson specifications keep their own intervals", {
+  dat <- data.frame(uav = 1:8, manual = c(1.1, 1.8, 3.4, 3.9, 7.5, 9.2, 10.1, 10.8))
+  fits <- fit_methods(
+    dat,
+    vars = c("uav", "manual"),
+    methods = list(
+      pearson_90 = method_spec("pearson", ci = TRUE, conf_level = 0.90),
+      pearson_95 = method_spec("pearson", ci = TRUE, conf_level = 0.95)
+    )
+  )
+  expect_identical(fits$pearson_90, pearson_corr(dat, ci = TRUE, conf_level = 0.90))
+  expect_identical(fits$pearson_95, pearson_corr(dat, ci = TRUE, conf_level = 0.95))
+  text <- paste(capture.output(summary(fits)), collapse = "\n")
+  expect_match(text, "pearson_90")
+  expect_match(text, "pearson_95")
+  expect_false(isTRUE(all.equal(
+    ci(fits, name = "pearson_90"),
+    ci(fits, name = "pearson_95")
+  )))
+})
+
+test_that("absent correlation confidence intervals need no long table", {
+  data <- reporting_panel()[, c("uav", "manual")]
+  fits <- fit_methods(data, methods = "pearson")
+  local_mocked_bindings(tidy = function(...) stop("unexpected long table"))
+  expect_null(ci(fits)$pearson)
+})
+
+test_that("unexpected extraction failures propagate through workflow accessors", {
+  fits <- fit_methods(reporting_panel(), vars = c("uav", "manual"), methods = "pearson")
+  local_mocked_bindings(estimate = function(...) stop("unexpected extraction error"))
+  expect_error(estimate.matrixCorr_fitset(fits), "unexpected extraction error")
+})
+
+test_that("edge pairs remain distinct when measurement names contain separators", {
+  data <- matrix(seq_len(24), 6, 4,
+                 dimnames = list(NULL, c("u", "v\037w", "u\037v", "w")))
+  fits <- fit_methods(data, methods = method_spec("pearson", output = "edge_list", diag = FALSE))
+  expect_equal(.mc_reported_pairs(fits$pearson), choose(ncol(data), 2))
+})
+
+test_that("tidy prints values for grouping names that contain separators", {
+  data <- data.frame(a = 1:8, b = c(2, 4, 1, 6, 3, 5, 8, 7))
+  name <- "district\037code"
+  data[[name]] <- rep(c("north", "south"), each = 4)
+  fits <- fit_methods(data, methods = "pearson", group_by = name)
+  rows <- tidy(fits)
+  expect_identical(rows[[name]], c("north", "south"))
+  expect_match(paste(capture.output(print(rows)), collapse = "\n"), "north")
+  expect_match(paste(capture.output(print(rows)), collapse = "\n"), "south")
 })

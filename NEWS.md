@@ -20,11 +20,8 @@
 
 ## New features
 
-* `estimate()` on a Bland-Altman fit returns the historical columns
-  (`n_obs`, `bias`, `sd_loa`, `loa_low`, `loa_up`, `width`,
-  `loa_multiplier`) at the native precision. It no longer rounds through
-  `summary()`. Workflow tables still label the two limits `loa_lower` and
-  `loa_upper`; those names are not added to the native estimate.
+* Workflow tables use full precision for Bland-Altman bias and agreement
+  limits. The native Bland-Altman accessors retain their historical output.
   Workflow summaries print four decimal places, keep grouping identifiers in
   their own format, and point warnings at
   `summary(fits, type = "diagnostics")`.

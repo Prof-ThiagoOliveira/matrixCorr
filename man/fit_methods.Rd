@@ -69,7 +69,9 @@ estimator object or, when that specification has more than one task, a
 by \code{\link[=summary]{summary()}}. The default summary reports estimates.
 \code{summary(fits, type = "design")} reports the resolved specifications.
 \code{\link[=tidy]{tidy()}} returns the rectangular estimates. \code{\link[=estimate]{estimate()}} and \code{\link[=ci]{ci()}}
-return the native extractions. \code{\link[=plot]{plot()}} dispatches to the native plot
+return the native extractions. For overall ICC they return the requested
+coefficient and its interval. The original fitted object retains all six
+coefficients. \code{\link[=plot]{plot()}} dispatches to the native plot
 unless \code{type = "estimates"}.
 }
 \description{

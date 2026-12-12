@@ -89,6 +89,7 @@ test_that("max_rows accepts only a positive whole number", {
   expect_error(tidy(fits, max_rows = 0), "whole number")
   one <- suppressWarnings(tidy(fits, max_rows = 1L))
   expect_equal(nrow(one), 1L)
+  expect_identical(tidy(fits, max_rows = 2^31), tidy(fits))
 })
 
 test_that("contradictory plotting selectors do not choose a specification", {
@@ -222,25 +223,6 @@ test_that("repeated-measures Bland-Altman reports the method levels", {
   expect_equal(unique(tab$item1), levels[[1L]])
   expect_equal(unique(tab$item2), levels[[2L]])
   expect_false(any(tab$item1 == "y", na.rm = TRUE))
-})
-
-test_that("estimate() keeps the historical Bland-Altman columns at native precision", {
-  x <- c(1, 2, 3, 4, 6, 7)
-  y <- c(1.4, 1.8, 3.1, 4.2, 5.5, 7.4)
-  fit <- ba(x, y)
-  est <- estimate(fit)
-  expect_equal(
-    setdiff(names(est), c("item1", "item2")),
-    c("n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier")
-  )
-  expect_equal(est$bias, as.numeric(fit$mean.diffs))
-  expect_equal(est$loa_low, as.numeric(fit$lower.limit))
-  expect_equal(est$loa_up, as.numeric(fit$upper.limit))
-  expect_equal(est$n_obs, as.numeric(fit$based.on))
-  expect_equal(est$sd_loa, as.numeric(fit$critical.diff) / as.numeric(fit$loa_multiplier))
-  expect_equal(est$width, as.numeric(fit$upper.limit - fit$lower.limit))
-  expect_equal(est$loa_multiplier, as.numeric(fit$loa_multiplier))
-  expect_false(isTRUE(all.equal(est$bias, summary(fit)$bias)))
 })
 
 test_that("preparation cache keys do not collide on an embedded delimiter", {

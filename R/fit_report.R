@@ -112,11 +112,14 @@
   if (!any(off)) {
     return(0)
   }
-  length(unique(paste(
-    pmin(as.character(i[off]), as.character(j[off])),
-    pmax(as.character(i[off]), as.character(j[off])),
-    sep = "\037"
-  )))
+  i <- i[off]
+  j <- j[off]
+  if (is.character(i) || is.character(j)) {
+    labels <- unique(c(i, j))
+    i <- match(i, labels)
+    j <- match(j, labels)
+  }
+  length(unique(paste(pmin(i, j), pmax(i, j), sep = ":")))
 }
 
 #' @noRd
@@ -253,13 +256,11 @@
     natural[is.na(natural)] <- "NA"
     return(natural)
   }
+  if (is.character(applicable)) {
+    applicable <- strsplit(applicable, "\037", fixed = TRUE)
+  }
   vapply(seq_along(natural), function(i) {
-    fields <- if (!nzchar(applicable[[i]])) {
-      character()
-    } else {
-      strsplit(applicable[[i]], "\037", fixed = TRUE)[[1L]]
-    }
-    if (!name %in% fields) {
+    if (!name %in% applicable[[i]]) {
       return("\u2014")
     }
     if (is.na(natural[[i]])) {
@@ -1040,6 +1041,13 @@ tidy.matrixCorr_fitset <- function(x,
                                     grouping = NULL,
                                     max_rows = NULL,
                                     ...) {
+  if (!is.null(max_rows)) {
+    if (!is.numeric(max_rows) || length(max_rows) != 1L || !is.finite(max_rows) ||
+          max_rows < 1 || abs(max_rows - round(max_rows)) > 1e-8) {
+      abort_bad_arg("max_rows", message = "must be a single positive whole number.")
+    }
+    max_rows <- round(max_rows)
+  }
   tasks <- .mc_select_tasks(
     x,
     name = name,
@@ -1068,10 +1076,10 @@ tidy.matrixCorr_fitset <- function(x,
   applicable <- unlist(lapply(seq_along(tasks), function(i) {
     piece <- pieces[[i]]
     if (!is.data.frame(piece) || !nrow(piece)) {
-      return(character())
+      return(list())
     }
-    rep(paste(names(tasks[[i]]$group), collapse = "\037"), nrow(piece))
-  }), use.names = FALSE)
+    rep(list(names(tasks[[i]]$group)), nrow(piece))
+  }), recursive = FALSE, use.names = FALSE)
   out <- .mc_stack_frames(pieces)
   if (!nrow(out)) {
     failed <- Filter(function(task) identical(task$status, "failed"), tasks)
@@ -1095,11 +1103,6 @@ tidy.matrixCorr_fitset <- function(x,
     ))
   }
   if (!is.null(max_rows)) {
-    if (!is.numeric(max_rows) || length(max_rows) != 1L || !is.finite(max_rows) ||
-          max_rows < 1 || abs(max_rows - round(max_rows)) > 1e-8) {
-      abort_bad_arg("max_rows", message = "must be a single positive whole number.")
-    }
-    max_rows <- as.integer(round(max_rows))
     if (nrow(out) > max_rows) {
       omitted <- nrow(out) - max_rows
       out <- out[seq_len(max_rows), , drop = FALSE]
@@ -1214,6 +1217,11 @@ estimate.matrixCorr_fitset <- function(x,
     dataset = dataset,
     grouping = grouping,
     extract = function(object) {
+      if (inherits(object, "icc_overall")) {
+        selected <- attr(object, "selected_coefficient", exact = TRUE)
+        row <- match(selected, object$coefficients$coefficient)
+        return(stats::setNames(object$coefficients$estimate[row], selected))
+      }
       extracted <- .mc_call_or_absent(
         estimate(object),
         absent = "does not expose a matrixCorr estimate"
@@ -1245,12 +1253,29 @@ ci.matrixCorr_fitset <- function(x,
     dataset = dataset,
     grouping = grouping,
     extract = function(object) {
+      if (inherits(object, "icc_overall")) {
+        coefficients <- object$coefficients
+        if (!all(c("lwr", "upr") %in% names(coefficients))) {
+          return(NULL)
+        }
+        selected <- attr(object, "selected_coefficient", exact = TRUE)
+        row <- match(selected, coefficients$coefficient)
+        return(list(
+          lwr = stats::setNames(coefficients$lwr[row], selected),
+          upr = stats::setNames(coefficients$upr[row], selected),
+          conf.level = attr(object, "conf.level", exact = TRUE),
+          ci.method = NULL
+        ))
+      }
       extracted <- .mc_call_or_absent(
         ci(object),
         absent = "No confidence intervals are available"
       )
       if (!inherits(extracted, "matrixCorr_absent_extraction")) {
         return(extracted)
+      }
+      if (inherits(object, c("corr_result", "sparseMatrix"))) {
+        return(NULL)
       }
       native <- tryCatch(tidy(object), error = function(e) {
         if (grepl("does not expose a tidy matrixCorr representation", conditionMessage(e), fixed = TRUE)) {

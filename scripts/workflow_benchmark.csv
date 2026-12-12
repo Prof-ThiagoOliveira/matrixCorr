@@ -1,4 +1,0 @@
-implementation,rep1,rep2,rep3,median_seconds,n,p,threads,note
-native,0.119,0.273,0.016,0.119,5000,3,1,single run on this machine; spread exceeds the differences
-workflow_shared,0.268,0.131,0.019,0.131,5000,3,1,options matrixCorr.share_preparation TRUE
-workflow_private,0.021,0.020,0.022,0.021,5000,3,1,options matrixCorr.share_preparation FALSE

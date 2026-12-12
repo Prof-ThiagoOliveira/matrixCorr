@@ -118,7 +118,9 @@
 #'   by [summary()]. The default summary reports estimates.
 #'   `summary(fits, type = "design")` reports the resolved specifications.
 #'   [tidy()] returns the rectangular estimates. [estimate()] and [ci()]
-#'   return the native extractions. [plot()] dispatches to the native plot
+#'   return the native extractions. For overall ICC they return the requested
+#'   coefficient and its interval. The original fitted object retains all six
+#'   coefficients. [plot()] dispatches to the native plot
 #'   unless `type = "estimates"`.
 #'
 #' @seealso [method_spec()], [extract_fit()]
@@ -808,20 +810,17 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   })
 }
 
-#' Factors keep level order. Everything else keeps first appearance.
+#' Use integer levels so observed values cannot collide in interaction().
 #' @noRd
 .mc_group_factor <- function(v) {
   if (is.factor(v)) {
-    observed <- intersect(levels(v), unique(as.character(v)))
-    return(factor(as.character(v), levels = observed))
+    return(factor(as.integer(v), levels = seq_along(levels(v))))
   }
-  # as.character() rounds doubles, so distinct values can become one group.
-  if (is.numeric(v) && !inherits(v, c("Date", "POSIXt", "difftime"))) {
-    u <- unique(v)
-    labels <- make.unique(vapply(u, .mc_value_label, character(1)), sep = " #")
-    return(factor(match(v, u), levels = seq_along(u), labels = labels))
+  if (inherits(v, "POSIXt")) {
+    v <- as.POSIXct(v)
   }
-  factor(as.character(v), levels = unique(as.character(v)))
+  observed <- unique(v)
+  factor(match(v, observed), levels = seq_along(observed))
 }
 
 #' Length-prefixed parts cannot collide when a name contains the separator.
@@ -963,9 +962,10 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' @noRd
 .mc_value_token <- function(v) {
-  body <- if (is.numeric(v) && length(v) == 1L &&
-                !inherits(v, c("Date", "POSIXt", "difftime"))) {
-    sprintf("%a", v)
+  body <- if (length(v) == 1L &&
+                (is.numeric(v) || inherits(v, c("Date", "POSIXt", "difftime")))) {
+    value <- as.numeric(v)
+    sprintf("%a", if (value == 0) 0 else value)
   } else {
     .mc_value_label(v)
   }
@@ -1776,6 +1776,103 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     value <- fit[[nm]]
   }
   if (is.numeric(value) && length(value) == 1L) value else NA_real_
+}
+
+#' Native bias and both limits, without the rounding used by summary().
+#' @noRd
+.mc_ba_components <- function(x) {
+  if (inherits(x, "ba_matrix") || inherits(x, "ba_repeated_matrix")) {
+    return(.mc_ba_matrix_components(x))
+  }
+  if (is.null(x[["mean.diffs", exact = TRUE]]) ||
+        is.null(x[["lower.limit", exact = TRUE]]) ||
+        is.null(x[["upper.limit", exact = TRUE]])) {
+    abort_bad_arg("x", message = "does not contain Bland-Altman estimates.")
+  }
+  bias <- .mc_num1(x[["mean.diffs", exact = TRUE]])
+  lower <- .mc_num1(x[["lower.limit", exact = TRUE]])
+  upper <- .mc_num1(x[["upper.limit", exact = TRUE]])
+  lines <- x[["CI.lines", exact = TRUE]]
+  pull <- function(nm) {
+    if (is.null(lines)) {
+      return(NA_real_)
+    }
+    .mc_num1(lines[[nm]])
+  }
+
+
+  out <- data.frame(
+    bias = bias,
+    loa_lower = lower,
+    loa_upper = upper,
+    bias_lwr = pull("mean.diff.ci.lower"),
+    bias_upr = pull("mean.diff.ci.upper"),
+    lo_lwr = pull("lower.limit.ci.lower"),
+    lo_upr = pull("lower.limit.ci.upper"),
+    up_lwr = pull("upper.limit.ci.lower"),
+    up_upr = pull("upper.limit.ci.upper"),
+    n_obs = .mc_num1(x[["based.on", exact = TRUE]]),
+    stringsAsFactors = FALSE
+  )
+  out
+}
+
+#' @noRd
+.mc_ba_matrix_components <- function(x) {
+  methods <- x[["methods", exact = TRUE]]
+  bias <- x[["bias", exact = TRUE]]
+  lower <- x[["loa_lower", exact = TRUE]]
+  upper <- x[["loa_upper", exact = TRUE]]
+  if (is.null(methods) && is.matrix(bias)) {
+    methods <- rownames(bias)
+  }
+  if (is.null(methods) || is.null(bias) || is.null(lower) || is.null(upper)) {
+    abort_bad_arg("x", message = "does not contain Bland-Altman estimates.")
+  }
+  m <- length(methods)
+  if (m < 2L) {
+    abort_bad_arg("x", message = "does not contain Bland-Altman estimates.")
+  }
+  cell <- function(mat, i, j) {
+    if (is.null(mat)) {
+      return(NA_real_)
+    }
+    .mc_num1(mat[i, j])
+  }
+  rows <- vector("list", m * (m - 1L) / 2L)
+  k <- 0L
+  for (i in seq_len(m - 1L)) {
+    for (j in (i + 1L):m) {
+      k <- k + 1L
+      lo <- cell(lower, i, j)
+      up <- cell(upper, i, j)
+      rows[[k]] <- data.frame(
+        item1 = methods[[i]],
+        item2 = methods[[j]],
+        bias = cell(bias, i, j),
+        loa_lower = lo,
+        loa_upper = up,
+        bias_lwr = cell(x[["mean_ci_low", exact = TRUE]], i, j),
+        bias_upr = cell(x[["mean_ci_high", exact = TRUE]], i, j),
+        lo_lwr = cell(x[["loa_lower_ci_low", exact = TRUE]], i, j),
+        lo_upr = cell(x[["loa_lower_ci_high", exact = TRUE]], i, j),
+        up_lwr = cell(x[["loa_upper_ci_low", exact = TRUE]], i, j),
+        up_upr = cell(x[["loa_upper_ci_high", exact = TRUE]], i, j),
+        n_obs = cell(x[["n", exact = TRUE]], i, j),
+        stringsAsFactors = FALSE
+      )
+    }
+  }
+  do.call(rbind, rows)
+}
+
+#' @noRd
+.mc_num1 <- function(x) {
+  value <- suppressWarnings(as.numeric(x))
+  if (!length(value) || all(is.na(value))) {
+    return(NA_real_)
+  }
+  value[[1L]]
 }
 
 #' One row per limit, using the native unrounded estimates.

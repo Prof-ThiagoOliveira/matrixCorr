@@ -32,13 +32,6 @@
 #' \code{estimate()} returns the primary estimate in its natural shape: a
 #' dense matrix-like result returns a plain numeric matrix, an edge-list
 #' result returns a data frame, and a scalar result returns a numeric value.
-#' A Bland-Altman result returns one row per pair using the historical columns
-#' \code{n_obs}, \code{bias}, \code{sd_loa}, \code{loa_low}, \code{loa_up},
-#' \code{width} and \code{loa_multiplier}. The values are the unrounded fitted
-#' fields. \code{summary()} still rounds for display. Repeated-measures fits
-#' also keep variance components when the fitted object stores them. Workflow
-#' tables name the two limits \code{loa_lower} and \code{loa_upper}; those
-#' names are not added to the native estimate.
 #' A matrixCorr sparse result returns the original S4 \code{Matrix} object
 #' unchanged, including its class and stored entries. An ordinary \code{Matrix}
 #' object without matrixCorr sparse metadata keeps the previous default method.
@@ -346,20 +339,7 @@ estimate.partial_corr <- function(x, ...) {
 
 #' @rdname estimate
 #' @export
-estimate.ba <- function(x, ...) {
-  comp <- .mc_ba_components(x)
-  keep <- intersect(
-    c(
-      "item1", "item2", "n_obs", "bias", "sd_loa", "loa_low", "loa_up",
-      "width", "loa_multiplier",
-      "sigma2_subject", "sigma2_resid", "residual_model", "ar1_rho"
-    ),
-    names(comp)
-  )
-  out <- comp[, keep, drop = FALSE]
-  rownames(out) <- NULL
-  out
-}
+estimate.ba <- function(x, ...) .mc_ba_estimate_columns(tidy(x, ...))
 
 #' @rdname estimate
 #' @export
@@ -1231,135 +1211,6 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     attr(out, "conf.level") <- conf_level[1L]
   }
   .mc_clean_extractor_metadata(out)
-}
-
-#' Native bias and both limits, without the rounding used by summary().
-#' @noRd
-.mc_ba_components <- function(x) {
-  if (inherits(x, "ba_matrix") || inherits(x, "ba_repeated_matrix")) {
-    return(.mc_ba_matrix_components(x))
-  }
-  if (is.null(x[["mean.diffs", exact = TRUE]]) ||
-        is.null(x[["lower.limit", exact = TRUE]]) ||
-        is.null(x[["upper.limit", exact = TRUE]])) {
-    abort_bad_arg("x", message = "does not contain Bland-Altman estimates.")
-  }
-  bias <- .mc_num1(x[["mean.diffs", exact = TRUE]])
-  lower <- .mc_num1(x[["lower.limit", exact = TRUE]])
-  upper <- .mc_num1(x[["upper.limit", exact = TRUE]])
-  lines <- x[["CI.lines", exact = TRUE]]
-  pull <- function(nm) {
-    if (is.null(lines)) {
-      return(NA_real_)
-    }
-    .mc_num1(lines[[nm]])
-  }
-  multiplier <- .mc_num1(x[["loa_multiplier", exact = TRUE]])
-  critical <- .mc_num1(x[["critical.diff", exact = TRUE]])
-  out <- data.frame(
-    bias = bias,
-    sd_loa = if (is.finite(multiplier) && multiplier != 0) critical / multiplier else NA_real_,
-    loa_low = lower,
-    loa_up = upper,
-    loa_lower = lower,
-    loa_upper = upper,
-    width = upper - lower,
-    loa_multiplier = multiplier,
-    bias_lwr = pull("mean.diff.ci.lower"),
-    bias_upr = pull("mean.diff.ci.upper"),
-    lo_lwr = pull("lower.limit.ci.lower"),
-    lo_upr = pull("lower.limit.ci.upper"),
-    up_lwr = pull("upper.limit.ci.lower"),
-    up_upr = pull("upper.limit.ci.upper"),
-    n_obs = .mc_num1(x[["based.on", exact = TRUE]]),
-    stringsAsFactors = FALSE
-  )
-  if (!is.null(x[["sigma2_subject", exact = TRUE]]) && length(x[["sigma2_subject", exact = TRUE]]) == 1L) {
-    out$sigma2_subject <- .mc_num1(x[["sigma2_subject", exact = TRUE]])
-    out$sigma2_resid <- .mc_num1(x[["sigma2_resid", exact = TRUE]])
-    model <- x[["residual_model", exact = TRUE]]
-    out$residual_model <- if (length(model) == 1L) as.character(model) else NA_character_
-    out$ar1_rho <- .mc_num1(x[["ar1_rho", exact = TRUE]])
-  }
-  out
-}
-
-#' @noRd
-.mc_ba_matrix_components <- function(x) {
-  methods <- x[["methods", exact = TRUE]]
-  bias <- x[["bias", exact = TRUE]]
-  lower <- x[["loa_lower", exact = TRUE]]
-  upper <- x[["loa_upper", exact = TRUE]]
-  if (is.null(methods) && is.matrix(bias)) {
-    methods <- rownames(bias)
-  }
-  if (is.null(methods) || is.null(bias) || is.null(lower) || is.null(upper)) {
-    abort_bad_arg("x", message = "does not contain Bland-Altman estimates.")
-  }
-  m <- length(methods)
-  if (m < 2L) {
-    abort_bad_arg("x", message = "does not contain Bland-Altman estimates.")
-  }
-  cell <- function(mat, i, j) {
-    if (is.null(mat)) {
-      return(NA_real_)
-    }
-    .mc_num1(mat[i, j])
-  }
-  rows <- vector("list", m * (m - 1L) / 2L)
-  k <- 0L
-  for (i in seq_len(m - 1L)) {
-    for (j in (i + 1L):m) {
-      k <- k + 1L
-      lo <- cell(lower, i, j)
-      up <- cell(upper, i, j)
-      multiplier <- .mc_num1(x[["loa_multiplier", exact = TRUE]])
-      rows[[k]] <- data.frame(
-        item1 = methods[[i]],
-        item2 = methods[[j]],
-        bias = cell(bias, i, j),
-        sd_loa = cell(x[["sd_loa", exact = TRUE]], i, j),
-        loa_low = lo,
-        loa_up = up,
-        loa_lower = lo,
-        loa_upper = up,
-        width = up - lo,
-        loa_multiplier = multiplier,
-        bias_lwr = cell(x[["mean_ci_low", exact = TRUE]], i, j),
-        bias_upr = cell(x[["mean_ci_high", exact = TRUE]], i, j),
-        lo_lwr = cell(x[["loa_lower_ci_low", exact = TRUE]], i, j),
-        lo_upr = cell(x[["loa_lower_ci_high", exact = TRUE]], i, j),
-        up_lwr = cell(x[["loa_upper_ci_low", exact = TRUE]], i, j),
-        up_upr = cell(x[["loa_upper_ci_high", exact = TRUE]], i, j),
-        n_obs = cell(x[["n", exact = TRUE]], i, j),
-        stringsAsFactors = FALSE
-      )
-      if (!is.null(x[["sigma2_subject", exact = TRUE]])) {
-        rows[[k]]$sigma2_subject <- cell(x[["sigma2_subject", exact = TRUE]], i, j)
-        rows[[k]]$sigma2_resid <- cell(x[["sigma2_resid", exact = TRUE]], i, j)
-        rows[[k]]$residual_model <- if (is.null(x[["residual_model", exact = TRUE]])) {
-          NA_character_
-        } else {
-          as.character(x[["residual_model", exact = TRUE]][i, j])
-        }
-        rho <- x[["ar1_rho", exact = TRUE]]
-        if (is.null(rho)) {
-          rho <- x[["ar1_rho_pair", exact = TRUE]]
-        }
-        rows[[k]]$ar1_rho <- cell(rho, i, j)
-      }
-    }
-  }
-  do.call(rbind, rows)
-}
-
-#' @noRd
-.mc_num1 <- function(x) {
-  value <- suppressWarnings(as.numeric(x))
-  if (!length(value) || all(is.na(value))) {
-    return(NA_real_)
-  }
-  value[[1L]]
 }
 
 .mc_ba_estimate_columns <- function(df) {

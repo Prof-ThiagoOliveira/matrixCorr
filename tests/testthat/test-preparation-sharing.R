@@ -117,9 +117,8 @@ test_that("shared preparation matches native estimators and the private-copy pat
       ci = TRUE
     )
   )
-  expect_equal(shared$pearson, private$pearson)
-  expect_equal(shared$concordance, private$concordance)
-  expect_equal(shared$agreement, private$agreement)
-  expect_equal(shared$reliability, private$reliability)
+  for (name in names(methods)) {
+    expect_identical(shared[[name]], private[[name]], info = name)
+  }
   expect_null(attr(shared, "tasks")[[1L]]$group_id)
 })

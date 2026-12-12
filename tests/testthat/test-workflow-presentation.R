@@ -1,49 +1,13 @@
-test_that("Bland-Altman point estimates keep the native values and direction", {
+test_that("workflow Bland-Altman tables preserve full precision and direction", {
   x <- c(1, 2, 3, 4, 6, 7)
   y <- c(1.4, 1.8, 3.1, 4.2, 5.5, 7.4)
-  forward <- ba(x, y)
-  reverse <- ba(y, x)
-  est <- estimate(forward)
-  back <- estimate(reverse)
-  expect_equal(est$bias, as.numeric(forward$mean.diffs))
-  expect_equal(est$loa_low, as.numeric(forward$lower.limit))
-  expect_equal(est$loa_up, as.numeric(forward$upper.limit))
-  expect_false(any(c("loa_lower", "loa_upper") %in% names(est)))
-  expect_equal(back$bias, -est$bias)
-  expect_equal(back$loa_low, -est$loa_up)
-  expect_equal(back$loa_up, -est$loa_low)
-  expect_false(isTRUE(all.equal(est$bias, summary(forward)$bias)))
-
-  wide <- data.frame(uav = x, manual = y, sensor = y + 0.3)
-  matrix_fit <- ba(wide)
-  matrix_est <- estimate(matrix_fit)
-  expect_equal(matrix_est$bias, c(
-    matrix_fit$bias["uav", "manual"],
-    matrix_fit$bias["uav", "sensor"],
-    matrix_fit$bias["manual", "sensor"]
-  ))
-  expect_equal(matrix_est$loa_low[[1L]], matrix_fit$loa_lower["uav", "manual"])
-
-  long <- data.frame(
-    subject = rep(1:6, each = 4),
-    time = rep(1:2, 12),
-    method = rep(rep(c("A", "B"), each = 2), 6),
-    y = rep(c(x, y), length.out = 24)
-  )
-  repeated <- ba_rm(long, response = "y", subject = "subject", method = "method", time = "time")
-  repeated_est <- estimate(repeated)
-  expect_equal(repeated_est$bias, as.numeric(repeated$mean.diffs))
-  expect_equal(repeated_est$loa_low, as.numeric(repeated$lower.limit))
-  expect_equal(repeated_est$loa_up, as.numeric(repeated$upper.limit))
-
-  fits <- fit_methods(
-    data.frame(uav = x, manual = y),
-    vars = c("uav", "manual"),
-    methods = "ba"
-  )
-  expect_equal(estimate(fits)$ba, estimate(ba(x, y)))
-  expect_equal(estimate(fits)$ba$bias, as.numeric(fits$ba$mean.diffs))
-  expect_error(estimate(structure(list(other = 1), class = "ba")), "Bland-Altman")
+  data <- data.frame(x = x, y = y)
+  forward <- fit_methods(data, vars = c("x", "y"), methods = "ba")
+  reverse <- fit_methods(data, vars = c("y", "x"), methods = "ba")
+  expect_equal(tidy(reverse)$estimate, -tidy(forward)$estimate[c(1L, 3L, 2L)])
+  expect_identical(estimate(forward)$ba, estimate(ba(x, y)))
+  expect_identical(estimate(ba(x, y), digits = 6)$loa_low, round(ba(x, y)$lower.limit, 6))
+  expect_false(identical(tidy(forward)$estimate[[2L]], estimate(forward)$ba$loa_low))
 })
 
 test_that("display precision does not turn near-perfect or tiny values into exact bounds", {
