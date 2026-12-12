@@ -248,7 +248,7 @@ kendall_tau <- function(data,
         message = "Confidence intervals are not available when {.arg y} is supplied."
       )
     }
-    if (!is.numeric(data) || !is.numeric(y)) {
+    if (!is.numeric(data) || !is.numeric(y) || !is.null(dim(data)) || !is.null(dim(y))) {
       abort_bad_arg("data",
         message = "and {.arg y} must be numeric vectors for two-vector mode."
       )

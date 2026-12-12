@@ -45,6 +45,12 @@ struct CompleteSubjectIndex {
   double df{NA_REAL};
 };
 
+inline double rmcorr_zcrit(double level) {
+  const double upper = 0.5 * (1.0 + level);
+  return upper < 1.0 ? R::qnorm(upper, 0.0, 1.0, 1, 0)
+                     : R::qnorm(0.5 * (1.0 - level), 0.0, 1.0, 0, 0);
+}
+
 inline bool all_finite_ptr(const double* x, const R_xlen_t n) {
   for (R_xlen_t i = 0; i < n; ++i) {
     if (!std::isfinite(x[i])) return false;
@@ -145,12 +151,40 @@ inline CompleteSubjectIndex build_complete_subject_index(const IntegerVector& su
   return out;
 }
 
+template <class Groups, class Kernel>
+RmStats retry_rmcorr_scaled(const double* x, const double* y,
+                            const Groups& groups, bool use_confint,
+                            double zcrit, Kernel kernel, const RmStats& fallback) {
+  double max_x = 0.0, max_y = 0.0;
+  int last = 0;
+  for (int i : groups.row_index) {
+    last = std::max(last, i);
+    if (!std::isfinite(x[i]) || !std::isfinite(y[i])) continue;
+    max_x = std::max(max_x, std::abs(x[i]));
+    max_y = std::max(max_y, std::abs(y[i]));
+  }
+  if (!(max_x > 0.0 && max_y > 0.0)) return fallback;
+  const int ex = std::ilogb(max_x), ey = std::ilogb(max_y);
+  std::vector<double> scaled_x(last + 1), scaled_y(last + 1);
+  for (int i : groups.row_index) {
+    scaled_x[i] = std::isfinite(x[i]) ? std::scalbn(x[i], -ex) : x[i];
+    scaled_y[i] = std::isfinite(y[i]) ? std::scalbn(y[i], -ey) : y[i];
+  }
+  auto out = kernel(scaled_x.data(), scaled_y.data(), groups, use_confint, zcrit, false);
+  out.slope = std::scalbn(out.slope, ey - ex);
+  // The weighted sums of squares are expressed in response units.
+  out.weighted_ss_x = std::scalbn(out.weighted_ss_x, 2 * ey);
+  out.weighted_ss_e = std::scalbn(out.weighted_ss_e, 2 * ey);
+  return out;
+}
+
 inline RmStats compute_rmcorr_stats(
   const double* x,
   const double* y,
   const SubjectIndex& groups,
   const bool use_confint,
-  const double zcrit
+  const double zcrit,
+  const bool allow_rescale = true
 ) {
   RmStats out;
   const std::size_t m = groups.start.empty() ? 0u : groups.start.size() - 1u;
@@ -221,6 +255,10 @@ inline RmStats compute_rmcorr_stats(
     }
   }
 
+  if (allow_rescale && !std::isnormal(sxx * syy)) {
+    return retry_rmcorr_scaled(x, y, groups, use_confint, zcrit, compute_rmcorr_stats, out);
+  }
+
   if (!(sxx > 0.0) || !(syy > 0.0)) return out;
 
   out.estimate = clamp_corr_na(sxy / std::sqrt(sxx * syy));
@@ -269,7 +307,8 @@ inline RmStats compute_rmcorr_stats_complete(
   const double* y,
   const CompleteSubjectIndex& groups,
   const bool use_confint,
-  const double zcrit
+  const double zcrit,
+  const bool allow_rescale = true
 ) {
   RmStats out;
   const std::size_t m = groups.start.empty() ? 0u : groups.start.size() - 1u;
@@ -324,6 +363,10 @@ inline RmStats compute_rmcorr_stats_complete(
     }
   }
 
+  if (allow_rescale && !std::isnormal(sxx * syy)) {
+    return retry_rmcorr_scaled(x, y, groups, use_confint, zcrit, compute_rmcorr_stats_complete, out);
+  }
+
   if (!(sxx > 0.0) || !(syy > 0.0)) return out;
 
   out.estimate = clamp_corr_na(sxy / std::sqrt(sxx * syy));
@@ -372,7 +415,8 @@ inline RmStats compute_rmcorr_weighted_stats(
   const double* y,
   const SubjectIndex& groups,
   const bool use_confint,
-  const double zcrit
+  const double zcrit,
+  const bool allow_rescale = true
 ) {
   RmStats out;
   const std::size_t m = groups.start.empty() ? 0u : groups.start.size() - 1u;
@@ -441,6 +485,10 @@ inline RmStats compute_rmcorr_weighted_stats(
       syy += dy * dy;
       sxy += dx * dy;
     }
+  }
+
+  if (allow_rescale && !std::isnormal(sxx * syy)) {
+    return retry_rmcorr_scaled(x, y, groups, use_confint, zcrit, compute_rmcorr_weighted_stats, out);
   }
 
   if (!(sxx > 0.0)) return out;
@@ -562,7 +610,7 @@ List rmcorr_pair_cpp(NumericVector x, NumericVector y, IntegerVector subject,
   }
   const bool use_confint = conf_level > 0.0 && conf_level < 1.0;
   const double zcrit = use_confint ?
-    R::qnorm(0.5 * (1.0 + conf_level), 0.0, 1.0, 1, 0) : NA_REAL;
+    rmcorr_zcrit(conf_level) : NA_REAL;
   const double* x_ptr = REAL(x);
   const double* y_ptr = REAL(y);
   const bool complete = all_finite_ptr(x_ptr, x.size()) && all_finite_ptr(y_ptr, y.size());
@@ -584,7 +632,7 @@ List rmcorr_pair_weighted_cpp(NumericVector x, NumericVector y, IntegerVector su
   }
   const bool use_confint = conf_level > 0.0 && conf_level < 1.0;
   const double zcrit = use_confint ?
-    R::qnorm(0.5 * (1.0 + conf_level), 0.0, 1.0, 1, 0) : NA_REAL;
+    rmcorr_zcrit(conf_level) : NA_REAL;
   const double* x_ptr = REAL(x);
   const double* y_ptr = REAL(y);
   const SubjectIndex groups = build_subject_index(subject);
@@ -623,7 +671,7 @@ List rmcorr_matrix_cpp(NumericMatrix x, NumericMatrix y, IntegerVector subject,
 
   const bool use_confint = conf_level > 0.0 && conf_level < 1.0;
   const double zcrit = use_confint ?
-    R::qnorm(0.5 * (1.0 + conf_level), 0.0, 1.0, 1, 0) : NA_REAL;
+    rmcorr_zcrit(conf_level) : NA_REAL;
   const double* x_ptr = REAL(x);
   const double* y_ptr = REAL(y);
   const bool complete =
@@ -721,7 +769,7 @@ List rmcorr_matrix_weighted_cpp(NumericMatrix x, NumericMatrix y, IntegerVector 
 
   const bool use_confint = conf_level > 0.0 && conf_level < 1.0;
   const double zcrit = use_confint ?
-    R::qnorm(0.5 * (1.0 + conf_level), 0.0, 1.0, 1, 0) : NA_REAL;
+    rmcorr_zcrit(conf_level) : NA_REAL;
   const double* x_ptr = REAL(x);
   const double* y_ptr = REAL(y);
   const SubjectIndex groups = build_subject_index(subject);

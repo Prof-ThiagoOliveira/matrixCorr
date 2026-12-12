@@ -141,7 +141,8 @@
 #'   \sqrt{\frac{n - p}{1 - \mathrm{pcor}_{ij}^2}}}
 #' with \eqn{n - p} degrees of freedom. These p-values are returned only for
 #' \code{method = "sample"}, where they match the standard full-model partial
-#' correlation test.
+#' correlation test. Rank-deficient samples and fits requiring diagonal
+#' repair are rejected when a p-value is requested.
 #'
 #' When \code{ci = TRUE}, the function reports Fisher-\eqn{z} confidence
 #' intervals for the sample partial correlations. For a partial correlation
@@ -432,6 +433,12 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
     )
   }
 
+  needs_repair <- (isTRUE(ci) || isTRUE(return_p_value)) &&
+    .mc_sample_covariance_needs_ci_repair(numeric_data)
+  if (isTRUE(return_p_value) && needs_repair) {
+    cli::cli_abort("Sample partial-correlation p-values are not identified for rank-deficient data.")
+  }
+
   res <- partial_correlation_cpp(
     numeric_data,
     method,
@@ -439,6 +446,10 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
     return_cov_precision,
     return_p_value
   )
+
+  if (isTRUE(return_p_value) && isTRUE(res$jitter > 0)) {
+    cli::cli_abort("Sample partial-correlation p-values are not identified after covariance repair.")
+  }
 
   # set dimnames (cheap; attributes only)
   dn <- list(colnames(numeric_data), colnames(numeric_data))
@@ -469,14 +480,13 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
   diag(diagnostics$n_conditioning) <- 0L
   ci_attr <- NULL
   if (isTRUE(ci)) {
-    ci_needs_repair <- .mc_sample_covariance_needs_ci_repair(numeric_data)
     ci_attr <- .mc_partial_corr_fisher_ci(
       pcor = res$pcor,
       n_complete = nrow(numeric_data),
       n_conditioning = ncol(numeric_data) - 2L,
       conf_level = conf_level,
       jitter = res$jitter %||% NA_real_,
-      needs_repair = ci_needs_repair
+      needs_repair = needs_repair
     )
   }
 
@@ -635,7 +645,10 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
     )
   }
 
-  crit <- stats::qnorm(0.5 * (1 + conf_level))
+  upper <- 0.5 * (1 + conf_level)
+  crit <- if (upper < 1) stats::qnorm(upper) else {
+    stats::qnorm((1 - conf_level) / 2, lower.tail = FALSE)
+  }
   se <- 1 / sqrt(se_denom)
   eps <- sqrt(.Machine$double.eps)
   boundary_pairs <- 0L

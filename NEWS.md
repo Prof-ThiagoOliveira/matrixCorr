@@ -14,6 +14,21 @@
 
 ## Bug fixes
 
+* `pcorr()` rejects classical p-value requests for rank-deficient samples or
+  fits requiring covariance repair. Point estimation and standalone interval
+  requests keep their existing behaviour for these inputs.
+* Pearson correlation and Lin concordance preserve their respective scale
+  invariances for extreme finite units in the tested ranges. Repeated-measures
+  correlation rescales cross-products when their products fall outside normal
+  floating-point range. Pearson, Lin concordance, repeated-measures correlation
+  sample partial correlation, Kendall normal-based intervals, and Cohen and
+  weighted kappa, and the normal interval for Chatterjee’s xi handle
+  confidence levels close to one.
+* Off-diagonal Lin concordance can be zero when one measurement is constant
+  and the denominator is positive. The delta interval is undefined in this case.
+* The two-vector interface of `kendall_tau()` rejects matrix operands.
+
+
 * The `ba_rm()` continuous-time example is now a short panel simulated from
   the CAR(1) model it fits. The previous example reused a long discrete AR(1)
   series, whose Gaussian likelihood did not converge.

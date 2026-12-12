@@ -17,6 +17,25 @@ using matrixCorr::correlation_math::fisher_z_inv;
 using matrixCorr_detail::centered_crossproducts::ColumnCenters;
 using matrixCorr_detail::centered_crossproducts::needs_centering;
 
+// Rescale only columns whose magnitudes threaten the cross-products.
+inline arma::mat pearson_rescale(const arma::mat& input) {
+  arma::mat scaled;
+  for (arma::uword j = 0; j < input.n_cols; ++j) {
+    double largest = 0.0;
+    const double* col = input.colptr(j);
+    for (arma::uword i = 0; i < input.n_rows; ++i) {
+      if (std::isfinite(col[i])) largest = std::max(largest, std::abs(col[i]));
+    }
+    if (largest == 0.0 || (largest >= 1e-70 && largest <= 1e70)) continue;
+    if (scaled.is_empty()) scaled = input;
+    const int exponent = std::ilogb(largest);
+    for (arma::uword i = 0; i < input.n_rows; ++i) {
+      if (std::isfinite(col[i])) scaled(i, j) = std::scalbn(col[i], -exponent);
+    }
+  }
+  return scaled;
+}
+
 struct PearsonScaleInfo {
   arma::rowvec mu;
   arma::vec inv_s;
@@ -87,7 +106,9 @@ arma::mat pearson_matrix_cpp(SEXP X_) {
   const arma::uword p = Rf_ncols(X_);
   if (n < 2 || p < 2) Rcpp::stop("Need >= 2 rows and >= 2 columns.");
 
-  arma::mat X(REAL(X_), n, p, /*copy_aux_mem*/ false, /*strict*/ true);
+  const arma::mat input(REAL(X_), n, p, /*copy_aux_mem*/ false, /*strict*/ true);
+  const arma::mat scaled = pearson_rescale(input);
+  const arma::mat& X = scaled.is_empty() ? input : scaled;
   const double n_d = static_cast<double>(n);
 
   const PearsonScaleInfo scale = compute_pearson_scale_info(X);
@@ -162,7 +183,9 @@ Rcpp::List pearson_threshold_triplets_cpp(SEXP X_,
   const arma::uword p = Rf_ncols(X_);
   if (n < 2 || p < 2) Rcpp::stop("Need >= 2 rows and >= 2 columns.");
 
-  arma::mat X(REAL(X_), n, p, /*copy_aux_mem*/ false, /*strict*/ true);
+  const arma::mat input(REAL(X_), n, p, /*copy_aux_mem*/ false, /*strict*/ true);
+  const arma::mat scaled = pearson_rescale(input);
+  const arma::mat& X = scaled.is_empty() ? input : scaled;
   const double n_d = static_cast<double>(n);
 
   const PearsonScaleInfo scale = compute_pearson_scale_info(X);
@@ -226,7 +249,9 @@ Rcpp::List pearson_matrix_pairwise_cpp(SEXP X_,
   const arma::uword p = Rf_ncols(X_);
   if (n < 2 || p < 2) Rcpp::stop("Need >= 2 rows and >= 2 columns.");
 
-  arma::mat X(REAL(X_), n, p, /*copy_aux_mem*/ false, /*strict*/ true);
+  const arma::mat input(REAL(X_), n, p, /*copy_aux_mem*/ false, /*strict*/ true);
+  const arma::mat scaled = pearson_rescale(input);
+  const arma::mat& X = scaled.is_empty() ? input : scaled;
 
   arma::mat R(p, p, arma::fill::none);
   R.fill(arma::datum::nan);
@@ -247,9 +272,13 @@ Rcpp::List pearson_matrix_pairwise_cpp(SEXP X_,
     finite_idx[j] = arma::find_finite(X.col(j));
   }
 
-  const double zcrit = return_ci
-    ? R::qnorm5(0.5 * (1.0 + conf_level), 0.0, 1.0, /*lower_tail*/ 1, /*log_p*/ 0)
-    : NA_REAL;
+  double zcrit = NA_REAL;
+  if (return_ci) {
+    const double upper = 0.5 * (1.0 + conf_level);
+    zcrit = upper < 1.0
+      ? R::qnorm5(upper, 0.0, 1.0, 1, 0)
+      : R::qnorm5(0.5 * (1.0 - conf_level), 0.0, 1.0, 0, 0);
+  }
 
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic)
@@ -306,7 +335,10 @@ Rcpp::List pearson_matrix_pairwise_cpp(SEXP X_,
 
       double r = arma::datum::nan;
       if (sxx > 0.0 && syy > 0.0) {
-        r = clamp_corr_na(sxy / std::sqrt(sxx * syy));
+        const double product = sxx * syy;
+        const double divisor = std::isnormal(product)
+          ? std::sqrt(product) : std::sqrt(sxx) * std::sqrt(syy);
+        r = clamp_corr_na(sxy / divisor);
       }
       R(uj, k) = r;
       R(k, uj) = r;

@@ -138,7 +138,9 @@ inline bool kendall_fieller_ci_core(const double tau,
   const double z = bounded_atanh(tau);
   const double se = std::sqrt(0.437 / (static_cast<double>(n) - 4.0));
   const double alpha = 1.0 - conf_level;
-  const double crit = R::qnorm(1.0 - 0.5 * alpha, 0.0, 1.0, 1, 0);
+  const double upper = 1.0 - 0.5 * alpha;
+  const double crit = upper < 1.0 ? R::qnorm(upper, 0.0, 1.0, 1, 0)
+                                  : R::qnorm(0.5 * alpha, 0.0, 1.0, 0, 0);
 
   lwr = clamp_tau(std::tanh(z - crit * se));
   upr = clamp_tau(std::tanh(z + crit * se));
@@ -335,7 +337,8 @@ inline bool kendall_brown_benedetti_ci_core(const arma::vec& x,
   if (!(sigma2 >= 0.0) || !std::isfinite(sigma2)) return false;
 
   const double pr2 = 1.0 - (1.0 - conf_level) / 2.0;
-  const double crit = R::qnorm(pr2, 0.0, 1.0, 1, 0);
+  const double crit = pr2 < 1.0 ? R::qnorm(pr2, 0.0, 1.0, 1, 0)
+                                : R::qnorm(0.5 * (1.0 - conf_level), 0.0, 1.0, 0, 0);
   const double half_width = crit * std::sqrt(sigma2);
   lwr = clamp_tau(std::max(tau - half_width, -1.0));
   upr = clamp_tau(std::min(tau + half_width, 1.0));

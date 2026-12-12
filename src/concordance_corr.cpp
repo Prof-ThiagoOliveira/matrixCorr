@@ -11,6 +11,7 @@ using namespace matrixCorr_detail;
 using matrixCorr_detail::centered_crossproducts::ColumnCenters;
 using matrixCorr_detail::centered_crossproducts::needs_centering;
 using matrixCorr_detail::moments::col_means_vars_pop;
+using matrixCorr_detail::ccc_bits::ccc_from_stats_via_cov;
 using matrixCorr_detail::ccc_bits::ccc_from_stats_via_r;
 using matrixCorr_detail::norm1::qnorm01;
 using matrixCorr_detail::ccc_se::se_delta;
@@ -21,6 +22,12 @@ using matrixCorr_detail::symm::put;
 // [[Rcpp::depends(RcppArmadillo)]]
 
 namespace {
+
+double ccc_from_moments(double gap, double vx, double vy, double cov) {
+  return std::isnormal(vx * vy) && vx > 0.0 && vy > 0.0
+    ? ccc_from_stats_via_r(gap, 0.0, vx, vy, cov)
+    : ccc_from_stats_via_cov(gap, 0.0, vx, vy, cov);
+}
 
 struct CccColumns {
   arma::vec means;
@@ -77,7 +84,7 @@ arma::mat ccc_cpp(const arma::mat& X) {
       const double var_y = columns.vars[j];
       const double cov_xy = cov(static_cast<arma::uword>(i), static_cast<arma::uword>(j));
 
-      const double pij = ccc_from_stats_via_r(gap, 0.0, var_x, var_y, cov_xy);
+      const double pij = ccc_from_moments(gap, var_x, var_y, cov_xy);
 
       put(result, i, j, pij);
     }
@@ -99,7 +106,8 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
   const arma::mat cov = columns.covariance(X);
 
   const double alpha  = 1.0 - conf_level;
-  const double zcrit  = qnorm01(1.0 - alpha / 2.0);
+  const double upper = 1.0 - alpha / 2.0;
+  const double zcrit = upper < 1.0 ? qnorm01(upper) : R::qnorm(alpha / 2.0, 0.0, 1.0, 0, 0);
 
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
@@ -111,7 +119,7 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
       const double cov_xy = cov(static_cast<arma::uword>(i), static_cast<arma::uword>(j));
 
       // CCC estimate
-      const double p_val = ccc_from_stats_via_r(gap, 0.0, var_x, var_y, cov_xy);
+      const double p_val = ccc_from_moments(gap, var_x, var_y, cov_xy);
 
       // components for delta-method SE
       const double r   = cov_xy / std::sqrt(var_x * var_y);
@@ -119,8 +127,10 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
       const double sep = se_delta(r, p_val, u, n);                 // SE on p
       const double set = sep / (1.0 - p_val * p_val);              // SE on Fisher z
 
-      double lci = 0.0, uci = 0.0;
-      ci_from_z(p_val, set, zcrit, lci, uci);                      // Fisher-z CI
+      double lci = NA_REAL, uci = NA_REAL;
+      if (var_x > 0.0 && var_y > 0.0) {
+        ci_from_z(p_val, set, zcrit, lci, uci);
+      }
 
       put(est, i, j, p_val);
       put(lwr, i, j, lci);
@@ -198,9 +208,8 @@ Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X,
               static_cast<arma::uword>(r),
               static_cast<arma::uword>(c)
             ) / n_d;
-            val = ccc_from_stats_via_r(
+            val = ccc_from_moments(
               columns.mean_difference(gj, gk),
-              0.0,
               columns.vars[gj],
               columns.vars[gk],
               cov_xy
