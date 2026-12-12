@@ -128,6 +128,9 @@ Group-specific intervals are not simultaneous intervals.
 are first minus second when \code{mode = 1}. Three or more columns call the
 matrix method. To call the matrix method on a two-column object, pass that
 object and leave \code{vars} unset.
+Workflow tables order the two method labels as minuend and subtrahend.
+This reverses the input order for \code{ba(mode = 2)} and the factor level order
+for \code{ba_rm()}, following the direction fitted by those estimators.
 }
 
 \subsection{Preparation}{

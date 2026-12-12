@@ -91,6 +91,9 @@
 #' are first minus second when `mode = 1`. Three or more columns call the
 #' matrix method. To call the matrix method on a two-column object, pass that
 #' object and leave `vars` unset.
+#' Workflow tables order the two method labels as minuend and subtrahend.
+#' This reverses the input order for `ba(mode = 2)` and the factor level order
+#' for `ba_rm()`, following the direction fitted by those estimators.
 #'
 #' ## Preparation
 #'
@@ -1799,8 +1802,6 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     }
     .mc_num1(lines[[nm]])
   }
-
-
   out <- data.frame(
     bias = bias,
     loa_lower = lower,
@@ -1899,6 +1900,11 @@ print.matrixCorr_failed_fit <- function(x, ...) {
       task$vars[[2L]]
     } else {
       NA_character_
+    }
+    if (task$estimator == "ba_rm" || isTRUE(task$args$mode == 2L)) {
+      items <- c(item2, item1)
+      item1 <- items[[1L]]
+      item2 <- items[[2L]]
     }
     data.frame(
       statistic = c("bias", "loa_lower", "loa_upper"),

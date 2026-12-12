@@ -8,6 +8,10 @@ test_that("workflow Bland-Altman tables preserve full precision and direction", 
   expect_identical(estimate(forward)$ba, estimate(ba(x, y)))
   expect_identical(estimate(ba(x, y), digits = 6)$loa_low, round(ba(x, y)$lower.limit, 6))
   expect_false(identical(tidy(forward)$estimate[[2L]], estimate(forward)$ba$loa_low))
+  mode_two <- fit_methods(data, vars = c("x", "y"), methods = method_spec("ba", mode = 2L))
+  expect_identical(tidy(mode_two)$item1, rep("y", 3L))
+  expect_identical(tidy(mode_two)$item2, rep("x", 3L))
+  expect_identical(tidy(mode_two)$estimate, tidy(reverse)$estimate)
 })
 
 test_that("display precision does not turn near-perfect or tiny values into exact bounds", {

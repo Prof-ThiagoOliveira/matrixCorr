@@ -220,8 +220,8 @@ test_that("repeated-measures Bland-Altman reports the method levels", {
   )
   tab <- tidy(fits)
   levels <- levels(droplevels(factor(long$method)))
-  expect_equal(unique(tab$item1), levels[[1L]])
-  expect_equal(unique(tab$item2), levels[[2L]])
+  expect_equal(unique(tab$item1), levels[[2L]])
+  expect_equal(unique(tab$item2), levels[[1L]])
   expect_false(any(tab$item1 == "y", na.rm = TRUE))
 })
 
@@ -339,7 +339,7 @@ test_that("task identities do not collide when a name contains the separator", {
   )
 })
 
-test_that("repeated-measures method labels follow factor level order", {
+test_that("repeated-measures method labels follow the direction of the fitted difference", {
   long <- data.frame(
     subject = rep(1:6, each = 4),
     time = rep(1:2, 12),
@@ -355,10 +355,12 @@ test_that("repeated-measures method labels follow factor level order", {
   )
   expect_identical(fits[[1L]], native)
   tab <- tidy(fits)
-  expect_equal(unique(tab$item1), "UAV")
-  expect_equal(unique(tab$item2), "Manual")
+  expect_equal(unique(tab$item1), "Manual")
+  expect_equal(unique(tab$item2), "UAV")
+  manual <- long$y[long$method == "Manual"]
+  uav <- long$y[long$method == "UAV"]
+  expect_identical(sort(native$diffs), sort(manual - uav))
   expect_equal(unique(tab$estimate[tab$statistic == "bias"]), as.numeric(native$mean.diffs))
-  expect_false(identical(unique(tab$item1), "Manual"))
 })
 
 test_that("missing grouping values and conflicting roles stop before estimation", {
