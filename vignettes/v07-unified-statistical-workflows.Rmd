@@ -11,9 +11,12 @@ vignette: >
 library(matrixCorr)
 ```
 
-```{r}
+```{r, fig.height=8, fig.width=11}
 fits <- fit_methods(iris[1:4], methods = c("pearson", "spearman", "ccc"))
+print(fits)
 summary(fits)
+tidy(fits)
+plot(fits, type = "estimates")
 ```
 
 Each specification calls its native estimator. Use `method_spec()` when an
