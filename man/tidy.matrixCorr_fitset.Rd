@@ -39,3 +39,22 @@ as an em dash; the stored value remains missing.
 \code{dplyr} and \code{data.table} can still select any stored column.
 A result with more than 2000 pairs is not expanded.
 }
+\details{
+\code{n_input} and \code{n_prepared} count rows before and after workflow alignment.
+See \code{prepared_layout} for the representation. \code{n_complete} and \code{n_obs}
+report native complete cases and observations used, and can vary by estimate.
+A native observation may be a wide row, a matched difference, or a long
+measurement. \code{n_subjects} counts native observational units when available.
+Other sample fields include \code{n_raters}, \code{na_method}, and \code{sample_scope}.
+Missing metadata are represented by \code{NA}.
+
+\code{scale} distinguishes coefficients, dependence statistics and physical
+differences. Difference rows report the minuend as \code{item1}; \code{lwr} and
+\code{upr} are the confidence bounds for that row's statistic. A common
+character \code{units} attribute on the measurement columns is displayed when
+available. ICC rows retain the model, type and unit. Overall ICC includes
+the other native coefficients, with the requested row marked by \code{selected}.
+}
+\author{
+Thiago de Paula Oliveira
+}

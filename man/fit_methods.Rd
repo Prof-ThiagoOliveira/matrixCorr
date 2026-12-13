@@ -76,8 +76,9 @@ by \code{\link[=summary]{summary()}}. The default summary reports estimates.
 \code{\link[=tidy]{tidy()}} returns the rectangular estimates. \code{\link[=estimate]{estimate()}} and \code{\link[=ci]{ci()}}
 return the native extractions. For overall ICC they return the requested
 coefficient and its interval. The original fitted object retains all six
-coefficients. \code{\link[=plot]{plot()}} dispatches to the native plot
-unless \code{type = "estimates"}.
+coefficients. \code{\link[=plot]{plot()}} dispatches to the native plot by default.
+Use \code{type = "estimates"} for comparative plots and \code{type = "agreement"}
+for bias and limits of agreement.
 }
 \description{
 \code{fit_methods()} binds data to a statistical protocol, expands grouping
@@ -171,16 +172,17 @@ Each estimator still applies its own validation, missing-data rule, and
 numerical method. Set \code{options(matrixCorr.share_preparation = FALSE)} to
 materialise each task's measurement selection independently. The fitted objects do not retain the
 temporary data.
-}
 
-\subsection{What this does not do}{
+The workflow aligns wide and long measurements when the design identifies
+observations. The caller prepares scientific transformations, unrestricted
+reshaping, covariate adjustment, and the analysis cohort.
 
-A single correlation, or one estimator split by a single column, may be
-clearer as a direct call or as a grouped summary outside the package.
-The workflow is for several estimands, several data structures, or a
-protocol that should be repeated. It does not select estimators, adjust
-for covariates, reshape between wide and long data, or combine estimands
-into a score.
+To use a common complete-case sample for wide estimators, filter rows on all
+required measurements before calling \code{fit_methods()}. Repeated and mixed
+models can still differ in eligibility, for example when they require
+repeated observations per subject, matched visits, or a complete schedule.
+Pre-filtering can also discard measurements a model could otherwise use and
+change the target population or schedule.
 }
 }
 \examples{

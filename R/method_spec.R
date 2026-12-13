@@ -230,7 +230,8 @@
     "grouping", "item1", "item2", "estimate", "lwr", "upr", "n_complete",
     "n_subjects", "n_input", "n_obs", "n_raters", "conf.level", "conf_level", "ci_method",
     "model", "type", "unit", "scope", "selected", "test_statistic",
-    "task_id", "status"
+    "task_id", "status", "n_prepared", "prepared_layout", "na_method", "sample_scope",
+    "scale", "measurement_unit", "directional", "panel", "scenario", ".axis", ".facet", ".series"
   )
 }
 

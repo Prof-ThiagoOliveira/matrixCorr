@@ -133,14 +133,16 @@
 #' materialise each task's measurement selection independently. The fitted objects do not retain the
 #' temporary data.
 #'
-#' ## What this does not do
+#' The workflow aligns wide and long measurements when the design identifies
+#' observations. The caller prepares scientific transformations, unrestricted
+#' reshaping, covariate adjustment, and the analysis cohort.
 #'
-#' A single correlation, or one estimator split by a single column, may be
-#' clearer as a direct call or as a grouped summary outside the package.
-#' The workflow is for several estimands, several data structures, or a
-#' protocol that should be repeated. It does not select estimators, adjust
-#' for covariates, reshape between wide and long data, or combine estimands
-#' into a score.
+#' To use a common complete-case sample for wide estimators, filter rows on all
+#' required measurements before calling `fit_methods()`. Repeated and mixed
+#' models can still differ in eligibility, for example when they require
+#' repeated observations per subject, matched visits, or a complete schedule.
+#' Pre-filtering can also discard measurements a model could otherwise use and
+#' change the target population or schedule.
 #'
 #' @return A `matrixCorr_fitset`. Each specification is either the original
 #'   estimator object or, when that specification has more than one task, a
@@ -150,8 +152,9 @@
 #'   [tidy()] returns the rectangular estimates. [estimate()] and [ci()]
 #'   return the native extractions. For overall ICC they return the requested
 #'   coefficient and its interval. The original fitted object retains all six
-#'   coefficients. [plot()] dispatches to the native plot
-#'   unless `type = "estimates"`.
+#'   coefficients. [plot()] dispatches to the native plot by default.
+#'   Use `type = "estimates"` for comparative plots and `type = "agreement"`
+#'   for bias and limits of agreement.
 #'
 #' @seealso [method_spec()], [extract_fit()]
 #'
@@ -1142,18 +1145,6 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   }
   task$status <- "success"
   task$rows <- NULL
-  task$sample <- .mc_sample_note(fit)
-  if (inherits(fit, "icc_overall")) {
-    coefs <- fit$coefficients
-    task$icc_available <- sum(is.finite(coefs$estimate[coefs$selected]))
-    task$icc_requested <- 1
-  } else if (inherits(fit, "icc")) {
-    mat <- estimate(fit)
-    task$icc_requested <- choose(ncol(mat), 2)
-    task$icc_available <- sum(vapply(seq_len(ncol(mat) - 1L), function(j) {
-      sum(is.finite(mat[seq_len(j), j + 1L]))
-    }, numeric(1)))
-  }
   list(task = task, fit = fit)
 }
 
@@ -1161,7 +1152,21 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 #' @noRd
 .mc_prepare_task <- function(task, data, cache = NULL) {
   sliced <- .mc_prepare_layout(task, .mc_slice_rows(data, task$rows), cache)
-  if (!is.null(task$layout)) task$n_prepared <- nrow(sliced)
+  task$n_prepared <- nrow(sliced)
+  if (!task$dimensionless) {
+    variables <- task$layout$vars %||% task$vars
+    response <- task$layout$design$response %||% task$response
+    units <- function(column) {
+      unit <- attr(.mc_column(data, column), "units", exact = TRUE)
+      if (is.character(unit) && length(unit) == 1L) unit else NA_character_
+    }
+    if (!is.null(response) && response %in% names(data) && !is.null(task$method_col)) {
+      variables <- .mc_workflow_levels(.mc_column(sliced, task$method_col))
+      task$measurement_units <- stats::setNames(rep(units(response), length(variables)), variables)
+    } else if (length(variables)) {
+      task$measurement_units <- stats::setNames(vapply(variables, units, character(1)), variables)
+    }
+  }
   warnings <- character()
   vars <- task$vars
   if (!is.null(vars) && (is.null(task$layout) || task$layout$type == "long to wide")) {
@@ -1399,25 +1404,6 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 }
 
 #' @noRd
-.mc_sample_note <- function(fit) {
-  note <- list()
-  for (nm in c("n_obs", "n_complete", "n_subjects", "n_raters")) {
-    value <- if (is.list(fit)) fit[[nm]] else NULL
-    if (is.null(value)) {
-      value <- attr(fit, nm, exact = TRUE)
-    }
-    diagnostics <- attr(fit, "diagnostics", exact = TRUE)
-    if (is.null(value) && is.list(diagnostics)) {
-      value <- diagnostics[[nm]]
-    }
-    if (is.numeric(value) && length(value) == 1L) {
-      note[[nm]] <- value
-    }
-  }
-  note
-}
-
-#' @noRd
 .mc_report_warnings <- function(tasks) {
   flagged <- Filter(function(task) length(task$warnings) > 0L, tasks)
   if (!length(flagged)) {
@@ -1623,8 +1609,8 @@ print.matrixCorr_failed_fit <- function(x, ...) {
 }
 
 #' @noRd
-.mc_diagnostic_frame <- function(tasks) {
-  data.frame(
+.mc_diagnostic_frame <- function(tasks, object) {
+  out <- data.frame(
     name = vapply(tasks, `[[`, "", "specification"),
     estimator = vapply(tasks, `[[`, "", "estimator"),
     dataset = vapply(tasks, function(task) {
@@ -1633,8 +1619,6 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     grouping = vapply(tasks, `[[`, "", "scheme"),
     group = vapply(tasks, `[[`, "", "group_label"),
     status = vapply(tasks, `[[`, "", "status"),
-    n_estimated = vapply(tasks, function(task) task$icc_available %||% NA_real_, numeric(1)),
-    n_estimands = vapply(tasks, function(task) task$icc_requested %||% NA_real_, numeric(1)),
     n_warnings = vapply(tasks, function(task) length(task$warnings), integer(1)),
     warnings = vapply(tasks, function(task) paste(task$warnings, collapse = " | "), character(1)),
     error = vapply(tasks, `[[`, "", "error"),
@@ -1645,6 +1629,13 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     }, character(1)),
     stringsAsFactors = FALSE
   )
+  counts <- lapply(tasks, function(task) .mc_task_diagnostics(task, object[[task$specification]]))
+  out <- cbind(out, .mc_stack_frames(counts))
+  for (nm in unique(unlist(lapply(tasks, function(task) names(task$group)), use.names = FALSE))) {
+    target <- utils::tail(make.unique(c(names(out), nm)), 1L)
+    out[[target]] <- .mc_group_column(tasks, nm)
+  }
+  out
 }
 
 
@@ -1726,6 +1717,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     return(NULL)
   }
   body <- .mc_tidy_native(fit, task)
+  body <- .mc_tidy_details(body, fit, task)
   meta <- .mc_tidy_meta(task, nrow(body))
   collisions <- names(body) %in% names(task$group)
   if (any(collisions)) {
@@ -1739,14 +1731,18 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   group_cols <- setdiff(names(meta), c(
     "name", "dataset", "domain", "method", "estimand_scope", "grouping"
   ))
+  repeated_ccc <- body$statistic == "ccc" & task$estimator %in% c("agreement_rm_avg", "agreement_rm_visit")
+  body$domain[repeated_ccc] <- "concordance"
+  body$estimand_scope[repeated_ccc] <- "repeated_concordance"
   level <- .mc_known_conf_level(fit, task)
-  if (is.finite(level) && any(is.finite(body$lwr) | is.finite(body$upr))) {
-    body$conf_level <- level
-  }
+  has_ci <- is.finite(body$lwr) & is.finite(body$upr)
+  body$conf_level <- ifelse(has_ci, level, NA_real_)
+  storage.mode(body$conf_level) <- "double"
   lead <- c(
     "name", "dataset", "domain", "method", "estimand_scope", "statistic",
     "grouping", group_cols, "item1", "item2", "estimate", "lwr", "upr",
-    "conf_level", "n_complete", "n_subjects"
+    "conf_level", "ci_method", "scale", "measurement_unit", "n_input", "n_prepared",
+    "prepared_layout", "n_complete", "n_obs", "n_subjects", "n_raters", "na_method", "sample_scope"
   )
   body[, c(intersect(lead, names(body)), setdiff(names(body), lead)), drop = FALSE]
 }
@@ -1755,10 +1751,8 @@ print.matrixCorr_failed_fit <- function(x, ...) {
 #' @noRd
 .mc_known_conf_level <- function(fit, task) {
   for (nm in c("conf.level", "conf_level")) {
-    value <- attr(fit, nm, exact = TRUE)
-    if (is.null(value) && is.list(fit)) {
-      value <- fit[[nm]]
-    }
+    payload <- .mc_fit_field(fit, "ci")
+    value <- .mc_fit_field(fit, nm) %||% if (is.list(payload)) payload[[nm]]
     value <- suppressWarnings(as.numeric(value))
     if (length(value) == 1L && is.finite(value)) {
       return(value)
@@ -1823,6 +1817,11 @@ print.matrixCorr_failed_fit <- function(x, ...) {
       lwr = fit$lwr.ci, upr = fit$upr.ci, p_value = fit$p_value,
       statistic = fit$statistic, se = fit$se, n_items = fit$n_items
     )
+  } else if (inherits(fit, "corr_edge_list")) {
+    recorded <- .mc_tidy_sparse_recorded(fit, FALSE, "upper", TRUE)
+    native <- .mc_tidy_attach_stored_fields(
+      recorded$out, fit, recorded$idx, recorded$dm, recorded$symmetric
+    )
   } else {
     native <- tidy(fit)
   }
@@ -1835,18 +1834,40 @@ print.matrixCorr_failed_fit <- function(x, ...) {
       native <- data.frame(item1 = character(), item2 = character(), estimate = numeric())
     }
   }
-  .mc_harmonise_tidy(native, task)
+  out <- .mc_harmonise_tidy(native, task)
+  if (inherits(fit, c("ccc_glmm", "ccc_rm_reml")) && is.matrix(fit)) {
+    # These native summaries round for printing. Keep the pair labels and
+    # ancillary fields, but take the estimate and intervals from storage.
+    fields <- if (inherits(fit, "ccc_glmm")) {
+      c(estimate = "rho_ccc", lwr = "rho_ccc_lwr.ci", upr = "rho_ccc_upr.ci")
+    } else {
+      c(estimate = "unrounded")
+    }
+    for (field in names(fields)) {
+      value <- if (fields[[field]] == "unrounded") fit else .mc_fit_field(fit, fields[[field]])
+      out[[field]] <- .mc_pair_field(value, out, fit) %||% out[[field]]
+    }
+  }
+  out
 }
 
 .mc_tidy_repeated_agreement <- function(fit, task) {
   native <- tidy(fit)
   metrics <- c(ccc = "estimate", bias = "bias", lower_limit = "lower_limit", upper_limit = "upper_limit")
   intervals <- attr(fit, "ci", exact = TRUE)$intervals
+  if (inherits(fit, "agreement_rm_visit")) {
+    native$visit_schedule <- I(list(fit$visits[c("visit", "weight", "n_pairs")]))
+  }
   pieces <- lapply(names(metrics), function(metric) {
     piece <- native[, setdiff(names(native), unname(metrics)), drop = FALSE]
     label <- switch(metric, lower_limit = "loa_lower", upper_limit = "loa_upper", metric)
     piece$statistic <- rep(label, nrow(piece))
     piece$estimate <- native[[metrics[[metric]]]]
+    if (metric != "ccc") {
+      items <- piece$item1
+      piece$item1 <- piece$item2
+      piece$item2 <- items
+    }
     if (is.data.frame(intervals)) {
       selected <- intervals[intervals$metric == metric, , drop = FALSE]
       rows <- match(seq_len(nrow(piece)), selected$comparison)
@@ -1870,7 +1891,10 @@ print.matrixCorr_failed_fit <- function(x, ...) {
 #' @noRd
 .mc_tidy_icc_overall <- function(fit) {
   coefs <- fit$coefficients
-  selected <- attr(fit, "selected_coefficient", exact = TRUE)
+  selected <- coefs$coefficient == attr(fit, "selected_coefficient", exact = TRUE)
+  form <- match(sub("k$", "", coefs$coefficient), c("ICC1", "ICC2", "ICC3"))
+  model <- c("oneway", "twoway_random", "twoway_mixed")[form]
+  model[selected] <- attr(fit, "model", exact = TRUE)
   out <- data.frame(
     statistic = coefs$coefficient,
     item1 = NA_character_,
@@ -1885,11 +1909,11 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     df2 = coefs$df2,
     p_value = coefs$p_value,
     n_raters = .mc_scalar_attr(fit, "n_raters"),
-    model = attr(fit, "model", exact = TRUE),
-    type = attr(fit, "type", exact = TRUE),
-    unit = attr(fit, "unit", exact = TRUE),
+    model = model,
+    type = ifelse(form == 2L, "agreement", "consistency"),
+    unit = ifelse(endsWith(coefs$coefficient, "k"), "average", "single"),
     scope = attr(fit, "scope", exact = TRUE),
-    selected = coefs$coefficient == selected,
+    selected = selected,
     stringsAsFactors = FALSE
   )
   out
@@ -1922,7 +1946,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   bias <- .mc_num1(x[["mean.diffs", exact = TRUE]])
   lower <- .mc_num1(x[["lower.limit", exact = TRUE]])
   upper <- .mc_num1(x[["upper.limit", exact = TRUE]])
-  lines <- x[["CI.lines", exact = TRUE]]
+  lines <- x[["CI.lines", exact = TRUE]] %||% x[["ci", exact = TRUE]]
   pull <- function(nm) {
     if (is.null(lines)) {
       return(NA_real_)
@@ -1939,7 +1963,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     lo_upr = pull("lower.limit.ci.upper"),
     up_lwr = pull("upper.limit.ci.lower"),
     up_upr = pull("upper.limit.ci.upper"),
-    n_obs = .mc_num1(x[["based.on", exact = TRUE]]),
+    n_obs = .mc_num1(x[["n_obs", exact = TRUE]] %||% x[["based.on", exact = TRUE]]),
     stringsAsFactors = FALSE
   )
   out
@@ -2041,6 +2065,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
       lwr = c(row$bias_lwr, row$lo_lwr, row$up_lwr),
       upr = c(row$bias_upr, row$lo_upr, row$up_upr),
       n_complete = row$n_obs,
+      n_obs = row$n_obs,
       n_subjects = NA_real_,
       stringsAsFactors = FALSE
     )
@@ -2068,7 +2093,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     item2 = if (length(task$vars) >= 2L) task$vars[[2L]] else NA_character_,
     lwr = NA_real_,
     upr = NA_real_,
-    n_complete = native$n_obs %||% NA_real_,
+    n_complete = NA_real_,
     n_subjects = NA_real_
   )
   for (nm in setdiff(names(defaults), names(native))) {
@@ -2120,11 +2145,13 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     }
     value
   })
+  if (is.list(template)) return(I(do.call(c, lapply(filled, as.list))))
   .mc_combine_values(filled)
 }
 
 #' @noRd
 .mc_rep_na <- function(template, n) {
+  if (is.list(template)) return(rep(list(NULL), n))
   if (is.factor(template)) {
     return(factor(rep(NA_character_, n), levels = levels(template)))
   }
@@ -2181,6 +2208,21 @@ print.matrixCorr_failed_fit <- function(x, ...) {
 }
 
 
+#' Plot a fitted workflow
+#'
+#' Use a native plot for one selected fit or compare estimates across
+#' specifications and groups. Comparative plots facet by statistical domain,
+#' scale and measurement comparison. Confidence intervals are pointwise.
+#'
+#' @param x A fitted workflow.
+#' @param name,estimator,domain,dataset,grouping Selectors as in
+#'   [summary.matrixCorr_fitset()].
+#' @param group Named list of grouping values. Native plots require a single fit.
+#' @param type One of `"native"`, `"estimates"` or `"agreement"`. The latter
+#'   displays bias and both limits of agreement, each with its own interval
+#'   when available. Overall ICC plots display only the requested coefficient.
+#' @param ... Arguments forwarded to the native plot.
+#' @return A comparative ggplot or the result of the native plot method.
 #' @export
 plot.matrixCorr_fitset <- function(x,
                                    name = NULL,
@@ -2189,118 +2231,113 @@ plot.matrixCorr_fitset <- function(x,
                                    dataset = NULL,
                                    grouping = NULL,
                                    group = NULL,
-                                   type = c("native", "estimates"),
+                                   type = c("native", "estimates", "agreement"),
                                    ...) {
   type <- match.arg(type)
-  tasks <- .mc_select_tasks(
-    x,
-    name = name,
-    estimator = estimator,
-    domain = domain,
-    dataset = dataset,
-    grouping = grouping
-  )
-  name <- unique(vapply(tasks, `[[`, "", "specification"))
-  if (length(name) != 1L) {
-    abort_bad_arg("name", message = "must identify one specification. The selectors disagree.")
-  }
-  if (identical(type, "native")) {
+  tasks <- .mc_select_tasks(x, name, estimator, domain, dataset, grouping)
+  if (type == "native") {
+    name <- unique(vapply(tasks, `[[`, "", "specification"))
+    if (length(name) != 1L) {
+      abort_bad_arg("name", message = "must identify one specification for a native plot.")
+    }
     fit <- extract_fit(x, name = name, grouping = grouping, group = group)
     if (inherits(fit, "matrixCorr_grouped_fit")) {
-      abort_bad_arg(
-        "group",
-        message = "select one group when plotting the native fitted object."
-      )
+      abort_bad_arg("group", message = "select one group when plotting the native fitted object.")
     }
     return(plot(fit, ...))
   }
-  table <- tidy(
-    x,
-    name = name,
-    estimator = estimator,
-    domain = domain,
-    dataset = dataset,
-    grouping = grouping
-  )
-  if ("selected" %in% names(table)) {
-    table <- table[!table$selected %in% FALSE, , drop = FALSE]
-  }
+
+  group_names <- unique(unlist(lapply(tasks, function(task) names(task$group)), use.names = FALSE))
   if (!is.null(group)) {
-    for (nm in names(group)) {
-      if (!nm %in% names(table)) {
-        abort_bad_arg("group", message = paste0("column {.val ", nm, "} is not in the tidy result."))
-      }
-      table <- table[.mc_value_equal(table[[nm]], group[[nm]]), , drop = FALSE]
+    if (!is.list(group) || !length(group) || is.null(names(group)) ||
+        any(!names(group) %in% group_names) || any(lengths(group) != 1L)) {
+      abort_bad_arg("group", message = "must be a named list of single grouping values.")
     }
+    tasks <- Filter(function(task) {
+      all(names(group) %in% names(task$group)) && all(vapply(names(group), function(nm) {
+        .mc_value_equal(task$group[[nm]], group[[nm]])
+      }, logical(1)))
+    }, tasks)
+    if (!length(tasks)) abort_bad_arg("group", message = "no task matches these grouping values.")
   }
-  table <- table[table$estimand_scope %in% c(
-    "pooled_association", "within_subject_association", "concordance",
-    "robust_association", "nonlinear_dependence", "kernel_dependence",
-    "directional_dependence", "conditional_association", "regularised_association",
-    "repeated_concordance", "repeated_reliability", "latent_association",
-    "categorical_agreement", "categorical_reliability", "replicated_agreement",
-    "pairwise_reliability", "overall_reliability", "reliability"
-  ), , drop = FALSE]
-  if (!nrow(table)) {
-    abort_bad_arg(
-      "type",
-      message = "found no dimensionless estimates. Plot agreement with {.code type = \"native\"}."
-    )
+  if (type == "agreement") {
+    tasks <- Filter(function(task) task$estimator %in%
+      c("ba", "ba_rm", "agreement_rm_avg", "agreement_rm_visit"), tasks)
   }
-  table$pair <- ifelse(
-    is.na(table$item1),
-    as.character(table$statistic),
-    paste(table$item1, table$item2, sep = " - ")
-  )
-  axis <- .mc_estimate_axis(table, grouping)
-  table$.axis <- axis$values
-  plot <- ggplot2::ggplot(table, ggplot2::aes(x = .axis, y = estimate)) +
-    ggplot2::geom_point(na.rm = TRUE)
-  if (any(is.finite(table$lwr) & is.finite(table$upr))) {
-    plot <- plot + ggplot2::geom_errorbar(
-      ggplot2::aes(ymin = lwr, ymax = upr),
-      width = 0.15,
-      na.rm = TRUE
-    )
+  table <- .mc_tidy_selection_table(x, tasks)
+  if ("selected" %in% names(table)) table <- table[!table$selected %in% FALSE, , drop = FALSE]
+  if (type == "agreement") table <- table[table$scale == "measurement difference", , drop = FALSE]
+  failed <- sum(vapply(tasks, function(task) task$status == "failed", logical(1)))
+  if (!nrow(table) || !any(is.finite(table$estimate))) {
+    abort_bad_arg("type", message = "no defined estimates match this selection. See summary(fits, type = 'diagnostics').")
   }
-  if (isTRUE(axis$connect)) {
-    plot <- plot + ggplot2::geom_line(
-      ggplot2::aes(group = pair),
-      na.rm = TRUE
-    )
-  }
-  plot +
-    ggplot2::facet_wrap(ggplot2::vars(pair), scales = "free_y") +
-    ggplot2::labs(
-      x = axis$label,
-      y = "Estimate",
-      title = name,
-      subtitle = "Intervals are estimator-specific, not simultaneous."
-    )
+  .mc_plot_estimates(table, tasks, failed)
 }
 
-#' @noRd
-.mc_estimate_axis <- function(table, grouping) {
-  declared <- attr(table, "group_columns", exact = TRUE)
-  group_cols <- if (is.null(declared)) {
-    setdiff(names(table), c(.mc_tidy_reserved(), "pair", ".axis"))
-  } else {
-    intersect(declared, names(table))
+.mc_plot_estimates <- function(table, tasks, failed) {
+  dimensional <- table$scale == "measurement difference"
+  pair <- ifelse(is.na(table$item1), table$panel,
+    paste0(table$item1, ifelse(dimensional, " \u2212 ", ifelse(table$directional, " \u2192 ", " / ")), table$item2))
+  pair[is.na(pair)] <- "Overall"
+  unit <- ifelse(is.na(table$measurement_unit), "measurement units", table$measurement_unit)
+  scale <- ifelse(dimensional, paste0("Difference (", unit, ")"), table$scale)
+  raw <- table$scale == "raw HSIC"
+  if (any(raw)) {
+    scale[raw] <- paste(scale[raw], table$kernel[raw], table$bandwidth[raw], table$estimator[raw], sep = " / ")
   }
-  # Grouping columns are those that are not part of the core schema and are
-  # not entirely missing for this selection.
-  candidates <- group_cols[vapply(group_cols, function(nm) {
-    !all(is.na(table[[nm]]))
-  }, logical(1))]
-  if (length(candidates) == 1L &&
-        (is.numeric(table[[candidates]]) || is.ordered(table[[candidates]]) ||
-           inherits(table[[candidates]], c("Date", "POSIXt")))) {
-    return(list(values = table[[candidates]], label = candidates, connect = TRUE))
+  detail <- vapply(table$estimand_scope, .mc_estimand_phrase, character(1))
+  detail[table$estimand_scope == "pooled_association" & table$grouping != "ungrouped"] <- "Group-specific association"
+  detail <- paste0(detail, ifelse(scale == "coefficient", "", paste0("\n", scale)))
+  context <- ifelse(is.na(table$dataset), "", paste0(table$dataset, " / "))
+  schedule <- table$scenario %||% rep(NA_character_, nrow(table))
+  missing <- is.na(schedule)
+  if ("schedule" %in% names(table)) schedule[missing] <- table$schedule[missing]
+  comparison <- paste0(pair, ifelse(is.na(schedule), "", paste0(" / ", schedule)))
+
+  statistic <- vapply(table$statistic, .mc_statistic_label, character(1))
+  label <- ifelse(dimensional, paste(table$name, statistic, sep = " / "), table$name)
+  table$.series <- factor(label, levels = unique(label))
+  # Subsetting a data frame retains custom attributes. Use the row's scheme
+  # to find its grouping columns so filtered ICC and agreement rows stay aligned.
+  by_scheme <- lapply(split(tasks, vapply(tasks, `[[`, "", "scheme")), function(scheme) {
+    unique(unlist(lapply(scheme, function(task) names(task$group)), use.names = FALSE))
+  })
+  group_axis <- lapply(seq_len(nrow(table)), function(i) {
+    cols <- by_scheme[[table$grouping[i]]]
+    if (!length(cols)) return(list(value = label[i], stratum = ""))
+    values <- vapply(cols, function(col) .mc_fmt_identifier(table[[col]][i]), character(1))
+    values[is.na(values)] <- "NA"
+    last <- length(cols)
+    strata <- if (last > 1L) paste(paste(cols[-last], values[-last], sep = "="), collapse = ", ")
+    list(value = values[last], stratum = if (length(strata)) paste0(" / ", strata) else "")
+  })
+  axis <- vapply(group_axis, `[[`, "", "value")
+  stratum <- vapply(group_axis, `[[`, "", "stratum")
+  table$.axis <- factor(axis, levels = unique(axis))
+  scheme <- ifelse(table$grouping == "ungrouped", "Overall", table$grouping)
+  table$.facet <- paste0(context, scheme, stratum, "\n", detail, "\n", comparison)
+  x_labels <- unique(vapply(by_scheme, function(cols) if (length(cols)) utils::tail(cols, 1L) else "", ""))
+  x_label <- if (length(x_labels) == 1L && nzchar(x_labels)) x_labels
+  table$.facet <- factor(table$.facet, levels = unique(table$.facet))
+  dodge <- ggplot2::position_dodge(width = 0.6, preserve = "single")
+  # Keep the same dodge slots for points and intervals when an interval is missing.
+  levels <- sort(unique(table$conf_level[is.finite(table$conf_level)]))
+  intervals <- if (length(levels)) {
+    paste0("Pointwise intervals (", paste(vapply(levels, .mc_fmt_conf_level, ""), collapse = ", "),
+           "). Overlap does not test differences between estimates.")
   }
-  if (length(candidates)) {
-    labels <- do.call(paste, c(table[candidates], list(sep = ", ")))
-  } else {
-    labels <- table$grouping
-  }
-  list(values = labels, label = if (length(candidates)) paste(candidates, collapse = ", ") else "grouping", connect = FALSE)
+  ggplot2::ggplot(table, ggplot2::aes(x = .axis, y = estimate, colour = .series)) +
+    ggplot2::geom_errorbar(ggplot2::aes(ymin = lwr, ymax = upr),
+                          width = 0.18, position = dodge, na.rm = TRUE) +
+    ggplot2::geom_point(position = dodge, na.rm = TRUE) +
+    ggplot2::facet_wrap(ggplot2::vars(.facet), scales = "free") +
+    ggplot2::labs(
+      x = x_label, y = "Estimate", colour = NULL,
+      caption = paste(c(
+        intervals,
+        if (failed) sprintf("%d failed task(s). See the diagnostic summary.", failed)
+      ), collapse = " ")
+    ) +
+    ggplot2::theme_bw() +
+    ggplot2::theme(legend.position = "bottom", axis.text.x = ggplot2::element_text(angle = 35, hjust = 1))
 }

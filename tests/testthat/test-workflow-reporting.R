@@ -118,6 +118,9 @@ test_that("ICC summary shows the requested coefficient and keeps the ANOVA table
   full <- tidy(fits)
   expect_true(sum(full$selected) == 1L)
   expect_gt(nrow(full), 1L)
+  expect_identical(full$unit[full$statistic == "ICC3k"], "average")
+  expect_identical(full$type[full$statistic == "ICC2"], "agreement")
+  expect_equal(full$n_raters[full$selected], 3)
   selected <- fits$icc$coefficients[fits$icc$coefficients$coefficient == "ICC3", ]
   expect_identical(estimate(fits)$icc, c(ICC3 = selected$estimate))
   expect_identical(ci(fits)$icc$lwr, c(ICC3 = selected$lwr))
@@ -360,4 +363,109 @@ test_that("an empty thresholded edge workflow reports zero estimates", {
     expect_equal(nrow(tidy(fits)), 0L)
     expect_type(tidy(fits)$estimate, "double")
   }
+})
+
+test_that("estimate-level counts describe the estimator's sample and task layout", {
+  dat <- data.frame(a = c(1:7, NA), b = c(2, 4, 3, 5, 7, 6, NA, 9),
+                    c = c(NA, NA, 3, 8, 1, 4, 5, 9))
+  fits <- fit_methods(dat, methods = list(
+    pairwise = method_spec("pearson", na_method = "pairwise", ci = TRUE),
+    complete = method_spec("pearson", na_method = "complete", ci = TRUE)
+  ))
+  pairs <- tidy(fits, name = "pairwise")
+  expect_equal(pairs$n_complete, c(6, 5, 5))
+  expect_equal(pairs$n_obs, pairs$n_complete)
+  expect_true(all(pairs$n_input == 8 & pairs$n_prepared == 8))
+  expect_true(all(pairs$sample_scope == "pairwise" & pairs$ci_method == "fisher_z"))
+  complete <- tidy(fits, name = "complete")
+  expect_true(all(complete$n_complete == 4 & complete$sample_scope == "complete-case"))
+  diagnostic <- summary(fits, type = "diagnostics")
+  expect_equal(diagnostic$n_complete, c(NA, 4))
+  expect_equal(diagnostic$n_complete_min, c(5, NA))
+  expect_equal(diagnostic$n_complete_max, c(6, NA))
+})
+
+test_that("repeated Bland-Altman counts matched pairs, not prepared long rows", {
+  wide <- reporting_panel()
+  wide$subject <- factor(wide$subject)
+  wide$manual[2] <- NA_real_
+  attr(wide$uav, "units") <- attr(wide$manual, "units") <- "cm"
+  fit <- fit_methods(wide, vars = c("uav", "manual"), methods = "ba_rm",
+                     design = list(subject = "subject", time = "time"))
+  rows <- tidy(fit)
+  expect_equal(rows$n_input, rep(12, 3))
+  expect_equal(rows$n_prepared, rep(23, 3))
+  expect_equal(rows$n_obs, rep(11, 3))
+  expect_equal(rows$n_subjects, rep(4, 3))
+  expect_identical(unique(rows$prepared_layout), "long")
+  expect_identical(unique(rows$measurement_unit), "cm")
+  expect_identical(unique(rows$sample_scope), "matched observations")
+  expect_equal(rows$lwr[rows$statistic == "loa_lower"], unname(ci(fit$ba_rm)$loa_low["lwr"]))
+})
+
+test_that("comparative profiles keep scales and ordered pairs apart", {
+  x <- reporting_panel()
+  specs <- list(
+    r = method_spec("pearson", ci = TRUE),
+    xi = method_spec("xi"),
+    raw = method_spec("hsic", normalise = FALSE),
+    norm = method_spec("hsic", normalise = TRUE),
+    ccc = method_spec("ccc")
+  )
+  fits <- fit_methods(x, vars = c("uav", "manual"), methods = specs, group_by = "time")
+  p <- plot(fits, name = names(specs), grouping = "time", type = "estimates")
+  expect_s3_class(p, "ggplot")
+  expect_setequal(p$data$name, names(specs))
+  expect_setequal(p$data$scale, c("coefficient", "Chatterjee's xi", "raw HSIC", "normalised HSIC"))
+  xi <- subset(p$data, name == "xi")
+  expect_setequal(unique(xi$item1), c("manual", "uav"))
+  expect_true(all(xi$directional))
+  expect_no_error(ggplot2::ggplot_build(p))
+})
+
+test_that("diagnostics distinguish undefined, empty thresholded and failed tasks", {
+  dat <- reporting_panel()
+  dat$constant <- 1
+  fits <- fit_methods(dat, vars = c("uav", "manual"), design = list(subject = "subject"),
+    on_error = "continue", methods = list(
+      defined = method_spec("pearson"),
+      undefined = method_spec("pearson", vars = c("manual", "constant")),
+      empty = method_spec("pearson", output = "edge_list", threshold = 1),
+      failed = method_spec("rmcorr", group_by = "subject")
+    ))
+  dg <- summary(fits, type = "diagnostics")
+  expect_identical(dg$status[2:3], c("success", "success"))
+  expect_match(dg$diagnostic[2], "undefined estimate")
+  expect_match(dg$diagnostic[3], "empty thresholded result")
+  expect_true(all(dg$status[dg$name == "failed"] == "failed"))
+  expect_warning(p <- plot(fits, type = "estimates"), "failed task")
+  expect_match(p$labels$caption, "failed task")
+})
+
+test_that("workflow edge reporting uses only stored entries", {
+  wide <- matrix(seq_len(120), 20, 6)
+  fits <- fit_methods(wide, methods = method_spec("pearson", output = "edge_list"))
+  local_mocked_bindings(.mc_corr_as_dense_matrix = function(...) stop("dense conversion"))
+  expect_equal(nrow(tidy(fits)), choose(6, 2))
+  expect_equal(summary(fits, type = "diagnostics")$n_estimated, choose(6, 2))
+})
+
+test_that("repeated agreement projects CCC and differences by statistic and schedule", {
+  set.seed(425)
+  z <- expand.grid(plot = factor(seq_len(25)), time = 1:3)
+  latent <- rnorm(25)[z$plot] + z$time
+  z$a <- latent + rnorm(nrow(z), sd = 0.4)
+  z$b <- latent + 0.3 + rnorm(nrow(z), sd = 0.4)
+  attr(z$a, "units") <- attr(z$b, "units") <- "cm"
+  fits <- fit_methods(z, vars = c("a", "b"), design = list(subject = "plot", time = "time"),
+    methods = method_spec("agreement_rm_avg", schedule = c("available", "matched")))
+  rows <- tidy(fits)
+  coefficients <- rows[rows$statistic == "ccc", ]
+  expect_true(all(coefficients$domain == "concordance" & coefficients$scale == "coefficient"))
+  expect_setequal(coefficients$schedule, c("available", "matched"))
+  agreement <- plot(fits, type = "agreement")
+  expect_true(all(agreement$data$item1 == "b" & agreement$data$item2 == "a"))
+  expect_true(all(agreement$data$measurement_unit == "cm"))
+  expect_equal(nlevels(agreement$data$.facet), 2L)
+  expect_equal(nlevels(plot(fits, type = "estimates")$data$.facet), 4L)
 })

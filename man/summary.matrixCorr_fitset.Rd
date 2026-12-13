@@ -40,10 +40,11 @@ data frame with one row per selected task.
 The default summary reports estimates and, where the estimator returned
 them, confidence intervals. \code{type = "design"} reports how each
 specification was resolved. \code{type = "diagnostics"} reports task status,
-warnings, errors and, for successful ICC tasks, the numbers of finite
-estimates and requested estimands. Pairwise counts exclude the diagonal.
-A completed ICC task with zero finite estimates has no estimable coefficient
-under the requested configuration.
+warnings, errors, analytical sample and availability of estimates and
+intervals. The diagnostic table gives one row per task. A count that varies
+across its estimates is given as a range. Unknown counts are missing.
+An undefined coefficient in a completed task is recorded separately from a
+failed task. Pairwise counts exclude the diagonal.
 A correlation with more than 2000 pairs is described
 by its dimensions. It is not expanded into a pair table.
 }

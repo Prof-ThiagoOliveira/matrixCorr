@@ -373,7 +373,7 @@ test_that("estimate and ci preserve native extractions", {
   expect_s3_class(estimate(fits)$agreement, "data.frame")
 })
 
-test_that("plot dispatches to the native fit and can draw dimensionless estimates", {
+test_that("plot dispatches to native fits and draws comparative estimates", {
   dat <- panel_measurements()
   fits <- fit_methods(
     dat,
@@ -385,7 +385,10 @@ test_that("plot dispatches to the native fit and can draw dimensionless estimate
   )
   expect_s3_class(plot(fits, name = "agreement"), "ggplot")
   expect_s3_class(plot(fits, name = "association", type = "estimates"), "ggplot")
-  expect_error(plot(fits, name = "agreement", type = "estimates"), "dimensionless")
+  comparison <- plot(fits, name = c("association", "agreement"), type = "estimates")
+  expect_setequal(comparison$data$scale, c("coefficient", "measurement difference"))
+  agreement <- plot(fits, type = "agreement")
+  expect_setequal(agreement$data$statistic, c("bias", "loa_lower", "loa_upper"))
 })
 
 test_that("subsetting keeps metadata and replacement is rejected", {

@@ -121,26 +121,19 @@ fits <- fit_methods(
 summary(fits)
 ```
 
-Use `tidy()` to extract a data frame with consistent column names and full
-numeric precision. For example, the estimates and confidence intervals can
-be passed directly to a plotting function without estimator-specific extraction:
+Use the diagnostic summary to inspect the analytical sample. Comparative
+plots keep association and concordance in distinct panels.
 
-```{r unified-workflow-plot, fig.width=6, fig.height=4.5}
+```{r unified-workflow-plot, fig.width=7, fig.height=4.5}
 results <- tidy(fits)
-
-ggplot2::ggplot(results, ggplot2::aes(estimate, name, colour = name)) +
-  ggplot2::geom_vline(xintercept = 0, linetype = 2, colour = "grey60") +
-  ggplot2::geom_errorbar(ggplot2::aes(xmin = lwr, xmax = upr), width = 0.15) +
-  ggplot2::geom_point(size = 3) +
-  ggplot2::labs(x = "Estimate (95% CI)", y = NULL) +
-  ggplot2::theme_minimal() +
-  ggplot2::theme(legend.position = "none")
+summary(fits, type = "diagnostics")
+plot(fits, type = "estimates")
 ```
 
-The same tabular interface supports filtering, combining and reporting results
-across estimators, datasets and grouping schemes. Pearson correlation and CCC
-measure different statistical quantities; their intervals are not a formal test
-of the difference between them.
+The [unified workflow vignette](vignettes/v07-unified-statistical-workflows.Rmd)
+applies one protocol to two years of UAV and hand measurements of maize
+height. It combines within-plot and visit-specific association,
+concordance, reliability, and limits of agreement.
 
 ### 4. Agreement with repeated measures
 

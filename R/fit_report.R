@@ -400,10 +400,11 @@ print.matrixCorr_fitset <- function(x, ...) {
 #' The default summary reports estimates and, where the estimator returned
 #' them, confidence intervals. `type = "design"` reports how each
 #' specification was resolved. `type = "diagnostics"` reports task status,
-#' warnings, errors and, for successful ICC tasks, the numbers of finite
-#' estimates and requested estimands. Pairwise counts exclude the diagonal.
-#' A completed ICC task with zero finite estimates has no estimable coefficient
-#' under the requested configuration.
+#' warnings, errors, analytical sample and availability of estimates and
+#' intervals. The diagnostic table gives one row per task. A count that varies
+#' across its estimates is given as a range. Unknown counts are missing.
+#' An undefined coefficient in a completed task is recorded separately from a
+#' failed task. Pairwise counts exclude the diagonal.
 #' A correlation with more than 2000 pairs is described
 #' by its dimensions. It is not expanded into a pair table.
 #'
@@ -447,7 +448,7 @@ summary.matrixCorr_fitset <- function(object,
     return(.mc_design_summary(object, tasks))
   }
   if (identical(type, "diagnostics")) {
-    out <- .mc_diagnostic_frame(tasks)
+    out <- .mc_diagnostic_frame(tasks, object)
     return(structure(out, class = c("summary.matrixCorr_fitset", "data.frame")))
   }
   .mc_results_summary(object, tasks, digits = digits)
@@ -484,7 +485,7 @@ summary.matrixCorr_fitset <- function(object,
   structure(
     out,
     class = c("summary.matrixCorr_fitset", "data.frame"),
-    diagnostics = .mc_diagnostic_frame(tasks),
+    diagnostics = .mc_diagnostic_frame(tasks, object),
     summary_type = "design"
   )
 }
@@ -1043,6 +1044,21 @@ print.summary.matrixCorr_fitset <- function(x, ..., digits = NULL) {
 #' `dplyr` and `data.table` can still select any stored column.
 #' A result with more than 2000 pairs is not expanded.
 #'
+#' `n_input` and `n_prepared` count rows before and after workflow alignment.
+#' See `prepared_layout` for the representation. `n_complete` and `n_obs`
+#' report native complete cases and observations used, and can vary by estimate.
+#' A native observation may be a wide row, a matched difference, or a long
+#' measurement. `n_subjects` counts native observational units when available.
+#' Other sample fields include `n_raters`, `na_method`, and `sample_scope`.
+#' Missing metadata are represented by `NA`.
+#'
+#' `scale` distinguishes coefficients, dependence statistics and physical
+#' differences. Difference rows report the minuend as `item1`; `lwr` and
+#' `upr` are the confidence bounds for that row's statistic. A common
+#' character `units` attribute on the measurement columns is displayed when
+#' available. ICC rows retain the model, type and unit. Overall ICC includes
+#' the other native coefficients, with the requested row marked by `selected`.
+#'
 #' @param x A `matrixCorr_fitset`.
 #' @param name,estimator,domain,dataset,grouping Selectors, as in
 #'   [summary.matrixCorr_fitset()].
@@ -1076,6 +1092,11 @@ tidy.matrixCorr_fitset <- function(x,
     dataset = dataset,
     grouping = grouping
   )
+  .mc_tidy_selection_table(x, tasks, max_rows)
+}
+
+.mc_tidy_selection_table <- function(x, tasks, max_rows = NULL) {
+  if (!length(tasks)) abort_bad_arg("type", message = "no agreement tasks match this selection.")
   pieces <- lapply(tasks, function(task) {
     if (!identical(task$status, "success")) {
       return(NULL)

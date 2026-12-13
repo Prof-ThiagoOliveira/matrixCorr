@@ -201,6 +201,7 @@ ccc_rm_ustat <- function(data,
   }
 
   cccr_est <- matrix(1, L, L, dimnames = list(method_levels, method_levels))
+  n_obs <- n_subjects <- matrix(NA_integer_, L, L, dimnames = dimnames(cccr_est))
   cccr_lwr <- matrix(NA_real_, L, L, dimnames = list(method_levels, method_levels))
   cccr_upr <- matrix(NA_real_, L, L, dimnames = list(method_levels, method_levels))
 
@@ -291,6 +292,8 @@ ccc_rm_ustat <- function(data,
                          Dmat, delta,
                          conf_level)
 
+      n_obs[i, j] <- n_obs[j, i] <- length(pair_rows)
+      n_subjects[i, j] <- n_subjects[j, i] <- ns
       cccr_est[i, j] <- cccr_est[j, i] <- res$CCC
       cccr_lwr[i, j] <- cccr_lwr[j, i] <- res$LL_CI
       cccr_upr[i, j] <- cccr_upr[j, i] <- res$UL_CI
@@ -310,6 +313,8 @@ ccc_rm_ustat <- function(data,
     "Repeated-measures CCC (pairwise matrix)"
   }
   attr(result, "package") <- "matrixCorr"
+  attr(result, "n_obs") <- n_obs
+  attr(result, "n_subjects") <- n_subjects
   if (ci) attr(result, "conf.level") <- conf_level
 
   return(result)
@@ -2165,6 +2170,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   n_subjects_mat <- matrix(NA_integer_, Lm, Lm, dimnames = list(method_levels, method_levels))
 
   vc_subject        <- matrix(NA_real_, Lm, Lm, dimnames = list(method_levels, method_levels))
+  ci_methods        <- matrix(NA_character_, Lm, Lm, dimnames = dimnames(vc_subject))
   vc_subject_method <- matrix(NA_real_, Lm, Lm, dimnames = list(method_levels, method_levels))
   vc_subject_time   <- matrix(NA_real_, Lm, Lm, dimnames = list(method_levels, method_levels))
   vc_error          <- matrix(NA_real_, Lm, Lm, dimnames = list(method_levels, method_levels))
@@ -2460,6 +2466,11 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         vc_extra[i, j] <- list(extra_vec)
         vc_extra[j, i] <- list(extra_vec)
 
+        ci_label <- ans[["ci_mode_label_used"]] %||% ans[["ci_method"]]
+        if (length(ci_label) == 1L) {
+          ci_methods[i, j] <- ci_methods[j, i] <- switch(ci_label,
+            raw = "wald-raw", logit = "wald-logit", ci_label)
+        }
         vc_SB[i, j]             <- vc_SB[j, i]             <- num_or_na(ans[["SB"]])
         vc_se_metric[i, j]      <- vc_se_metric[j, i]      <- num_or_na(ans[[se_key]])
 
@@ -2528,6 +2539,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     attr(out, "description") <- out_description
     attr(out, "package")     <- "matrixCorr"
     attr(out, "conf.level")  <- conf_level
+    attr(out, "ci.method")   <- ci_methods
     attr(out, "residual_model") <- residual_model_eff
     if (identical(residual_model_eff, "ar1")) attr(out, "ar_rho") <- rho_mat
     if (estimate_ar1) attr(out, "ar1_profile") <- ar1_profiles

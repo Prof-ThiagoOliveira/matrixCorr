@@ -169,29 +169,36 @@ summary(fits)
 #> CCC        reference   method      -0.1085   -0.3953   0.1975
 ```
 
-Use `tidy()` to extract a data frame with consistent column names and
-full numeric precision. For example, the estimates and confidence
-intervals can be passed directly to a plotting function without
-estimator-specific extraction:
+Use the diagnostic summary to inspect the analytical sample. Comparative
+plots keep association and concordance in distinct panels.
 
 ``` r
 results <- tidy(fits)
-
-ggplot2::ggplot(results, ggplot2::aes(estimate, name, colour = name)) +
-  ggplot2::geom_vline(xintercept = 0, linetype = 2, colour = "grey60") +
-  ggplot2::geom_errorbar(ggplot2::aes(xmin = lwr, xmax = upr), width = 0.15) +
-  ggplot2::geom_point(size = 3) +
-  ggplot2::labs(x = "Estimate (95% CI)", y = NULL) +
-  ggplot2::theme_minimal() +
-  ggplot2::theme(legend.position = "none")
+summary(fits, type = "diagnostics")
+#> Workflow diagnostics
+#>
+#>      name estimator  grouping group  status n_warnings n_input n_prepared
+#>   pearson   pearson ungrouped   all success          0      40         40
+#>  spearman  spearman ungrouped   all success          0      40         40
+#>       ccc       ccc ungrouped   all success          0      40         40
+#>                                        call n_complete prepared_layout
+#>  pearson_corr(data[, c(reference, method)])         40            wide
+#>  spearman_rho(data[, c(reference, method)])         40            wide
+#>           ccc(data[, c(reference, method)])         40            wide
+#>  na_method  sample_scope n_estimated n_estimands n_ci n_obs
+#>      error complete-case           1           1    1    40
+#>      error complete-case           1           1    1    40
+#>      error complete-case           1           1    1    40
+plot(fits, type = "estimates")
 ```
 
 <img src="man/figures/README-unified-workflow-plot-1.png" alt="" width="100%" />
 
-The same tabular interface supports filtering, combining and reporting
-results across estimators, datasets and grouping schemes. Pearson
-correlation and CCC measure different statistical quantities; their
-intervals are not a formal test of the difference between them.
+The [unified workflow
+vignette](vignettes/v07-unified-statistical-workflows.Rmd) applies one
+protocol to two years of UAV and hand measurements of maize height. It
+combines within-plot and visit-specific association, concordance,
+reliability, and limits of agreement.
 
 ### 4. Agreement with repeated measures
 

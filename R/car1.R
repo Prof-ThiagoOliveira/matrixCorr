@@ -319,7 +319,8 @@
   lwr <- endpoints - z * se
   upr <- endpoints + z * se
   list(residual_model = "car1", fit = list(
-    n_pairs = length(first), pairs_mean = pair_mean, pairs_diff = differences,
+    n_pairs = length(first), n_subjects = length(unique(subject[first])),
+    pairs_mean = pair_mean, pairs_diff = differences,
     bias_mu0 = bias, beta_slope = if (include_slope) fit$beta[2L] / mean_scale else NA_real_,
     sd_loa = sd, loa_lower = endpoints[1L], loa_upper = endpoints[3L],
     bias_lwr = lwr[2L], bias_upr = upr[2L], loa_lower_lwr = lwr[1L],

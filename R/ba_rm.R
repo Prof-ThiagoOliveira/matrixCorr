@@ -724,6 +724,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   hi_ci_low    <- .make_named_matrix_ba(methods)
   hi_ci_high   <- .make_named_matrix_ba(methods)
   slope_mat    <- if (isTRUE(include_slope)) .make_named_matrix_ba(methods) else NULL
+  n_subjects   <- .make_named_matrix_ba(methods)
   vc_subject   <- .make_named_matrix_ba(methods)
   vc_resid     <- .make_named_matrix_ba(methods)
   ar1_rho_mat   <- if (isTRUE(use_ar1)) .make_named_matrix_ba(methods) else NULL
@@ -821,6 +822,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     fit <- fit_info$fit
     n_pair <- as.integer(fit$n_pairs)
     n_mat[j,k] <- n_mat[k,j] <- n_pair
+    if (!is.null(fit$n_subjects)) n_subjects[j,k] <- n_subjects[k,j] <- fit$n_subjects
     if (n_pair < 2L) {
       bias[j,k]      <- bias[k,j]      <- NA_real_
       sd_loa[j,k]    <- sd_loa[k,j]    <- NA_real_
@@ -905,6 +907,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     loa_upper = loa_upper,
     width = width,
     n = n_mat,
+    n_subjects = n_subjects,
     mean_ci_low = mean_ci_low,
     mean_ci_high = mean_ci_high,
     loa_lower_ci_low = lo_ci_low,
@@ -1067,6 +1070,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     means         = means,
     diffs         = diffs,
     n_obs         = n_pairs,
+    n_subjects    = fit$n_subjects %||% NA_integer_,
     based.on      = n_pairs,
     lower.limit   = loa_lower,
     mean.diffs    = md,

@@ -152,6 +152,9 @@ test_that("specialised agreement keeps its native estimands and intervals", {
     expect_equal(estimate(fit), estimate(ref), tolerance = 1e-10)
     expect_equal(ci(fits, name = method), ci(ref), tolerance = 1e-10)
     tbl <- tidy(fits)
+    if (method == "agreement_rm_visit") {
+      expect_equal(tbl$visit_schedule[[1L]], ref$visits[c("visit", "weight", "n_pairs")])
+    }
     expect_equal(unname(tbl$estimate), unname(unlist(tidy(ref)[c("estimate", "bias",
                                                                 "lower_limit", "upper_limit")])))
     native_ci <- ci(ref)$intervals

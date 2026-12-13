@@ -437,6 +437,10 @@
       diag = output_cfg$diag
     )
   }
+  attr(out, "na_method") <- na_cfg$na_method
+  if (!identical(na_cfg$na_method, "pairwise")) {
+    attr(out, "n_complete") <- nrow(input$data)
+  }
   out
 }
 
