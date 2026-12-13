@@ -165,13 +165,13 @@ for \code{ba_rm()}, following the direction fitted by those estimators.
 \subsection{Preparation}{
 
 Within one call, group membership indices are built once for each dataset
-and grouping specification. An ungrouped task uses the original data object
-rather than a copy of every row. Measurement columns selected for the same
-group are materialised once and reused by later estimators in that call.
-Each estimator still applies its own validation, missing-data rule, and
-numerical method. Set \code{options(matrixCorr.share_preparation = FALSE)} to
-materialise each task's measurement selection independently. The fitted objects do not retain the
-temporary data.
+and grouping specification. Compatible tasks can reuse a group slice and
+ordered measurement columns within a bounded cache. Ordinary Pearson,
+Spearman and Lin CCC point estimates can share input validation. Each
+estimator applies its own missing-data rule and numerical method.
+Set \code{options(matrixCorr.share_preparation = FALSE)} to use independent
+preparation for each task. Temporary preparation data are released before
+the fitset is returned.
 
 The workflow aligns wide and long measurements when the design identifies
 observations. The caller prepares scientific transformations, unrestricted

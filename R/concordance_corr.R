@@ -186,23 +186,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     numeric_data <- cc$data
     diagnostics_extra <- cc$diagnostics
   }
-  # A common scale preserves the mean difference and both variance terms.
-  limits <- range(numeric_data, 0, na.rm = TRUE)
-  if (any(!is.finite(limits))) {
-    limits <- range(numeric_data, 0, finite = TRUE)
-  }
-  magnitude <- max(abs(limits))
-  mat <- numeric_data
-  if (is.finite(magnitude) && magnitude > 0 &&
-      (magnitude < 1e-70 || magnitude > 1e70)) {
-    column_max <- vapply(seq_len(ncol(mat)), function(j) {
-      max(abs(range(mat[, j], 0, finite = TRUE)))
-    }, numeric(1))
-    # Leave mixed scales alone if a common divisor would erase smaller pairs.
-    if (all(column_max == 0 | column_max / magnitude >= 1e-60)) {
-      mat <- mat / magnitude
-    }
-  }
+  mat <- .mc_ccc_scale_input(numeric_data)
   colnames_data <- colnames(numeric_data)
   dn <- .mc_square_dimnames(colnames_data)
   if (!is.null(diagnostics_extra)) {
@@ -377,16 +361,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
       ))
     }
   } else {
-    est <- ccc_cpp(mat)
-    est <- .mc_set_matrix_dimnames(est, colnames_data)
-    ccc_lin <- .mc_new_corr_matrix(
-      mat = est,
-      estimator_class = "ccc",
-      method = "Lin's concordance",
-      description = "Pairwise Lin's concordance correlation matrix",
-      diagnostics = diag_payload,
-      symmetric = TRUE
-    )
+    ccc_lin <- .mc_ccc_point_result(mat, colnames_data, diag_payload)
     if (!identical(output_cfg$output, "matrix")) {
       ccc_lin <- .mc_finalize_corr_output_fast(
         ccc_lin,
@@ -398,6 +373,38 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
   }
 
   ccc_lin
+}
+
+.mc_ccc_scale_input <- function(numeric_data) {
+  # A common scale preserves the mean difference and both variance terms.
+  limits <- range(numeric_data, 0, na.rm = TRUE)
+  if (any(!is.finite(limits))) {
+    limits <- range(numeric_data, 0, finite = TRUE)
+  }
+  magnitude <- max(abs(limits))
+  mat <- numeric_data
+  if (is.finite(magnitude) && magnitude > 0 &&
+      (magnitude < 1e-70 || magnitude > 1e70)) {
+    column_max <- vapply(seq_len(ncol(mat)), function(j) {
+      max(abs(range(mat[, j], 0, finite = TRUE)))
+    }, numeric(1))
+    # Leave mixed scales alone if a common divisor would erase smaller pairs.
+    if (all(column_max == 0 | column_max / magnitude >= 1e-60)) {
+      mat <- mat / magnitude
+    }
+  }
+  mat
+}
+
+.mc_ccc_point_result <- function(mat, colnames_data, diagnostics) {
+  .mc_new_corr_matrix(
+    mat = .mc_set_matrix_dimnames(ccc_cpp(mat), colnames_data),
+    estimator_class = "ccc",
+    method = "Lin's concordance",
+    description = "Pairwise Lin's concordance correlation matrix",
+    diagnostics = diagnostics,
+    symmetric = TRUE
+  )
 }
 
 .mc_ccc_pairwise <- function(mat, colnames_data = NULL, conf_level = 0.95, ci = FALSE) {

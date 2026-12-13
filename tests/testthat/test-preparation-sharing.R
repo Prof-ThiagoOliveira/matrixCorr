@@ -138,3 +138,26 @@ test_that("private preparation preserves automatic row names in complete-case fi
   expect_identical(private$rmcorr, native)
   expect_identical(shared$rmcorr, native)
 })
+
+test_that("default point matrices share validation without changing native results", {
+  dat <- preparation_measurements()
+  measures <- c("uav", "manual", "sensor")
+  native <- list(pearson = pearson_corr, spearman = spearman_rho, ccc = ccc)
+  validation <- validate_corr_input
+  calls <- 0L
+  local_mocked_bindings(validate_corr_input = function(...) {
+    calls <<- calls + 1L
+    validation(...)
+  })
+  for (multiplier in c(1, 1e-180, 1e180)) {
+    x <- dat[measures] * multiplier
+    x$gender <- dat$gender
+    reference <- lapply(native, function(fit) lapply(split(x[measures], x$gender), fit))
+    calls <- 0L
+    fit <- fit_methods(x, names(native), vars = measures, group_by = "gender")
+    expect_identical(calls, 2L)
+    for (name in names(native)) {
+      expect_identical(unname(lapply(fit[[name]], identity)), unname(reference[[name]]))
+    }
+  }
+})

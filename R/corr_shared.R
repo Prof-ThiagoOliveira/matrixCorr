@@ -339,7 +339,6 @@
   input <- .mc_prepare_corr_input(data, na_cfg = na_cfg, min_n = min_n)
   diagnostics <- NULL
   ci_attr <- NULL
-  psd_spec <- .mc_psd_gram_spec(estimator_class, na_cfg$na_method)
 
   out <- .mc_with_omp_threads(
     n_threads,
@@ -427,6 +426,11 @@
       }
     }
   )
+  .mc_finish_gram_fit(out, estimator_class, na_cfg$na_method, nrow(input$data), output_cfg)
+}
+
+.mc_finish_gram_fit <- function(out, estimator_class, na_method, n_complete, output_cfg) {
+  psd_spec <- .mc_psd_gram_spec(estimator_class, na_method)
   if (!is.null(psd_spec)) {
     out <- .mc_stamp_psd(
       out,
@@ -437,9 +441,9 @@
       diag = output_cfg$diag
     )
   }
-  attr(out, "na_method") <- na_cfg$na_method
-  if (!identical(na_cfg$na_method, "pairwise")) {
-    attr(out, "n_complete") <- nrow(input$data)
+  attr(out, "na_method") <- na_method
+  if (!identical(na_method, "pairwise")) {
+    attr(out, "n_complete") <- n_complete
   }
   out
 }

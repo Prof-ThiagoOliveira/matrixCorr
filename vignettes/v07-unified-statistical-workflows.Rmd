@@ -135,11 +135,16 @@ can further change a sample. Pairwise estimates can have distinct
 reports ranges for counts that vary between estimates. Missing metadata
 remain `NA`.
 
-```{r maize-estimates, fig.width=9, fig.height=8}
+The detailed plot puts estimates on a horizontal axis so dates and
+specification names remain readable. Planting cohorts share an axis within
+each visit comparison. For a wide panel with many measurement pairs the
+same call shows the spread of estimates in each statistical domain.
+
+```{r maize-estimates, fig.width=9, fig.height=10}
 plot(fits, type = "estimates")
 ```
 
-```{r maize-visit-estimates, fig.width=8, fig.height=5}
+```{r maize-visit-estimates, fig.width=9, fig.height=4.5}
 plot(fits, type = "estimates", grouping = "visit")
 ```
 

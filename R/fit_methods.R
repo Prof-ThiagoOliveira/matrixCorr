@@ -125,13 +125,13 @@
 #' ## Preparation
 #'
 #' Within one call, group membership indices are built once for each dataset
-#' and grouping specification. An ungrouped task uses the original data object
-#' rather than a copy of every row. Measurement columns selected for the same
-#' group are materialised once and reused by later estimators in that call.
-#' Each estimator still applies its own validation, missing-data rule, and
-#' numerical method. Set `options(matrixCorr.share_preparation = FALSE)` to
-#' materialise each task's measurement selection independently. The fitted objects do not retain the
-#' temporary data.
+#' and grouping specification. Compatible tasks can reuse a group slice and
+#' ordered measurement columns within a bounded cache. Ordinary Pearson,
+#' Spearman and Lin CCC point estimates can share input validation. Each
+#' estimator applies its own missing-data rule and numerical method.
+#' Set `options(matrixCorr.share_preparation = FALSE)` to use independent
+#' preparation for each task. Temporary preparation data are released before
+#' the fitset is returned.
 #'
 #' The workflow aligns wide and long measurements when the design identifies
 #' observations. The caller prepares scientific transformations, unrestricted
@@ -199,6 +199,7 @@ fit_methods <- function(data,
 
   cache <- new.env(parent = emptyenv())
   cache$next_id <- 0L
+  cache$key_columns <- new.env(parent = emptyenv())
   tasks <- .mc_expand_tasks(
     specs = specs,
     registry = registry,
@@ -215,8 +216,10 @@ fit_methods <- function(data,
   fits <- vector("list", length(specs))
   names(fits) <- names(specs)
   by_spec <- split(seq_along(tasks), vapply(tasks, `[[`, "", "specification"))
-  # split() sorts names. Put them back in specification order.
-  by_spec <- by_spec[names(specs)]
+  if (.mc_share_preparation() && cache$next_id > 1L) {
+    cache$slices <- vector("list", cache$next_id)
+    cache$preparation_budget <- 512 * 1024
+  }
 
   for (nm in names(specs)) {
     idx <- by_spec[[nm]]
@@ -233,12 +236,17 @@ fit_methods <- function(data,
       tasks[[idx[[j]]]] <- outcome$task
       objects[[j]] <- outcome$fit
     }
-    keys <- .mc_task_key_frame(tasks[idx])
-    fits[[nm]] <- .mc_collect_spec(objects, keys, specs[[nm]])
+    if (length(idx) == 1L && !length(tasks[[idx]]$group)) {
+      fits[[nm]] <- objects[[1L]]
+    } else {
+      fits[[nm]] <- .mc_collect_spec(objects, .mc_task_key_frame(tasks[idx], cache$key_columns), specs[[nm]])
+    }
   }
   cache$frame <- NULL
   cache$frame_key <- NULL
   cache$layout_frame <- NULL
+  cache$numeric <- NULL
+  cache$slices <- NULL
 
   .mc_report_warnings(tasks)
 
@@ -408,7 +416,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       )
     )
   }
-  known <- unique(unlist(lapply(.mc_workflow_registry(), .mc_estimator_formals), use.names = FALSE))
+  known <- .mc_estimator_arguments()$all
   unknown <- setdiff(names(defaults), known)
   if (length(unknown)) {
     abort_bad_arg(
@@ -454,6 +462,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     data <- registry$objects[[if (registry$single) "data" else spec$dataset]]
     supplied <- .mc_design_for_dataset(spec, design, data, entry)
     resolved_args <- .mc_merge_defaults(spec$args, defaults, entry)
+    point_matrix <- .mc_default_point_matrix(entry$id, resolved_args$args)
     schemes <- .mc_grouping_schemes(spec$group_by)
     if (is.null(schemes)) {
       schemes <- workflow_schemes
@@ -493,27 +502,26 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
         data = data,
         explicit = measurements$explicit
       )
-      for (group in groups) {
-        tasks[[length(tasks) + 1L]] <- .mc_new_task(
-          specification = nm,
-          entry = entry,
-          dataset = data_name,
-          dataset_key = if (registry$single) "data" else spec$dataset,
-          scheme = scheme,
-          group = group,
-          vars = measurements$vars,
-          response = measurements$response,
-          supplied = supplied,
-          method_design = spec$design,
-          args = resolved_args$args,
-          explicit = names(spec$args),
-          from_defaults = resolved_args$applied,
-          defaults_ignored = resolved_args$ignored,
-          ba_interface = interface,
-          whole = isTRUE(measurements$whole),
-          layout = layout
-        )
-      }
+      template <- .mc_new_task(
+        specification = nm,
+        entry = entry,
+        dataset = data_name,
+        dataset_key = if (registry$single) "data" else spec$dataset,
+        scheme = scheme,
+        vars = measurements$vars,
+        response = measurements$response,
+        supplied = supplied,
+        method_design = spec$design,
+        args = resolved_args$args,
+        explicit = names(spec$args),
+        from_defaults = resolved_args$applied,
+        defaults_ignored = resolved_args$ignored,
+        ba_interface = interface,
+        whole = isTRUE(measurements$whole),
+        layout = layout,
+        point_matrix = point_matrix
+      )
+      tasks <- c(tasks, lapply(groups, .mc_task_group, template = template))
     }
   }
   ids <- vapply(tasks, `[[`, "", "task_id")
@@ -834,6 +842,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     for (i in seq_along(groups)) {
       cache$next_id <- cache$next_id + 1L
       groups[[i]]$id <- cache$next_id
+      values <- groups[[i]]$values
+      if (length(values)) groups[[i]]$token <- .mc_cache_key(vapply(values, .mc_value_token, ""))
     }
     cache[[key]] <- groups
   }
@@ -916,10 +926,10 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 }
 
 #' @noRd
-.mc_new_task <- function(specification, entry, dataset, dataset_key, scheme, group,
+.mc_new_task <- function(specification, entry, dataset, dataset_key, scheme,
                          vars, response, supplied, method_design, args, explicit,
                          from_defaults, defaults_ignored, ba_interface, whole = FALSE,
-                         layout = NULL) {
+                         layout = NULL, point_matrix = FALSE) {
   if (is.null(method_design)) {
     method_design <- list()
   }
@@ -978,16 +988,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   }
 
   forward <- args[setdiff(names(args), names(structural))]
-  group_values <- group$values
-  # Length-prefixed, like the preparation cache. A unit separator inside a
-  # name or a group label must not alias another task, because the task id
-  # also selects the bootstrap seed.
-  task_id <- .mc_cache_key(c(
-    specification, entry$id, scheme,
-    vapply(group_values, .mc_value_token, character(1))
-  ))
   list(
-    task_id = task_id,
+    task_id = .mc_cache_key(c(specification, entry$id, scheme)),
     specification = specification,
     estimator = entry$id,
     fun = entry$fun,
@@ -996,13 +998,14 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     domain = entry$domain,
     estimand = .mc_estimand(entry, forward),
     dimensionless = entry$dimensionless,
+    point_matrix = point_matrix,
     independent_ci = entry$independent_ci,
     dataset = dataset,
     dataset_key = dataset_key,
     scheme = scheme,
-    group = group_values,
-    group_label = group$label,
-    rows = group$rows,
+    group = NULL,
+    group_label = NULL,
+    rows = NULL,
     vars = vars,
     response = response,
     subject = structural$subject,
@@ -1020,9 +1023,21 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     status = "pending",
     warnings = character(),
     error = NA_character_,
-    n_input = length(group$rows),
-    group_id = group$id
+    n_input = NULL,
+    group_id = NULL
   )
+}
+
+# Both parts of the identifier are length-prefixed. The resulting identifier
+# remains stable across specifications and is also used for seeds.
+.mc_task_group <- function(group, template) {
+  if (length(group$values)) template$task_id <- paste0(template$task_id, "\037", group$token)
+  template$group <- group$values
+  template$group_label <- group$label
+  template$rows <- group$rows
+  template$n_input <- length(group$rows)
+  template$group_id <- group$id
+  template
 }
 
 #' @noRd
@@ -1097,61 +1112,76 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' @noRd
 .mc_run_task <- function(task, data, seed, on_error, cache = NULL) {
-  prepared <- tryCatch(
-    .mc_prepare_task(task, data, cache),
-    error = function(e) e
-  )
-  if (inherits(prepared, "error")) {
-    task$status <- "failed"
-    task$error <- conditionMessage(prepared)
-    task$rows <- NULL
-    if (identical(on_error, "stop")) {
-      .mc_task_abort(task, prepared)
+  warnings <- character()
+  fit <- tryCatch({
+    prepared <- .mc_prepare_task(task, data, cache)
+    task <- prepared$task
+    warnings <- prepared$warnings
+    if (!is.null(seed) && is.null(task$args$seed)) {
+      set.seed(.mc_task_seed(seed, task$task_id))
     }
-    return(list(
-      task = task,
-      fit = structure(list(message = conditionMessage(prepared)), class = "matrixCorr_failed_fit")
-    ))
-  }
-  task <- prepared$task
-  if (!is.null(seed) && is.null(task$args$seed)) {
-    set.seed(.mc_task_seed(seed, task$task_id))
-  }
-  box <- new.env(parent = emptyenv())
-  box$warnings <- character()
-  fit <- tryCatch(
     withCallingHandlers(
       prepared$call(),
       warning = function(w) {
-        box$warnings <- c(box$warnings, conditionMessage(w))
+        warnings <<- c(warnings, conditionMessage(w))
         invokeRestart("muffleWarning")
       }
-    ),
-    error = function(e) e
-  )
-  task$warnings <- c(prepared$warnings, box$warnings)
+    )
+  }, error = identity)
+  task$warnings <- warnings
+  task$rows <- NULL
   if (inherits(fit, "error")) {
     task$status <- "failed"
     task$error <- conditionMessage(fit)
-    if (identical(on_error, "stop")) {
-      .mc_task_abort(task, fit)
-    }
-    failed <- structure(
-      list(message = conditionMessage(fit)),
-      class = "matrixCorr_failed_fit"
-    )
-    task$rows <- NULL
-    return(list(task = task, fit = failed))
+    if (identical(on_error, "stop")) .mc_task_abort(task, fit)
+    fit <- structure(list(message = task$error), class = "matrixCorr_failed_fit")
+  } else {
+    task$status <- "success"
   }
-  task$status <- "success"
-  task$rows <- NULL
   list(task = task, fit = fit)
 }
 
 #' Fill automatic variables on the group-specific rows and build the call.
 #' @noRd
 .mc_prepare_task <- function(task, data, cache = NULL) {
-  sliced <- .mc_prepare_layout(task, .mc_slice_rows(data, task$rows), cache)
+  projection <- is.null(task$layout) && length(task$vars) &&
+    task$role %in% c("matrix", "paired") && is.null(task$design_supplied$subject) &&
+    (identical(class(data), "data.frame") || identical(class(data), c("matrix", "array")))
+  slice <- NULL
+  if (is.null(task$layout) && !is.null(cache$slices)) {
+    columns <- if (projection) task$vars else NULL
+    slice <- cache$slices[[task$group_id]]
+    if (!is.null(slice) && !identical(slice$columns, columns)) {
+      slice <- NULL
+    } else if (is.null(slice)) {
+      # Account for the row slice, projection and validation copies. Wide
+      # groups retain the existing one-frame path.
+      width <- if (projection) length(columns) else ncol(data)
+      cost <- 1024 + (128 + 24 * length(task$rows)) * width
+      if (cost <= cache$preparation_budget) {
+        slice <- new.env(parent = emptyenv())
+        slice$columns <- columns
+        if (projection) {
+          slice$data <- if (.mc_rows_cover_all(task$rows, nrow(data))) {
+            .mc_select_cols(data, columns)
+          } else {
+            data[task$rows, columns, drop = FALSE]
+          }
+          slice$frame_key <- .mc_cache_key(c(task$group_id, columns))
+          slice$frame <- slice$data
+        } else {
+          slice$data <- .mc_slice_rows(data, task$rows)
+        }
+        cache$slices[[task$group_id]] <- slice
+        cache$preparation_budget <- cache$preparation_budget - cost
+      }
+    }
+  }
+  sliced <- if (is.null(slice)) {
+    .mc_prepare_layout(task, .mc_slice_rows(data, task$rows), cache)
+  } else {
+    slice$data
+  }
   task$n_prepared <- nrow(sliced)
   if (!task$dimensionless) {
     variables <- task$layout$vars %||% task$vars
@@ -1169,7 +1199,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   }
   warnings <- character()
   vars <- task$vars
-  if (!is.null(vars) && (is.null(task$layout) || task$layout$type == "long to wide")) {
+  if (!is.null(vars) && (is.null(task$layout) || task$layout$type == "long to wide") &&
+      !(projection && !is.null(slice))) {
     .mc_check_columns_exist(sliced, vars, "vars")
   }
 
@@ -1190,14 +1221,13 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     task$method_levels <- levels(droplevels(lev))
   }
   entry_role <- task$role
-  call <- .mc_build_call(task, sliced, entry_role, vars, cache)
+  call <- .mc_build_call(task, sliced, entry_role, vars, slice %||% cache)
   task$call_label <- call$label
   list(task = task, call = call$run, warnings = warnings)
 }
 
 #' @noRd
 .mc_build_call <- function(task, sliced, role, vars, cache = NULL) {
-  fn <- get(task$fun, mode = "function", inherits = TRUE)
   group_id <- task$group_id
   if (!is.null(task$layout)) {
     design <- task$layout$design
@@ -1206,12 +1236,16 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   }
   if (role %in% c("matrix", "ratings", "categorical")) {
     frame <- .mc_shared_frame(cache, group_id, sliced, vars)
-    args <- c(list(data = frame), task$args)
     label <- if (is.null(vars)) {
       paste0(task$fun, "(data)")
     } else {
-      paste0(task$fun, "(data[, c(", paste(sprintf("%s", vars), collapse = ", "), ")])")
+      paste0(task$fun, "(data[, c(", paste(vars, collapse = ", "), ")])")
     }
+    if (task$point_matrix && is.null(task$layout) && length(vars) &&
+        !is.null(cache) && .mc_share_preparation() && prod(dim(frame)) <= 65536L) {
+      return(list(run = function() .mc_fit_point_matrix(frame, task$estimator, cache), label = label))
+    }
+    args <- c(list(data = frame), task$args)
   } else if (role == "paired") {
     if (identical(task$ba_interface, "vectors")) {
       frame <- .mc_shared_frame(cache, group_id, sliced, vars)
@@ -1240,6 +1274,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   } else {
     cli::cli_abort("Unsupported estimator role.", class = "matrixCorr_error")
   }
+  fn <- get(task$fun, mode = "function", inherits = TRUE)
   list(run = function() do.call(fn, args), label = label)
 }
 
@@ -1310,6 +1345,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     return(cache$frame)
   }
   frame <- .mc_select_cols(sliced, vars)
+  cache$numeric <- NULL
   cache$frame_key <- key
   cache$frame <- frame
   frame
@@ -1438,12 +1474,6 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' @noRd
 .mc_collect_spec <- function(objects, keys, spec) {
-  group_cols <- setdiff(names(keys), c("task_id", "grouping", "group", "status"))
-  # One observed group is still a grouped fit. Only a scheme with no grouping
-  # columns is the native object.
-  if (length(objects) == 1L && !length(group_cols)) {
-    return(objects[[1L]])
-  }
   names(objects) <- .mc_fit_names(keys)
   structure(
     objects,
@@ -1464,19 +1494,20 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 }
 
 #' @noRd
-.mc_task_key_frame <- function(tasks) {
-  group_cols <- unique(unlist(lapply(tasks, function(task) names(task$group)), use.names = FALSE))
-  frame <- data.frame(
+.mc_task_key_frame <- function(tasks, cache = NULL) {
+  key <- paste(vapply(tasks, `[[`, 0L, "group_id"), collapse = ",")
+  groups <- if (!is.null(cache)) cache[[key]]
+  if (is.null(groups)) {
+    group_cols <- unique(unlist(lapply(tasks, function(task) names(task$group)), use.names = FALSE))
+    groups <- stats::setNames(lapply(group_cols, function(col) .mc_group_column(tasks, col)), group_cols)
+    if (!is.null(cache)) cache[[key]] <- groups
+  }
+  structure(c(list(
     task_id = vapply(tasks, `[[`, "", "task_id"),
     grouping = vapply(tasks, `[[`, "", "scheme"),
     group = vapply(tasks, `[[`, "", "group_label"),
-    status = vapply(tasks, `[[`, "", "status"),
-    stringsAsFactors = FALSE
-  )
-  for (col in group_cols) {
-    frame[[col]] <- .mc_group_column(tasks, col)
-  }
-  frame
+    status = vapply(tasks, `[[`, "", "status")
+  ), groups), class = "data.frame", row.names = .set_row_names(length(tasks)))
 }
 
 #' @noRd
@@ -1534,6 +1565,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   task$dataset_key <- NULL
   task$structural <- NULL
   task$group_id <- NULL
+  task$point_matrix <- NULL
   task
 }
 
@@ -1712,7 +1744,10 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   if (!identical(task$status, "success")) {
     return(NULL)
   }
-  fit <- .mc_fit_for_task(spec_fit, task)
+  .mc_tidy_task_fit(task, .mc_fit_for_task(spec_fit, task))
+}
+
+.mc_tidy_task_fit <- function(task, fit) {
   if (inherits(fit, "matrixCorr_failed_fit") || is.null(fit)) {
     return(NULL)
   }
@@ -1725,19 +1760,20 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     renamed <- make.unique(c(existing, paste0("native.", names(body)[collisions])))
     names(body)[collisions] <- utils::tail(renamed, sum(collisions))
   }
-  for (nm in names(meta)) {
-    body[[nm]] <- meta[[nm]]
-  }
+  # Both components already contain one value per estimate.
+  records <- unclass(body)
+  records[names(meta)] <- meta
+  body <- structure(records, row.names = attr(body, "row.names", exact = TRUE),
+                    class = "data.frame")
   group_cols <- setdiff(names(meta), c(
     "name", "dataset", "domain", "method", "estimand_scope", "grouping"
   ))
   repeated_ccc <- body$statistic == "ccc" & task$estimator %in% c("agreement_rm_avg", "agreement_rm_visit")
   body$domain[repeated_ccc] <- "concordance"
   body$estimand_scope[repeated_ccc] <- "repeated_concordance"
-  level <- .mc_known_conf_level(fit, task)
   has_ci <- is.finite(body$lwr) & is.finite(body$upr)
-  body$conf_level <- ifelse(has_ci, level, NA_real_)
-  storage.mode(body$conf_level) <- "double"
+  body$conf_level <- rep(NA_real_, nrow(body))
+  if (any(has_ci)) body$conf_level[has_ci] <- .mc_known_conf_level(fit, task)
   lead <- c(
     "name", "dataset", "domain", "method", "estimand_scope", "statistic",
     "grouping", group_cols, "item1", "item2", "estimate", "lwr", "upr",
@@ -1784,19 +1820,15 @@ print.matrixCorr_failed_fit <- function(x, ...) {
 
 #' @noRd
 .mc_tidy_meta <- function(task, n) {
-  frame <- data.frame(
+  frame <- list(
     name = rep(task$specification, n),
     dataset = rep(task$dataset, n),
     domain = rep(task$domain, n),
     method = rep(task$estimator, n),
     estimand_scope = rep(task$estimand, n),
-    grouping = rep(task$scheme, n),
-    stringsAsFactors = FALSE
+    grouping = rep(task$scheme, n)
   )
-  for (nm in names(task$group)) {
-    frame[[nm]] <- rep(task$group[[nm]], n)
-  }
-  frame
+  c(frame, lapply(task$group, rep, times = n))
 }
 
 #' @noRd
@@ -2117,16 +2149,16 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     "n_complete", "n_subjects"
   )
   names_all <- c(intersect(core, names_all), setdiff(names_all, core))
-  out <- lapply(names_all, function(nm) .mc_stack_column(pieces, nm))
+  sizes <- vapply(pieces, nrow, integer(1))
+  records <- lapply(pieces, unclass)
+  out <- lapply(names_all, function(nm) .mc_stack_column(records, nm, sizes))
   names(out) <- names_all
   as.data.frame(out, stringsAsFactors = FALSE, optional = TRUE)
 }
 
 #' @noRd
-.mc_stack_column <- function(pieces, nm) {
-  values <- lapply(pieces, function(piece) {
-    if (nm %in% names(piece)) piece[[nm]] else NULL
-  })
+.mc_stack_column <- function(pieces, nm, sizes) {
+  values <- lapply(pieces, `[[`, nm)
   template <- NULL
   for (value in values) {
     if (!is.null(value)) {
@@ -2135,13 +2167,12 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     }
   }
   if (is.null(template)) {
-    return(rep(NA, sum(vapply(pieces, nrow, integer(1)))))
+    return(rep(NA, sum(sizes)))
   }
-  filled <- lapply(seq_along(pieces), function(i) {
+  filled <- if (!any(vapply(values, is.null, logical(1)))) values else lapply(seq_along(pieces), function(i) {
     value <- values[[i]]
-    n <- nrow(pieces[[i]])
     if (is.null(value)) {
-      return(.mc_rep_na(template, n))
+      return(.mc_rep_na(template, sizes[[i]]))
     }
     value
   })
@@ -2212,7 +2243,10 @@ print.matrixCorr_failed_fit <- function(x, ...) {
 #'
 #' Use a native plot for one selected fit or compare estimates across
 #' specifications and groups. Comparative plots facet by statistical domain,
-#' scale and measurement comparison. Confidence intervals are pointwise.
+#' scale. Comparisons with up to eight measurement pairs show points and
+#' intervals for each pair. Larger selections show the distribution of
+#' estimates across pairs within each specification and group. Confidence
+#' intervals in the detailed view are pointwise.
 #'
 #' @param x A fitted workflow.
 #' @param name,estimator,domain,dataset,grouping Selectors as in
@@ -2265,16 +2299,17 @@ plot.matrixCorr_fitset <- function(x,
       c("ba", "ba_rm", "agreement_rm_avg", "agreement_rm_visit"), tasks)
   }
   table <- .mc_tidy_selection_table(x, tasks)
+  table$.group_columns <- I(attr(table, "group_applicable", exact = TRUE))
   if ("selected" %in% names(table)) table <- table[!table$selected %in% FALSE, , drop = FALSE]
   if (type == "agreement") table <- table[table$scale == "measurement difference", , drop = FALSE]
   failed <- sum(vapply(tasks, function(task) task$status == "failed", logical(1)))
   if (!nrow(table) || !any(is.finite(table$estimate))) {
     abort_bad_arg("type", message = "no defined estimates match this selection. See summary(fits, type = 'diagnostics').")
   }
-  .mc_plot_estimates(table, tasks, failed)
+  .mc_plot_estimates(table, failed)
 }
 
-.mc_plot_estimates <- function(table, tasks, failed) {
+.mc_plot_estimates <- function(table, failed) {
   dimensional <- table$scale == "measurement difference"
   pair <- ifelse(is.na(table$item1), table$panel,
     paste0(table$item1, ifelse(dimensional, " \u2212 ", ifelse(table$directional, " \u2192 ", " / ")), table$item2))
@@ -2282,9 +2317,7 @@ plot.matrixCorr_fitset <- function(x,
   unit <- ifelse(is.na(table$measurement_unit), "measurement units", table$measurement_unit)
   scale <- ifelse(dimensional, paste0("Difference (", unit, ")"), table$scale)
   raw <- table$scale == "raw HSIC"
-  if (any(raw)) {
-    scale[raw] <- paste(scale[raw], table$kernel[raw], table$bandwidth[raw], table$estimator[raw], sep = " / ")
-  }
+  scale[raw] <- paste(scale[raw], table$kernel[raw], table$bandwidth[raw], table$estimator[raw], sep = " / ")
   detail <- vapply(table$estimand_scope, .mc_estimand_phrase, character(1))
   detail[table$estimand_scope == "pooled_association" & table$grouping != "ungrouped"] <- "Group-specific association"
   detail <- paste0(detail, ifelse(scale == "coefficient", "", paste0("\n", scale)))
@@ -2292,52 +2325,82 @@ plot.matrixCorr_fitset <- function(x,
   schedule <- table$scenario %||% rep(NA_character_, nrow(table))
   missing <- is.na(schedule)
   if ("schedule" %in% names(table)) schedule[missing] <- table$schedule[missing]
-  comparison <- paste0(pair, ifelse(is.na(schedule), "", paste0(" / ", schedule)))
 
   statistic <- vapply(table$statistic, .mc_statistic_label, character(1))
   label <- ifelse(dimensional, paste(table$name, statistic, sep = " / "), table$name)
-  table$.series <- factor(label, levels = unique(label))
-  # Subsetting a data frame retains custom attributes. Use the row's scheme
-  # to find its grouping columns so filtered ICC and agreement rows stay aligned.
-  by_scheme <- lapply(split(tasks, vapply(tasks, `[[`, "", "scheme")), function(scheme) {
-    unique(unlist(lapply(scheme, function(task) names(task$group)), use.names = FALSE))
-  })
   group_axis <- lapply(seq_len(nrow(table)), function(i) {
-    cols <- by_scheme[[table$grouping[i]]]
+    cols <- table$.group_columns[[i]]
     if (!length(cols)) return(list(value = label[i], stratum = ""))
     values <- vapply(cols, function(col) .mc_fmt_identifier(table[[col]][i]), character(1))
-    values[is.na(values)] <- "NA"
     last <- length(cols)
-    strata <- if (last > 1L) paste(paste(cols[-last], values[-last], sep = "="), collapse = ", ")
-    list(value = values[last], stratum = if (length(strata)) paste0(" / ", strata) else "")
+    stratum <- if (last > 1L) paste(paste(cols[-last], values[-last], sep = "="), collapse = ", ") else ""
+    list(value = values[last], stratum = stratum)
   })
   axis <- vapply(group_axis, `[[`, "", "value")
   stratum <- vapply(group_axis, `[[`, "", "stratum")
-  table$.axis <- factor(axis, levels = unique(axis))
-  scheme <- ifelse(table$grouping == "ungrouped", "Overall", table$grouping)
-  table$.facet <- paste0(context, scheme, stratum, "\n", detail, "\n", comparison)
-  x_labels <- unique(vapply(by_scheme, function(cols) if (length(cols)) utils::tail(cols, 1L) else "", ""))
-  x_label <- if (length(x_labels) == 1L && nzchar(x_labels)) x_labels
-  table$.facet <- factor(table$.facet, levels = unique(table$.facet))
-  dodge <- ggplot2::position_dodge(width = 0.6, preserve = "single")
-  # Keep the same dodge slots for points and intervals when an interval is missing.
-  levels <- sort(unique(table$conf_level[is.finite(table$conf_level)]))
-  intervals <- if (length(levels)) {
-    paste0("Pointwise intervals (", paste(vapply(levels, .mc_fmt_conf_level, ""), collapse = ", "),
-           "). Overlap does not test differences between estimates.")
+  grouped <- lengths(table$.group_columns) > 0L
+  scheme <- ifelse(grouped, paste0(context, table$grouping, "\n"), context)
+  base_panel <- paste0(scheme, detail, ifelse(is.na(schedule), "", paste0("\n", schedule)))
+  # Keep units and comparison orientation in the detail view. For a wide
+  # selection the points show the spread across pairs on the original scale.
+  pair_count <- vapply(split(pair, base_panel), function(x) length(unique(x)), integer(1))
+  overview <- any(pair_count > 8L)
+  panel <- if (overview) base_panel else paste0(base_panel, "\n", pair)
+  table$.facet <- factor(panel, levels = unique(panel))
+
+  panel_names <- split(table$name, table$.facet)
+  single_method <- lengths(lapply(panel_names, unique))[as.character(table$.facet)] == 1L
+  series <- ifelse(dimensional & single_method, statistic, label)
+  series[nzchar(stratum)] <- ifelse(single_method[nzchar(stratum)], stratum[nzchar(stratum)],
+                                   paste(series[nzchar(stratum)], stratum[nzchar(stratum)], sep = " / "))
+  table$.series <- factor(series, levels = unique(series))
+  table$.axis <- factor(axis, levels = rev(unique(axis)))
+  has_ci <- is.finite(table$lwr) & is.finite(table$upr)
+  levels <- sort(unique(table$conf_level[has_ci & is.finite(table$conf_level)]))
+  intervals <- if (!overview && any(has_ci)) {
+    levels <- if (length(levels)) paste(vapply(levels, .mc_fmt_conf_level, ""), collapse = ", ") else ""
+    paste0("Pointwise confidence intervals", if (nzchar(levels)) paste0(" (", levels, ")"), ".")
   }
-  ggplot2::ggplot(table, ggplot2::aes(x = .axis, y = estimate, colour = .series)) +
-    ggplot2::geom_errorbar(ggplot2::aes(ymin = lwr, ymax = upr),
-                          width = 0.18, position = dodge, na.rm = TRUE) +
-    ggplot2::geom_point(position = dodge, na.rm = TRUE) +
-    ggplot2::facet_wrap(ggplot2::vars(.facet), scales = "free") +
-    ggplot2::labs(
-      x = x_label, y = "Estimate", colour = NULL,
-      caption = paste(c(
-        intervals,
-        if (failed) sprintf("%d failed task(s). See the diagnostic summary.", failed)
-      ), collapse = " ")
-    ) +
-    ggplot2::theme_bw() +
-    ggplot2::theme(legend.position = "bottom", axis.text.x = ggplot2::element_text(angle = 35, hjust = 1))
+  caption <- paste(c(
+    intervals,
+    if (overview) "Each point is one measurement pair. tidy() returns the pair labels and intervals.",
+    if (failed) sprintf("%d failed task(s). See the diagnostic summary.", failed)
+  ), collapse = " ")
+
+  dodge <- ggplot2::position_dodge(width = 0.55, preserve = "single")
+  sections <- nlevels(table$.facet)
+  panel_series <- lengths(lapply(split(series, table$.facet), unique))
+  legend_values <- unique(series[grouped & panel_series[as.character(table$.facet)] > 1L])
+  display_legend <- length(legend_values) > 0L
+  palette <- c("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#70465E")
+  colours <- if (length(legend_values) <= length(palette)) {
+    values <- stats::setNames(rep("#41536A", nlevels(table$.series)), levels(table$.series))
+    values[legend_values] <- palette[seq_along(legend_values)]
+    ggplot2::scale_colour_manual(values = values, breaks = legend_values)
+  } else {
+    ggplot2::scale_colour_viridis_d(end = 0.85, breaks = legend_values)
+  }
+  plot <- ggplot2::ggplot(table, ggplot2::aes(x = .axis, y = estimate, colour = .series))
+  if (!overview && any(has_ci)) {
+    plot <- plot + ggplot2::geom_linerange(
+      ggplot2::aes(ymin = lwr, ymax = upr), position = dodge,
+      linewidth = 0.65, na.rm = TRUE, show.legend = FALSE
+    )
+  }
+  plot +
+    ggplot2::geom_point(position = dodge, size = if (overview) 1.4 else 2.3,
+      alpha = if (overview) 0.45 else 1, na.rm = TRUE, show.legend = display_legend) +
+    ggplot2::facet_wrap(ggplot2::vars(.facet), scales = "free", ncol = min(2L, sections)) +
+    ggplot2::coord_flip() +
+    colours +
+    ggplot2::labs(x = NULL, y = "Estimate", colour = NULL, caption = caption) +
+    ggplot2::theme_minimal(base_size = 11) +
+    ggplot2::theme(
+      legend.position = if (display_legend) "bottom" else "none",
+      panel.grid.minor = ggplot2::element_blank(),
+      panel.grid.major.y = ggplot2::element_line(colour = "grey92"),
+      panel.spacing = grid::unit(1.25, "lines"),
+      strip.text = ggplot2::element_text(face = "bold", hjust = 0, lineheight = 1.1),
+      plot.caption = ggplot2::element_text(hjust = 0, colour = "grey35")
+    )
 }

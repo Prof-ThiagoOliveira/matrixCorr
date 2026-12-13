@@ -1097,11 +1097,21 @@ tidy.matrixCorr_fitset <- function(x,
 
 .mc_tidy_selection_table <- function(x, tasks, max_rows = NULL) {
   if (!length(tasks)) abort_bad_arg("type", message = "no agreement tasks match this selection.")
-  pieces <- lapply(tasks, function(task) {
-    if (!identical(task$status, "success")) {
-      return(NULL)
+  specs <- vapply(tasks, `[[`, "", "specification")
+  positions <- split(seq_along(tasks), specs)
+  ids <- vapply(tasks, `[[`, "", "task_id")
+  native <- vector("list", length(tasks))
+  for (nm in names(positions)) {
+    index <- positions[[nm]]
+    fitted <- x[[nm]]
+    native[index] <- if (inherits(fitted, "matrixCorr_grouped_fit")) {
+      unclass(fitted)[match(ids[index], attr(fitted, "keys")$task_id)]
+    } else {
+      list(fitted)
     }
-    fit <- .mc_fit_for_task(x[[task$specification]], task)
+  }
+  pieces <- Map(function(task, fit) {
+    if (!identical(task$status, "success")) return(NULL)
     if (!is.null(fit) && .mc_is_large_result(fit)) {
       abort_bad_arg(
         "x",
@@ -1112,8 +1122,8 @@ tidy.matrixCorr_fitset <- function(x,
         )
       )
     }
-    .mc_tidy_task(task, x[[task$specification]])
-  })
+    .mc_tidy_task_fit(task, fit)
+  }, tasks, native)
   applicable <- unlist(lapply(seq_along(tasks), function(i) {
     piece <- pieces[[i]]
     if (!is.data.frame(piece) || !nrow(piece)) {

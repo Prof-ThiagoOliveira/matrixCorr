@@ -275,11 +275,24 @@
 }
 
 #' @noRd
-.mc_estimator_formals <- function(entry) {
-  fn <- get(entry$fun, mode = "function", inherits = TRUE)
-  blocked <- if (entry$role == "categorical" || entry$id == "xi") c("...", "y") else "..."
-  setdiff(names(formals(fn)), blocked)
-}
+.mc_estimator_arguments <- local({
+  signatures <- NULL
+  function() {
+    if (is.null(signatures)) {
+      by_estimator <- lapply(.mc_workflow_registry(), function(entry) {
+        blocked <- if (entry$role == "categorical" || entry$id == "xi") c("...", "y") else "..."
+        setdiff(names(formals(get(entry$fun, mode = "function"))), blocked)
+      })
+      signatures <<- list(
+        by_estimator = by_estimator,
+        all = unique(unlist(by_estimator, use.names = FALSE))
+      )
+    }
+    signatures
+  }
+})
+
+.mc_estimator_formals <- function(entry) .mc_estimator_arguments()$by_estimator[[entry$id]]
 
 #' Reject arguments the native function does not declare.
 #'

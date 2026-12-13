@@ -9,7 +9,7 @@
 
 .mc_pair_field <- function(value, rows, fit) {
   if (is.matrix(value)) {
-    if (identical(dim(value), c(1L, 1L))) return(rep(value[1L, 1L], nrow(rows)))
+    if (identical(dim(value), c(1L, 1L))) return(rep(value[1L, 1L], length(rows$estimate)))
     dn <- dimnames(value) %||% .mc_corr_dimnames(fit)
     i <- match(rows$item1, dn[[1L]] %||% as.character(seq_len(nrow(value))))
     j <- match(rows$item2, dn[[2L]] %||% as.character(seq_len(ncol(value))))
@@ -21,7 +21,7 @@
     }
     return(unname(result))
   }
-  if (is.atomic(value) && length(value) == 1L) return(rep(unname(value), nrow(rows)))
+  if (is.atomic(value) && length(value) == 1L) return(rep(unname(value), length(rows$estimate)))
   NULL
 }
 
@@ -56,6 +56,8 @@
 
 .mc_tidy_details <- function(rows, fit, task) {
   n <- nrow(rows)
+  row_names <- attr(rows, "row.names", exact = TRUE)
+  rows <- unclass(rows)
   policy <- .mc_sample_policy(fit, task)
   rows$na_method <- rep(policy$na_method, n)
   rows$sample_scope <- rep(policy$sample_scope, n)
@@ -119,7 +121,7 @@
   rows$panel <- ifelse(is.na(rows$item1) & length(panel) > 0L,
                        paste(panel, collapse = ", "), NA_character_)
   storage.mode(rows$panel) <- "character"
-  rows
+  structure(rows, row.names = row_names, class = "data.frame")
 }
 
 .mc_prepared_layout <- function(task) {
@@ -128,6 +130,8 @@
 }
 
 .mc_workflow_ci_method <- function(fit, task, rows) {
+  available <- is.finite(rows$lwr) & is.finite(rows$upr)
+  if (!any(available)) return(rep(NA_character_, length(available)))
   payload <- .mc_fit_field(fit, "ci")
   method <- .mc_fit_field(fit, "ci.method") %||% .mc_fit_field(fit, "ci_method")
   if (is.null(method) && is.list(payload)) method <- payload$ci.method %||% payload$ci_method
@@ -139,8 +143,8 @@
     ba_rm = "Wald",
     NA_character_
   )
-  out <- .mc_pair_field(method, rows, fit) %||% rep(NA_character_, nrow(rows))
-  out[!(is.finite(rows$lwr) & is.finite(rows$upr))] <- NA_character_
+  out <- .mc_pair_field(method, rows, fit) %||% rep(NA_character_, length(rows$estimate))
+  out[!available] <- NA_character_
   out
 }
 
@@ -164,17 +168,20 @@
     ccc_rm_reml = list(ci_mode = "auto", Dmat_type = "time-avg", vc_select = "auto", slope = "none"),
     list()
   )
-  for (field in setdiff(settings, names(rows))) {
+  diagnostics <- .mc_fit_field(fit, "diagnostics")
+  available <- c(names(attributes(fit)), if (is.list(fit)) names(fit),
+                 names(diagnostics), names(task$args), names(defaults))
+  for (field in setdiff(intersect(settings, available), names(rows))) {
     value <- .mc_fit_field(fit, field) %||% task$args[[field]] %||% defaults[[field]]
     value <- .mc_pair_field(value, rows, fit)
     if (!is.null(value)) rows[[field]] <- value
   }
   if (task$estimator == "icc" && !inherits(fit, "icc_overall")) {
-    rows$selected <- rep(TRUE, nrow(rows))
+    rows$selected <- rep(TRUE, length(rows$estimate))
   }
-  if (task$estimator == "icc_rm_reml") rows$selected <- rep(TRUE, nrow(rows))
+  if (task$estimator == "icc_rm_reml") rows$selected <- rep(TRUE, length(rows$estimate))
   if (length(task$args$Dmat_weights) > 1L) {
-    rows$Dmat_weights <- I(rep(list(task$args$Dmat_weights), nrow(rows)))
+    rows$Dmat_weights <- I(rep(list(task$args$Dmat_weights), length(rows$estimate)))
   }
   rows
 }
@@ -195,7 +202,7 @@
     rows <- .mc_tidy_task(task, spec_fit)
     if ("selected" %in% names(rows)) rows <- rows[!rows$selected %in% FALSE, , drop = FALSE]
     out$n_estimated <- sum(is.finite(rows$estimate))
-    requested <- nrow(rows)
+    requested <- length(rows$estimate)
     if (!stored && inherits(fit, "corr_result") && identical(task$role, "matrix")) {
       mat_dim <- .mc_corr_dim(fit)
       if (length(mat_dim) == 2L && mat_dim[1L] == mat_dim[2L]) {

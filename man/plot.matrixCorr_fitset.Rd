@@ -36,5 +36,8 @@ A comparative ggplot or the result of the native plot method.
 \description{
 Use a native plot for one selected fit or compare estimates across
 specifications and groups. Comparative plots facet by statistical domain,
-scale and measurement comparison. Confidence intervals are pointwise.
+scale. Comparisons with up to eight measurement pairs show points and
+intervals for each pair. Larger selections show the distribution of
+estimates across pairs within each specification and group. Confidence
+intervals in the detailed view are pointwise.
 }
