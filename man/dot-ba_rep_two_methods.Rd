@@ -19,7 +19,8 @@
   tol,
   elapsed = NULL,
   decay = NA_real_,
-  pair_label = NULL
+  pair_label = NULL,
+  duplicates = "error"
 )
 }
 \description{

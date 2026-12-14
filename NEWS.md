@@ -11,6 +11,12 @@
   only to initialise AR(1) estimation, are retained. Analyses previously
   completed under an automatically simplified model may now terminate with
   an error.
+* `ba_rm()` now rejects duplicate `subject`-`time`-`method` rows by default for
+  independent and discrete AR(1) residuals instead of silently retaining the
+  last row. The new `duplicates` argument accepts `"error"` (default),
+  `"last"`, `"first"`, or `"mean"`. Continuous-time CAR(1) requires unique
+  keys. Previously silent last-row selection made estimates depend on row
+  order.
 
 ## Bug fixes
 

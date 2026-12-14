@@ -57,6 +57,14 @@
 #' @param pair_elapsed Optional numeric column of common pair times for
 #'   continuous-time analysis. Use it when the readings have different
 #'   timestamps. Values in this column must agree within each matched pair.
+#' @param duplicates Character. How to handle more than one non-missing value
+#'   for the same `subject`-`time`-`method` key when `ar` is `"none"` or
+#'   `"ar1"`. `"error"` (default) aborts with an informative message because
+#'   selecting a row by position would make the estimate depend on data order.
+#'   `"last"` and `"first"` retain the last or first non-missing value, and
+#'   `"mean"` averages the non-missing values before forming the pair. The
+#'   continuous-time `ar = "car1"` model requires unique keys and accepts only
+#'   `"error"`.
 #' @param use_ar1 Logical. If `TRUE`, request an AR(1) residual structure within
 #'   subject over contiguous integer time blocks.
 #' @param ar1_rho Optional AR(1) parameter. Must satisfy `abs(ar1_rho) < 0.999`
@@ -203,12 +211,12 @@
 #' mean for subject \eqn{i} at time/replicate \eqn{t}. Only complete
 #' subject-time matches contribute to that pairwise fit.
 #'
-#' If multiple rows are present for the same `subject`-`time`-`method`
-#' combination within an analysed pair, the backend keeps the last encountered
-#' value for that combination when forming the pair. The function therefore
-#' implicitly assumes at most one observation per `subject`-`time`-`method`
-#' cell for each analysed contrast. The continuous-time model rejects
-#' duplicate keys.
+#' If multiple non-missing rows are present for the same
+#' `subject`-`time`-`method` combination within an analysed pair, `duplicates`
+#' controls the behaviour. The default, `"error"`, stops with an informative
+#' message. `"last"` and `"first"` retain the last or first non-missing value,
+#' and `"mean"` averages the non-missing values before forming the pair. The
+#' continuous-time model requires unique keys and rejects duplicates.
 #'
 #' The fitted model for each analysed pair is
 #' \deqn{
@@ -511,8 +519,10 @@ ba_rm <- function(data = NULL, response, subject, method, time,
                                   use_ar1 = FALSE, ar1_rho = NA_real_,
                                   max_iter = 200L, tol = 1e-6,
                                   ar = NULL, elapsed = NULL, decay = NA_real_,
-                                  pair_elapsed = NULL) {
+                                  pair_elapsed = NULL,
+                                  duplicates = c("error", "last", "first", "mean")) {
 
+  duplicates <- match.arg(duplicates)
   check_bool(use_ar1, arg = "use_ar1")
   if (is.null(ar)) {
     ar <- if (use_ar1) "ar1" else "none"
@@ -524,6 +534,12 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     use_ar1 <- ar == "ar1"
   }
   car1 <- ar == "car1"
+  if (car1 && !identical(duplicates, "error")) {
+    abort_bad_arg("duplicates", message = paste(
+      "`ar = \"car1\"` requires unique subject-time-method keys;",
+      "use `duplicates = \"error\"`."
+    ))
+  }
   if (car1 && (length(ar1_rho) != 1L || !is.na(ar1_rho))) {
     abort_bad_arg("ar1_rho", message = "applies to discrete AR(1); use decay for car1.")
   }
@@ -610,6 +626,9 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   s <- data_long[[mapping$subject ]]
   m <- data_long[[mapping$method  ]]
   t <- data_long[[mapping$time    ]]
+  duplicate_subject <- s
+  duplicate_method  <- m
+  duplicate_time    <- t
 
   if (!is.numeric(y) || length(y) < 2L) {
     abort_bad_arg("response",
@@ -652,6 +671,9 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   check_bool(include_slope, arg = "include_slope")
   check_bool(use_ar1, arg = "use_ar1")
   check_bool(verbose, arg = "verbose")
+  if (!car1 && identical(duplicates, "error")) {
+    .check_ba_rm_duplicate_keys(y, duplicate_subject, duplicate_method, duplicate_time)
+  }
   prev_threads <- .mc_prepare_omp_threads(
     n_threads
   )
@@ -682,6 +704,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       include_slope = include_slope,
       use_ar1 = use_ar1, ar1_rho = ar1_rho, max_iter = max_iter, tol = tol,
       elapsed = elapsed_values[idx], decay = decay,
+      duplicates = duplicates,
       pair_label = paste("methods", paste(mlev, collapse = " and "))
     )
     attr(res1, "conf.level") <- conf_level
@@ -776,7 +799,8 @@ ba_rm <- function(data = NULL, response, subject, method, time,
         include_slope = include_slope, use_ar1 = use_ar1, ar1_rho = ar1_rho,
         max_iter = max_iter, tol = tol, conf_level = conf_level,
         loa_multiplier = loa_multiplier, pair_label = pair_label,
-        elapsed = elapsed_valid[idx_pair], decay = decay
+        elapsed = elapsed_valid[idx_pair], decay = decay,
+        duplicates = duplicates
       ),
       error = identity
     )
@@ -942,6 +966,21 @@ ba_rm <- function(data = NULL, response, subject, method, time,
 
 
 #' @keywords internal
+.check_ba_rm_duplicate_keys <- function(response, subject, method, time) {
+  keep <- is.finite(response) & !is.na(subject) & !is.na(time) & !is.na(method)
+  if (!any(keep)) return(invisible(NULL))
+  key <- paste(subject[keep], time[keep], as.character(method[keep]), sep = "\r")
+  dup <- which(duplicated(key))
+  if (!length(dup)) return(invisible(NULL))
+  i <- which(keep)[dup[1L]]
+  abort_bad_arg("duplicates", message = paste0(
+    "Duplicate subject-time-method rows are not supported. Subject '",
+    subject[i], "', time '", time[i], "', method '", method[i],
+    "' appears more than once. Aggregate replicates to one value per key, ",
+    "or set `duplicates` to \"last\", \"first\", or \"mean\"."
+  ))
+}
+
 .count_ba_rm_complete_pairs <- function(response, subject, method12, time) {
   ba_rm_complete_pairs_cpp(response, subject, method12, time)
 }
@@ -951,7 +990,8 @@ ba_rm <- function(data = NULL, response, subject, method, time,
                                   n_threads,
                                   include_slope, use_ar1, ar1_rho,
                                   max_iter, tol, conf_level, loa_multiplier,
-                                  pair_label = NULL, elapsed = NULL, decay = NA_real_) {
+                                  pair_label = NULL, elapsed = NULL, decay = NA_real_,
+                                  duplicates = "error") {
   if (!is.null(elapsed)) {
     return(.mc_car1_ba(response, subject, method12, time, elapsed, decay,
                        include_slope, max_iter, tol, conf_level, loa_multiplier,
@@ -964,7 +1004,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       use_ar1 = use_ar1_fit, ar1_rho = ar1_rho_fit,
       max_iter = max_iter, tol = tol, conf_level = conf_level,
       loa_multiplier_arg = loa_multiplier,
-      n_threads = n_threads
+      n_threads = n_threads, duplicates = duplicates
     )
   }
 
@@ -1017,7 +1057,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
 .ba_rep_two_methods <- function(response, subject, method12, time,
                                 loa_multiplier, conf_level, n_threads, include_slope,
                                 use_ar1, ar1_rho, max_iter, tol, elapsed = NULL, decay = NA_real_,
-                                pair_label = NULL) {
+                                pair_label = NULL, duplicates = "error") {
   fit_info <- tryCatch(
     .fit_ba_rm_pair_model(
       response = response, subject = subject, method12 = method12, time = time,
@@ -1025,7 +1065,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       include_slope = include_slope, use_ar1 = use_ar1, ar1_rho = ar1_rho,
       max_iter = max_iter, tol = tol, conf_level = conf_level,
       loa_multiplier = loa_multiplier, pair_label = pair_label,
-      elapsed = elapsed, decay = decay
+      elapsed = elapsed, decay = decay, duplicates = duplicates
     ),
     error = identity
   )

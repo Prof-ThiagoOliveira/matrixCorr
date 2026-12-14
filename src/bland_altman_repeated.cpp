@@ -32,6 +32,18 @@ constexpr const char* BA_RM_CONVERGENCE_ERROR =
   "The repeated-measures Bland-Altman model is conceptually estimable on the supplied paired data, but the EM/GLS algorithm failed to converge to admissible finite variance-component estimates.";
 constexpr double BA_RM_RHO_BOUND = 0.99;
 constexpr double BA_RM_AR1_RIDGE = 1e-10;
+
+enum class DuplicatePolicy { Error, Last, First, Mean };
+
+static DuplicatePolicy parse_duplicate_policy(const std::string& value) {
+  if (value == "error") return DuplicatePolicy::Error;
+  if (value == "last") return DuplicatePolicy::Last;
+  if (value == "first") return DuplicatePolicy::First;
+  if (value == "mean") return DuplicatePolicy::Mean;
+  stop("Unknown duplicates policy '" + value +
+       "'. Use 'error', 'last', 'first', or 'mean'.");
+  return DuplicatePolicy::Error;
+}
 } // namespace
 
 static inline bool all_finite(const arma::vec& v) {
@@ -163,16 +175,19 @@ static inline uint64_t make_pair_key(int subj, int time) {
 static PairData make_pairs(const NumericVector& y,
                            const IntegerVector& subject,
                            const IntegerVector& method,
-                           const IntegerVector& time) {
+                           const IntegerVector& time,
+                           DuplicatePolicy duplicates = DuplicatePolicy::Error) {
   const int n = y.size();
   if (subject.size() != n || method.size() != n || time.size() != n)
     stop("lengths of y, subject, method, time must match.");
 
   struct V {
-    bool has1 = false;
-    bool has2 = false;
     double y1 = NA_REAL;
     double y2 = NA_REAL;
+    double sum1 = 0.0;
+    double sum2 = 0.0;
+    int n1 = 0;
+    int n2 = 0;
     int s = 0;
     int t = 0;
   };
@@ -192,12 +207,24 @@ static PairData make_pairs(const NumericVector& y,
     V& v = H[key];
     v.s = s;
     v.t = t;
+
+    const bool repeated = (m == 1) ? (v.n1 > 0) : (v.n2 > 0);
+    if (repeated && duplicates == DuplicatePolicy::Error) {
+      stop("Duplicate subject-time-method rows are not supported for independent "
+           "or discrete AR(1) Bland-Altman fits. Subject " + std::to_string(s) +
+           ", time " + std::to_string(t) + ", method " + std::to_string(m) +
+           " appears more than once. Aggregate replicates to one value per key, "
+           "or set duplicates = \"last\", \"first\", or \"mean\".");
+    }
+
     if (m == 1) {
-      v.has1 = true;
-      v.y1 = y[i];
+      if (v.n1 == 0 || duplicates == DuplicatePolicy::Last) v.y1 = y[i];
+      v.sum1 += y[i];
+      ++v.n1;
     } else {
-      v.has2 = true;
-      v.y2 = y[i];
+      if (v.n2 == 0 || duplicates == DuplicatePolicy::Last) v.y2 = y[i];
+      v.sum2 += y[i];
+      ++v.n2;
     }
   }
 
@@ -208,8 +235,12 @@ static PairData make_pairs(const NumericVector& y,
   P.time.reserve(H.size());
 
   for (auto& kv : H) {
-    const V& v = kv.second;
-    if (v.has1 && v.has2 && std::isfinite(v.y1) && std::isfinite(v.y2)) {
+    V& v = kv.second;
+    if (duplicates == DuplicatePolicy::Mean) {
+      if (v.n1 > 0) v.y1 = v.sum1 / static_cast<double>(v.n1);
+      if (v.n2 > 0) v.y2 = v.sum2 / static_cast<double>(v.n2);
+    }
+    if (v.n1 > 0 && v.n2 > 0 && std::isfinite(v.y1) && std::isfinite(v.y2)) {
       P.d.push_back(v.y2 - v.y1);
       P.mean.push_back(0.5 * (v.y1 + v.y2));
       P.subj.push_back(v.s);
@@ -1225,7 +1256,8 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
     double conf_level = 0.95,
     double loa_multiplier_arg = NA_REAL,
     bool use_cov_su_se = true,
-    int n_threads = 1
+    int n_threads = 1,
+    std::string duplicates = "error"
 ) {
   (void) use_cov_su_se;
   omp_set_num_threads(std::max(1, n_threads));
@@ -1234,7 +1266,8 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
   if (use_ar1 && Rcpp::NumericVector::is_na(ar1_rho) == false && std::fabs(ar1_rho) >= 0.999)
     stop("ar1_rho must be in (-0.999, 0.999).");
 
-  PairData P = make_pairs(y, subject, method, time);
+  const DuplicatePolicy duplicate_policy = parse_duplicate_policy(duplicates);
+  PairData P = make_pairs(y, subject, method, time, duplicate_policy);
 
   std::vector<int> subj_idx;
   int m = 0;

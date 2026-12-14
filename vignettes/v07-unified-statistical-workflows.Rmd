@@ -11,12 +11,13 @@ vignette: >
 library(matrixCorr)
 ```
 
-```{r, fig.height=8, fig.width=11}
-fits <- fit_methods(iris[1:4], methods = c("pearson", "spearman", "ccc"))
-print(fits)
-summary(fits)
-tidy(fits)
-plot(fits, type = "estimates")
+```{r iris-workflow, fig.height=5, fig.width=8}
+iris_fits <- fit_methods(
+  iris, vars = c("Sepal.Length", "Petal.Length"),
+  methods = c("pearson", "spearman")
+)
+summary(iris_fits)
+plot(iris_fits, type = "estimates")
 ```
 
 Each specification calls its native estimator. Use `method_spec()` when an
@@ -38,10 +39,9 @@ retain finite pairs under the four-plant hand protocol. Following the
 manuscript cohort, the 2018 data omit 23 May and the late planting group on
 5 June, when the deposited hand heights were constant. The 2018 cohort has
 804 matched pairs from 127 plots. The separate 2019 cohort has 622 pairs from
-144 plots and a different schedule. The repository's
-[reproduction scripts](https://github.com/Prof-ThiagoOliveira/matrixCorr/tree/main/maize-workflow)
-check the input keys and retain an attrition audit. No dates are interpolated
-and no observations are excluded based on their disagreements.
+144 plots and a different schedule. Cohort selection uses the plot and date,
+measurement availability, and the hand protocol. The analysis uses the
+recorded heights.
 
 ```{r maize-data}
 read_trial <- function(year) {
@@ -135,10 +135,9 @@ can further change a sample. Pairwise estimates can have distinct
 reports ranges for counts that vary between estimates. Missing metadata
 remain `NA`.
 
-The detailed plot puts estimates on a horizontal axis so dates and
-specification names remain readable. Planting cohorts share an axis within
-each visit comparison. For a wide panel with many measurement pairs the
-same call shows the spread of estimates in each statistical domain.
+The detailed plot puts estimates and intervals on a horizontal axis and
+keeps the visit labels horizontal. Within each visit panel, points for both
+planting cohorts use the same scale.
 
 ```{r maize-estimates, fig.width=9, fig.height=10}
 plot(fits, type = "estimates")
@@ -182,10 +181,32 @@ This applies the same estimands and settings to a different visit schedule.
 Compare the year-specific diagnostics before interpreting changes. In
 particular, a typical-visit summary depends on which visits were observed.
 
-The reproduction scripts implement the same analyses using specialist
-packages and standalone matrixCorr calls. They compare point estimates and
-intervals where the definitions match and measure the workflow's code,
-elapsed time and allocated memory.
+The visit comparisons use grouped specifications within a single fit.
+Compatible estimators can reuse preparation. One call to `tidy()` then
+collects the estimates for all visits and planting cohorts.
+
+## Compare a wider measurement panel
+
+With many pairs, the estimates plot shows their spread across each
+specification and group. For example, six variables give 15 pairs in each
+of these two association analyses.
+
+```{r wide-estimates, fig.width=8, fig.height=3.5}
+cars <- mtcars[c("mpg", "disp", "hp", "drat", "wt", "qsec")]
+car_fits <- fit_methods(cars, methods = c("pearson", "spearman"))
+plot(car_fits, type = "estimates")
+```
+
+Use `tidy()` to identify individual pairs and retrieve their intervals when
+available. The fitset comparison uses the same expansion limit as `tidy()`.
+For larger results, select the measurements of interest when fitting or
+use a native plot for one specification.
+
+```{r wide-pair}
+car_pairs <- as.data.frame(tidy(car_fits))
+subset(car_pairs, item1 == "mpg" & item2 == "wt",
+       select = c(name, item1, item2, estimate))
+```
 
 ## Use a common sample when it answers the scientific question
 

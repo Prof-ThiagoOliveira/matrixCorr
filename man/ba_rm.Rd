@@ -26,7 +26,8 @@ ba_rm(
   ar = NULL,
   elapsed = NULL,
   decay = NA_real_,
-  pair_elapsed = NULL
+  pair_elapsed = NULL,
+  duplicates = c("error", "last", "first", "mean")
 )
 
 \method{print}{ba_repeated}(
@@ -157,6 +158,15 @@ identifier in \code{time} controls pairing.}
 \item{pair_elapsed}{Optional numeric column of common pair times for
 continuous-time analysis. Use it when the readings have different
 timestamps. Values in this column must agree within each matched pair.}
+
+\item{duplicates}{Character. How to handle more than one non-missing value
+for the same \code{subject}-\code{time}-\code{method} key when \code{ar} is \code{"none"} or
+\code{"ar1"}. \code{"error"} (default) aborts with an informative message because
+selecting a row by position would make the estimate depend on data order.
+\code{"last"} and \code{"first"} retain the last or first non-missing value, and
+\code{"mean"} averages the non-missing values before forming the pair. The
+continuous-time \code{ar = "car1"} model requires unique keys and accepts only
+\code{"error"}.}
 
 \item{x}{A \code{"ba_repeated_matrix"} object.}
 
@@ -395,12 +405,12 @@ where \eqn{d_{it}} is the paired difference and \eqn{m_{it}} is the paired
 mean for subject \eqn{i} at time/replicate \eqn{t}. Only complete
 subject-time matches contribute to that pairwise fit.
 
-If multiple rows are present for the same \code{subject}-\code{time}-\code{method}
-combination within an analysed pair, the backend keeps the last encountered
-value for that combination when forming the pair. The function therefore
-implicitly assumes at most one observation per \code{subject}-\code{time}-\code{method}
-cell for each analysed contrast. The continuous-time model rejects
-duplicate keys.
+If multiple non-missing rows are present for the same
+\code{subject}-\code{time}-\code{method} combination within an analysed pair, \code{duplicates}
+controls the behaviour. The default, \code{"error"}, stops with an informative
+message. \code{"last"} and \code{"first"} retain the last or first non-missing value,
+and \code{"mean"} averages the non-missing values before forming the pair. The
+continuous-time model requires unique keys and rejects duplicates.
 
 The fitted model for each analysed pair is
 \deqn{
