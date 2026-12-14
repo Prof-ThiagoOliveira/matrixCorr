@@ -25,3 +25,6 @@ The object returned by the native estimator, or a
 \code{$} is enough when a specification was fitted once. A grouped specification
 holds several original objects, and this function selects one of them.
 }
+\author{
+Thiago de Paula Oliveira
+}

@@ -15,7 +15,7 @@ using matrixCorr_detail::linalg::copy_upper_to_lower_inplace;
 
 // X is n x p (no NA). Returns p x p shrinkage correlation matrix.
 // [[Rcpp::export]]
-arma::mat sss_cor_cpp(SEXP X_) {
+Rcpp::NumericMatrix sss_cor_cpp(SEXP X_) {
   if (!Rf_isReal(X_) || !Rf_isMatrix(X_))
     Rcpp::stop("Numeric double matrix required.");
 
@@ -60,48 +60,71 @@ arma::mat sss_cor_cpp(SEXP X_) {
   arma::uvec zero = arma::find(s == 0.0);
 
   // ------------------------------------------------------------
-    // Estimate analytic shrinkage intensity lambda
-  // Var(r_ij) approx ((1 - r_ij^2)^2) / (n - 1)  for i<j
-  // ̂lambda = sum Var(r_ij) / sum r_ij^2, clamped to [0, 1]
+  // Schafer-Strimmer shrinkage intensity lambda (equal weights, w_i = 1/n).
+  // xs = (X - mean) / sd (sample sd, n-1).
+  // xsw = xs / sqrt(n), B = xsw' * xsw = (n-1)/n * R.
+  // sE2R = sum(B^2) - sum(colSums(xsw^2)^2) = sum(B^2) - p*((n-1)/n)^2
+  // sER2 = (sum_i (rowSum(xs_ij^2))^2 - sum_{i,j} xs_ij^4) / n
+  // lambda = clamp(((sER2 - sE2R) / sE2R) * 1/(n-1), 0, 1)
   // ------------------------------------------------------------
-  long double sum_var = 0.0L;
-  long double sum_sq  = 0.0L;
-
-  #ifdef _OPENMP
-  #pragma omp parallel for reduction(+:sum_var,sum_sq) schedule(static) if (use_omp)
-  #endif
-  for (arma::sword j = 1; j < static_cast<arma::sword>(p); ++j) {
-    const arma::uword uj = static_cast<arma::uword>(j);
-    for (arma::uword i = 0; i < uj; ++i) {
-      const double rij = XtX(i, uj);
-      if (!std::isfinite(rij)) continue;
-      const double rij2 = rij * rij;
-      sum_sq  += rij2;
-      const double one_minus = 1.0 - rij2;
-      const double var_ij = (one_minus * one_minus) / static_cast<double>(n - 1);
-      sum_var += var_ij;
-    }
-  }
-
-#ifndef _OPENMP
-  for (arma::uword j = 1; j < p; ++j) {
-    for (arma::uword i = 0; i < j; ++i) {
-      const double rij = XtX(i, j);
-      if (!std::isfinite(rij)) continue;
-      const double rij2 = rij * rij;
-      sum_sq  += rij2;
-      const double one_minus = 1.0 - rij2;
-      const double var_ij = (one_minus * one_minus) / static_cast<double>(n - 1);
-      sum_var += var_ij;
-    }
-  }
-#endif
-
-  // default to full shrinkage if denominator is zero
   double lambda = 1.0;
-  if (sum_sq > 0.0L) {
-    lambda = static_cast<double>(sum_var / sum_sq);
+  const double dn = static_cast<double>(n);
+  // Build standardized data xs (n x p), zero for zero-variance columns.
+  arma::mat xs(n, p, arma::fill::zeros);
+  for (arma::uword j = 0; j < p; ++j) {
+    const double sj = s[j];
+    if (!std::isfinite(sj) || sj == 0.0) continue;
+    const double mj = mu[j];
+    const double invsj = 1.0 / sj;
+    for (arma::uword i = 0; i < n; ++i) {
+      xs(i, j) = (X(i, j) - mj) * invsj;
+    }
+  }
+  // sE2R via B = (n-1)/n * R, where R is XtX (correlation, upper triangle filled)
+  const double scaleB = (dn - 1.0) / dn;
+  long double sE2R = 0.0L;
+  for (arma::uword j = 0; j < p; ++j) {
+    if (!(s[j] > 0.0) || !std::isfinite(s[j])) continue;
+    for (arma::uword i = 0; i < p; ++i) {
+      if (!(s[i] > 0.0) || !std::isfinite(s[i])) continue;
+      double rij = (i <= j) ? XtX(i, j) : XtX(j, i);
+      if (!std::isfinite(rij)) continue;
+      const double bij = scaleB * rij;
+      sE2R += static_cast<long double>(bij) * static_cast<long double>(bij);
+    }
+  }
+  // subtract sum(colSums(xsw^2)^2); for nonzero-variance cols colSums(xsw^2)=(n-1)/n
+  arma::uword p_nz = 0;
+  for (arma::uword j = 0; j < p; ++j) {
+    if (s[j] > 0.0 && std::isfinite(s[j])) ++p_nz;
+  }
+  const double colsq = (dn - 1.0) / dn;
+  sE2R -= static_cast<long double>(p_nz) * static_cast<long double>(colsq) * static_cast<long double>(colsq);
+
+  // sER2 = (sum_i (sum_j xs_ij^2)^2 - sum_{i,j} xs_ij^4) / n
+  long double sER2 = 0.0L;
+  #ifdef _OPENMP
+  #pragma omp parallel for reduction(+:sER2) schedule(static) if (use_omp)
+  #endif
+  for (arma::sword ii = 0; ii < static_cast<arma::sword>(n); ++ii) {
+    const arma::uword i = static_cast<arma::uword>(ii);
+    long double rowsum = 0.0L;
+    long double rowsum4 = 0.0L;
+    for (arma::uword j = 0; j < p; ++j) {
+      const double v = xs(i, j);
+      const double v2 = v * v;
+      rowsum += static_cast<long double>(v2);
+      rowsum4 += static_cast<long double>(v2 * v2);
+    }
+    sER2 += rowsum * rowsum - rowsum4;
+  }
+  sER2 /= static_cast<long double>(dn);
+
+  if (sE2R > 0.0L) {
+    lambda = static_cast<double>(((sER2 - sE2R) / sE2R) * (1.0 / (dn - 1.0)));
     lambda = std::max(0.0, std::min(1.0, lambda));
+  } else {
+    lambda = 1.0;
   }
   const double shrink = 1.0 - lambda;
 
@@ -132,5 +155,7 @@ arma::mat sss_cor_cpp(SEXP X_) {
   }
 
   // shrinkage correlation matrix
-  return XtX;
+  Rcpp::NumericMatrix out = Rcpp::wrap(XtX);
+  out.attr("lambda") = lambda;
+  return out;
 }

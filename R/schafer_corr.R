@@ -45,12 +45,14 @@
 #'
 #' @details
 #' Let \eqn{R} be the sample Pearson correlation matrix. The Schafer-Strimmer
-#' shrinkage estimator targets the identity in correlation space and uses
-#' \eqn{\hat\lambda = \frac{\sum_{i<j}\widehat{\mathrm{Var}}(r_{ij})}
-#' {\sum_{i<j} r_{ij}^2}} (clamped to \eqn{[0,1]}), where
-#' \eqn{\widehat{\mathrm{Var}}(r_{ij}) \approx \frac{(1-r_{ij}^2)^2}{n-1}}.
-#' The returned estimator is \eqn{R_{\mathrm{shr}} = (1-\hat\lambda)R +
-#' \hat\lambda I}. Because \eqn{R} is a complete-data Pearson Gram matrix and
+#' shrinkage estimator targets the identity in correlation space and uses the
+#' Schafer-Strimmer shrinkage intensity \eqn{\hat\lambda} (the unbiased-moment
+#' estimator of
+#' \eqn{\lambda^* = \sum_{i\neq j}\mathrm{Var}(r_{ij}) / \sum_{i\neq j} E[r_{ij}^2]},
+#' clamped to \eqn{[0,1]}; Schafer & Strimmer, 2005). The returned estimator is
+#' \eqn{R_{\mathrm{shr}} = (1-\hat\lambda)R + \hat\lambda I}. The estimated
+#' intensity is stored in attribute \code{"lambda"}.
+#' Because \eqn{R} is a complete-data Pearson Gram matrix and
 #' the target is the identity, the convex combination remains positive
 #' semidefinite when every coefficient is defined and finite. The result
 #' records that structural guarantee. A later hard threshold or edge-list
@@ -124,6 +126,8 @@ shrinkage_corr <- function(data,
 
   # call the C++ backend
   result <- sss_cor_cpp(numeric_data)
+  lambda <- attr(result, "lambda")
+  attr(result, "lambda") <- NULL
   if (!is.null(colnames_data)) {
     dimnames(result) <- .mc_square_dimnames(colnames_data)
   }
@@ -136,6 +140,7 @@ shrinkage_corr <- function(data,
     symmetric = TRUE,
     classes = c("shrinkage_corr", "schafer_corr", "matrix")
   )
+  if (!is.null(lambda)) out <- structure(out, lambda = lambda)
   .mc_finalize_corr_output_fast(
     out,
     output = output_cfg$output,

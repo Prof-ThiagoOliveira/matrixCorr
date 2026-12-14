@@ -1260,7 +1260,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // sss_cor_cpp
-arma::mat sss_cor_cpp(SEXP X_);
+Rcpp::NumericMatrix sss_cor_cpp(SEXP X_);
 RcppExport SEXP _matrixCorr_sss_cor_cpp(SEXP X_SEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
