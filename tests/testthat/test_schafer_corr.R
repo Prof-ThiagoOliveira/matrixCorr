@@ -1,6 +1,10 @@
 schafer_shrink_base <- function(X) {
-  stopifnot(is.matrix(X))
+  # Independent base-R reference for the Schafer-Strimmer shrinkage correlation
+  # estimator (equal weights), following the empirical moment-based intensity
+  # described by Schafer & Strimmer (2005) and implemented by corpcor.
+  stopifnot(is.matrix(X), is.numeric(X))
   n <- nrow(X)
+  p <- ncol(X)
   R <- stats::cor(X)
 
   zero <- is.na(diag(R))
@@ -9,20 +13,53 @@ schafer_shrink_base <- function(X) {
     R[, zero] <- NA_real_
   }
 
-  off <- upper.tri(R, diag = FALSE)
-  r <- R[off]
-  r <- r[is.finite(r)]
-  sum_sq <- sum(r^2)
+  xc <- sweep(X, 2, colMeans(X), "-")
+  s <- sqrt(colSums(xc^2) / (n - 1))
+  xs <- matrix(0, n, p)
+  nz <- which(is.finite(s) & s > 0)
+  if (length(nz)) {
+    xs[, nz] <- sweep(xc[, nz, drop = FALSE], 2, s[nz], "/")
+  }
 
-  if (sum_sq > 0) {
-    v <- ((1 - r^2)^2) / (n - 1)
-    lambda <- sum(v) / sum_sq
+  # B = xsw' xsw with xsw = xs / sqrt(n), so B = ((n - 1) / n) * R on nz.
+  sE2R <- 0
+  if (length(nz) >= 2) {
+    Rnz <- stats::cor(X[, nz, drop = FALSE])
+    Bnz <- ((n - 1) / n) * Rnz
+    for (j in seq_along(nz)) {
+      for (i in seq_along(nz)) {
+        if (i == j) next
+        bij <- Bnz[i, j]
+        sE2R <- sE2R + bij * bij
+      }
+    }
+  }
+
+  # sER2 = (sum_i (sum_j xs_ij^2)^2 - sum_{i,j} xs_ij^4) / n
+  sER2 <- 0
+  if (length(nz) >= 1) {
+    for (irow in seq_len(n)) {
+      row_sq_sum <- 0
+      row_four_sum <- 0
+      for (j in nz) {
+        v2 <- xs[irow, j] * xs[irow, j]
+        row_sq_sum <- row_sq_sum + v2
+        row_four_sum <- row_four_sum + v2 * v2
+      }
+      sER2 <- sER2 + (row_sq_sum * row_sq_sum - row_four_sum)
+    }
+    sER2 <- sER2 / n
+  }
+
+  if (is.finite(sE2R) && sE2R > 0) {
+    lambda <- ((sER2 - sE2R) / sE2R) * (1 / (n - 1))
     lambda <- min(max(lambda, 0), 1)
   } else {
     lambda <- 1
   }
 
   Rsh <- R
+  off <- upper.tri(Rsh, diag = FALSE)
   Rsh[off] <- (1 - lambda) * R[off]
   Rsh[lower.tri(Rsh)] <- t(Rsh)[lower.tri(Rsh)]
   diag(Rsh) <- ifelse(is.na(diag(R)), NA_real_, 1)
@@ -137,20 +174,13 @@ test_that("independent columns are shrunk closer to identity than raw correlatio
   expect_lt(err_shr, err_raw)
 
   off <- upper.tri(R_raw, diag = FALSE)
-  r <- R_raw[off]
-  lambda_hat <- {
-    r2 <- r^2
-    sum_sq <- sum(r2[is.finite(r2)])
-    if (sum_sq > 0) {
-      v <- ((1 - r^2)^2) / (n - 1)
-      min(max(sum(v[is.finite(v)]) / sum_sq, 0), 1)
-    } else {
-      1
-    }
-  }
+  lambda_hat <- attr(R_shr, "lambda")
+  expect_true(is.numeric(lambda_hat) && length(lambda_hat) == 1L && is.finite(lambda_hat))
+  expect_gte(lambda_hat, 0)
+  expect_lte(lambda_hat, 1)
   expect_equal(unname(as.vector(R_shr[off])),
-               unname(as.vector((1 - lambda_hat) * r)),
-               tolerance = 5e-5)
+               unname(as.vector((1 - lambda_hat) * R_raw[off])),
+               tolerance = 1e-12)
 })
 
 test_that("p >> n returns a valid symmetric PSD correlation matrix", {
@@ -185,6 +215,114 @@ test_that("print and plot methods cover optional arguments", {
     p2 <- plot(R, cluster = FALSE, triangle = "upper", palette = "viridis")
     expect_s3_class(p2, "ggplot")
   }
+})
+
+test_that("shrinkage_corr matches corpcor on Gaussian and non-Gaussian data", {
+  skip_if_not_installed("corpcor")
+
+  set.seed(123)
+  Xg <- matrix(rnorm(80 * 30), 80, 30)
+  R_pkg <- shrinkage_corr(Xg)
+  R_ref <- corpcor::cor.shrink(Xg, verbose = FALSE)
+  lam_ref <- corpcor::estimate.lambda(Xg, verbose = FALSE)
+  expect_equal(attr(R_pkg, "lambda"), lam_ref, tolerance = 1e-12)
+    ref_mat <- as.matrix(R_ref)
+  attr(ref_mat, 'lambda') <- NULL
+  attr(ref_mat, 'lambda.estimated') <- NULL
+  attr(ref_mat, 'class') <- NULL
+  expect_equal(drop_schafer_attrs(R_pkg), ref_mat, tolerance = 1e-10)
+
+  set.seed(321)
+  Xng <- matrix((rexp(90 * 12) - 1) ^ 2, 90, 12)
+  R_pkg2 <- shrinkage_corr(Xng)
+  R_ref2 <- corpcor::cor.shrink(Xng, verbose = FALSE)
+  lam_ref2 <- corpcor::estimate.lambda(Xng, verbose = FALSE)
+  expect_equal(attr(R_pkg2, "lambda"), lam_ref2, tolerance = 1e-12)
+    ref_mat2 <- as.matrix(R_ref2)
+  attr(ref_mat2, 'lambda') <- NULL
+  attr(ref_mat2, 'lambda.estimated') <- NULL
+  attr(ref_mat2, 'class') <- NULL
+  expect_equal(drop_schafer_attrs(R_pkg2), ref_mat2, tolerance = 1e-10)
+})
+
+test_that("shrinkage_corr matches corpcor in high-dimensional p > n case", {
+  skip_if_not_installed("corpcor")
+
+  set.seed(2024)
+  X <- matrix(rnorm(30 * 120), 30, 120)
+  R_pkg <- shrinkage_corr(X)
+  R_ref <- corpcor::cor.shrink(X, verbose = FALSE)
+  lam_ref <- corpcor::estimate.lambda(X, verbose = FALSE)
+  expect_equal(attr(R_pkg, "lambda"), lam_ref, tolerance = 1e-12)
+    ref_mat3 <- as.matrix(R_ref)
+  attr(ref_mat3, 'lambda') <- NULL
+  attr(ref_mat3, 'lambda.estimated') <- NULL
+  attr(ref_mat3, 'class') <- NULL
+  expect_equal(drop_schafer_attrs(R_pkg), ref_mat3, tolerance = 1e-10)
+  expect_true(isSymmetric(R_pkg))
+  ev <- eigen(R_pkg, symmetric = TRUE, only.values = TRUE)$values
+  expect_gte(min(ev), -1e-8)
+})
+
+test_that("shrinkage_corr handles boundary intensities and zero-variance columns", {
+  skip_if_not_installed("corpcor")
+
+  set.seed(5)
+  n <- 40
+  base <- rnorm(n)
+  X_dep <- cbind(a = base, b = 2 * base + 1e-8 * rnorm(n), c = -base + 1e-8 * rnorm(n))
+  R_dep <- shrinkage_corr(X_dep)
+  lam_dep <- attr(R_dep, "lambda")
+  expect_gte(lam_dep, 0)
+  expect_lte(lam_dep, 0.05)
+  expect_equal(lam_dep, corpcor::estimate.lambda(X_dep, verbose = FALSE), tolerance = 1e-12)
+
+  X_const <- cbind(const1 = rep(1, 10), const2 = rep(2, 10), x = rnorm(10), y = rnorm(10))
+  R_const <- shrinkage_corr(X_const)
+  expect_true(all(is.na(R_const[1:2, ])))
+  expect_true(all(is.na(R_const[, 1:2])))
+  expect_equal(unname(R_const[3, 4]), 0, tolerance = 1e-12)
+  expect_equal(attr(R_const, "lambda"), 1)
+
+  df_one <- data.frame(a = rnorm(10), g = letters[1:10])
+  expect_error(suppressWarnings(shrinkage_corr(df_one)))
+})
+
+test_that("single-threaded and multithreaded execution agree", {
+  skip_if_not_installed("corpcor")
+
+  set.seed(77)
+  X <- matrix(rnorm(120 * 40), 120, 40)
+
+  R1 <- shrinkage_corr(X, n_threads = 1L)
+  R2 <- shrinkage_corr(X, n_threads = 2L)
+  expect_equal(attr(R2, "lambda"), attr(R1, "lambda"), tolerance = 1e-12)
+  expect_equal(drop_schafer_attrs(R2), drop_schafer_attrs(R1), tolerance = 1e-12)
+})
+
+test_that("dense sparse and edge-list outputs are consistent", {
+  set.seed(88)
+  X <- matrix(rnorm(60 * 8), 60, 8)
+  colnames(X) <- paste0("V", seq_len(ncol(X)))
+
+  dense <- shrinkage_corr(X, output = "matrix")
+  sparse <- shrinkage_corr(X, output = "sparse", threshold = 0.05, diag = TRUE)
+  edges <- shrinkage_corr(X, output = "edge_list", threshold = 0.05, diag = TRUE)
+
+  expect_s4_class(sparse, "dsCMatrix")
+  expect_true(is.data.frame(edges))
+  expect_equal(sort(names(edges)), c("col", "row", "value"))
+
+  m_sparse <- as.matrix(sparse)
+  expect_equal(dim(m_sparse), dim(dense))
+  keep <- abs(dense) >= 0.05
+  keep[diag(nrow(keep))] <- TRUE
+  expect_equal(m_sparse[keep], dense[keep], tolerance = 1e-12)
+  expect_true(all(m_sparse[!keep] == 0))
+
+  idx <- cbind(match(edges$row, rownames(dense)), match(edges$col, colnames(dense)))
+  expect_equal(edges$value, dense[idx], tolerance = 1e-12)
+  expect_true(all(abs(edges$value) >= 0.05 | edges$row == edges$col))
 })
 
 test_that("schafer_corr remains a compatibility alias", {
