@@ -17,8 +17,10 @@
 #'   }
 #'   If exactly two responses are supplied, the function returns a pairwise
 #'   repeated-measures correlation object of class \code{"rmcorr"}. If three or
-#'   more responses are supplied, a symmetric matrix of class
-#'   \code{"rmcorr_matrix"} is returned.
+#'   more responses are supplied, a matrix of class \code{"rmcorr_matrix"} is
+#'   returned. For \code{estimator = "ancova"} this matrix is symmetric; for
+#'   \code{estimator = "weighted"} it is directed (entry \eqn{[j,k]} uses
+#'   variable \eqn{j} as explanatory and variable \eqn{k} as response).
 #' @param subject Subject identifier (factor/character/integer/numeric) or a
 #'   single character string naming the subject column in \code{data}.
 #' @param conf_level Confidence level used for Wald confidence intervals on the
@@ -82,7 +84,9 @@
 #'
 #' \strong{If \code{"rmcorr_matrix"} (\eqn{\ge}3 responses)}, outputs are:
 #' \itemize{
-#'   \item a symmetric numeric matrix of pairwise repeated-measures correlations.
+#'   \item a numeric matrix of pairwise repeated-measures correlations. It is
+#'         symmetric for \code{estimator = "ancova"} and directed for
+#'         \code{estimator = "weighted"} (entry \eqn{[j,k]} = \eqn{r_w(X_k \mid X_j)}).
 #'   \item attributes \code{method}, \code{description}, and
 #'         \code{package = "matrixCorr"}.
 #'   \item \code{diagnostics}; a list with square matrices for \code{slope},
@@ -137,8 +141,22 @@
 #' it uses per-subject complete-pair sets and weighted sums of explained and
 #' residual quantities from the fixed-subject ANCOVA decomposition.
 #'
-#' Bootstrap confidence intervals use non-parametric subject-level resampling
-#' (subjects are resampled as blocks, not rows).
+#' The weighted estimator is \emph{directional}: it is defined from an ANCOVA
+#' with a designated response \eqn{Y} and explanatory variable \eqn{X}, so under
+#' unbalanced observation counts the value depends on the assignment of the two
+#' roles. On complete balanced data it
+#' reduces to the symmetric classical repeated-measures correlation. In
+#' \code{"rmcorr_matrix"} outputs the direction is recorded as
+#' \eqn{R_{jk} = r_w(X_k \mid X_j)} (row = explanatory, column = response).
+#'
+#' The slope comes from the unweighted ANCOVA. A negative weighted explained
+#' sum of squares beyond floating-point roundoff gives an undefined coefficient
+#' and interval. The sums of squares are retained in the diagnostics.
+#' Positive semidefiniteness does not apply to the directed matrix.
+#'
+#' Bootstrap intervals resample whole subjects. With a supplied seed, each
+#' weighted contrast starts from the same random stream, so a contrast's
+#' interval is reproducible across variable orders and in two-variable mode.
 #'
 #' @references
 #' Bakdash, J. Z., & Marusich, L. R. (2017). Repeated Measures Correlation.
@@ -352,7 +370,7 @@ rmcorr <- function(data = NULL, response, subject,
       estimator = estimator,
       conf_level = ci_conf_level_cpp
     )
-    if (identical(ci_method_resolved, "bootstrap")) {
+    if (identical(ci_method_resolved, "bootstrap") && isTRUE(stats$valid)) {
       dat_pair <- .mc_rmcorr_pair_data(response_mat, subject_vec)
       ci_vals <- .mc_rmcorr_bootstrap_ci_from_pair_data(
         dat = dat_pair,
@@ -420,7 +438,7 @@ rmcorr <- function(data = NULL, response, subject,
       conf_level = conf_level,
       n_boot = n_boot,
       seed = seed,
-      diag_values = diag(est)
+      estimates = est
     )
     conf_low <- boot_ci$conf_low
     conf_high <- boot_ci$conf_high
@@ -453,14 +471,29 @@ rmcorr <- function(data = NULL, response, subject,
   }
   diagnostics <- .mc_merge_diagnostics(diagnostics, diagnostics_extra)
 
+  directional <- identical(estimator, "weighted")
   out_obj <- .mc_structure_corr_matrix(
     est,
     class_name = "rmcorr_matrix",
     method = "rmcorr",
-    description = "Repeated-measures correlation matrix",
-    symmetric = TRUE,
-    diagnostics = diagnostics
+    description = if (directional) {
+      "Weighted repeated-measures correlation matrix (directed: row j explains column k)"
+    } else {
+      "Repeated-measures correlation matrix"
+    },
+    symmetric = !directional,
+    diagnostics = diagnostics,
+    extra_attrs = if (directional && ci_method_resolved != "none") {
+      list(ci = list(lwr.ci = conf_low, upr.ci = conf_high,
+                     conf.level = conf_level, ci.method = ci_method_resolved))
+    }
   )
+  if (directional) {
+    out_obj <- .mc_stamp_psd(out_obj, "not_applicable",
+      "Weighted repeated-measures correlation gives directed associations.",
+      output = "matrix", threshold = 0, diag = TRUE
+    )
+  }
   if (keep_data) {
     attr(out_obj, "source_data") <- .mc_rmcorr_compact_source_data(
       response_mat = response_mat,
@@ -535,12 +568,18 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
 
 .mc_rmcorr_matrix_stats_dispatch <- function(response_mat, subject_code, estimator,
                                              conf_level, n_threads) {
-  if (identical(estimator, "weighted")) {
+  # The weighted estimator of Kondo et al. (2025) is directional: its value
+  # depends on which variable is the explanatory (x) and which the response (y).
+  # Under unbalanced observation counts the two directions differ, so we keep the
+  # full (non-symmetric) matrix with entry [j, k] = r_w(X_k | X_j). The classical
+  # ANCOVA estimator is symmetric, so only the upper triangle is computed there.
+  directional <- identical(estimator, "weighted")
+  if (directional) {
     return(rmcorr_matrix_weighted_cpp(
       x = response_mat,
       y = response_mat,
       subject = subject_code,
-      symmetric = TRUE,
+      symmetric = FALSE,
       conf_level = conf_level,
       n_threads = n_threads
     ))
@@ -664,7 +703,7 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
                                            conf_level,
                                            n_boot,
                                            seed = NULL,
-                                           diag_values = NULL) {
+                                           estimates) {
   p <- ncol(response_mat)
   nm <- colnames(response_mat)
   out_low <- matrix(NA_real_, nrow = p, ncol = p, dimnames = list(nm, nm))
@@ -678,25 +717,24 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
     return(list(conf_low = out_low, conf_high = out_high))
   }
 
-  if (!is.null(diag_values) && length(diag_values) == p) {
-    diag(out_low) <- diag_values
-    diag(out_high) <- diag_values
-  }
-
-  pair_id <- 0
-  for (j in seq_len(p - 1L)) {
-    for (k in seq.int(j + 1L, p)) {
-      pair_id <- pair_id + 1
-      dat <- .mc_rmcorr_pair_data(response_mat[, c(j, k), drop = FALSE], subject)
-      ci_vals <- .mc_rmcorr_bootstrap_ci_from_pair_data(
-        dat = dat,
-        estimator = estimator,
-        conf_level = conf_level,
-        n_boot = n_boot,
-        seed = .mc_seed_offset(seed, pair_id - 1L)
-      )
-      out_low[j, k] <- out_low[k, j] <- ci_vals[[1L]]
-      out_high[j, k] <- out_high[k, j] <- ci_vals[[2L]]
+  diag(out_low) <- diag(out_high) <- diag(estimates)
+  directional <- identical(estimator, "weighted")
+  pairs <- if (directional) row(estimates) != col(estimates) else upper.tri(estimates)
+  pairs <- which(t(pairs), arr.ind = TRUE)
+  for (i in seq_len(nrow(pairs))) {
+    j <- pairs[i, 2L]
+    k <- pairs[i, 1L]
+    if (!is.finite(estimates[j, k])) next
+    dat <- .mc_rmcorr_pair_data(response_mat[, c(j, k), drop = FALSE], subject)
+    ci_vals <- .mc_rmcorr_bootstrap_ci_from_pair_data(
+      dat = dat, estimator = estimator, conf_level = conf_level, n_boot = n_boot,
+      seed = if (directional) seed else .mc_seed_offset(seed, i - 1L)
+    )
+    out_low[j, k] <- ci_vals[[1L]]
+    out_high[j, k] <- ci_vals[[2L]]
+    if (!directional) {
+      out_low[k, j] <- ci_vals[[1L]]
+      out_high[k, j] <- ci_vals[[2L]]
     }
   }
 

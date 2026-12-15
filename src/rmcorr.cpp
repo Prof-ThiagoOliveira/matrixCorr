@@ -530,10 +530,12 @@ inline RmStats compute_rmcorr_weighted_stats(
     weighted_ss_x += inv_count * (sum_y2 - sum_e2);
   }
 
-  const double neg_tol = std::sqrt(std::numeric_limits<double>::epsilon());
-  if (weighted_ss_x < 0.0 && weighted_ss_x > -neg_tol) {
+  const double neg_tol = 8.0 * std::numeric_limits<double>::epsilon() * weighted_ss_e;
+  if (weighted_ss_x < 0.0 && weighted_ss_x >= -neg_tol) {
     weighted_ss_x = 0.0;
   }
+  out.weighted_ss_x = weighted_ss_x;
+  out.weighted_ss_e = weighted_ss_e;
   if (weighted_ss_x < 0.0) return out;
 
   const double denom = weighted_ss_x + weighted_ss_e;
@@ -576,8 +578,6 @@ inline RmStats compute_rmcorr_weighted_stats(
     }
   }
 
-  out.weighted_ss_x = weighted_ss_x;
-  out.weighted_ss_e = weighted_ss_e;
   out.valid = true;
   return out;
 }
@@ -590,8 +590,8 @@ inline List stats_to_list(const RmStats& stats) {
     _["df"] = (stats.n_subjects >= 2) ? stats.df : NA_REAL,
     _["conf_low"] = stats.valid ? stats.conf_low : NA_REAL,
     _["conf_high"] = stats.valid ? stats.conf_high : NA_REAL,
-    _["weighted_ss_x"] = stats.valid ? stats.weighted_ss_x : NA_REAL,
-    _["weighted_ss_e"] = stats.valid ? stats.weighted_ss_e : NA_REAL,
+    _["weighted_ss_x"] = stats.weighted_ss_x,
+    _["weighted_ss_e"] = stats.weighted_ss_e,
     _["n_complete"] = stats.n_complete,
     _["n_subjects"] = stats.n_subjects,
     _["obs_per_subject_min"] = (stats.n_subjects >= 1) ? stats.obs_per_subject_min : NA_INTEGER,
@@ -791,8 +791,8 @@ List rmcorr_matrix_weighted_cpp(NumericMatrix x, NumericMatrix y, IntegerVector 
       df(j, k) = (stats.n_subjects >= 2) ? stats.df : NA_REAL;
       conf_low(j, k) = stats.valid ? stats.conf_low : NA_REAL;
       conf_high(j, k) = stats.valid ? stats.conf_high : NA_REAL;
-      weighted_ss_x(j, k) = stats.valid ? stats.weighted_ss_x : NA_REAL;
-      weighted_ss_e(j, k) = stats.valid ? stats.weighted_ss_e : NA_REAL;
+      weighted_ss_x(j, k) = stats.weighted_ss_x;
+      weighted_ss_e(j, k) = stats.weighted_ss_e;
       n_complete(j, k) = stats.n_complete;
       n_subjects(j, k) = stats.n_subjects;
       obs_per_subject_min(j, k) = (stats.n_subjects >= 1) ? stats.obs_per_subject_min : NA_INTEGER;

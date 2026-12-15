@@ -146,21 +146,19 @@ ordinal variable. Let
 \deqn{
 Y = k \iff \beta_{k-1} < Z \le \beta_k.
 }
-After standardising the observed continuous variable \eqn{X}, the thresholds
-are estimated from the marginal proportions of \eqn{Y}. Conditional on an
-observed \eqn{x_i}, the category probability is
+The observed continuous variable \eqn{X} is standardised. Conditional on
+an observed \eqn{x_i}, the category probability is
 \deqn{
-\Pr(Y_i = k \mid X_i = x_i, \rho)
+\Pr(Y_i = k \mid X_i = x_i; \rho, \boldsymbol{\beta})
 =
 \Phi\!\left(\frac{\beta_k - \rho x_i}{\sqrt{1-\rho^2}}\right)
 -
 \Phi\!\left(\frac{\beta_{k-1} - \rho x_i}{\sqrt{1-\rho^2}}\right).
 }
-The returned estimate maximises the log-likelihood
-\deqn{
-\ell(\rho) = \sum_{i=1}^{n}\log \Pr(Y_i = y_i \mid X_i = x_i, \rho)
-}
-over \eqn{\rho \in (-1,1)} via a one-dimensional Brent search in C++.
+The full maximum-likelihood fit jointly estimates \eqn{\rho} and the
+\eqn{K-1} finite ordered thresholds by maximising the conditional
+log-likelihood. Thresholds from the marginal category proportions initialise
+the joint optimisation.
 
 \strong{Assumptions.} The coefficient is appropriate when the ordinal
 variable is viewed as the discretised version of a latent normal variable
@@ -171,8 +169,7 @@ inferential quantities are therefore model-based and should not be
 interpreted as distribution-free summaries.
 
 \strong{Inference.} When \code{ci = TRUE} or \code{p_value = TRUE}, the
-function refits the pairwise polyserial model by maximum likelihood and
-obtains the observed information matrix numerically in C++. The reported
+observed information matrix is calculated numerically at the joint fit. The reported
 confidence interval is a Wald interval
 \eqn{\hat\rho \pm z_{1-\alpha/2}\operatorname{SE}(\hat\rho)}, and the
 reported p-value is from the large-sample Wald \eqn{z}-test for
@@ -186,7 +183,7 @@ polyserial correlations.
 
 \strong{Computational complexity.} If \code{data} has \eqn{p_x} continuous
 columns and \code{y} has \eqn{p_y} ordinal columns, the matrix path computes
-\eqn{p_x p_y} separate one-parameter likelihood optimisations.
+\eqn{p_x p_y} separate joint likelihood optimisations.
 }
 \examples{
 # Relate wind and temperature to ordered categories of observed ozone.
@@ -208,6 +205,7 @@ plot(ps)
 \references{
 Olsson, U., Drasgow, F., & Dorans, N. J. (1982). The polyserial
 correlation coefficient. \emph{Psychometrika}, 47(3), 337-347.
+\doi{10.1007/BF02294164}
 }
 \author{
 Thiago de Paula Oliveira

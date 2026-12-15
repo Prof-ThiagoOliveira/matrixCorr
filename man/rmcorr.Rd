@@ -34,8 +34,10 @@ dataset.}
 }
 If exactly two responses are supplied, the function returns a pairwise
 repeated-measures correlation object of class \code{"rmcorr"}. If three or
-more responses are supplied, a symmetric matrix of class
-\code{"rmcorr_matrix"} is returned.}
+more responses are supplied, a matrix of class \code{"rmcorr_matrix"} is
+returned. For \code{estimator = "ancova"} this matrix is symmetric; for
+\code{estimator = "weighted"} it is directed (entry \eqn{[j,k]} uses
+variable \eqn{j} as explanatory and variable \eqn{k} as response).}
 
 \item{subject}{Subject identifier (factor/character/integer/numeric) or a
 single character string naming the subject column in \code{data}.}
@@ -110,7 +112,9 @@ are reconstructed on access without duplicate storage.
 
 \strong{If \code{"rmcorr_matrix"} (\eqn{\ge}3 responses)}, outputs are:
 \itemize{
-\item a symmetric numeric matrix of pairwise repeated-measures correlations.
+\item a numeric matrix of pairwise repeated-measures correlations. It is
+symmetric for \code{estimator = "ancova"} and directed for
+\code{estimator = "weighted"} (entry \eqn{[j,k]} = \eqn{r_w(X_k \mid X_j)}).
 \item attributes \code{method}, \code{description}, and
 \code{package = "matrixCorr"}.
 \item \code{diagnostics}; a list with square matrices for \code{slope},
@@ -173,8 +177,22 @@ repeated-measures estimator from Kondo et al. (2025) using complete observed
 it uses per-subject complete-pair sets and weighted sums of explained and
 residual quantities from the fixed-subject ANCOVA decomposition.
 
-Bootstrap confidence intervals use non-parametric subject-level resampling
-(subjects are resampled as blocks, not rows).
+The weighted estimator is \emph{directional}: it is defined from an ANCOVA
+with a designated response \eqn{Y} and explanatory variable \eqn{X}, so under
+unbalanced observation counts the value depends on the assignment of the two
+roles. On complete balanced data it
+reduces to the symmetric classical repeated-measures correlation. In
+\code{"rmcorr_matrix"} outputs the direction is recorded as
+\eqn{R_{jk} = r_w(X_k \mid X_j)} (row = explanatory, column = response).
+
+The slope comes from the unweighted ANCOVA. A negative weighted explained
+sum of squares beyond floating-point roundoff gives an undefined coefficient
+and interval. The sums of squares are retained in the diagnostics.
+Positive semidefiniteness does not apply to the directed matrix.
+
+Bootstrap intervals resample whole subjects. With a supplied seed, each
+weighted contrast starts from the same random stream, so a contrast's
+interval is reproducible across variable orders and in two-variable mode.
 }
 \examples{
 # How closely does circumference track age within the same orange tree?

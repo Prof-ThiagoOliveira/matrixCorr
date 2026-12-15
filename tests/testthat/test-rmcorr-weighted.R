@@ -411,7 +411,7 @@ test_that("weighted bootstrap resamples subjects as blocks with reassigned IDs",
   expect_equal(new_3, orig_A)
 })
 
-test_that("weighted matrix output is symmetric with symmetric diagnostics", {
+test_that("balanced weighted matrix estimates are symmetric and diagnostics are directional", {
   dat <- data.frame(
     subject = rep(1:5, each = 3),
     x = c(1, 2, 3, 2, 4, 6, 1, 3, 5, 2, 3, 4, 4, 5, 6),
@@ -428,18 +428,20 @@ test_that("weighted matrix output is symmetric with symmetric diagnostics", {
   )
   diag_attr <- attr(fit, "diagnostics")
 
-  expect_equal(unclass(fit), t(unclass(fit)), tolerance = 1e-12)
+  expect_equal(estimate(fit), t(estimate(fit)), tolerance = 1e-12)
   expect_equal(rownames(fit), c("x", "y", "z"))
   expect_equal(colnames(fit), c("x", "y", "z"))
 
   matrix_fields <- c(
-    "slope", "p_value", "df", "n_complete", "n_subjects",
-    "conf_low", "conf_high", "weighted_ss_x", "weighted_ss_e",
+    "p_value", "df", "n_complete", "n_subjects", "conf_low", "conf_high",
     "obs_per_subject_min", "obs_per_subject_max", "valid"
   )
   for (nm in matrix_fields) {
     expect_equal(diag_attr[[nm]], t(diag_attr[[nm]]), tolerance = 1e-12)
   }
+
+  expect_false(isSymmetric(diag_attr$slope))
+  expect_false(isSymmetric(diag_attr$weighted_ss_x))
 
   valid_diag <- diag(diag_attr$valid)
   est_diag <- diag(as.matrix(fit))
@@ -522,4 +524,73 @@ test_that("weighted matrix results are thread-consistent", {
       expect_equal(d1[[nm]], d2[[nm]])
     }
   }
+})
+
+test_that("unbalanced weighted contrasts retain estimates and intervals in both directions", {
+  set.seed(162)
+  counts <- rep(c(3L, 4L, 10L), 6L)
+  subject <- rep(seq_along(counts), counts)
+  x <- rnorm(length(subject))
+  dat <- data.frame(subject, x, y = 0.8 * x + rnorm(length(x), sd = 0.6),
+                    z = -0.5 * x + rnorm(length(x), sd = 0.45))
+  dat$y[c(1, 5, 12)] <- NA_real_
+  vars <- c("x", "y", "z")
+  run <- function(vars, method) {
+    rmcorr_weighted(dat, vars, "subject", na_method = "pairwise",
+                    ci_method = method, n_boot = 99L, seed = 83L)
+  }
+  for (method in c("bootstrap", "fisher_z")) {
+    fit <- run(vars, method)
+    limits <- ci(fit)
+    permuted <- run(rev(vars), method)
+    expect_false(isTRUE(attr(fit, "corr_symmetric")))
+    expect_identical(attr(fit, "psd_status"), "not_applicable")
+    expect_false(isSymmetric(estimate(fit)))
+    expect_equal(estimate(fit), estimate(permuted)[vars, vars])
+    expect_equal(limits$lwr.ci, ci(permuted)$lwr.ci[vars, vars])
+    expect_equal(limits$upr.ci, ci(permuted)$upr.ci[vars, vars])
+    expect_no_error(confint(fit))
+    expect_s3_class(plot(fit), "ggplot")
+    expect_equal(nrow(summary(fit)), 6L)
+    expect_equal(nrow(tidy(fit)), 6L)
+
+    for (j in vars) {
+      for (k in setdiff(vars, j)) {
+        pair <- run(c(j, k), method)
+        ref <- reference_rmcorr_weighted(dat, j, k, "subject")
+        expect_equal(fit[j, k], ref$estimate)
+        expect_equal(limits$lwr.ci[j, k], pair$lwr)
+        expect_equal(limits$upr.ci[j, k], pair$upr)
+      }
+    }
+    for (format in c("sparse", "edge_list")) {
+      converted <- .mc_finalize_corr_output_fast(fit, output = format, threshold = 0, diag = FALSE)
+      rows <- tidy(converted)
+      expect_equal(nrow(rows), 6L)
+      expect_equal(sort(rows$estimate), sort(tidy(fit)$estimate))
+      expect_equal(nrow(summary(converted)), 6L)
+      expect_s3_class(plot(converted), "ggplot")
+      expect_identical(attr(converted, "psd_status"), "not_applicable")
+    }
+  }
+})
+
+test_that("materially negative weighted explained sums of squares are undefined", {
+  dat <- data.frame(
+    subject = rep(c("A", "B", "C"), c(12, 2, 2)),
+    x = c(rep(c(-1, 1), 6), -1, 1, -1, 1),
+    y = c(rep(c(-1, 1), 6), 2, -2, 2, -2)
+  )
+  ref <- reference_rmcorr_weighted(dat, "x", "y", "subject")
+  expect_lt(ref$weighted_ss_x, 0)
+  pair <- rmcorr_weighted(dat, c("x", "y"), "subject", n_boot = 30L, seed = 42L)
+  expect_false(pair$valid)
+  expect_equal(pair$weighted_ss_x, ref$weighted_ss_x)
+  expect_equal(pair$weighted_ss_e, ref$weighted_ss_e)
+  expect_true(all(is.na(c(pair$estimate, pair$lwr, pair$upr))))
+  dat$z <- dat$x + sin(seq_len(nrow(dat))) / 5
+  fit <- rmcorr_weighted(dat, c("x", "y", "z"), "subject", n_boot = 30L, seed = 42L)
+  expect_equal(attr(fit, "diagnostics")$weighted_ss_x["x", "y"], ref$weighted_ss_x)
+  expect_true(is.na(fit["x", "y"]))
+  expect_true(is.na(ci(fit)$lwr.ci["x", "y"]))
 })

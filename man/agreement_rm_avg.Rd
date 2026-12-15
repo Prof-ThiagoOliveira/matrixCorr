@@ -95,7 +95,7 @@ intervals (default \code{0.95}).}
 identifier in \code{time} still controls visit matching.}
 
 \item{decay}{Positive continuous-time decay per elapsed-time unit, or
-\code{NA_real_} to estimate it by Gaussian ML. The fit reports decay and half-life.}
+\code{NA_real_} to estimate it by Gaussian REML. The fit reports decay and half-life.}
 }
 \value{
 A list of class \code{"agreement_rm_avg"} with components:
@@ -115,7 +115,7 @@ for each planned comparison, when requested.
 components. When components are aliased, the fit can return one of
 several allocations with the same estimable moments. For continuous
 time, \code{fit$car1} gives the decay, half-life in elapsed-time units,
-Gaussian ML log-likelihood, and fit and inference status.
+Gaussian REML log-likelihood, and fit and inference status.
 }
 The paired means and differences for observed comparisons are retained
 for Bland-Altman plots.

@@ -130,7 +130,7 @@ harmonizes with the \eqn{\kappa}-shrinkage used for variance terms.}
 default), \code{"ar1"} within contiguous visit runs, or \code{"car1"}
 within the observed elapsed times for each subject and method. The
 continuous-time model requires a visit column and \code{slope = "none"}.
-It uses Gaussian maximum likelihood and the existing CCC bias correction.}
+It uses Gaussian restricted maximum likelihood and the existing CCC bias correction.}
 
 \item{ar_rho}{Numeric in \eqn{(-0.999,\,0.999)} or \code{NA}.
 If \code{ar = "ar1"} and \code{ar_rho} is finite, it is treated as fixed.
@@ -215,7 +215,7 @@ inference in rare boundary cases; it has no effect when
 identity remains in \code{time}.}
 
 \item{decay}{Positive continuous-time decay per unit of elapsed time, or
-\code{NA_real_} to estimate it by Gaussian ML. The fitted decay, half-life,
+\code{NA_real_} to estimate it by Gaussian REML. The fitted decay, half-life,
 likelihood and status are recorded in the \code{car1} attribute.}
 }
 \description{
@@ -309,34 +309,29 @@ Computations simply augment \eqn{\tilde U_i=[U_i\ Z_i]} and the corresponding
 inverse-variance block. The EM updates then include, for each column \eqn{j=1,\ldots,q_Z},
 \deqn{ \sigma_{Z,j}^{2\,(new)} \;=\; \frac{1}{m}
       \sum_{i=1}^m \Big( b_{i,\text{extra},j}^2 +
-      (M_i^{-1})_{\text{extra},jj} \Big)
+      (H_i)_{\text{extra},jj} \Big)
       \quad (\text{if } q_Z>0). }
 \emph{Interpretation:} the \eqn{\sigma_{Z,j}^2} represent additional within-subject
 variability explained by the slope regressor(s) in column \eqn{j} and are \emph{not} part of the CCC
 denominator (agreement across methods/time).
 
-\strong{EM-style variance-component updates.} With current \eqn{\hat\beta},
-form residuals \eqn{r_i = y_i - X_i\hat\beta}. The BLUPs and conditional
-covariances are
-\deqn{ b_i \;=\; M_i^{-1}\,(U_i^\top R_i^{-1} r_i), \qquad
-      \mathrm{Var}(b_i\mid y) \;=\; M_i^{-1}. }
-Let \eqn{e_i=r_i-U_i b_i}. Expected squares then yield closed-form updates:
-\deqn{ \sigma_A^{2\,(new)} \;=\; \frac{1}{m}\sum_i \Big( b_{i,0}^2 +
-(M_i^{-1})_{00} \Big), }
-\deqn{ \sigma_{A\times M}^{2\,(new)} \;=\; \frac{1}{m\,nm}
-      \sum_i \sum_{\ell=1}^{nm}\!\Big( b_{i,\ell}^2 +
-      (M_i^{-1})_{\ell\ell} \Big)
-      \quad (\text{if } nm>0), }
-\deqn{ \sigma_{A\times T}^{2\,(new)} \;=\; \frac{1}{m\,nt}
-      \sum_i \sum_{t=1}^{nt}
-      \Big( b_{i,t}^2 + (M_i^{-1})_{tt} \Big)
-      \quad (\text{if } nt>0), }
-\deqn{ \sigma_E^{2\,(new)} \;=\; \frac{1}{n} \sum_i
-      \Big( e_i^\top C_i(\rho)^{-1} e_i \;+\;
-      \mathrm{tr}\!\big(M_i^{-1}U_i^\top C_i(\rho)^{-1} U_i\big) \Big), }
-together with the per-column update for \eqn{\sigma_{Z,j}^2} given above.
-Iterate until the \eqn{\ell_1} change across components is \eqn{<}\code{tol}
-or \code{max_iter} is reached.
+\strong{Restricted likelihood and EM updates.} With block marginal
+covariance \eqn{V}, the Gaussian restricted log-likelihood is
+\deqn{\ell_R = -\tfrac12\{(n-p)\log(2\pi) + \log|V|
++ \log|X^\top V^{-1}X| + y^\top P y\},}
+where \eqn{P = V^{-1} - V^{-1}X F X^\top V^{-1}} and
+\eqn{F = (X^\top V^{-1}X)^{-1}} is the GLS covariance of the fixed effects.
+Write \eqn{W_i = M_i^{-1}U_i^\top R_i^{-1}X_i} and
+\eqn{b_i = M_i^{-1}U_i^\top R_i^{-1}(y_i-X_i\hat\beta)}.
+The random-effect second moments for REML use
+\eqn{H_i = M_i^{-1} + W_i F W_i^\top}. Each variance update averages
+\eqn{b_{ij}^2 + (H_i)_{jj}} over the random effects sharing that variance.
+The residual update divides by \eqn{n} and sums the squared residual
+\eqn{e_i = y_i - X_i\hat\beta - U_i b_i} in the metric \eqn{C_i^{-1}},
+plus the trace of its conditional covariance in the same metric. That
+covariance is \eqn{U_i M_i^{-1}U_i^\top + E_i F E_i^\top}, where
+\eqn{E_i = X_i - U_i W_i}. Iteration stops when the sum of absolute
+component changes falls below \code{tol} or \code{max_iter} is reached.
 
 \strong{Fixed-effect dispersion \eqn{S_B}: choosing the time-kernel \eqn{D_m}.}
 

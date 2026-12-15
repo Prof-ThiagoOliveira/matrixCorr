@@ -93,7 +93,7 @@ SEXP mc_car1_cache_cpp(const arma::mat& X, const arma::vec& y, Rcpp::IntegerVect
   return model;
 }
 
-// Profile the fixed effects and the common residual scale under Gaussian ML.
+// Profile the common residual scale under Gaussian REML.
 // ratios[k] is the variance of random-effect group k divided by residual variance.
 // [[Rcpp::export]]
 Rcpp::List mc_car1_profile_cpp(SEXP cache, const arma::vec& ratios, double decay) {
@@ -152,11 +152,16 @@ Rcpp::List mc_car1_profile_cpp(SEXP cache, const arma::vec& ratios, double decay
     }
     rss += arma::dot(residual, residual);
   }
-  const double se = rss / static_cast<double>(model->n);
+  const double residual_df = static_cast<double>(model->n) - static_cast<double>(p);
+  const double se = rss / residual_df;
   if (!std::isfinite(se) || se <= 0.0) return Rcpp::List();
+  double fixed_logdet;
+  if (!arma::log_det_sympd(fixed_logdet, normal.submat(0, 0, p - 1, p - 1))) {
+    return Rcpp::List();
+  }
   beta[0] += model->response_center;
   return Rcpp::List::create(Rcpp::_["beta"] = beta, Rcpp::_["varFix"] = se * fixed_covariance,
     Rcpp::_["sigma2_error"] = se, Rcpp::_["quadratic"] = rss / se,
     Rcpp::_["logdet"] = logdet + model->n * std::log(se),
-    Rcpp::_["loglik"] = -0.5 * (logdet + model->n * (1 + std::log(2 * arma::datum::pi * se))));
+    Rcpp::_["loglik"] = -0.5 * (logdet + fixed_logdet + residual_df * (1 + std::log(2 * arma::datum::pi * se))));
 }

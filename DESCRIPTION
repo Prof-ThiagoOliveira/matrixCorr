@@ -57,6 +57,7 @@ Imports:
     rlang
 Suggests:
     knitr,
+    lme4,
     rmarkdown,
     MASS,
     mnormt,

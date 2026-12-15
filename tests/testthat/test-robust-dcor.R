@@ -116,3 +116,34 @@ test_that("robust_dcor warns for large permutation workloads", {
     class = "matrixCorr_permutation_warning"
   )
 })
+
+test_that("robust dCor returns the clipped squared U-centred biloop ratio", {
+  ucenter <- function(x) {
+    z <- (x - median(x)) / mad(x, constant = 1)
+    angle <- 2 * pi * tanh(z / 4)
+    D <- as.matrix(dist(cbind(sign(z) * 4 * (1 - cos(angle)), sin(angle))))
+    n <- length(x)
+    U <- D - outer(rowSums(D), rowSums(D), "+") / (n - 2) +
+      sum(D) / ((n - 1) * (n - 2))
+    diag(U) <- 0
+    U
+  }
+  ratio <- function(A, B) sum(A * B) / sqrt(sum(A^2) * sum(B^2))
+  x <- seq_len(8)
+  set.seed(847)
+  candidates <- replicate(20L, sample(x))
+  U <- ucenter(x)
+  signed <- apply(candidates, 2L, function(y) ratio(U, ucenter(y)))
+  positive <- which(signed > 0.05 & signed < 0.8)[1L]
+  negative <- which.min(signed)
+  expect_lt(signed[negative], -0.1)
+
+  X <- cbind(x, positive = candidates[, positive], negative = candidates[, negative],
+             constant = 1)
+  for (na in c("error", "pairwise")) {
+    fit <- robust_dcor(X, na_method = na)
+    expect_equal(fit["x", "positive"], signed[positive], tolerance = 1e-12)
+    expect_equal(fit["x", "negative"], 0)
+    expect_true(all(is.na(fit[1:3, "constant"])))
+  }
+})

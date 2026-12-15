@@ -416,12 +416,17 @@ test_that("visit delta covariance matches dense information and numerical deriva
   bases <- list(matrix(1, 8, 8), outer(block$method, block$method, `==`),
                 outer(block$visit, block$visit, `==`), diag(8))
   V <- Reduce(`+`, Map(`*`, bases, v))
-  VinvB <- lapply(bases, function(B) solve(V, B))
+  V <- kronecker(diag(32), V)
+  X_full <- X[rep(seq_len(nrow(X)), 32), , drop = FALSE]
+  VinvX <- solve(V, X_full)
+  fixed_cov <- solve(crossprod(X_full, VinvX))
+  P <- solve(V) - VinvX %*% fixed_cov %*% t(VinvX)
+  PB <- lapply(bases, function(B) P %*% kronecker(diag(32), B))
   info <- outer(seq_along(bases), seq_along(bases), Vectorize(function(k, l) {
-    16 * sum(diag(VinvB[[k]] %*% VinvB[[l]]))
+    sum(PB[[k]] * t(PB[[l]])) / 2
   }))
   param_cov <- matrix(0, length(beta) + length(v), length(beta) + length(v))
-  param_cov[seq_along(beta), seq_along(beta)] <- solve(32 * crossprod(X, solve(V, X)))
+  param_cov[seq_along(beta), seq_along(beta)] <- fixed_cov
   param_cov[-seq_along(beta), -seq_along(beta)] <- solve(info)
   reference <- function(theta) {
     v <- tail(theta, 4)

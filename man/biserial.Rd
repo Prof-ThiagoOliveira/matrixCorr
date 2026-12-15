@@ -210,6 +210,7 @@ plot(bs)
 \references{
 Olsson, U., Drasgow, F., & Dorans, N. J. (1982). The polyserial
 correlation coefficient. \emph{Psychometrika}, 47(3), 337-347.
+\doi{10.1007/BF02294164}
 
 Fisher, R. A. (1921). On the probable error of a coefficient of
 correlation deduced from a small sample. \emph{Metron}, 1, 3-32.

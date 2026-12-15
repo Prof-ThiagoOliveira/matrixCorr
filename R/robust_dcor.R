@@ -52,11 +52,11 @@
 #' edge-list outputs use the package-standard \code{corr_sparse} and
 #' \code{corr_edge_list} representations.
 #'
-#' @section Relationship to [dcor()]:
-#' `robust_dcor()` is not a replacement for `dcor()`. It estimates distance
-#' correlation after a bounded robust transformation. Large differences between
-#' `dcor()` and `robust_dcor()` can indicate that the classical dependence
-#' signal is driven by tail observations or outliers.
+#' @section Relationship to [dcor()] and [bcdcor()]:
+#' The default [dcor()] uses double centring on the original data and reports
+#' the correlation scale. [bcdcor()] uses U-centring and reports a signed
+#' squared-scale ratio on the original data. This function computes the
+#' U-centred ratio on the biloop coordinates and clips negative values to zero.
 #'
 #' @details
 #' Permutation inference is computed for every unique column pair, so the
@@ -103,18 +103,23 @@
 #' covariance estimator is
 #' \deqn{\widehat{\mathrm{dCov}}^2_u(j,k) =
 #' \frac{2}{n(n-3)}\sum_{a < b} A^{(j)}_{ab} A^{(k)}_{ab}.}
-#' The corresponding robust statistic is a non-negative clipped ratio based on
-#' this covariance estimator and the two transformed distance variances.
-#'
-#' @note
-#' `robust_dcor()` is more robust to extreme observations than classical
-#' `dcor()`, but it may downweight genuine tail dependence. Classical
-#' `dcor()` may be preferable when tail dependence is the scientific target.
-#' Comparing both methods is recommended.
+#' For positive transformed distance variances, define
+#' \deqn{T_U = \frac{\widehat{\mathrm{dCov}}^2_u(j,k)}
+#' {\sqrt{\widehat{\mathrm{dCov}}^2_u(j,j)\widehat{\mathrm{dCov}}^2_u(k,k)}}.}
+#' The reported estimate is \eqn{\max(0,T_U)} and lies in \eqn{[0,1]}.
+#' An off-diagonal coefficient is \code{NA} when either transformed
+#' distance variance is zero or fewer than four complete pairs are available.
+#' The clipped U-centred ratio is the matrixCorr finite-sample convention
+#' for the biloop transformation of Leyder et al. (2026, Section 5).
 #'
 #' @references
-#' Leyder, J., Raymaekers, J., & Rousseeuw, P. J. (2025). Robust distance
-#' correlation through bounded transformations.
+#' Leyder, S., Raymaekers, J., & Rousseeuw, P. J. (2026). Robust distance
+#' covariance. \emph{International Statistical Review}, 94(1), 1--25.
+#' \doi{10.1111/insr.70005}
+#'
+#' Székely, G. J., & Rizzo, M. L. (2014). Partial distance correlation with
+#' methods for dissimilarities. \emph{The Annals of Statistics}, 42(6),
+#' 2382--2412. \doi{10.1214/14-AOS1255}
 #'
 #' @seealso [dcor()], [bcdcor()], [wincor()], [pbcor()], [skipped_corr()]
 #'
@@ -122,7 +127,7 @@
 #' # Do hotter stars tend to be brighter in the Cygnus OB1 star cluster?
 #' # The giant stars have a different temperature-luminosity pattern.
 #' X <- robustbase::starsCYG
-#' c(classical = estimate(dcor(X))[1, 2], robust = estimate(robust_dcor(X))[1, 2])
+#' c(classical = estimate(dcor(X, squared = TRUE))[1, 2], robust = estimate(robust_dcor(X))[1, 2])
 #'
 #' ## One diagonal outlier can inflate classical dCor more than robust dCor.
 #' set.seed(45)
@@ -132,10 +137,10 @@
 #' y[1] <- 10
 #' X_out <- cbind(x = x, y = y)
 #'
-#' classical <- dcor(X_out)
+#' classical <- dcor(X_out, squared = TRUE)
 #' robust <- robust_dcor(X_out)
 #' round(c(
-#'   dcor = classical["x", "y"],
+#'   dcor_squared = classical["x", "y"],
 #'   robust_dcor = robust["x", "y"]
 #' ), 3)
 #'

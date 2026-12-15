@@ -699,27 +699,28 @@ Rcpp::List ccc_vc_cpp(
 #endif
     }
 
-    // (2) GLS beta
-    {
-      arma::mat XtViX_inv;
-      if (!inv_sympd_safe(XtViX_inv, XtViX)) {
-        arma::mat XtViXj = XtViX;
-        double base = 1.0;
-        if (XtViX.n_rows > 0) {
-          double tr = arma::trace(XtViX);
-          if (std::isfinite(tr) && tr > 0.0) base = std::max(1.0, tr / XtViX.n_rows);
-        }
-        double lam = std::max(1e-12, 1e-8 * base);
-        bool ok = false;
-        for (int k=0; k<6 && !ok; ++k) {
-          XtViXj = XtViX; XtViXj.diag() += lam;
-          ok = arma::inv_sympd(XtViX_inv, XtViXj);
-          lam *= 10.0;
-        }
-        if (!ok) XtViX_inv = arma::pinv(XtViX);
-      }
-      beta = XtViX_inv * XtViy;
+    // Integrating the fixed effects adds their GLS uncertainty to the
+    // conditional second moments of both random effects and residuals.
+    arma::mat fixed_vcov;
+    arma::mat fixed_root;
+    if (!inv_sympd_safe(fixed_vcov, XtViX) || !arma::chol(fixed_root, fixed_vcov, "lower")) {
+      Rcpp::stop("Cannot estimate the fixed effects for REML.");
     }
+    beta = fixed_vcov * XtViy;
+
+    // W = M^{-1} U' R^{-1} X. The two corrections are the squared row
+    // norms of W L and tr[L' (X-UW)' C^{-1} (X-UW) L], with LL' = Var(beta).
+    const double inv_se = 1.0 / se;
+    auto reml_moments = [&](const arma::vec& b, const arma::mat& Minv,
+                            const arma::mat& Ucx, const arma::mat& Ucu,
+                            const arma::mat& Xcx, double& residual_trace) -> arma::vec {
+      const arma::mat UcxL = Ucx * fixed_root;
+      const arma::mat WL = inv_se * (Minv * UcxL);
+      residual_trace += arma::trace(Minv * Ucu) +
+        arma::accu(fixed_root % (Xcx * fixed_root)) -
+        2.0 * arma::accu(WL % UcxL) + arma::accu(WL % (Ucu * WL));
+      return arma::square(b) + Minv.diag() + arma::sum(arma::square(WL), 1);
+    };
 
     // (3) M-step: update variances
     double sa_acc = 0.0, sab_acc = 0.0, sag_acc = 0.0;
@@ -757,38 +758,34 @@ Rcpp::List ccc_vc_cpp(
         M += inv_se * PG[i].UCU;
 
         arma::vec Utr = inv_se * ( PG[i].Ueff.t() * (PG[i].Cinv * r_i) );
-        arma::vec b_i = solve_sympd_safe(M, Utr);
-
         arma::mat Minv;
         inv_sympd_safe(Minv, M);
+        arma::vec b_i = Minv * Utr;
 
         arma::vec e = r_i - PG[i].Ueff * b_i;
-        double quad = inv_se * arma::as_scalar(e.t() * (PG[i].Cinv * e));
-        double trce = arma::trace(Minv * (inv_se * PG[i].UCU));
-
-        ss_tls[tid] += quad;
-        tr_tls[tid] += trce;
-        se_term[i]   = se * (quad + trce) / std::max(1, PG[i].n_i);
-
-        sa_tls[tid] += b_i[0]*b_i[0] + Minv(0,0);
-
+        const double ss = arma::dot(e, PG[i].Cinv * e);
+        double trace = 0.0;
+        const arma::vec moments = reml_moments(b_i, Minv, PG[i].UTCX, PG[i].UCU,
+                                               PG[i].XTCX, trace);
+        ss_tls[tid] += ss;
+        tr_tls[tid] += trace;
+        se_term[i] = (ss + trace) / PG[i].n_i;
+        sa_term[i] = moments[0];
+        sa_tls[tid] += sa_term[i];
         int pos = 1;
-        if (nm_re>0) { for (int l=0; l<nm_re; ++l) { sab_tls[tid] += b_i[pos+l]*b_i[pos+l] + Minv(pos+l,pos+l); } pos += nm_re; }
-        if (nt_re>0) { for (int t=0; t<nt_re; ++t) { sag_tls[tid] += b_i[pos+t]*b_i[pos+t] + Minv(pos+t,pos+t); } pos += nt_re; }
-        if (has_extra) for (int j=0; j<qZ; ++j) tau2_tls[tid][j] += b_i[pos+j]*b_i[pos+j] + Minv(pos+j,pos+j);
-
-        sa_term[i] = b_i[0]*b_i[0] + Minv(0,0);
         if (nm_re > 0) {
-          double acc_m = 0.0;
-          for (int l = 0; l < nm_re; ++l) acc_m += b_i[1 + l]*b_i[1 + l] + Minv(1 + l, 1 + l);
-          sab_term[i] = acc_m / (double)nm_re;
-        } else sab_term[i] = 0.0;
+          const double sum = arma::accu(moments.subvec(pos, pos + nm_re - 1));
+          sab_tls[tid] += sum;
+          sab_term[i] = sum / nm_re;
+          pos += nm_re;
+        }
         if (nt_re > 0) {
-          int base = 1 + (nm_re>0?nm_re:0);
-          double acc_t = 0.0;
-          for (int t = 0; t < nt_re; ++t) acc_t += b_i[base + t]*b_i[base + t] + Minv(base + t, base + t);
-          sag_term[i] = acc_t / (double)nt_re;
-        } else sag_term[i] = 0.0;
+          const double sum = arma::accu(moments.subvec(pos, pos + nt_re - 1));
+          sag_tls[tid] += sum;
+          sag_term[i] = sum / nt_re;
+          pos += nt_re;
+        }
+        if (has_extra) tau2_tls[tid] += moments.tail(qZ);
       }
       for (int t=0; t<nthreads2; ++t) {
         sa_acc  += sa_tls[t];
@@ -810,34 +807,34 @@ Rcpp::List ccc_vc_cpp(
         M += inv_se * PG[i].UCU;
 
         arma::vec Utr = inv_se * ( PG[i].Ueff.t() * (PG[i].Cinv * r_i) );
-        arma::vec b_i = solve_sympd_safe(M, Utr);
-        arma::mat Minv; inv_sympd_safe(Minv, M);
+        arma::mat Minv;
+        inv_sympd_safe(Minv, M);
+        arma::vec b_i = Minv * Utr;
 
         arma::vec e = r_i - PG[i].Ueff * b_i;
-        double quad = inv_se * arma::as_scalar(e.t() * (PG[i].Cinv * e));
-        double trce = arma::trace(Minv * (inv_se * PG[i].UCU));
-        se_sumsq += quad;
-        se_trace += trce;
-        se_term[i] = se * (quad + trce) / std::max(1, PG[i].n_i);
-
-        sa_acc += b_i[0]*b_i[0] + Minv(0,0);
+        const double ss = arma::dot(e, PG[i].Cinv * e);
+        double trace = 0.0;
+        const arma::vec moments = reml_moments(b_i, Minv, PG[i].UTCX, PG[i].UCU,
+                                               PG[i].XTCX, trace);
+        se_sumsq += ss;
+        se_trace += trace;
+        se_term[i] = (ss + trace) / PG[i].n_i;
+        sa_term[i] = moments[0];
+        sa_acc += sa_term[i];
         int pos = 1;
-        if (nm_re>0) { for (int l=0; l<nm_re; ++l) sab_acc += b_i[pos+l]*b_i[pos+l] + Minv(pos+l,pos+l); pos += nm_re; }
-        if (nt_re>0) { for (int t=0; t<nt_re; ++t) sag_acc += b_i[pos+t]*b_i[pos+t] + Minv(pos+t,pos+t); pos += nt_re; }
-        if (has_extra) for (int j=0; j<qZ; ++j) tau2_acc[j] += b_i[pos+j]*b_i[pos+j] + Minv(pos+j,pos+j);
-
-        sa_term[i] = b_i[0]*b_i[0] + Minv(0,0);
         if (nm_re > 0) {
-          double acc_m = 0.0;
-          for (int l = 0; l < nm_re; ++l) acc_m += b_i[1 + l]*b_i[1 + l] + Minv(1 + l, 1 + l);
-          sab_term[i] = acc_m / (double)nm_re;
-        } else sab_term[i] = 0.0;
+          const double sum = arma::accu(moments.subvec(pos, pos + nm_re - 1));
+          sab_acc += sum;
+          sab_term[i] = sum / nm_re;
+          pos += nm_re;
+        }
         if (nt_re > 0) {
-          int base = 1 + (nm_re>0?nm_re:0);
-          double acc_t = 0.0;
-          for (int t = 0; t < nt_re; ++t) acc_t += b_i[base + t]*b_i[base + t] + Minv(base + t, base + t);
-          sag_term[i] = acc_t / (double)nt_re;
-        } else sag_term[i] = 0.0;
+          const double sum = arma::accu(moments.subvec(pos, pos + nt_re - 1));
+          sag_acc += sum;
+          sag_term[i] = sum / nt_re;
+          pos += nt_re;
+        }
+        if (has_extra) tau2_acc += moments.tail(qZ);
       }
 #endif
 
@@ -879,8 +876,8 @@ Rcpp::List ccc_vc_cpp(
           if (nm_re>0) { for (int l=0;l<nm_re;++l) M(off+l, off+l) = 1.0/std::max(sab,eps); off += nm_re; }
           if (nt_re>0) { for (int t=0;t<nt_re;++t) M(off+t, off+t) = 1.0/std::max(sag,eps); }
           M += (1.0/std::max(se,eps)) * Ci.UtU;
-          b_i = solve_sympd_safe(M, Utr);
           inv_sympd_safe(Minv, M);
+          b_i = Minv * Utr;
         }
 
         arma::vec r_i(Ci.n_i);
@@ -890,16 +887,30 @@ Rcpp::List ccc_vc_cpp(
         add_U_times(S.rows[i], S.met[i], S.tim[i], nm_re, nt_re, b_i, Ub);
 
         double ss = 0.0;
-        for (int t=0; t<Ci.n_i; ++t) { double e = r_i[t] - Ub[t]; ss += e*e; }
+        for (int t = 0; t < Ci.n_i; ++t) {
+          const double e = r_i[t] - Ub[t];
+          ss += e * e;
+        }
+        double trace = 0.0;
+        const arma::vec moments = reml_moments(b_i, Minv, Ci.Utx, Ci.UtU, Ci.XtX, trace);
         ss_tls[tid] += ss;
-        double trce = arma::trace(Minv * Ci.UtU);
-        tr_tls[tid] += trce;
-        se_term[i] = (ss + trce) / std::max(1, Ci.n_i);
-
-        sa_tls[tid] += b_i[0]*b_i[0] + Minv(0,0);
+        tr_tls[tid] += trace;
+        se_term[i] = (ss + trace) / Ci.n_i;
+        sa_term[i] = moments[0];
+        sa_tls[tid] += sa_term[i];
         int pos = 1;
-        if (nm_re>0) { for (int l=0;l<nm_re;++l) sab_tls[tid] += b_i[pos+l]*b_i[pos+l] + Minv(pos+l,pos+l); pos += nm_re; }
-        if (nt_re>0) { for (int t=0;t<nt_re;++t) sag_tls[tid] += b_i[pos+t]*b_i[pos+t] + Minv(pos+t, pos+t); }
+        if (nm_re > 0) {
+          const double sum = arma::accu(moments.subvec(pos, pos + nm_re - 1));
+          sab_tls[tid] += sum;
+          sab_term[i] = sum / nm_re;
+          pos += nm_re;
+        }
+        if (nt_re > 0) {
+          const double sum = arma::accu(moments.subvec(pos, pos + nt_re - 1));
+          sag_tls[tid] += sum;
+          sag_term[i] = sum / nt_re;
+          pos += nt_re;
+        }
       }
       for (int t=0;t<nthreads2;++t) {
         sa_acc+=sa_tls[t]; sab_acc+=sab_tls[t]; sag_acc+=sag_tls[t];
@@ -923,8 +934,8 @@ Rcpp::List ccc_vc_cpp(
           if (nm_re>0) { for (int l=0;l<nm_re;++l) M(off+l, off+l) = 1.0/std::max(sab,eps); off += nm_re; }
           if (nt_re>0) { for (int t=0;t<nt_re;++t) M(off+t, off+t) = 1.0/std::max(sag,eps); }
           M += (1.0/std::max(se,eps)) * Ci.UtU;
-          b_i = solve_sympd_safe(M, Utr);
           inv_sympd_safe(Minv, M);
+          b_i = Minv * Utr;
         }
 
         arma::vec r_i(Ci.n_i);
@@ -933,31 +944,43 @@ Rcpp::List ccc_vc_cpp(
         arma::vec Ub(Ci.n_i, arma::fill::zeros);
         add_U_times(S.rows[i], S.met[i], S.tim[i], nm_re, nt_re, b_i, Ub);
 
-        double ss = 0.0; for (int t=0;t<Ci.n_i;++t) { double e = r_i[t] - Ub[t]; ss += e*e; }
+        double ss = 0.0;
+        for (int t = 0; t < Ci.n_i; ++t) {
+          const double e = r_i[t] - Ub[t];
+          ss += e * e;
+        }
+        double trace = 0.0;
+        const arma::vec moments = reml_moments(b_i, Minv, Ci.Utx, Ci.UtU, Ci.XtX, trace);
         se_sumsq += ss;
-        se_trace += arma::trace(Minv * Ci.UtU);
-
-        sa_acc += b_i[0]*b_i[0] + Minv(0,0);
+        se_trace += trace;
+        se_term[i] = (ss + trace) / Ci.n_i;
+        sa_term[i] = moments[0];
+        sa_acc += sa_term[i];
         int pos = 1;
-        if (nm_re>0) { for (int l=0;l<nm_re;++l) sab_acc += b_i[pos+l]*b_i[pos+l] + Minv(pos+l, pos+l); pos += nm_re; }
-        if (nt_re>0) { for (int t=0;t<nt_re;++t)  sag_acc += b_i[pos+t]*b_i[pos+t] + Minv(pos+t, pos+t); }
+        if (nm_re > 0) {
+          const double sum = arma::accu(moments.subvec(pos, pos + nm_re - 1));
+          sab_acc += sum;
+          sab_term[i] = sum / nm_re;
+          pos += nm_re;
+        }
+        if (nt_re > 0) {
+          const double sum = arma::accu(moments.subvec(pos, pos + nt_re - 1));
+          sag_acc += sum;
+          sag_term[i] = sum / nt_re;
+          pos += nt_re;
+        }
       }
 #endif
     }
 
-    // updates
-    double sa_new   = std::max(sa_acc  / (double)m, eps);
-    double sab_new  = (nm_re>0 ? std::max(sab_acc / (double)(m*nm_re), eps) : 0.0);
-    double sag_new  = (nt_re>0 ? std::max(sag_acc / (double)(m*nt_re), eps) : 0.0);
+    double sa_new = std::max(sa_acc / m, eps);
+    double sab_new = nm_re > 0 ? std::max(sab_acc / (m * nm_re), eps) : 0.0;
+    double sag_new = nt_re > 0 ? std::max(sag_acc / (m * nt_re), eps) : 0.0;
     arma::vec tau2_new = tau2;
-    if (has_extra) for (int j=0; j<qZ; ++j) tau2_new[j] = std::max(tau2_acc[j] / (double)m, eps);
-
-    double se_new = std::max(
-      (use_ar1 || has_extra)
-      ? se * (se_sumsq + se_trace) / (double)n
-    : (se_sumsq + se_trace) / (double)n,
-    eps
-    );
+    if (has_extra) {
+      for (int j = 0; j < qZ; ++j) tau2_new[j] = std::max(tau2_acc[j] / m, eps);
+    }
+    double se_new = std::max((se_sumsq + se_trace) / n, eps);
 
     double diff = std::fabs(sa_new - sa)
       + std::fabs(sab_new - sab)
@@ -970,6 +993,7 @@ Rcpp::List ccc_vc_cpp(
 
   // ---------------- VarFix ----------------
   arma::mat XtViX_final(p,p,arma::fill::zeros);
+  arma::vec XtViy_final(p, arma::fill::zeros);
   if (use_ar1 || has_extra) {
     const double inv_se = 1.0 / std::max(se, eps);
     arma::vec prior_prec(r_eff, fill::zeros);
@@ -982,6 +1006,7 @@ Rcpp::List ccc_vc_cpp(
 #ifdef _OPENMP
     int nthreads3 = omp_get_max_threads();
     std::vector<arma::mat> XtViX_tls2(nthreads3, arma::mat(p,p, arma::fill::zeros));
+    std::vector<arma::vec> XtViy_tls2(nthreads3, arma::vec(p, arma::fill::zeros));
 #pragma omp parallel for schedule(static) if(nthreads3 > 1)
     for (int i=0; i<m; ++i) {
       if (PG[i].n_i == 0) continue;
@@ -993,8 +1018,12 @@ Rcpp::List ccc_vc_cpp(
       arma::mat S_ux = inv_se * PG[i].UTCX;     // r_eff x p
       arma::mat Zx   = solve_sympd_safe(M, S_ux);
       XtViX_tls2[tid] += arma::symmatu((inv_se * PG[i].XTCX) - (S_ux.t() * Zx));
+      XtViy_tls2[tid] += inv_se * (PG[i].XTCy - Zx.t() * PG[i].UTCy);
     }
-    for (int t=0; t<nthreads3; ++t) XtViX_final += XtViX_tls2[t];
+    for (int t = 0; t < nthreads3; ++t) {
+      XtViX_final += XtViX_tls2[t];
+      XtViy_final += XtViy_tls2[t];
+    }
 #else
     for (int i=0; i<m; ++i) {
       if (PG[i].n_i == 0) continue;
@@ -1005,6 +1034,7 @@ Rcpp::List ccc_vc_cpp(
       arma::mat S_ux = inv_se * PG[i].UTCX;
       arma::mat Zx   = solve_sympd_safe(M, S_ux);
       XtViX_final += arma::symmatu((inv_se * PG[i].XTCX) - (S_ux.t() * Zx));
+      XtViy_final += inv_se * (PG[i].XTCy - Zx.t() * PG[i].UTCy);
     }
 #endif
   } else {
@@ -1023,6 +1053,7 @@ Rcpp::List ccc_vc_cpp(
 #ifdef _OPENMP
     int nthreads3 = omp_get_max_threads();
     std::vector<arma::mat> XtViX_tls2(nthreads3, arma::mat(p,p, arma::fill::zeros));
+    std::vector<arma::vec> XtViy_tls2(nthreads3, arma::vec(p, arma::fill::zeros));
 #pragma omp parallel for schedule(static) if(nthreads3 > 1)
     for (int i=0; i<m; ++i) {
       const Cache& Ci = C_iid[i];
@@ -1040,8 +1071,12 @@ Rcpp::List ccc_vc_cpp(
         Zx = solve_sympd_safe(M, S_ux);
       }
       XtViX_tls2[tid] += arma::symmatu((inv_se_final * Ci.XtX) - (S_ux.t() * Zx));
+      XtViy_tls2[tid] += inv_se_final * (Ci.Xty - Zx.t() * Ci.Uty);
     }
-    for (int t=0; t<nthreads3; ++t) XtViX_final += XtViX_tls2[t];
+    for (int t = 0; t < nthreads3; ++t) {
+      XtViX_final += XtViX_tls2[t];
+      XtViy_final += XtViy_tls2[t];
+    }
 #else
     for (int i=0; i<m; ++i) {
       const Cache& Ci = C_iid[i];
@@ -1058,6 +1093,7 @@ Rcpp::List ccc_vc_cpp(
         Zx = solve_sympd_safe(M, S_ux);
       }
       XtViX_final += arma::symmatu((inv_se_final * Ci.XtX) - (S_ux.t() * Zx));
+      XtViy_final += inv_se_final * (Ci.Xty - Zx.t() * Ci.Uty);
     }
 #endif
   }
@@ -1065,6 +1101,8 @@ Rcpp::List ccc_vc_cpp(
   arma::mat VarFix;
   if (!inv_sympd_safe(VarFix, XtViX_final)) Rcpp::stop("Failed to invert XtViX.");
   if (!VarFix.is_finite()) Rcpp::stop("VarFix is not finite");
+
+  beta = VarFix * XtViy_final;
 
   if (ll_only) {
     // Fast path used by internal REML-LRT and rho profiling: only return REML log-likelihood.

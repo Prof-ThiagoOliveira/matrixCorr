@@ -20,6 +20,16 @@
 
 ## Bug fixes
 
+* The repeated-measures Gaussian models in `ccc_rm_reml()`, `icc_rm_reml()`,
+  `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()` estimate
+  variance components by REML, including discrete and continuous-time AR(1)
+  residual models.
+* `rmcorr_weighted()` reports both directions in matrix mode. Rows identify
+  explanatory variables and columns identify responses. Undefined coefficients
+  retain their weighted sums of squares, and each direction has its own interval.
+* The help for `robust_dcor()` defines its clipped squared scale, and the help
+  for `polyserial()` describes the joint maximum-likelihood fit.
+
 * ICC computes ANOVA sums of squares in centred coordinates and uses common
   binary scaling at extreme finite measurement scales. Pairwise tidy output
   retains undefined estimates, requested interval columns and sample counts.

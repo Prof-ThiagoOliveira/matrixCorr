@@ -32,7 +32,8 @@ car1_test_dense <- function(X, y, subjects, covariance) {
   quad <- sum((Z[, p + 1L] - drop(A %*% b))^2)
   logdet <- sum(vapply(pieces, "[[", numeric(1), "logdet"))
   list(beta = unname(b), quadratic = quad, logdet = logdet, varFix = solve(crossprod(A)),
-       loglik = -0.5 * (length(y) * log(2 * pi) + logdet + quad))
+       loglik = -0.5 * ((length(y) - p) * log(2 * pi) + logdet + quad +
+                          as.numeric(determinant(crossprod(A), logarithm = TRUE)$modulus)))
 }
 
 test_that("continuous-time innovations match dense irregular and discrete-grid correlations", {
@@ -53,7 +54,7 @@ test_that("continuous-time innovations match dense irregular and discrete-grid c
   expect_error(mc_car1_whiten_cpp(matrix(1, 2), c(2, 2), 1), "increase")
 })
 
-test_that("continuous-time joint likelihood matches an independently optimized dense ML model", {
+test_that("continuous-time joint likelihood matches an independently optimized dense REML model", {
   d <- car1_test_panel()
   X <- model.matrix(~ method * visit, d)
   group <- cbind(1L, as.integer(d$method), as.integer(d$visit))
@@ -84,7 +85,7 @@ test_that("continuous-time joint likelihood matches an independently optimized d
     })$loglik
   }, method = "BFGS", control = list(reltol = 1e-11))
   expect_equal(native$car1$status, "ok")
-  expect_equal(native$car1$criterion, "Gaussian ML")
+  expect_equal(native$car1$criterion, "Gaussian REML")
   expect_equal(native$loglik, -dense$value, tolerance = 1e-7)
   expect_equal(c(native$variances, native$decay), exp(dense$par), tolerance = 2e-3)
   rate <- native$decay
@@ -219,23 +220,24 @@ test_that("joint CAR(1) agreement projects actual observed times and planned tim
   rate <- estimated$fit$car1$decay
   p <- ncol(X)
   parameters <- c(beta, v, log(rate))
-  p_cov <- matrix(0, p, p)
-  information <- matrix(0, 5, 5)
+  V <- matrix(0, nrow(d), nrow(d))
+  basis <- replicate(5, V, simplify = FALSE)
   for (rows in split(seq_len(nrow(d)), d$id)) {
     M <- outer(d$method[rows], d$method[rows], "==")
     G <- outer(d$visit[rows], d$visit[rows], "==")
     lag <- abs(outer(d$minutes[rows], d$minutes[rows], "-")) * rate
     C <- M * exp(-lag)
-    V <- v[1] + v[2] * M + v[3] * G + v[4] * C
-    p_cov <- p_cov + crossprod(X[rows, ], solve(V, X[rows, ]))
-    bases <- lapply(list(matrix(1, length(rows), length(rows)), M, G, C, -v[4] * lag * C),
-                   function(B) solve(V, B))
-    for (i in seq_along(bases)) {
-      for (j in seq_along(bases)) {
-        information[i, j] <- information[i, j] + sum(bases[[i]] * t(bases[[j]])) / 2
-      }
-    }
+    V[rows, rows] <- v[1] + v[2] * M + v[3] * G + v[4] * C
+    blocks <- list(matrix(1, length(rows), length(rows)), M, G, C, -v[4] * lag * C)
+    for (i in seq_along(basis)) basis[[i]][rows, rows] <- blocks[[i]]
   }
+  VinvX <- solve(V, X)
+  p_cov <- crossprod(X, VinvX)
+  P <- solve(V) - VinvX %*% solve(p_cov, t(VinvX))
+  PB <- lapply(basis, function(B) P %*% B)
+  information <- outer(seq_along(basis), seq_along(basis), Vectorize(function(i, j) {
+    sum(PB[[i]] * t(PB[[j]])) / 2
+  }))
   parameter_cov <- matrix(0, p + 5, p + 5)
   parameter_cov[seq_len(p), seq_len(p)] <- solve(p_cov)
   parameter_cov[p + 1:5, p + 1:5] <- solve(information)

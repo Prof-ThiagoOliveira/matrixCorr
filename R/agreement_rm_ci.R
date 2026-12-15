@@ -1,24 +1,46 @@
-.mc_rm_agreement_information <- function(panel, subjects, roots, residual,
-                                         active, variances, fixed_vcov) {
-  k <- length(active)
-  information <- matrix(0, k, k)
-  score <- numeric(k)
+.mc_rm_restricted_information <- function(subjects, whitened_design, bases, residual = NULL) {
+  # In whitened coordinates the REML projection is I - QQ'.
+  Q <- qr.Q(qr(whitened_design))
+  p <- ncol(Q)
   for (i in seq_along(subjects)) {
     rows <- subjects[[i]]
+    B <- bases(rows, i)
+    gram <- crossprod(matrix(unlist(B, use.names = FALSE), nrow = length(rows)^2))
+    block_q <- Q[rows, , drop = FALSE]
+    applied <- lapply(B, function(b) b %*% block_q)
+    applied_gram <- crossprod(matrix(unlist(applied, use.names = FALSE), nrow = length(block_q)))
+    forms <- matrix(vapply(applied, function(a) as.numeric(crossprod(block_q, a)),
+                           numeric(p^2)), nrow = p^2)
+    block_info <- gram - 2 * applied_gram
+    if (!is.null(residual)) {
+      r <- residual[rows]
+      block_score <- vapply(seq_along(B), function(j) {
+        drop(crossprod(r, B[[j]] %*% r)) - sum(diag(B[[j]])) +
+          sum(block_q * applied[[j]])
+      }, numeric(1L))
+    }
+    if (i == 1L) {
+      information <- block_info
+      fixed_forms <- forms
+      score <- if (is.null(residual)) NULL else block_score
+    } else {
+      information <- information + block_info
+      fixed_forms <- fixed_forms + forms
+      if (!is.null(residual)) score <- score + block_score
+    }
+  }
+  list(information = (information + crossprod(fixed_forms)) / 2, score = score / 2)
+}
+
+.mc_rm_agreement_information <- function(panel, subjects, roots, whitened_design, residual,
+                                         active, variances, fixed_vcov) {
+  projected <- .mc_rm_restricted_information(subjects, whitened_design, function(rows, i) {
     L <- t(roots[[i]])
     bases <- .mc_rm_avg_bases(panel$method[rows], panel$time[rows])[active]
-    # With V = LL', the Frobenius products of L^{-1} B_k L^{-T}
-    # give the Gaussian ML expected information for the covariance.
-    basis <- lapply(bases, function(b) {
-      left <- forwardsolve(L, b)
-      as.numeric(forwardsolve(L, t(left)))
-    })
-    basis <- do.call(cbind, basis)
-    information <- information + crossprod(basis) / 2
-    score <- score + drop(crossprod(basis, as.numeric(
-      tcrossprod(residual[rows]) - diag(length(rows))
-    ))) / 2
-  }
+    lapply(bases, function(b) forwardsolve(L, t(forwardsolve(L, b))))
+  }, residual)
+  information <- projected$information
+  score <- projected$score
 
   scale <- sqrt(diag(information))
   eig <- eigen(information / outer(scale, scale), symmetric = TRUE)

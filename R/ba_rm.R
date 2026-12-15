@@ -53,7 +53,7 @@
 #' @param elapsed Numeric elapsed-time column for `ar = "car1"`. The visit
 #'   identifier in `time` controls pairing.
 #' @param decay Positive continuous-time decay per unit of elapsed time, or
-#'   `NA_real_` to estimate it by Gaussian ML.
+#'   `NA_real_` to estimate it by Gaussian REML.
 #' @param pair_elapsed Optional numeric column of common pair times for
 #'   continuous-time analysis. Use it when the readings have different
 #'   timestamps. Values in this column must agree within each matched pair.
@@ -124,7 +124,7 @@
 #'   \item \code{use_ar1}: logical, copied from the call.
 #'   \item \code{residual_model}: the final residual structure, \code{"iid"},
 #'   \code{"ar1"}, or \code{"car1"}. For continuous time, \code{car1} records
-#'   decay, half-life in elapsed-time units, Gaussian ML log-likelihood,
+#'   decay, half-life in elapsed-time units, Gaussian REML log-likelihood,
 #'   and fit and inference status. \code{decay} also gives the decay rate.
 #'   \item \code{ar1_rho}: AR(1) correlation actually used in the final fit when
 #'   `residual_model == "ar1"`; otherwise `NA`.
@@ -218,7 +218,8 @@
 #' and `"mean"` averages the non-missing values before forming the pair. The
 #' continuous-time model requires unique keys and rejects duplicates.
 #'
-#' The fitted model for each analysed pair is
+#' The model for each analysed pair uses restricted maximum likelihood
+#' with the following paired-difference specification.
 #' \deqn{
 #' d_{it} = \beta_0 + \beta_1 x_{it} + u_i + \varepsilon_{it},
 #' }
@@ -234,7 +235,7 @@
 #'
 #' With \code{ar = "car1"}, the residual correlation for two matched
 #' differences a distance \eqn{d} apart in elapsed time is
-#' \eqn{\exp(-\lambda d)}. The fit uses Gaussian maximum likelihood.
+#' \eqn{\exp(-\lambda d)}. The fit uses Gaussian restricted maximum likelihood.
 #' Matched differences within a subject must have distinct elapsed times.
 #' The marginal variance of one future difference is
 #' \eqn{\sigma_u^2 + \sigma_e^2}. The delta confidence intervals include

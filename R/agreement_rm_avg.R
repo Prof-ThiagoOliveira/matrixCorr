@@ -26,7 +26,7 @@
 #' @param elapsed Numeric elapsed-time column for `ar = "car1"`. The visit
 #'   identifier in `time` still controls visit matching.
 #' @param decay Positive continuous-time decay per elapsed-time unit, or
-#'   `NA_real_` to estimate it by Gaussian ML. The fit reports decay and half-life.
+#'   `NA_real_` to estimate it by Gaussian REML. The fit reports decay and half-life.
 #' @param loa_level Numeric in \eqn{(0,1)}. Coverage of the central LoA
 #'   (default \code{0.95}).
 #' @param ci Logical. Compute pointwise delta-method confidence intervals for
@@ -115,7 +115,7 @@
 #'     components. When components are aliased, the fit can return one of
 #'     several allocations with the same estimable moments. For continuous
 #'     time, \code{fit$car1} gives the decay, half-life in elapsed-time units,
-#'     Gaussian ML log-likelihood, and fit and inference status.
+#'     Gaussian REML log-likelihood, and fit and inference status.
 #' }
 #' The paired means and differences for observed comparisons are retained
 #' for Bland-Altman plots.
@@ -405,7 +405,8 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   if (ci) {
     residual <- whitened[, p + 1L] - drop(whitened[, seq_len(p), drop = FALSE] %*% coefficients)
     fit$inference <- if (car1) native$inference else .mc_rm_agreement_information(
-      panel, subjects, roots, residual, active, variances, native$varFix
+      panel, subjects, roots, whitened[, seq_len(p), drop = FALSE],
+      residual, active, variances, native$varFix
     )
     fit$design <- design
   }
@@ -464,7 +465,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   projected <- vapply(bases, function(b) as.numeric(crossprod(W, b %*% W)), numeric(4L))
   tolerance <- if (is.null(target)) 1e-8 else 1e-12
   if (any(abs(crossprod(fit$null, t(projected))) > tolerance)) {
-    engine <- if (is.null(fit$decay)) "joint REML fit" else "joint continuous-time ML fit"
+    engine <- if (is.null(fit$decay)) "joint REML fit" else "joint continuous-time REML fit"
     if (is.null(target)) {
       cli::cli_abort(
         "The requested schedule covariance is not identifiable from this {engine}."

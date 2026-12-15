@@ -80,7 +80,7 @@
     .mc_abort_covariance(
       structure = "CAR(1)",
       estimator = estimator,
-      reason = "the Gaussian maximum-likelihood objective could not be evaluated",
+      reason = "the Gaussian restricted maximum-likelihood objective could not be evaluated",
       pair = pair
     )
   }
@@ -99,7 +99,7 @@
     .mc_abort_covariance(
       structure = "CAR(1)",
       estimator = estimator,
-      reason = "Gaussian maximum-likelihood optimisation did not converge",
+      reason = "Gaussian restricted maximum-likelihood optimisation did not converge",
       pair = pair
     )
   }
@@ -120,7 +120,7 @@
     "weak_decay_identification"
   } else if (boundary) "variance_boundary" else "ok"
   fit$car1 <- list(decay = rate, decay_estimated = estimated, half_life = log(2) / rate,
-                   criterion = "Gaussian ML", logLik = fit$loglik,
+                   criterion = "Gaussian REML", logLik = fit$loglik,
                    converged = converged, score_norm = score_norm, status = status,
                    inference = if (!inference) "not_requested" else if (status == "ok") {
                      "available"
@@ -130,7 +130,7 @@
     fit$inference$boundary <- boundary
   }
   if (weak) {
-    cli::cli_warn("Continuous-time Gaussian ML fit status: {status}.")
+    cli::cli_warn("Continuous-time Gaussian REML fit status: {status}.")
   }
   fit
 }
@@ -143,8 +143,9 @@
 .mc_car1_information <- function(X, subject, series, elapsed, groups, variances, decay,
                                  estimated, fixed_vcov) {
   k <- length(variances) + estimated
-  info <- matrix(0, k, k)
-  for (rows in split(seq_len(nrow(X)), subject)) {
+  subjects <- split(seq_len(nrow(X)), subject)
+  whitened <- X
+  transformed <- lapply(subjects, function(rows) {
     bases <- .mc_car1_bases(groups[rows, , drop = FALSE], series[rows], elapsed[rows], decay)
     V <- Reduce(`+`, Map(`*`, bases, variances))
     L <- t(chol(V))
@@ -152,11 +153,12 @@
       bases[[k]] <- variances[length(variances)] *
         .mc_car1_correlation(series[rows], elapsed[rows], decay, derivative = TRUE)
     }
-    transformed <- lapply(bases, function(B) {
-      as.numeric(forwardsolve(L, t(forwardsolve(L, B))))
-    })
-    info <- info + crossprod(do.call(cbind, transformed)) / 2
-  }
+    whitened[rows, ] <<- forwardsolve(L, X[rows, , drop = FALSE])
+    lapply(bases, function(B) forwardsolve(L, t(forwardsolve(L, B))))
+  })
+  info <- .mc_rm_restricted_information(
+    subjects, whitened, function(rows, i) transformed[[i]]
+  )$information
   scale <- sqrt(diag(info))
   scale[scale == 0] <- 1
   eig <- eigen(info / outer(scale, scale), symmetric = TRUE)

@@ -809,12 +809,22 @@ static FitOut fit_diff_em(int p,
 
       const double Utr = (1.0 / std::max(se2, EPS)) * UTCr;
       const double b_i = Minv * Utr;
-      const double Eu2 = b_i * b_i + Minv;
-      su_acc += Eu2;
+      // REML integrates the GLS fixed effects in the conditional moments.
+      // W is the sensitivity of the random intercept to the fixed effects.
+      const double inv_se = 1.0 / std::max(se2, EPS);
+      const double w0 = Minv * inv_se * B.UCU;
+      const double w1 = p == 2 ? Minv * inv_se * B.UTCx : 0.0;
+      double random_trace = w0 * w0 * beta_vcov(0, 0);
+      double residual_trace = std::pow(1.0 - w0, 2) * B.UCU * beta_vcov(0, 0);
+      if (p == 2) {
+        random_trace += 2.0 * w0 * w1 * beta_vcov(0, 1) + w1 * w1 * beta_vcov(1, 1);
+        residual_trace += 2.0 * (1.0 - w0) * (B.UTCx - w1 * B.UCU) * beta_vcov(0, 1) +
+          (B.xCx - 2.0 * w1 * B.UTCx + w1 * w1 * B.UCU) * beta_vcov(1, 1);
+      }
+      su_acc += b_i * b_i + Minv + random_trace;
 
       const double q_cond = q - 2.0 * b_i * UTCr + b_i * b_i * B.UCU;
-      const double num_i = q_cond + B.UCU * Minv;
-      se_num += num_i;
+      se_num += q_cond + B.UCU * Minv + residual_trace;
     }
 
     double su2_new = su_acc / std::max(1, m);
@@ -845,6 +855,13 @@ static FitOut fit_diff_em(int p,
       su2 < 0.0 || se2 < EPS) {
     stop(BA_RM_CONVERGENCE_ERROR);
   }
+
+  GLSAccumulator final_gls;
+  final_gls.p = p;
+  for (const BlockStats& B : stats) {
+    if (B.n_i > 0) ba_rm_accumulate_gls_block(B, p, su2, se2, final_gls);
+  }
+  if (!ba_rm_solve_gls_system(final_gls, beta, beta_vcov)) stop(BA_RM_CONVERGENCE_ERROR);
 
   FitOut out;
   out.beta = beta;

@@ -82,7 +82,7 @@ intervals (default \code{0.95}).}
 identifier in \code{time} still controls visit matching.}
 
 \item{decay}{Positive continuous-time decay per elapsed-time unit, or
-\code{NA_real_} to estimate it by Gaussian ML. The fit reports decay and half-life.}
+\code{NA_real_} to estimate it by Gaussian REML. The fit reports decay and half-life.}
 }
 \value{
 A list of class \code{"agreement_rm_visit"} with components:

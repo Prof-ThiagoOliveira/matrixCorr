@@ -720,7 +720,7 @@ test_that("pairwise matrix drops contrasts with <2 matched pairs", {
   expect_true(is.finite(fit$bias["A", "C"]))
 })
 
-test_that("backend refactor preserves key model-based BA estimands", {
+test_that("repeated BA fit and intervals match an independent dense REML calculation", {
   extract_fit <- function(fit) {
     with(fit, list(
       bias_mu0 = bias_mu0,
@@ -752,39 +752,59 @@ test_that("backend refactor preserves key model-based BA estimands", {
     }
   }
 
+  dense_reference <- function(dat, rho, slope, level, multiplier = 1.96) {
+    first <- subset(dat, method == "M1")
+    second <- subset(dat, method == "M2")
+    difference <- second$y - first$y
+    pair_mean <- (first$y + second$y) / 2
+    X <- if (slope) cbind(1, as.numeric(scale(pair_mean))) else matrix(1, nrow(first), 1)
+    p <- ncol(X)
+    times <- first$time[first$subject == first$subject[1L]]
+    lag <- abs(outer(times, times, "-"))
+    m <- length(unique(first$subject))
+    Y <- matrix(difference, length(times), m)
+    profile <- function(theta, details = FALSE) {
+      v <- exp(theta[1:2])
+      r <- if (is.na(rho)) tanh(theta[3L]) else rho
+      V <- v[1L] + v[2L] * r^lag
+      L <- t(chol(V))
+      U <- forwardsolve(L, matrix(X, length(times)))
+      U <- matrix(U, nrow(X), p)
+      y <- as.numeric(forwardsolve(L, Y))
+      F <- solve(crossprod(U))
+      beta <- drop(F %*% crossprod(U, y))
+      nll <- ((length(y) - p) * log(2 * pi) + 2 * m * sum(log(diag(L))) +
+                sum((y - U %*% beta)^2) - as.numeric(determinant(F)$modulus)) / 2
+      if (details) c(beta[1L], sum(v), F[1L, 1L]) else nll
+    }
+    opt <- optim(c(log(c(0.7, 0.8)), if (is.na(rho)) atanh(0.4)), profile,
+                 method = "BFGS", control = list(reltol = 1e-13, ndeps = rep(1e-5, 2 + is.na(rho))))
+    theta <- opt$par
+    v <- exp(theta[1:2])
+    target <- function(par) {
+      pars <- profile(par, details = TRUE)
+      pars[1L] + c(0, -1, 1) * multiplier * sqrt(pars[2L])
+    }
+    estimate <- target(theta)
+    H <- optimHess(theta, profile)
+    h <- 1e-4
+    J <- vapply(seq_along(theta), function(i) {
+      step <- theta * 0
+      step[i] <- h
+      (target(theta + step) - target(theta - step)) / (2 * h)
+    }, numeric(3L))
+    margin <- qnorm((1 + level) / 2) *
+      sqrt(diag(J %*% solve(H, t(J))) + profile(theta, details = TRUE)[3L])
+    list(bias_mu0 = estimate[1L], bias_lwr = estimate[1L] - margin[1L],
+         bias_upr = estimate[1L] + margin[1L], sigma2_subject = v[1L],
+         sigma2_resid = v[2L], sd_loa = sqrt(sum(v)), loa_lower = estimate[2L],
+         loa_upper = estimate[3L], loa_lower_lwr = estimate[2L] - margin[2L],
+         loa_lower_upr = estimate[2L] + margin[2L], loa_upper_lwr = estimate[3L] - margin[3L],
+         loa_upper_upr = estimate[3L] + margin[3L], ar1_rho = if (is.na(rho)) tanh(theta[3L]) else
+           if (rho == 0) NA_real_ else rho, ar1_estimated = is.na(rho))
+  }
+
   expected <- list(
-    iid_interior = list(
-      bias_mu0 = 1.10880351648566,
-      bias_lwr = 0.63536931197684421,
-      bias_upr = 1.5822377209944807,
-      sigma2_subject = 1.1136472200703558,
-      sigma2_resid = 1.5300020518228237,
-      sd_loa = 1.6259302789151753,
-      loa_lower = -2.0780198301880812,
-      loa_upper = 4.2956268631594057,
-      loa_lower_lwr = -2.7589155209367804,
-      loa_lower_upr = -1.3971241394393821,
-      loa_upper_lwr = 3.6147311724125983,
-      loa_upper_upr = 4.9765225539062126,
-      ar1_rho = NA_real_,
-      ar1_estimated = FALSE
-    ),
-    ar1_fixed_slope = list(
-      bias_mu0 = 0.101168854430398,
-      bias_lwr = -0.232691880183468,
-      bias_upr = 0.435029589044263,
-      sigma2_subject = 0.603133877867929,
-      sigma2_resid = 0.604988223925724,
-      sd_loa = 1.09914607845984,
-      loa_lower = -2.09712330248929,
-      loa_upper = 2.29946101135009,
-      loa_lower_lwr = -2.6070010574714506,
-      loa_lower_upr = -1.5872454128974307,
-      loa_upper_lwr = 1.7896063716081967,
-      loa_upper_upr = 2.8093155165221271,
-      ar1_rho = 0.35,
-      ar1_estimated = FALSE
-    ),
     exact_boundary = list(
       bias_mu0 = 0.799999999999998,
       bias_lwr = 0.799999561738728,
@@ -810,7 +830,7 @@ test_that("backend refactor preserves key model-based BA estimands", {
     conf_level = 0.95,
     loa_multiplier_arg = 1.96
   )
-  expect_close_to_reference(extract_fit(fit_iid), expected$iid_interior, tol = 5e-6)
+  expect_close_to_reference(extract_fit(fit_iid), dense_reference(dat_iid, 0, FALSE, 0.95), tol = 5e-6)
 
   dat_ar1_fixed <- sim_two_method_known(S = 18L, Tm = 8L, mu = 0.6, sig_s = 1.0, sig_e = 0.8, rho = 0.35, seed = 314L)
   fit_ar1_fixed <- matrixCorr:::bland_altman_repeated_em_ext_cpp(
@@ -824,7 +844,8 @@ test_that("backend refactor preserves key model-based BA estimands", {
     conf_level = 0.90,
     loa_multiplier_arg = 2.0
   )
-  expect_close_to_reference(extract_fit(fit_ar1_fixed), expected$ar1_fixed_slope, tol = 5e-6)
+  expect_close_to_reference(extract_fit(fit_ar1_fixed), dense_reference(dat_ar1_fixed, 0.35, TRUE, 0.90, 2),
+                            tol = 5e-6)
 
   dat_ar1_profiled <- sim_two_method_known(S = 24L, Tm = 7L, mu = 0.25, sig_s = 0.7, sig_e = 1.1, rho = 0.55, seed = 20260401L)
   fit_ar1_profiled <- matrixCorr:::bland_altman_repeated_em_ext_cpp(
@@ -844,7 +865,10 @@ test_that("backend refactor preserves key model-based BA estimands", {
   expect_equal(fit_ar1_profiled$bias_mu0, best$bias)
   expect_equal(fit_ar1_profiled$loa_lower, best$lower_limit)
   expect_equal(fit_ar1_profiled$loa_upper, best$upper_limit)
-  expect_lt(abs(fit_ar1_profiled$ar1_rho - 0.55), 0.03)
+  ref_profiled <- dense_reference(dat_ar1_profiled, NA_real_, FALSE, 0.95)
+  expect_equal(fit_ar1_profiled$ar1_rho, ref_profiled$ar1_rho, tolerance = 2e-4)
+  expect_equal(fit_ar1_profiled$sigma2_subject, ref_profiled$sigma2_subject, tolerance = 2e-4)
+  expect_equal(fit_ar1_profiled$sigma2_resid, ref_profiled$sigma2_resid, tolerance = 2e-4)
   expect_true(all(is.finite(unlist(fit_ar1_profiled[c("bias_lwr", "bias_upr",
                  "loa_lower_lwr", "loa_lower_upr", "loa_upper_lwr", "loa_upper_upr")]))))
 
