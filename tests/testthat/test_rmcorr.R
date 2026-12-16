@@ -253,3 +253,34 @@ test_that("rmcorr validates subject structure", {
     "at least two distinct subjects"
   )
 })
+
+test_that("rmcorr matrix bootstrap early-return keeps diagonal estimates", {
+  response_mat <- cbind(x = c(1, 2, 1, 2, 1, 2), y = c(2, 3, 2, 3, 2, 3))
+  subject <- c(1, 1, 2, 2, 3, 3)
+  estimates <- matrix(c(1, 0.5, 0.5, 1), nrow = 2, dimnames = list(c("x","y"), c("x","y")))
+
+  out <- matrixCorr:::.mc_rmcorr_matrix_bootstrap_ci(
+    response_mat = response_mat, subject = subject, estimator = "pearson",
+    conf_level = 0.95, n_boot = 0L, seed = 1L, estimates = estimates
+  )
+
+  expect_equal(diag(out$conf_low), c(x = 1, y = 1))
+  expect_equal(diag(out$conf_high), c(x = 1, y = 1))
+})
+
+test_that("rmcorr matrix bootstrap early-return preserves undefined diagonal", {
+  response_mat <- cbind(x = c(1, 1, 1, 1, 1, 1), y = c(2, 3, 2, 3, 2, 3))
+  subject <- c(1, 1, 2, 2, 3, 3)
+  estimates <- matrix(c(NA_real_, NA_real_, NA_real_, 1), nrow = 2,
+                      dimnames = list(c("x","y"), c("x","y")))
+
+  out <- matrixCorr:::.mc_rmcorr_matrix_bootstrap_ci(
+    response_mat = response_mat, subject = subject, estimator = "pearson",
+    conf_level = 0.95, n_boot = 0L, seed = 1L, estimates = estimates
+  )
+
+  expect_true(is.na(diag(out$conf_low)[["x"]]))
+  expect_true(is.na(diag(out$conf_high)[["x"]]))
+  expect_equal(unname(diag(out$conf_low)[["y"]]), 1)
+  expect_equal(unname(diag(out$conf_high)[["y"]]), 1)
+})

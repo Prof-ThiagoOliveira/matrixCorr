@@ -709,15 +709,17 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
   out_low <- matrix(NA_real_, nrow = p, ncol = p, dimnames = list(nm, nm))
   out_high <- matrix(NA_real_, nrow = p, ncol = p, dimnames = list(nm, nm))
 
-  if (p < 2L || n_boot <= 0L) {
-    if (p >= 1L && !is.null(diag_values)) {
-      diag(out_low) <- diag_values
-      diag(out_high) <- diag_values
-    }
-    return(list(conf_low = out_low, conf_high = out_high))
+  if (p >= 1L) {
+    diag(out_low) <- diag(estimates)
+    diag(out_high) <- diag(estimates)
   }
 
-  diag(out_low) <- diag(out_high) <- diag(estimates)
+  if (p < 2L || n_boot <= 0L) {
+    return(list(
+      conf_low = out_low,
+      conf_high = out_high
+    ))
+  }
   directional <- identical(estimator, "weighted")
   pairs <- if (directional) row(estimates) != col(estimates) else upper.tri(estimates)
   pairs <- which(t(pairs), arr.ind = TRUE)
