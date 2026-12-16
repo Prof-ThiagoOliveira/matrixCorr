@@ -59,3 +59,18 @@ src/Makevars.libatomic
 
 # local development scripts and outputs
 dev/
+
+# GCC coverage artefacts
+*.gcno
+*.gcda
+*.gcov
+
+# Compiled objects and shared libraries
+*.o
+*.so
+*.dll
+*.dylib
+
+# GCC profiling artefacts
+*.profraw
+*.profdata
