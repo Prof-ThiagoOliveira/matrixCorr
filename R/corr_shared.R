@@ -286,6 +286,23 @@
   )
 }
 
+.mc_printed_ci_method <- function(x, default) {
+  used <- attr(x, "ci_method", exact = TRUE)
+  if (identical(used, "jackknife_fisher_z")) used else default
+}
+
+# Jackknife limits on the Fisher z scale. `se` holds the standard errors on that
+# scale, and the quantile has one degree of freedom less than the sample size.
+.mc_jackknife_limits <- function(est, se, n_complete, conf_level) {
+  est <- unclass(est)
+  spread <- stats::qt((1 - conf_level) / 2, pmax(n_complete - 1, 1), lower.tail = FALSE) * se
+  centre <- matrix(NA_real_, nrow(est), ncol(est))
+  inside <- is.finite(est) & abs(est) < 1
+  centre[inside] <- atanh(est[inside])
+  spread[is.nan(spread)] <- NA_real_
+  list(lwr = tanh(centre - spread), upr = tanh(centre + spread))
+}
+
 .mc_ci_attr <- function(x) {
   attr(x, "ci", exact = TRUE)
 }
@@ -314,7 +331,8 @@
                              symmetric = TRUE,
                              thresholded_output = TRUE,
                              structure_matrix = NULL,
-                             structure_matrix_fast = NULL) {
+                             structure_matrix_fast = NULL,
+                             ci_label = NULL) {
   output_cfg <- .mc_prepare_corr_output(
     output = output,
     threshold = threshold,
@@ -376,6 +394,7 @@
           )
           if (isTRUE(ci)) {
             ci_attr <- .mc_pairwise_ci_attr(result, pairwise, input$colnames)
+            ci_attr$ci.method <- ci_label
           }
         }
 

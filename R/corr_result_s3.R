@@ -21,7 +21,9 @@
 #' two-sided normal p-value. That approximation is not an exact *t* test.
 #' Pairs with `n_complete <= 3` leave the statistic and p-value missing, and
 #' one such pair does not suppress inference for other eligible pairs.
-#' A confidence-interval request does not by itself supply p-values.
+#' A confidence-interval request does not by itself supply p-values. Fits with
+#' jackknife intervals report no statistic or p-value, because the normal
+#' approximation does not match the interval.
 #'
 #' For every other estimator, the summary retrieves statistic, degrees of
 #' freedom, and p-values only from inference the estimator already stored. It
@@ -706,7 +708,9 @@ plot.dgCMatrix <- function(x,
     z <- suppressWarnings(atanh(pairs$estimate))
     z[!is.finite(z)] <- NA_real_
     pairs$fisher_z <- z
-    if ("n_complete" %in% names(pairs) && nrow(pairs)) {
+    # The normal-theory test does not match a jackknife interval.
+    normal_theory <- !identical(ci_attr$ci.method, "jackknife_fisher_z")
+    if (normal_theory && "n_complete" %in% names(pairs) && nrow(pairs)) {
       n <- as.numeric(pairs$n_complete)
       eligible <- is.finite(n) & n > 3
       if (any(eligible)) {

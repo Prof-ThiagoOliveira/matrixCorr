@@ -36,7 +36,9 @@ samples, \code{statistic = fisher_z / (1 / sqrt(n_complete - 3))}, and a
 two-sided normal p-value. That approximation is not an exact \emph{t} test.
 Pairs with \code{n_complete <= 3} leave the statistic and p-value missing, and
 one such pair does not suppress inference for other eligible pairs.
-A confidence-interval request does not by itself supply p-values.
+A confidence-interval request does not by itself supply p-values. Fits with
+jackknife intervals report no statistic or p-value, because the normal
+approximation does not match the interval.
 
 For every other estimator, the summary retrieves statistic, degrees of
 freedom, and p-values only from inference the estimator already stored. It

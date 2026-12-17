@@ -20,6 +20,8 @@
   limits of agreement for subject averages and for single visits.
 * `ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()`
   support continuous-time AR(1) residuals.
+* `pearson_corr()`, `ccc()`, and `pcorr()` accept `ci_method = "jackknife"` for
+  confidence intervals that do not assume normal data.
 * `plot()` supports `icc()` and `icc_rm_reml()` results.
 * Correlation results report whether the matrix is guaranteed to be positive
   semidefinite.

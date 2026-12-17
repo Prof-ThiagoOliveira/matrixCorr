@@ -17,6 +17,7 @@ pearson_corr(
   output = c("matrix", "sparse", "edge_list"),
   threshold = 0,
   diag = TRUE,
+  ci_method = c("fisher", "jackknife"),
   ...
 )
 
@@ -80,8 +81,7 @@ deletion once across the retained numeric columns and then computes the
 estimator on the common complete sample.}
 
 \item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach pairwise
-Fisher-\eqn{z} confidence intervals for the off-diagonal Pearson
-correlations.}
+confidence intervals for the off-diagonal Pearson correlations.}
 
 \item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
 \code{0.95}.}
@@ -109,6 +109,10 @@ with \code{output = "sparse"} or \code{"edge_list"}). Keep
 
 \item{diag}{Logical; whether to include diagonal entries in
 \code{"sparse"} and \code{"edge_list"} outputs.}
+
+\item{ci_method}{Character; interval used when \code{ci = TRUE}. \code{"fisher"}
+(default) assumes bivariate normal data. \code{"jackknife"} suits data with
+heavy tails or skewness. See Details.}
 
 \item{...}{Additional arguments passed to \code{ggplot2::theme()} or other
 \code{ggplot2} layers.}
@@ -165,8 +169,8 @@ A \code{ggplot} object representing the heatmap.
 }
 \description{
 Computes pairwise Pearson correlations for the numeric columns of a matrix
-or data frame using a high-performance 'C++' backend. Optional Fisher-z
-confidence intervals are available.
+or data frame using a high-performance 'C++' backend. Optional Fisher-z and
+jackknife confidence intervals are available.
 }
 \details{
 Let \eqn{X \in \mathbb{R}^{n \times p}} be a
@@ -202,7 +206,7 @@ column of \eqn{R} are set to \code{NA}. When
 \code{na_method = "pairwise"}, each \eqn{(i,j)} correlation is recomputed on
 the pairwise complete-case overlap of columns \eqn{i} and \eqn{j}.
 
-When \code{ci = TRUE}, Fisher-\eqn{z} confidence intervals are computed from
+With \code{ci_method = "fisher"}, confidence intervals are computed from
 the observed pairwise Pearson correlation \eqn{r_{ij}} and the pairwise
 complete-case sample size \eqn{n_{ij}}:
 \deqn{
@@ -215,7 +219,24 @@ With \eqn{z_{1-\alpha/2} = \Phi^{-1}(1 - \alpha/2)}, the confidence limits are
 \;\;\text{and}\;\;
 \tanh\!\bigl(z_{ij} + z_{1-\alpha/2}\operatorname{SE}(z_{ij})\bigr).
 }
-Confidence intervals are reported only when \eqn{n_{ij} > 3}.
+Confidence intervals are reported only when \eqn{n_{ij} > 3}. This standard
+error assumes bivariate normal data. With heavy tailed or skewed dependent
+data the intervals are too narrow, and a larger sample does not correct them.
+
+With \code{ci_method = "jackknife"}, the standard error comes from the data.
+Let \eqn{z_{(k)}} be the transformed correlation without observation
+\eqn{k}, and \eqn{\bar z} the mean of these \eqn{n} values. Then
+\deqn{
+\operatorname{SE}_J(z) = \sqrt{\frac{n - 1}{n}
+  \sum_{k=1}^{n} \bigl(z_{(k)} - \bar z\bigr)^2},
+}
+and the limits are \eqn{\tanh\{z \pm t_{n-1,\,1-\alpha/2}
+\operatorname{SE}_J(z)\}}. The estimate does not change. The interval needs
+finite fourth moments and is approximate in small samples. For independent
+skewed variables it can be too narrow, and the Fisher interval is
+then the better choice. \code{summary()} reports no p-value with this method,
+because its test assumes bivariate normal data. Limits are \code{NA} when the correlation equals one
+in absolute value, or does so after one observation is removed.
 
 \strong{Computational complexity.} The dominant cost is \eqn{O(n p^2)} flops
 with \eqn{O(p^2)} memory.
@@ -261,6 +282,8 @@ plot(pr)
 pr_ci <- pearson_corr(X[, 1:3], ci = TRUE)
 ci(pr_ci)
 confint(pr_ci)
+# Intervals that do not assume normal data
+ci(pearson_corr(datasets::trees, ci = TRUE, ci_method = "jackknife"))
 
 ## Compare pearson_corr() with base R and the population correlations
 Rhat <- estimate(pr)

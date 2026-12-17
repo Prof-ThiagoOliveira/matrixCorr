@@ -74,3 +74,6 @@ dev/
 # GCC profiling artefacts
 *.profraw
 *.profdata
+
+# macOS folder metadata
+.DS_Store

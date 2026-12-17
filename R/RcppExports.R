@@ -233,6 +233,14 @@ icc_overall_cpp <- function(input, return_ci = FALSE, conf_level = 0.95) {
     .Call(`_matrixCorr_icc_overall_cpp`, input, return_ci, conf_level)
 }
 
+pair_jackknife_se_cpp <- function(data, concordance) {
+    .Call(`_matrixCorr_pair_jackknife_se_cpp`, data, concordance)
+}
+
+partial_jackknife_se_cpp <- function(data) {
+    .Call(`_matrixCorr_partial_jackknife_se_cpp`, data)
+}
+
 kendall_matrix_cpp <- function(mat) {
     .Call(`_matrixCorr_kendall_matrix_cpp`, mat)
 }

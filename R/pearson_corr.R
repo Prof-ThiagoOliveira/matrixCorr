@@ -2,8 +2,8 @@
 #'
 #' @description
 #' Computes pairwise Pearson correlations for the numeric columns of a matrix
-#' or data frame using a high-performance 'C++' backend. Optional Fisher-z
-#' confidence intervals are available.
+#' or data frame using a high-performance 'C++' backend. Optional Fisher-z and
+#' jackknife confidence intervals are available.
 #'
 #' @param data A numeric matrix or a data frame with at least two numeric
 #' columns. All non-numeric columns will be excluded. Each column must have
@@ -16,8 +16,7 @@
 #'   deletion once across the retained numeric columns and then computes the
 #'   estimator on the common complete sample.
 #' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach pairwise
-#' Fisher-\eqn{z} confidence intervals for the off-diagonal Pearson
-#' correlations.
+#' confidence intervals for the off-diagonal Pearson correlations.
 #' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
 #' \code{0.95}.
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
@@ -40,6 +39,9 @@
 #'   \code{output = "matrix"}.
 #' @param diag Logical; whether to include diagonal entries in
 #'   \code{"sparse"} and \code{"edge_list"} outputs.
+#' @param ci_method Character; interval used when \code{ci = TRUE}. \code{"fisher"}
+#'   (default) assumes bivariate normal data. \code{"jackknife"} suits data with
+#'   heavy tails or skewness. See Details.
 #'
 #' @return A symmetric numeric matrix where the \code{(i, j)}-th element is
 #' the Pearson correlation between the \code{i}-th and \code{j}-th
@@ -82,7 +84,7 @@
 #' \code{na_method = "pairwise"}, each \eqn{(i,j)} correlation is recomputed on
 #' the pairwise complete-case overlap of columns \eqn{i} and \eqn{j}.
 #'
-#' When \code{ci = TRUE}, Fisher-\eqn{z} confidence intervals are computed from
+#' With \code{ci_method = "fisher"}, confidence intervals are computed from
 #' the observed pairwise Pearson correlation \eqn{r_{ij}} and the pairwise
 #' complete-case sample size \eqn{n_{ij}}:
 #' \deqn{
@@ -95,7 +97,24 @@
 #' \;\;\text{and}\;\;
 #' \tanh\!\bigl(z_{ij} + z_{1-\alpha/2}\operatorname{SE}(z_{ij})\bigr).
 #' }
-#' Confidence intervals are reported only when \eqn{n_{ij} > 3}.
+#' Confidence intervals are reported only when \eqn{n_{ij} > 3}. This standard
+#' error assumes bivariate normal data. With heavy tailed or skewed dependent
+#' data the intervals are too narrow, and a larger sample does not correct them.
+#'
+#' With \code{ci_method = "jackknife"}, the standard error comes from the data.
+#' Let \eqn{z_{(k)}} be the transformed correlation without observation
+#' \eqn{k}, and \eqn{\bar z} the mean of these \eqn{n} values. Then
+#' \deqn{
+#' \operatorname{SE}_J(z) = \sqrt{\frac{n - 1}{n}
+#'   \sum_{k=1}^{n} \bigl(z_{(k)} - \bar z\bigr)^2},
+#' }
+#' and the limits are \eqn{\tanh\{z \pm t_{n-1,\,1-\alpha/2}
+#' \operatorname{SE}_J(z)\}}. The estimate does not change. The interval needs
+#' finite fourth moments and is approximate in small samples. For independent
+#' skewed variables it can be too narrow, and the Fisher interval is
+#' then the better choice. \code{summary()} reports no p-value with this method,
+#' because its test assumes bivariate normal data. Limits are \code{NA} when the correlation equals one
+#' in absolute value, or does so after one observation is removed.
 #'
 #' \strong{Computational complexity.} The dominant cost is \eqn{O(n p^2)} flops
 #' with \eqn{O(p^2)} memory.
@@ -144,6 +163,8 @@
 #' pr_ci <- pearson_corr(X[, 1:3], ci = TRUE)
 #' ci(pr_ci)
 #' confint(pr_ci)
+#' # Intervals that do not assume normal data
+#' ci(pearson_corr(datasets::trees, ci = TRUE, ci_method = "jackknife"))
 #'
 #' ## Compare pearson_corr() with base R and the population correlations
 #' Rhat <- estimate(pr)
@@ -182,7 +203,10 @@ pearson_corr <- function(data,
                          output = c("matrix", "sparse", "edge_list"),
                          threshold = 0,
                          diag = TRUE,
+                         ci_method = c("fisher", "jackknife"),
                          ...) {
+  ci_method <- match_arg(ci_method, c("fisher", "jackknife"), arg_name = "ci_method")
+  jackknife <- identical(ci_method, "jackknife")
   .mc_corr_wrapper(
     data = data,
     dots = list(...),
@@ -198,14 +222,25 @@ pearson_corr <- function(data,
     method = "pearson",
     description = "Pairwise Pearson correlation matrix",
     kernel_matrix = pearson_matrix_cpp,
-    kernel_pairwise = pearson_matrix_pairwise_cpp,
+    kernel_pairwise = if (jackknife) .mc_pearson_jackknife_kernel else pearson_matrix_pairwise_cpp,
     kernel_threshold = pearson_threshold_triplets_cpp,
     min_n = 2L,
     symmetric = TRUE,
     thresholded_output = TRUE,
     structure_matrix = .mc_structure_pearson_matrix,
-    structure_matrix_fast = .mc_structure_pearson_matrix_fast
+    structure_matrix_fast = .mc_structure_pearson_matrix_fast,
+    ci_label = if (jackknife) "jackknife_fisher_z"
   )
+}
+
+.mc_pearson_jackknife_kernel <- function(data, return_ci, conf_level) {
+  out <- pearson_matrix_pairwise_cpp(data, return_ci = FALSE)
+  if (isTRUE(return_ci)) {
+    se <- pair_jackknife_se_cpp(data, concordance = FALSE)
+    out[c("lwr", "upr")] <- .mc_jackknife_limits(out$est, se, out$n_complete, conf_level)
+    out$conf_level <- conf_level
+  }
+  out
 }
 
 .mc_structure_pearson_matrix <- function(mat,
@@ -447,7 +482,7 @@ print.summary.pearson_corr <- function(x, digits = NULL, n = NULL,
     max_vars = max_vars,
     width = width,
     show_ci = show_ci,
-    ci_method = "fisher_z",
+    ci_method = .mc_printed_ci_method(x, "fisher_z"),
     ...
   )
   invisible(x)

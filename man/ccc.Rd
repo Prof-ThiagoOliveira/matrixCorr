@@ -17,7 +17,8 @@ ccc(
   output = c("matrix", "sparse", "edge_list"),
   threshold = 0,
   diag = TRUE,
-  verbose = FALSE
+  verbose = FALSE,
+  ci_method = c("delta", "jackknife")
 )
 
 \method{print}{ccc}(
@@ -107,6 +108,11 @@ with \code{output = "sparse"} or \code{"edge_list"}). Keep
 
 \item{verbose}{Logical; if TRUE, prints how many threads are used}
 
+\item{ci_method}{Character; interval used when \code{ci = TRUE}. \code{"delta"}
+(default) uses the standard error of Lin, which assumes bivariate normal
+data. \code{"jackknife"} suits data with heavy tails or skewness. See
+Details.}
+
 \item{x}{An object of class \code{"ccc"} (either a matrix or a list with CIs).}
 
 \item{digits}{Integer; decimals for CCC estimates (default 4).}
@@ -195,10 +201,25 @@ location and scale differences; unlike Pearson's \eqn{r}, it is not invariant
 to affine transformations that change means or variances.
 
 When \code{ci = TRUE}, large-sample confidence intervals for
-\eqn{\rho_c} are returned for each pair. The implementation uses Lin's
+\eqn{\rho_c} are returned for each pair. \code{ci_method = "delta"} uses Lin's
 delta-method standard error and then forms limits on a Fisher-z transformed
-CCC scale before mapping back to \eqn{[-1, 1]}. For speed, CIs are omitted
-when \code{ci = FALSE}.
+CCC scale before mapping back to \eqn{[-1, 1]}. This standard error assumes
+bivariate normal data. With heavy tailed or skewed dependent data the
+intervals are too narrow, and a larger sample does not correct them.
+
+With \code{ci_method = "jackknife"}, the standard error comes from the data.
+Let \eqn{z_{(k)}} be the Fisher-z transformed CCC without observation
+\eqn{k}, and \eqn{\bar z} the mean of these \eqn{n} values. Then
+\deqn{
+\operatorname{SE}_J(z) = \sqrt{\frac{n - 1}{n}
+  \sum_{k=1}^{n} \bigl(z_{(k)} - \bar z\bigr)^2},
+}
+and the limits are \eqn{\tanh\{z \pm t_{n-1,\,1-\alpha/2}
+\operatorname{SE}_J(z)\}}. The estimate does not change. The interval needs
+finite fourth moments and more than three observations, and it can still be
+too narrow in small samples from strongly skewed distributions. Limits are
+\code{NA} when the CCC equals one in absolute value, or does so after one
+observation is removed.
 
 If either variable has zero variance, \eqn{\rho_c} is
 undefined and \code{NA} is returned for that pair (including the diagonal).

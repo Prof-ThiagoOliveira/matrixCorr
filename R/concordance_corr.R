@@ -38,10 +38,25 @@
 #' to affine transformations that change means or variances.
 #'
 #' When \code{ci = TRUE}, large-sample confidence intervals for
-#' \eqn{\rho_c} are returned for each pair. The implementation uses Lin's
+#' \eqn{\rho_c} are returned for each pair. \code{ci_method = "delta"} uses Lin's
 #' delta-method standard error and then forms limits on a Fisher-z transformed
-#' CCC scale before mapping back to \eqn{[-1, 1]}. For speed, CIs are omitted
-#' when \code{ci = FALSE}.
+#' CCC scale before mapping back to \eqn{[-1, 1]}. This standard error assumes
+#' bivariate normal data. With heavy tailed or skewed dependent data the
+#' intervals are too narrow, and a larger sample does not correct them.
+#'
+#' With \code{ci_method = "jackknife"}, the standard error comes from the data.
+#' Let \eqn{z_{(k)}} be the Fisher-z transformed CCC without observation
+#' \eqn{k}, and \eqn{\bar z} the mean of these \eqn{n} values. Then
+#' \deqn{
+#' \operatorname{SE}_J(z) = \sqrt{\frac{n - 1}{n}
+#'   \sum_{k=1}^{n} \bigl(z_{(k)} - \bar z\bigr)^2},
+#' }
+#' and the limits are \eqn{\tanh\{z \pm t_{n-1,\,1-\alpha/2}
+#' \operatorname{SE}_J(z)\}}. The estimate does not change. The interval needs
+#' finite fourth moments and more than three observations, and it can still be
+#' too narrow in small samples from strongly skewed distributions. Limits are
+#' \code{NA} when the CCC equals one in absolute value, or does so after one
+#' observation is removed.
 #'
 #'If either variable has zero variance, \eqn{\rho_c} is
 #' undefined and \code{NA} is returned for that pair (including the diagonal).
@@ -97,6 +112,10 @@
 #' @param diag Logical; whether to include diagonal entries in
 #'   \code{"sparse"} and \code{"edge_list"} outputs.
 #' @param verbose Logical; if TRUE, prints how many threads are used
+#' @param ci_method Character; interval used when \code{ci = TRUE}. \code{"delta"}
+#'   (default) uses the standard error of Lin, which assumes bivariate normal
+#'   data. \code{"jackknife"} suits data with heavy tails or skewness. See
+#'   Details.
 #'
 #' @return A symmetric numeric matrix with class \code{"ccc"} and attributes:
 #' \itemize{
@@ -162,7 +181,10 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
                 output = c("matrix", "sparse", "edge_list"),
                 threshold = 0,
                 diag = TRUE,
-                verbose = FALSE) {
+                verbose = FALSE,
+                ci_method = c("delta", "jackknife")) {
+  ci_method <- match_arg(ci_method, c("delta", "jackknife"), arg_name = "ci_method")
+  ci_label <- if (identical(ci_method, "jackknife")) "jackknife_fisher_z" else "lin_delta_fisher_z"
   output_cfg <- .mc_validate_thresholded_output_request(
     output = output,
     threshold = threshold,
@@ -252,6 +274,9 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     )
     diag_payload <- ccc_lin$diagnostics
     if (isTRUE(ci)) {
+      if (identical(ci_method, "jackknife")) {
+        ccc_lin <- .mc_ccc_jackknife(ccc_lin, mat, diag_payload$n_complete, conf_level)
+      }
       ccc_out <- structure(
         list(est = ccc_lin$est, lwr.ci = ccc_lin$lwr.ci, upr.ci = ccc_lin$upr.ci),
         class = c("ccc", "ccc_ci"),
@@ -259,7 +284,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
         description = "Pairwise Lin's concordance with confidence intervals",
         package = "matrixCorr",
         conf.level = conf_level,
-        ci.method = "lin_delta_fisher_z",
+        ci.method = ci_label,
         diagnostics = diag_payload
       )
       if (identical(output_cfg$output, "matrix")) {
@@ -280,10 +305,10 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
             lwr.ci = ccc_lin$lwr.ci,
             upr.ci = ccc_lin$upr.ci,
             conf.level = conf_level,
-            ci.method = "lin_delta_fisher_z"
+            ci.method = ci_label
           ),
           conf.level = conf_level,
-          ci.method = "lin_delta_fisher_z"
+          ci.method = ci_label
         )
       )
       return(.mc_finalize_corr_output_fast(
@@ -317,6 +342,9 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
       )
     }
     ccc_lin <- ccc_with_ci_cpp(mat, conf_level)
+    if (identical(ci_method, "jackknife")) {
+      ccc_lin <- .mc_ccc_jackknife(ccc_lin, mat, nrow(mat), conf_level)
+    }
     diag(ccc_lin$est)    <- 1
     diag(ccc_lin$lwr.ci) <- 1
     diag(ccc_lin$upr.ci) <- 1
@@ -331,7 +359,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
       description = "Pairwise Lin's concordance with confidence intervals",
       package = "matrixCorr",
       conf.level = conf_level,
-      ci.method = "lin_delta_fisher_z",
+      ci.method = ci_label,
       diagnostics = diag_payload
     )
     if (!identical(output_cfg$output, "matrix")) {
@@ -340,7 +368,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
         lwr.ci = .mc_set_matrix_dimnames(unclass(ccc_lin$lwr.ci), colnames_data),
         upr.ci = .mc_set_matrix_dimnames(unclass(ccc_lin$upr.ci), colnames_data),
         conf.level = conf_level,
-        ci.method = "lin_delta_fisher_z"
+        ci.method = ci_label
       )
       dense_obj <- .mc_structure_corr_matrix(
         ccc_lin$est,
@@ -351,7 +379,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
         dimnames = dn,
         symmetric = TRUE,
         classes = c("ccc", "matrix"),
-        extra_attrs = list(ci = ci_attr, conf.level = conf_level, ci.method = "lin_delta_fisher_z")
+        extra_attrs = list(ci = ci_attr, conf.level = conf_level, ci.method = ci_label)
       )
       return(.mc_finalize_corr_output_fast(
         dense_obj,
@@ -394,6 +422,17 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     }
   }
   mat
+}
+
+# Replaces the off-diagonal limits and leaves the estimates unchanged.
+.mc_ccc_jackknife <- function(fit, mat, n_complete, conf_level) {
+  limits <- .mc_jackknife_limits(
+    fit$est, pair_jackknife_se_cpp(mat, concordance = TRUE), n_complete, conf_level
+  )
+  off <- row(fit$est) != col(fit$est)
+  fit$lwr.ci[off] <- limits$lwr[off]
+  fit$upr.ci[off] <- limits$upr[off]
+  fit
 }
 
 .mc_ccc_point_result <- function(mat, colnames_data, diagnostics) {
@@ -633,6 +672,9 @@ summary.ccc <- function(object,
   df <- .mc_finalize_summary_df(df, class_name = "summary.ccc")
   attr(df, "overview") <- .mc_summary_corr_matrix(est, topn = topn)
   attr(df, "conf.level") <- if (is.finite(conf_level)) conf_level else NA_real_
+  if (identical(attr(object, "ci.method", exact = TRUE), "jackknife_fisher_z")) {
+    attr(df, "ci_method") <- "jackknife_fisher_z"
+  }
   attr(df, "has_ci")     <- isTRUE(include_ci)
   attr(df, "digits")     <- digits
   attr(df, "ci_digits")  <- ci_digits
@@ -655,7 +697,7 @@ print.summary.ccc <- function(x, digits = NULL, n = NULL,
     max_vars = max_vars,
     width = width,
     show_ci = show_ci,
-    ci_method = "lin_delta_fisher_z",
+    ci_method = .mc_printed_ci_method(x, "lin_delta_fisher_z"),
     ...
   )
   invisible(x)

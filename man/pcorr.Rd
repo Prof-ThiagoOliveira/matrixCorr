@@ -20,7 +20,8 @@ pcorr(
   lambda = 0.001,
   output = c("matrix", "sparse", "edge_list"),
   threshold = 0,
-  diag = TRUE
+  diag = TRUE,
+  ci_method = c("fisher", "jackknife")
 )
 
 \method{print}{partial_corr}(
@@ -82,7 +83,7 @@ Non-numeric columns are ignored.}
 numeric columns and then computes the estimator on the common complete
 sample. Pairwise deletion is not supported for partial correlations.}
 
-\item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach Fisher-z
+\item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach
 confidence intervals for the off-diagonal partial correlations. This
 option is available only for the classical \code{method = "sample"}
 estimator in the ordinary low-dimensional setting.}
@@ -136,6 +137,10 @@ with \code{output = "sparse"} or \code{"edge_list"}). Keep
 
 \item{diag}{Logical; whether to include diagonal entries in
 \code{"sparse"} and \code{"edge_list"} outputs.}
+
+\item{ci_method}{Character; interval used when \code{ci = TRUE}. \code{"fisher"}
+(default) assumes Gaussian data. \code{"jackknife"} suits data with heavy
+tails or skewness. See Details.}
 
 \item{x}{An object of class \code{partial_corr}.}
 
@@ -219,7 +224,8 @@ or data frame using a high-performance 'C++' backend. Covariance estimation
 is available via the classical sample estimator, ridge regularisation, OAS
 shrinkage, or graphical lasso. Optional p-values and Fisher-z confidence
 intervals are available for the classical sample estimator in the ordinary
-low-dimensional setting.
+low-dimensional setting. Jackknife intervals are available for the same
+setting.
 }
 \details{
 \strong{Statistical overview.} Given an \eqn{n \times p} data matrix \eqn{X}
@@ -292,6 +298,20 @@ all remaining variables, so \eqn{c = p - 2} and the classical CI requires
 \code{method = "sample"} without positive-definiteness repair; in
 unsupported or numerically singular settings, CI bounds are returned as
 \code{NA} with an informative \pkg{cli} warning or the request is rejected.
+The Fisher-\eqn{z} standard error assumes Gaussian data. With heavy tailed or
+skewed dependent data the intervals are too narrow, and a larger sample does
+not correct them.
+
+With \code{ci_method = "jackknife"}, the standard error comes from the data.
+Let \eqn{z_{(k)}} be the transformed partial correlation without observation
+\eqn{k}, and \eqn{\bar z} the mean of these \eqn{n} values. Then
+\deqn{\operatorname{SE}_J(z) = \sqrt{\frac{n - 1}{n}
+  \sum_{k=1}^{n} \bigl(z_{(k)} - \bar z\bigr)^2},}
+and the limits are \eqn{\tanh\{z \pm t_{n-1,\,1-\alpha/2}
+\operatorname{SE}_J(z)\}}. The estimate does not change. The limits are
+\code{NA} when the covariance matrix is singular after one observation is
+removed. They are conservative when \eqn{p} is close to \eqn{n}. P-values from
+\code{return_p_value = TRUE} use the classical test in both cases.
 
 \strong{Interpretation.} For Gaussian data, \eqn{\mathrm{pcor}_{ij}} equals
 the correlation between residuals from regressing variable \eqn{i} and

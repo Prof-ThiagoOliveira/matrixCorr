@@ -6,7 +6,8 @@
 #' is available via the classical sample estimator, ridge regularisation, OAS
 #' shrinkage, or graphical lasso. Optional p-values and Fisher-z confidence
 #' intervals are available for the classical sample estimator in the ordinary
-#' low-dimensional setting.
+#' low-dimensional setting. Jackknife intervals are available for the same
+#' setting.
 #'
 #' @param data A numeric matrix or data frame with at least two numeric columns.
 #'   Non-numeric columns are ignored.
@@ -39,7 +40,7 @@
 #'   returned as the \code{p_value} matrix. This option is available only for
 #'   \code{method = "sample"} and requires \eqn{n > p}. Default to
 #'   \code{FALSE}.
-#' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach Fisher-z
+#' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach
 #'   confidence intervals for the off-diagonal partial correlations. This
 #'   option is available only for the classical \code{method = "sample"}
 #'   estimator in the ordinary low-dimensional setting.
@@ -63,6 +64,9 @@
 #'   \code{output = "matrix"}.
 #' @param diag Logical; whether to include diagonal entries in
 #'   \code{"sparse"} and \code{"edge_list"} outputs.
+#' @param ci_method Character; interval used when \code{ci = TRUE}. \code{"fisher"}
+#'   (default) assumes Gaussian data. \code{"jackknife"} suits data with heavy
+#'   tails or skewness. See Details.
 #'
 #' @return With the default \code{return_details = FALSE}, a standard
 #'   matrixCorr correlation result: a dense \code{corr_matrix}, sparse matrix,
@@ -159,6 +163,20 @@
 #' \code{method = "sample"} without positive-definiteness repair; in
 #' unsupported or numerically singular settings, CI bounds are returned as
 #' \code{NA} with an informative \pkg{cli} warning or the request is rejected.
+#' The Fisher-\eqn{z} standard error assumes Gaussian data. With heavy tailed or
+#' skewed dependent data the intervals are too narrow, and a larger sample does
+#' not correct them.
+#'
+#' With \code{ci_method = "jackknife"}, the standard error comes from the data.
+#' Let \eqn{z_{(k)}} be the transformed partial correlation without observation
+#' \eqn{k}, and \eqn{\bar z} the mean of these \eqn{n} values. Then
+#' \deqn{\operatorname{SE}_J(z) = \sqrt{\frac{n - 1}{n}
+#'   \sum_{k=1}^{n} \bigl(z_{(k)} - \bar z\bigr)^2},}
+#' and the limits are \eqn{\tanh\{z \pm t_{n-1,\,1-\alpha/2}
+#' \operatorname{SE}_J(z)\}}. The estimate does not change. The limits are
+#' \code{NA} when the covariance matrix is singular after one observation is
+#' removed. They are conservative when \eqn{p} is close to \eqn{n}. P-values from
+#' \code{return_p_value = TRUE} use the classical test in both cases.
 #'
 #' \strong{Interpretation.} For Gaussian data, \eqn{\mathrm{pcor}_{ij}} equals
 #' the correlation between residuals from regressing variable \eqn{i} and
@@ -368,7 +386,9 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
                                 return_p_value = FALSE, lambda = 1e-3,
                                 output = c("matrix", "sparse", "edge_list"),
                                 threshold = 0,
-                                diag = TRUE) {
+                                diag = TRUE,
+                                ci_method = c("fisher", "jackknife")) {
+  ci_method <- match_arg(ci_method, c("fisher", "jackknife"), arg_name = "ci_method")
   output_cfg <- .mc_validate_output_args(
     output = output,
     threshold = threshold,
@@ -488,6 +508,17 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
       jitter = res$jitter %||% NA_real_,
       needs_repair = needs_repair
     )
+    if (identical(ci_method, "jackknife")) {
+      ci_attr$ci.method <- "jackknife_fisher_z"
+      if (!needs_repair && !isTRUE(res$jitter > 0)) {
+        limits <- .mc_jackknife_limits(
+          res$pcor, partial_jackknife_se_cpp(numeric_data), nrow(numeric_data), conf_level
+        )
+        off <- row(res$pcor) != col(res$pcor)
+        ci_attr$lwr.ci[off] <- limits$lwr[off]
+        ci_attr$upr.ci[off] <- limits$upr[off]
+      }
+    }
   }
 
   res$method <- method
@@ -587,7 +618,7 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
   ci <- object$ci %||% attr(object, "ci", exact = TRUE)
   diag_attr <- object$diagnostics %||% attr(object, "diagnostics", exact = TRUE)
   p_value <- object$p_value %||% NULL
-  .mc_pairwise_matrix_summary(
+  out <- .mc_pairwise_matrix_summary(
     object$pcor,
     class_name = "summary.partial_corr",
     digits = digits,
@@ -602,6 +633,8 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
     },
     overview = .mc_summary_corr_matrix(object$pcor)
   )
+  if (identical(ci$ci.method, "jackknife_fisher_z")) attr(out, "ci_method") <- ci$ci.method
+  out
 }
 
 .mc_partial_corr_fisher_ci <- function(pcor,
@@ -810,7 +843,7 @@ print.summary.partial_corr <- function(x, digits = 4, n = NULL, topn = NULL,
       max_vars = max_vars,
       width = width,
       show_ci = show_ci,
-      ci_method = "fisher_z_partial",
+      ci_method = .mc_printed_ci_method(x, "fisher_z_partial"),
       ...
     )
     return(invisible(x))

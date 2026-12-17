@@ -932,6 +932,29 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// pair_jackknife_se_cpp
+arma::mat pair_jackknife_se_cpp(Rcpp::NumericMatrix data, const bool concordance);
+RcppExport SEXP _matrixCorr_pair_jackknife_se_cpp(SEXP dataSEXP, SEXP concordanceSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type data(dataSEXP);
+    Rcpp::traits::input_parameter< const bool >::type concordance(concordanceSEXP);
+    rcpp_result_gen = Rcpp::wrap(pair_jackknife_se_cpp(data, concordance));
+    return rcpp_result_gen;
+END_RCPP
+}
+// partial_jackknife_se_cpp
+arma::mat partial_jackknife_se_cpp(Rcpp::NumericMatrix data);
+RcppExport SEXP _matrixCorr_partial_jackknife_se_cpp(SEXP dataSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type data(dataSEXP);
+    rcpp_result_gen = Rcpp::wrap(partial_jackknife_se_cpp(data));
+    return rcpp_result_gen;
+END_RCPP
+}
 // kendall_matrix_cpp
 Rcpp::NumericMatrix kendall_matrix_cpp(Rcpp::NumericMatrix mat);
 RcppExport SEXP _matrixCorr_kendall_matrix_cpp(SEXP matSEXP) {
@@ -1660,6 +1683,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_hsic_matrix_pairwise_cpp", (DL_FUNC) &_matrixCorr_hsic_matrix_pairwise_cpp, 8},
     {"_matrixCorr_icc_matrix_cpp", (DL_FUNC) &_matrixCorr_icc_matrix_cpp, 7},
     {"_matrixCorr_icc_overall_cpp", (DL_FUNC) &_matrixCorr_icc_overall_cpp, 3},
+    {"_matrixCorr_pair_jackknife_se_cpp", (DL_FUNC) &_matrixCorr_pair_jackknife_se_cpp, 2},
+    {"_matrixCorr_partial_jackknife_se_cpp", (DL_FUNC) &_matrixCorr_partial_jackknife_se_cpp, 1},
     {"_matrixCorr_kendall_matrix_cpp", (DL_FUNC) &_matrixCorr_kendall_matrix_cpp, 1},
     {"_matrixCorr_kendall_tau2_cpp", (DL_FUNC) &_matrixCorr_kendall_tau2_cpp, 2},
     {"_matrixCorr_kendall_tau2_from_mat_cpp", (DL_FUNC) &_matrixCorr_kendall_tau2_from_mat_cpp, 1},
