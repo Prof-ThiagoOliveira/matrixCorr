@@ -191,8 +191,8 @@
     n_subjects = n_subjects
   )
 
-  objective <- function(par) {
-    ccc_glmm_poisson_ghq_nll_blocks_cpp(
+  evaluate <- function(kernel, par) {
+    kernel(
       par = par,
       y1 = blocks$y1,
       y2 = blocks$y2,
@@ -204,12 +204,15 @@
       gh_weights = gh$weights
     )
   }
+  objective <- function(par) evaluate(ccc_glmm_poisson_ghq_nll_blocks_cpp, par)
+  gradient <- function(par) evaluate(ccc_glmm_poisson_ghq_gradient_cpp, par)
 
   fits <- lapply(starts, function(start) {
     tryCatch(
       stats::optim(
         par = start,
         fn = objective,
+        gr = gradient,
         method = "BFGS",
         control = list(maxit = max_iter, reltol = tol)
       ),
@@ -235,7 +238,7 @@
   vcov_par <- NULL
   if (isTRUE(compute_vcov)) {
     hessian <- tryCatch(
-      stats::optimHess(best$par, objective),
+      stats::optimHess(best$par, objective, gradient),
       error = function(e) NULL
     )
     vcov_par <- .mc_ccc_glmm_vcov_from_hessian(hessian)

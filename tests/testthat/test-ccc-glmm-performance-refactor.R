@@ -112,6 +112,32 @@ test_that("block Poisson GLMM likelihood matches numerical integration", {
   for (theta in theta_sm) check_case(theta, TRUE, gh_sm)
 })
 
+test_that("the Poisson GLMM gradient matches numerical derivatives", {
+  set.seed(41)
+  blocks <- list(rpois(30, 9), rpois(30, 12), rep(3, 30), rep(3, 30), rep(1, 30))
+  # Precision is limited by the quadrature rule, which is coarser in two dimensions.
+  cases <- list(
+    list(theta = c(1, 0.3, log(0.5)), nodes = 25L, tolerance = 1e-7),
+    list(theta = c(1, 0.3, log(0.5), log(0.3)), nodes = 15L, tolerance = 1e-6)
+  )
+  for (case in cases) {
+    theta <- case$theta
+    gh <- matrixCorr:::.mc_ccc_glmm_ghq_rule(case$nodes)
+    call_kernel <- function(kernel, par) {
+      do.call(kernel, c(list(par), blocks, list(length(theta) == 4L, gh$nodes, gh$weights)))
+    }
+    value <- function(j, h) {
+      call_kernel(matrixCorr:::ccc_glmm_poisson_ghq_nll_blocks_cpp, replace(theta, j, theta[[j]] + h))
+    }
+    h <- 1e-3
+    numerical <- vapply(seq_along(theta), function(j) {
+      (8 * (value(j, h) - value(j, -h)) - (value(j, 2 * h) - value(j, -2 * h))) / (12 * h)
+    }, numeric(1))
+    expect_equal(call_kernel(matrixCorr:::ccc_glmm_poisson_ghq_gradient_cpp, theta),
+                 numerical, tolerance = case$tolerance)
+  }
+})
+
 analytic_ccc_glmm_grad <- function(theta, include_subject_method, phi, m_reps) {
   nms <- c("t1", "t2", "t3", if (include_subject_method) "t4")
   a <- "exp(2 * t3)"

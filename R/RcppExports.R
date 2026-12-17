@@ -65,6 +65,10 @@ ccc_glmm_poisson_ghq_nll_blocks_cpp <- function(par, y1, y2, n1, n2, log_factori
     .Call(`_matrixCorr_ccc_glmm_poisson_ghq_nll_blocks_cpp`, par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights)
 }
 
+ccc_glmm_poisson_ghq_gradient_cpp <- function(par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights) {
+    .Call(`_matrixCorr_ccc_glmm_poisson_ghq_gradient_cpp`, par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights)
+}
+
 ccc_glmm_poisson_posterior_cpp <- function(par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights) {
     .Call(`_matrixCorr_ccc_glmm_poisson_posterior_cpp`, par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights)
 }
@@ -367,6 +371,10 @@ matrixCorr_polychoric_matrix_cpp <- function(x, n_levels, tau_mat, global_all = 
 
 matrixCorr_biserial_latent_cpp <- function(x, y) {
     .Call(`_matrixCorr_matrixCorr_biserial_latent_cpp`, x, y)
+}
+
+matrixCorr_biserial_limits_cpp <- function(r, p, n, crit) {
+    .Call(`_matrixCorr_matrixCorr_biserial_limits_cpp`, r, p, n, crit)
 }
 
 matrixCorr_polyserial_mle_cpp <- function(x, y) {

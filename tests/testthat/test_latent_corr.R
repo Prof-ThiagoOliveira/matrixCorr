@@ -564,7 +564,9 @@ test_that("the biserial standard error matches the simulated spread for unequal 
       q <- mean(upper)
       stats::cor(x, upper) * sqrt(q * (1 - q)) / stats::dnorm(stats::qnorm(q))
     })
-    expect_equal(.mc_biserial_se(0.6, p, n), stats::sd(draws), tolerance = 0.06)
+    # With a tiny quantile the limits sit one scaled standard error away.
+    limits <- matrixCorr_biserial_limits_cpp(0.6, p, n, 1e-4)
+    expect_equal(diff(limits) / 2e-4, stats::sd(draws), tolerance = 0.06)
   }
 })
 

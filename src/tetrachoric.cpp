@@ -844,6 +844,37 @@ double matrixCorr_biserial_latent_cpp(NumericVector x, LogicalVector y) {
   return nan_preserve(r, -1.0, 1.0);
 }
 
+// Limits are the coefficients whose standardised distance from the estimate
+// equals `crit`, with the large-sample variance of Tate (1955) at the limit.
+// [[Rcpp::export]]
+NumericVector matrixCorr_biserial_limits_cpp(double r, double p, double n, double crit) {
+  const double z = qnorm01(p);
+  const double d = phi(z);
+  // `p` is the upper proportion, so the threshold is -z.
+  const double constant = p * (1.0 - p) / (d * d);
+  const double quadratic = constant * z * z - (2.0 * p - 1.0) * z / d - 2.5;
+  auto outside = [&](const double rho) {
+    const double square = rho * rho;
+    const double variance = square * square + square * quadratic + constant;
+    return std::fabs(r - rho) > crit * std::sqrt(std::max(variance, 0.0) / n);
+  };
+  NumericVector limits(2);
+  for (int side = 0; side < 2; ++side) {
+    double far = side == 0 ? -1.0 : 1.0;
+    double near = r;
+    if (outside(far)) {
+      while (std::fabs(far - near) > 1e-14) {
+        const double middle = 0.5 * (far + near);
+        if (middle == far || middle == near) break;
+        (outside(middle) ? far : near) = middle;
+      }
+      far = 0.5 * (far + near);
+    }
+    limits[side] = far;
+  }
+  return limits;
+}
+
 // [[Rcpp::export]]
 double matrixCorr_polyserial_mle_cpp(NumericVector x, IntegerVector y) {
   PolyserialPrepared prep;

@@ -642,29 +642,6 @@
   matrixCorr_biserial_latent_cpp(as.numeric(pair$x), as.logical(pair$y == 2L))
 }
 
-# Large-sample standard error of the biserial coefficient under the latent
-# normal model (Tate, 1955). The split proportion is estimated.
-.mc_biserial_se <- function(r, p, n) {
-  z <- stats::qnorm(p)
-  d <- stats::dnorm(z)
-  # `p` is the upper proportion, so the threshold is -z.
-  v <- r^4 + r^2 * (p * (1 - p) * z^2 / d^2 - (2 * p - 1) * z / d - 2.5) +
-    p * (1 - p) / d^2
-  sqrt(pmax(v, 0) / n)
-}
-
-# Limits are the coefficients whose standardised distance from the estimate
-# equals the normal quantile. The variance depends strongly on the coefficient.
-.mc_biserial_limits <- function(r, p, n, conf_level) {
-  crit <- stats::qnorm(0.5 * (1 + conf_level))
-  gap <- function(rho) abs(r - rho) - crit * .mc_biserial_se(rho, p, n)
-  limit <- function(bound) {
-    if (gap(bound) <= 0) return(bound)
-    stats::uniroot(gap, sort(c(bound, r)), tol = 1e-12)$root
-  }
-  c(limit(-1), limit(1))
-}
-
 .mc_biserial_inference_one <- function(x, y, check_na,
                                        return_ci = FALSE,
                                        conf_level = 0.95) {
@@ -684,20 +661,20 @@
     return(out)
   }
 
-  yy <- pair$y[!is.na(pair$y)]
-  if (length(unique(yy)) < 2L) {
+  upper <- as.numeric(pair$y == 2L)
+  share <- mean(upper)
+  if (is.na(share) || share <= 0 || share >= 1) {
     return(out)
   }
 
   est <- matrixCorr_biserial_latent_cpp(
     as.numeric(pair$x),
-    as.logical(pair$y == 2L)
+    as.logical(upper)
   )
   out$estimate <- est
 
   df <- n_complete - 2L
   out$parameter <- if (df > 0L) as.numeric(df) else NA_real_
-  upper <- as.numeric(pair$y == 2L)
   if (is.finite(est) && df > 0L) {
     # The biserial coefficient is zero exactly when the group means are equal,
     # so the null hypothesis is tested with the pooled two-sample t statistic.
@@ -713,7 +690,9 @@
 
   # A coefficient truncated at the boundary has no usable standard error.
   if (isTRUE(return_ci) && is.finite(est) && n_complete > 3L && abs(est) < 1) {
-    limits <- .mc_biserial_limits(est, mean(upper), n_complete, conf_level)
+    limits <- matrixCorr_biserial_limits_cpp(
+      est, share, n_complete, stats::qnorm(0.5 * (1 + conf_level))
+    )
     out$lwr <- limits[[1L]]
     out$upr <- limits[[2L]]
   }
