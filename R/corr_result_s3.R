@@ -455,6 +455,20 @@ plot.corr_matrix <- function(x,
                              ci_text_size = 3,
                              show_value = TRUE,
                              ...) {
+  # `bicor()` and `shrinkage_corr()` have plot options of their own.
+  for (estimator in intersect(class(x), c("bicor", "shrinkage_corr"))) {
+    method <- utils::getS3method("plot", estimator, envir = asNamespace("matrixCorr"))
+    own <- c(setdiff(names(formals(method)), names(formals(plot.corr_matrix))), "show_values")
+    if (any(...names() %in% own)) {
+      given <- c(
+        title = !missing(title), low_color = !missing(low_color),
+        high_color = !missing(high_color), mid_color = !missing(mid_color),
+        value_text_size = !missing(value_text_size), ci_text_size = !missing(ci_text_size),
+        show_value = !missing(show_value)
+      )
+      return(do.call(method, c(list(x), mget(names(which(given))), list(...))))
+    }
+  }
   .mc_plot_corr_result(
     x,
     title = title %||% "Correlation heatmap",

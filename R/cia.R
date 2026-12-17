@@ -31,12 +31,14 @@
 #' @param ci Logical; if `TRUE`, attach confidence intervals using the selected
 #'   `inference` method.
 #' @param conf_level Confidence level used when `ci = TRUE`. Default is `0.95`.
-#' @param inference One of `"delta"`, `"bootstrap"`, or `"none"`. When
+#' @param inference One of `"delta"`, `"bootstrap"`, `"none"`, or `"jackknife"`. When
 #'   confidence intervals are requested, pairwise CIA uses a delta-method normal
 #'   interval by default and also supports subject-bootstrap percentile
 #'   intervals. For overall CIA, delta-method normal intervals are available for
 #'   the unconstrained moment estimator, and subject-bootstrap percentile
 #'   intervals are also available.
+#'   `"jackknife"` gives wider intervals that are closer to the nominal coverage
+#'   with few subjects, and is available for both scopes and both estimators.
 #' @param B Number of subject-bootstrap resamples when `ci = TRUE` and
 #'   `inference = "bootstrap"`.
 #' @param seed Optional positive integer seed for reproducible bootstrap
@@ -162,6 +164,18 @@
 #' available for the unconstrained moment estimator, and subject-bootstrap
 #' percentile intervals are also available.
 #'
+#' With `inference = "jackknife"`, let \eqn{\hat\psi_{(i)}} be the unconstrained
+#' estimate without subject \eqn{i}, and \eqn{n} the number of subjects that
+#' contribute to the pair. The limits are
+#' \deqn{
+#' \log\hat\psi \pm t_{n-1,\,1-\alpha/2}
+#' \sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}
+#' \bigl(\log\hat\psi_{(i)} - \overline{\log\hat\psi}\bigr)^2},
+#' }
+#' transformed back by the exponential. The limits use the unconstrained ratio
+#' and are capped at one under `estimator = "vc_constrained"`. They need more
+#' than three subjects and are missing when a ratio is not positive.
+#'
 #' High CIA indicates stronger individual agreement. The FDA individual
 #' bioequivalence boundary `IEC <= 2.4948` corresponds to `CIA >= 0.445`, and
 #' `CIA >= 0.8` is sometimes used as a stronger practical rule. Such thresholds
@@ -220,7 +234,7 @@ cia <- function(data,
                 estimator = c("mom_unconstrained", "vc_constrained"),
                 ci = FALSE,
                 conf_level = 0.95,
-                inference = c("delta", "bootstrap", "none"),
+                inference = c("delta", "bootstrap", "none", "jackknife"),
                 B = 1000L,
                 seed = NULL,
                 n_threads = getOption("matrixCorr.threads", 1L),
@@ -232,7 +246,7 @@ cia <- function(data,
     arg_name = "estimator"
   )
   inference <- if (!missing(inference)) {
-    match_arg(inference, c("delta", "bootstrap", "none"), arg_name = "inference")
+    match_arg(inference, c("delta", "bootstrap", "none", "jackknife"), arg_name = "inference")
   } else {
     NULL
   }
@@ -322,6 +336,17 @@ cia <- function(data,
       out$upr.ci <- boot$upr
       attr(out, "bootstrap") <- boot[c("n_successful", "B")]
       attr(out, "ci.method") <- "subject_bootstrap_percentile"
+    } else if (isTRUE(ci) && identical(inference, "jackknife")) {
+      A_i <- overall$A_i
+      B_i <- overall$B_i
+      without <- (if (overall$ref_idx > 0L) 2 else 1) * (sum(A_i) - A_i) / (sum(B_i) - B_i)
+      ci_res <- .mc_cia_jackknife(
+        overall$cia_raw, matrix(without), overall$n, conf_level, estimator
+      )
+      out$lwr.ci <- ci_res$lwr
+      out$upr.ci <- ci_res$upr
+      out$se <- ci_res$se
+      attr(out, "ci.method") <- "jackknife_log"
     }
     attr(out, "conf.level") <- if (isTRUE(ci)) conf_level else NULL
     return(out)
@@ -362,6 +387,11 @@ cia <- function(data,
       B = B,
       conf_level = conf_level,
       seed = seed,
+      n_threads = n_threads
+    )
+  } else if (identical(inference, "jackknife")) {
+    boot <- .mc_cia_jackknife_pairwise(
+      prep, pair_payload, estimator = estimator, conf_level = conf_level,
       n_threads = n_threads
     )
   }
@@ -1124,12 +1154,12 @@ cia <- function(data,
   attr(out, "boundary") <- payload$boundary
   attr(out, "diagnostics") <- .mc_cia_pairwise_diagnostics(diagnostics, payload)
   attr(out, "conf.level") <- conf_level
-  attr(out, "ci.method") <- if (identical(inference, "delta")) {
-    "delta_normal"
-  } else {
+  attr(out, "ci.method") <- switch(inference,
+    delta = "delta_normal",
+    jackknife = "jackknife_log",
     "subject_bootstrap_percentile"
-  }
-  if (!is.null(boot)) {
+  )
+  if (identical(inference, "bootstrap")) {
     attr(out, "bootstrap") <- boot[c("n_successful", "B")]
   }
   out
@@ -1178,6 +1208,49 @@ cia <- function(data,
     n_complete_rows = length(boot_vec$y),
     na_rows_removed = 0L
   )
+}
+
+# `raw` is the unconstrained ratio, so the limits stay informative when the
+# constrained estimate sits at one.
+.mc_cia_jackknife <- function(raw, without, n, conf_level, estimator) {
+  out <- .mc_log_jackknife(raw, without, n, conf_level)
+  if (identical(estimator, "vc_constrained")) {
+    out$lwr <- pmin(out$lwr, 1)
+    out$upr <- pmin(out$upr, 1)
+  }
+  out
+}
+
+.mc_cia_jackknife_pairwise <- function(prep, payload, estimator, conf_level, n_threads = 1L) {
+  pairs <- which(upper.tri(payload$est))
+  without <- matrix(NA_real_, prep$n_subjects, length(pairs))
+  for (i in seq_len(prep$n_subjects)) {
+    without[i, ] <- cia_pairwise_bootstrap_est_cpp(
+      y = prep$y,
+      subject = prep$subject_code,
+      method = prep$method_code,
+      replicate = prep$replicate_code,
+      n_methods = prep$n_methods,
+      reference_method = prep$reference_index,
+      has_reference = prep$has_reference,
+      sampled_subjects = seq_len(prep$n_subjects)[-i],
+      estimator = "mom_unconstrained",
+      n_threads = n_threads
+    )[pairs]
+  }
+  limits <- .mc_cia_jackknife(
+    payload$cia_raw[pairs], without, payload$n_eligible[pairs], conf_level, estimator
+  )
+  fill <- function(values) {
+    out <- payload$est
+    out[] <- NA_real_
+    out[pairs] <- values
+    out <- t(out)
+    out[pairs] <- values
+    diag(out) <- 1
+    out
+  }
+  list(lwr = fill(limits$lwr), upr = fill(limits$upr))
 }
 
 .mc_cia_bootstrap_overall <- function(prep, estimator, B, conf_level, seed = NULL, n_threads = 1L) {

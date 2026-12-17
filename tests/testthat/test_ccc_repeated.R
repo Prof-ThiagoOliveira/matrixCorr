@@ -1093,8 +1093,6 @@ test_that("variance-component arguments without effect give a warning", {
     expect_no_warning(fit(fun, include_subj_time = TRUE), class = unused)
     expect_no_warning(fit(fun, vc_select = "none", include_subj_method = FALSE), class = unused)
   }
-  expect_warning(fit(ccc_rm_reml, vc_alpha = 0.1), "vc_alpha", class = unused)
-  expect_warning(changed <- fit(icc_rm_reml, vc_test_order = "subj_time"), "vc_test_order", class = unused)
   expect_warning(ignored <- fit(ccc_rm_reml, include_subj_method = FALSE), class = unused)
   expect_equal(estimate(ignored), estimate(reference))
   expect_no_warning(

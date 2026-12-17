@@ -93,6 +93,10 @@
 #' \deqn{ \hat\kappa \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}(\hat\kappa), }
 #' truncated to \eqn{[-1, 1]}.
 #'
+#' Both standard errors are unreliable when there are few items and most ratings
+#' fall in one category. The coverage of a nominal 95\% interval can then be
+#' close to 80\%.
+#'
 #' If \code{se_method = "asymptotic"}, the closed-form variance is available
 #' only for the standard non-exact Fleiss estimator
 #' with a common number of raters per item. Let \eqn{m} be the number of items,

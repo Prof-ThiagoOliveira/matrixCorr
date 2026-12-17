@@ -261,6 +261,10 @@ krippendorff_alpha_core_cpp <- function(counts, delta2, method_code = 1L, return
     .Call(`_matrixCorr_krippendorff_alpha_core_cpp`, counts, delta2, method_code, return_matrices, n_threads)
 }
 
+krippendorff_eta_without_cpp <- function(counts, delta2) {
+    .Call(`_matrixCorr_krippendorff_eta_without_cpp`, counts, delta2)
+}
+
 lancaster_matrix_cpp <- function(X, rank_based, ci, p_value, conf_level, n_boot, n_perm, seed, n_threads, conservative) {
     .Call(`_matrixCorr_lancaster_matrix_cpp`, X, rank_based, ci, p_value, conf_level, n_boot, n_perm, seed, n_threads, conservative)
 }

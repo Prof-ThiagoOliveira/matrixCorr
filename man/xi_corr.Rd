@@ -147,8 +147,7 @@ when \code{output = "matrix"}.}
 \item{diag}{Logical; whether to include diagonal entries in
 \code{"sparse"} and \code{"edge_list"} outputs.}
 
-\item{...}{Compatibility arguments. The deprecated \code{check_na} alias is
-accepted.}
+\item{...}{Not used. An unknown argument is an error.}
 
 \item{x}{An object of class \code{chatterjee_xi}.}
 

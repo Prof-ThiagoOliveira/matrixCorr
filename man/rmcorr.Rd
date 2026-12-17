@@ -15,7 +15,7 @@ rmcorr(
   keep_data = FALSE,
   verbose = FALSE,
   estimator = c("ancova", "weighted"),
-  ci_method = c("auto", "fisher_z", "bootstrap", "none"),
+  ci_method = c("auto", "fisher_z", "jackknife", "bootstrap", "none"),
   n_boot = 999L,
   seed = NULL,
   ...
@@ -75,8 +75,9 @@ designed for incomplete or unbalanced repeated-measurement schedules.}
 \item{ci_method}{Confidence-interval engine. \code{"auto"} (default)
 resolves to \code{"fisher_z"} for \code{estimator = "ancova"} and to
 subject-level \code{"bootstrap"} for \code{estimator = "weighted"} when
-\code{n_boot > 0}; otherwise \code{"none"}. \code{"none"} returns
-\code{NA} bounds.}
+\code{n_boot > 0}; otherwise \code{"none"}. \code{"jackknife"} suits data
+with heavy tails and is available for \code{estimator = "ancova"}.
+\code{"none"} returns \code{NA} bounds.}
 
 \item{n_boot}{Integer \eqn{\ge 0}. Number of subject-level bootstrap
 resamples when \code{ci_method = "bootstrap"}.}
@@ -84,8 +85,7 @@ resamples when \code{ci_method = "bootstrap"}.}
 \item{seed}{Optional positive integer seed used for bootstrap
 reproducibility.}
 
-\item{...}{Deprecated compatibility aliases. The legacy \code{check_na}
-argument is still accepted here temporarily.}
+\item{...}{Not used. An unknown argument is an error.}
 }
 \value{
 Either a \code{"rmcorr"} object (exactly two responses) or a
@@ -169,7 +169,17 @@ pairs.
 Confidence intervals are computed with a Fisher \eqn{z}-transformation of
 \eqn{r_{\mathrm{rm}}} and then back-transformed to the correlation scale. In
 matrix mode, the same estimator is applied to every pair of selected
-response columns.
+response columns. The \code{"fisher_z"} standard error assumes normal errors.
+With heavy tailed errors the intervals are too narrow, and more subjects do
+not correct them.
+
+With \code{ci_method = "jackknife"}, the standard error on the \eqn{z} scale is
+\deqn{\sqrt{\frac{S - 1}{S}\sum_{i=1}^{S}\bigl(z_{(i)} - \bar z\bigr)^2},}
+where \eqn{z_{(i)}} is the transformed correlation without subject \eqn{i}
+and \eqn{\bar z} is the mean of these values. The limits use the \eqn{t}
+distribution with \eqn{S - 1} degrees of freedom and need more than three
+subjects. The p-value always comes from the test of the common slope, which
+assumes normal errors.
 
 With \code{estimator = "weighted"}, the package implements the weighted
 repeated-measures estimator from Kondo et al. (2025) using complete observed

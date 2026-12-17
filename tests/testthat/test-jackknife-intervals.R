@@ -99,3 +99,112 @@ test_that("workflows pass the interval method to the estimator", {
     expect_equal(tidy(fits[[name]])$lwr, direct$lwr)
   }
 })
+
+repeated_design <- function(n = 8L) {
+  set.seed(73)
+  d <- expand.grid(time = 1:3, method = c("A", "B", "C"), subject = seq_len(n))
+  d$y <- stats::rnorm(n)[d$subject] + 0.2 * (d$method == "B") + stats::rnorm(nrow(d), sd = 0.6)
+  d$x <- d$y + stats::rnorm(nrow(d))
+  d$w <- stats::rnorm(nrow(d))
+  d
+}
+
+# Refits without each subject in `subjects` and forms the interval directly.
+leave_one_subject_out <- function(d, statistic, to, from, conf_level = 0.95,
+                                  subjects = unique(d$subject)) {
+  values <- vapply(subjects, function(i) to(statistic(d[d$subject != i, ])), numeric(1))
+  n <- length(values)
+  se <- sqrt((n - 1) / n * sum((values - mean(values))^2))
+  from(to(statistic(d)) + c(-1, 1) * stats::qt((1 + conf_level) / 2, n - 1) * se)
+}
+
+first_limits <- function(fit) {
+  row <- tidy(fit)[1L, ]
+  c(row$lwr, row$upr)
+}
+
+test_that("ccc_rm_ustat and rmcorr jackknife limits equal leave-one-subject-out refits", {
+  d <- repeated_design()
+  ustat <- function(d, ...) ccc_rm_ustat(d, "y", "subject", "method", "time", ...)
+  fit <- ustat(d, ci = TRUE, conf_level = 0.9, ci_method = "jackknife")
+  expect_equal(first_limits(fit),
+               leave_one_subject_out(d, function(d) ustat(d)["A", "B"], atanh, tanh, 0.9),
+               tolerance = 1e-10)
+  expect_equal(estimate(fit), estimate(ustat(d, ci = TRUE)), tolerance = 0)
+  expect_output(print(summary(fit)), "jackknife_fisher_z")
+
+  pair <- function(d, ...) rmcorr(d, c("x", "y"), "subject", ...)
+  fit <- pair(d, ci_method = "jackknife")
+  expected <- leave_one_subject_out(d, function(d) pair(d)$estimate, atanh, tanh)
+  expect_equal(c(fit$lwr, fit$upr), expected, tolerance = 1e-10)
+  # A subject with one complete pair does not contribute.
+  single <- rbind(d, transform(d[1L, ], subject = 99L))
+  expect_equal(first_limits(pair(single, ci_method = "jackknife")), expected, tolerance = 1e-10)
+  all_pairs <- rmcorr(d, c("x", "y", "w"), "subject", ci_method = "jackknife")
+  limits <- ci(all_pairs)
+  expect_equal(c(limits$lwr["x", "y"], limits$upr["x", "y"]), expected, tolerance = 1e-10)
+  expect_equal(first_limits(all_pairs), expected, tolerance = 1e-10)
+  expect_error(pair(d, estimator = "weighted", ci_method = "jackknife"), "ancova")
+})
+
+test_that("CIA jackknife limits equal leave-one-subject-out refits", {
+  d <- repeated_design(12L)
+  for (reference in list(NULL, "B")) {
+    pairwise <- function(d, ...) {
+      cia(d, "y", "subject", "method", "time", reference = reference,
+          estimator = "mom_unconstrained", ...)
+    }
+    expect_equal(first_limits(pairwise(d, ci = TRUE, inference = "jackknife")),
+                 leave_one_subject_out(d, function(d) pairwise(d)["A", "B"], log, exp),
+                 tolerance = 1e-10)
+    fit <- pairwise(d, scope = "overall", ci = TRUE, inference = "jackknife")
+    overall <- function(d) as.numeric(estimate(pairwise(d, scope = "overall")))[1L]
+    expect_equal(c(fit$lwr.ci, fit$upr.ci), leave_one_subject_out(d, overall, log, exp),
+                 tolerance = 1e-10)
+  }
+  # Subject 4 has no rating by method B, so it does not contribute to the pair.
+  d <- d[!(d$subject == 4L & d$method == "B"), ]
+  fit <- cia(d, "y", "subject", "method", "time", estimator = "mom_unconstrained",
+             ci = TRUE, inference = "jackknife")
+  statistic <- function(d) {
+    cia(d, "y", "subject", "method", "time", estimator = "mom_unconstrained")["A", "B"]
+  }
+  expect_equal(first_limits(fit),
+               leave_one_subject_out(d, statistic, log, exp, subjects = setdiff(1:12, 4L)),
+               tolerance = 1e-10)
+})
+
+test_that("cia_rm jackknife limits equal leave-one-subject-out refits", {
+  d <- repeated_design()
+  repeated <- function(d, ...) {
+    cia_rm(d, "y", "subject", "method", "time", estimator = "mom_unconstrained", ...)
+  }
+  fit <- repeated(d, ci = TRUE, inference = "jackknife")
+  check <- function(lwr, upr, statistic) {
+    expect_equal(c(lwr, upr), leave_one_subject_out(d, statistic, log, exp), tolerance = 1e-10)
+  }
+  check(fit$lwr.ci["A", "C", 2], fit$upr.ci["A", "C", 2], function(d) repeated(d)$est["A", "C", 2])
+  check(fit$common.lwr.ci["A", "C"], fit$common.upr.ci["A", "C"],
+        function(d) repeated(d)$common["A", "C"])
+  check(fit$overall.lwr.ci[[2]], fit$overall.upr.ci[[2]], function(d) repeated(d)$overall[[2]])
+  check(fit$overall.common.lwr.ci, fit$overall.common.upr.ci, function(d) repeated(d)$overall.common)
+  constrained <- cia_rm(d, "y", "subject", "method", "time", ci = TRUE, inference = "jackknife")
+  expect_true(all(constrained$upr.ci <= 1))
+})
+
+test_that("repeated-measures jackknife limits need more than three subjects", {
+  d <- repeated_design(3L)
+  expect_true(is.na(rmcorr(d, c("x", "y"), "subject", ci_method = "jackknife")$lwr))
+  fit <- ccc_rm_ustat(d, "y", "subject", "method", "time", ci = TRUE, ci_method = "jackknife")
+  expect_true(is.na(ci(fit)$lwr["A", "B"]))
+  fit <- cia_rm(d, "y", "subject", "method", "time", ci = TRUE, inference = "jackknife")
+  expect_true(all(is.na(fit$lwr.ci["A", "B", ])))
+})
+
+test_that("ci() names the limits lwr and upr for every correlation result", {
+  x <- jackknife_data()
+  for (fit in list(pearson_corr(x, ci = TRUE), ccc(x, ci = TRUE), spearman_rho(x, ci = TRUE))) {
+    expect_true(all(c("lwr", "upr") %in% names(ci(fit))))
+    expect_equal(ci(fit)[["lwr"]][1, 2], tidy(fit)$lwr[[1L]])
+  }
+})

@@ -65,7 +65,9 @@ test_that("confint and ci expose confidence intervals cleanly", {
   fit <- pearson_corr(X, ci = TRUE, conf_level = 0.95)
   ci_df <- confint(fit)
 
-  expect_identical(ci(fit), attr(fit, "ci", exact = TRUE))
+  stored <- attr(fit, "ci", exact = TRUE)
+  expect_identical(ci(fit)[names(stored)], stored)
+  expect_identical(ci(fit)$lwr, stored$lwr.ci)
   expect_s3_class(ci_df, "data.frame")
   expect_true(all(c("item1", "item2", "lwr", "upr") %in% names(ci_df)))
   expect_false("conf.level" %in% names(ci_df))

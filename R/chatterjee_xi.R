@@ -91,8 +91,7 @@
 #'   when \code{output = "matrix"}.
 #' @param diag Logical; whether to include diagonal entries in
 #'   \code{"sparse"} and \code{"edge_list"} outputs.
-#' @param ... Compatibility arguments. The deprecated \code{check_na} alias is
-#'   accepted.
+#' @param ... Not used. An unknown argument is an error.
 #'
 #' @return
 #' A directed numeric matrix where the \code{(i, j)}-th element is
@@ -339,7 +338,7 @@ xi_corr <- function(data,
   if (...length() == 0L && missing(na_method)) {
     na_cfg <- list(na_method = "error", check_na = TRUE)
   } else {
-    legacy_args <- .mc_extract_legacy_aliases(list(...), allowed = "check_na")
+    legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
     na_cfg <- resolve_na_args(
       na_method = na_method,
       check_na = legacy_args$check_na %||% NULL,

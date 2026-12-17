@@ -56,7 +56,6 @@ schafer_corr(
   hclust_method = "complete",
   triangle = c("upper", "lower", "full"),
   show_value = TRUE,
-  show_values = NULL,
   value_text_limit = 60,
   value_text_size = 3,
   palette = c("diverging", "viridis"),
@@ -70,7 +69,6 @@ schafer_corr(
   hclust_method = "complete",
   triangle = c("upper", "lower", "full"),
   show_value = TRUE,
-  show_values = NULL,
   value_text_limit = 60,
   value_text_size = 3,
   palette = c("diverging", "viridis"),
@@ -156,9 +154,6 @@ Default to \code{upper}.}
 
 \item{show_value}{Logical; if \code{TRUE} (default), overlay numeric values
 on the heatmap tiles (subject to \code{value_text_limit}).}
-
-\item{show_values}{Deprecated compatibility alias for \code{show_value}. If
-supplied, it overrides \code{show_value}.}
 
 \item{value_text_limit}{Integer threshold controlling when values are drawn.}
 

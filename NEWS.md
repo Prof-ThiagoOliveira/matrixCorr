@@ -8,7 +8,8 @@
 * `ba_rm()` rejects duplicate `subject`, `time`, and `method` rows. Use
   `duplicates = "first"`, `"last"`, or `"mean"` to accept them.
 * `tidy()`, `estimate()`, `confint()`, and `ci()` return full precision. Pass
-  `digits` to round Bland-Altman results.
+  `digits` to round Bland-Altman results. Results of `ci()` always have elements
+  named `lwr` and `upr`.
 
 ## New features
 
@@ -20,8 +21,10 @@
   limits of agreement for subject averages and for single visits.
 * `ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()`
   support continuous-time AR(1) residuals.
-* `pearson_corr()`, `ccc()`, and `pcorr()` accept `ci_method = "jackknife"` for
-  confidence intervals that do not assume normal data.
+* `pearson_corr()`, `ccc()`, `pcorr()`, `rmcorr()`, and `ccc_rm_ustat()` accept
+  `ci_method = "jackknife"` for confidence intervals that do not assume normal
+  data. `cia()` and `cia_rm()` accept `inference = "jackknife"`, which improves
+  coverage with few subjects.
 * `plot()` supports `icc()` and `icc_rm_reml()` results.
 * Correlation results report whether the matrix is guaranteed to be positive
   semidefinite.
@@ -37,6 +40,8 @@
 * `biserial()` has corrected p-values and confidence intervals.
 * `multirater_kappa()` has corrected asymptotic standard errors and tests for
   Fleiss' kappa.
+* `plot()` applies the `triangle` option and the other estimator options to
+  `shrinkage_corr()` and `bicor()` results.
 * `skipped_corr(outlier_rule = "mad")` uses the usual 1.4826 scaling.
 * `rmcorr_weighted()` reports both directions in matrix mode, with rows as
   explanatory variables and columns as responses.
@@ -45,8 +50,10 @@
 
 ## Warnings and errors
 
-* `ccc_rm_reml()` and `icc_rm_reml()` warn when an argument such as `vc_alpha`
-  or `include_subj_time = FALSE` has no effect on the fit.
+* `ccc_rm_reml()` and `icc_rm_reml()` warn when `include_subj_method = FALSE` or
+  `include_subj_time = FALSE` has no effect on the fit.
+* Deprecated functions and arguments give a warning and will be removed on
+  31 December 2027.
 * `prob_agree()` stops when the predictor separates the two outcomes, because
   the reliability curve has no finite estimate.
 * `pcorr()` rejects classical p-values for rank-deficient samples.

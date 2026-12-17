@@ -182,7 +182,7 @@ icc <- function(data,
   type <- match.arg(type)
   unit <- match.arg(unit)
   scope <- match.arg(scope)
-  legacy_args <- .mc_extract_legacy_aliases(list(...), allowed = "check_na")
+  legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
   na_cfg <- resolve_na_args(
     na_method = na_method,
     check_na = legacy_args$check_na %||% NULL,
@@ -1054,9 +1054,6 @@ print.summary.icc_overall <- function(x,
 #'   \code{include_subj_method}/\code{include_subj_time} (or, if \code{NULL},
 #'   from the presence of the corresponding factor in the design).
 #'
-#' @param vc_alpha,vc_test_order Accepted and validated, but without effect on
-#'   the fitted model. Supplying either gives a warning.
-#'
 #' @param include_subj_method,include_subj_time Logical scalars or \code{NULL}.
 #'   When \code{vc_select = "none"}, these control whether the
 #'   \eqn{\sigma^2_{A\times M}} ("subj_method") and \eqn{\sigma^2_{A\times T}} ("subj_time")
@@ -1071,6 +1068,7 @@ print.summary.icc_overall <- function(x,
 #'   After computing \eqn{\widehat{S_B}} and its delta-method variance, if
 #'   \eqn{\widehat{S_B} \le} \code{sb_zero_tol} or non-finite, the procedure
 #'   treats \eqn{S_B} as fixed at zero in the delta step.
+#' @param ... Not used. An unknown argument is an error.
 #' @param x For `print()`, an object returned by `icc_rm_reml()` or
 #'   `summary.icc_rm_reml()`.
 #' @param object For `summary()`, an object returned by `icc_rm_reml()`.
@@ -1130,21 +1128,16 @@ icc_rm_reml <- function(data, response, subject,
                         slope_Z = NULL,
                         drop_zero_cols = TRUE,
                         vc_select = c("auto","none"),
-                        vc_alpha = 0.05,
-                        vc_test_order = c("subj_time","subj_method"),
                         include_subj_method = NULL,
                         include_subj_time = NULL,
-                        sb_zero_tol = 1e-10) {
+                        sb_zero_tol = 1e-10, ...) {
   type <- match.arg(type)
   ar <- match.arg(ar)
   slope <- match.arg(slope)
   Dmat_type <- match.arg(Dmat_type)
   vc_select <- match.arg(vc_select)
-  .mc_warn_unused_vc_args(
-    vc_select, include_subj_method, include_subj_time,
-    unused = c("vc_alpha", "vc_test_order")[!c(missing(vc_alpha), missing(vc_test_order))]
-  )
-  vc_test_order <- match.arg(vc_test_order, several.ok = TRUE)
+  .mc_take_deprecated_args(list(...), c("vc_alpha", "vc_test_order"))
+  .mc_warn_unused_vc_args(vc_select, include_subj_method, include_subj_time)
   ci_mode <- match.arg(ci_mode)
   ci_mode_int <- switch(ci_mode, raw = 0L, logit = 1L, auto = 2L)
 
@@ -1158,7 +1151,6 @@ icc_rm_reml <- function(data, response, subject,
   check_bool(use_message, arg = "use_message")
   check_bool(Dmat_rescale, arg = "Dmat_rescale")
   check_bool(drop_zero_cols, arg = "drop_zero_cols")
-  check_prob_scalar(vc_alpha, arg = "vc_alpha", open_ends = TRUE)
 
   if (identical(ar, "ar1")) {
     if (length(ar_rho) != 1L) {
@@ -1263,8 +1255,6 @@ icc_rm_reml <- function(data, response, subject,
     Dmat_weights = Dmat_weights,
     Dmat_rescale = Dmat_rescale,
     vc_select = vc_select,
-    vc_alpha = vc_alpha,
-    vc_test_order = vc_test_order,
     include_subj_method = include_subj_method,
     include_subj_time = include_subj_time,
     sb_zero_tol = sb_zero_tol,

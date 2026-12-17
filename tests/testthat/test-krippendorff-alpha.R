@@ -388,3 +388,22 @@ test_that("print, summary, and plot methods do not error", {
   expect_s3_class(plot(fit, type = "category_proportion"), "ggplot")
   expect_s3_class(plot(fit, type = "coincidence"), "ggplot")
 })
+
+test_that("the analytical jackknife equals refits without each item", {
+  set.seed(74)
+  distance <- as.matrix(stats::dist(1:4))^2
+  for (missing in c(0, 0.4)) {
+    truth <- sample(4L, 25, TRUE)
+    ratings <- matrix(sample(4L, 100, TRUE), 25)
+    agree <- matrix(stats::runif(100) < 0.6, 25)
+    ratings[agree] <- truth[row(ratings)[agree]]
+    ratings[stats::runif(100) < missing] <- NA
+    counts <- t(apply(ratings, 1L, tabulate, nbins = 4L))
+    storage.mode(counts) <- "integer"
+    counts <- counts[rowSums(counts) > 0L, ]
+    refits <- vapply(seq_len(nrow(counts)), function(i) {
+      krippendorff_alpha_core_cpp(counts[-i, , drop = FALSE], distance, 2L, FALSE, 1L)$eta
+    }, numeric(1))
+    expect_equal(krippendorff_eta_without_cpp(counts, distance), refits, tolerance = 1e-12)
+  }
+})

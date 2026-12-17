@@ -18,7 +18,7 @@ cia_rm(
   conf_level = 0.95,
   n_threads = getOption("matrixCorr.threads", 1L),
   estimator = c("vc_constrained", "mom_unconstrained"),
-  inference = c("delta", "bootstrap", "none"),
+  inference = c("delta", "bootstrap", "none", "jackknife"),
   verbose = FALSE,
   digits = 4,
   use_message = TRUE,
@@ -99,8 +99,9 @@ constrains the estimated subject-method variance component to be
 non-negative before converting it back to CIA. \code{"mom_unconstrained"} is
 the raw method-of-moments CIA ratio and may exceed 1.}
 
-\item{inference}{One of \code{"delta"}, \code{"bootstrap"}, or \code{"none"}. The delta
-method is the default when \code{ci = TRUE}.}
+\item{inference}{One of \code{"delta"}, \code{"bootstrap"}, \code{"none"}, or \code{"jackknife"}.
+The delta method is the default when \code{ci = TRUE}. \code{"jackknife"} gives wider
+intervals that are closer to the nominal coverage with few subjects.}
 
 \item{verbose}{Logical; if \code{TRUE}, emit progress messages for CI work.}
 
@@ -265,7 +266,20 @@ The raw normal interval is
 \hat\psi_k \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}(\hat\psi_k).
 }
 Under the bootstrap option, the interval is given by the empirical
-percentile limits from subject-resampled estimates. The argument
+percentile limits from subject-resampled estimates.
+
+With \code{inference = "jackknife"}, let \eqn{\hat\psi_{(i)}} be the unconstrained
+estimate without subject \eqn{i}. The limits are
+\deqn{
+\log\hat\psi \pm t_{n-1,\,1-\alpha/2}
+\sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}
+\bigl(\log\hat\psi_{(i)} - \overline{\log\hat\psi}\bigr)^2},
+}
+transformed back by the exponential. The limits use the unconstrained ratio
+and are capped at one under \code{estimator = "vc_constrained"}. They need more
+than three subjects and are missing when a ratio is not positive.
+
+The argument
 \code{estimator} controls whether the reported result is the literal
 method-of-moments ratio or a bounded variance-component variant. Under
 \code{estimator = "vc_constrained"}, the estimated subject-method variance

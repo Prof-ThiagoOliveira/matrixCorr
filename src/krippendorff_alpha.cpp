@@ -344,3 +344,53 @@ Rcpp::List krippendorff_alpha_core_cpp(Rcpp::IntegerMatrix counts,
 
   return out;
 }
+
+// Analytical eta without each item in turn. Every total changes by the
+// contribution of the removed item, so no refit is needed.
+// [[Rcpp::export]]
+Rcpp::NumericVector krippendorff_eta_without_cpp(Rcpp::IntegerMatrix counts,
+                                                 Rcpp::NumericMatrix delta2) {
+  const int n_items = counts.nrow();
+  const int n_categories = counts.ncol();
+  const auto distance = [&](const int c, const int k) {
+    return c == k ? 0.0 : delta2(std::min(c, k), std::max(c, k));
+  };
+
+  std::vector<double> category(n_categories, 0.0), raters(n_items, 0.0), within(n_items, 0.0);
+  double total = 0.0, mse_sum = 0.0;
+  for (int i = 0; i < n_items; ++i) {
+    for (int c = 0; c < n_categories; ++c) {
+      raters[i] += counts(i, c);
+      category[c] += counts(i, c);
+      for (int k = c + 1; k < n_categories; ++k) {
+        within[i] += static_cast<double>(counts(i, c)) * counts(i, k) * distance(c, k);
+      }
+    }
+    total += raters[i];
+    if (raters[i] > 1.0) mse_sum += within[i] / (raters[i] - 1.0);
+  }
+  // Disagreement between each category and all ratings.
+  std::vector<double> against(n_categories, 0.0);
+  double unordered = 0.0;
+  for (int c = 0; c < n_categories; ++c) {
+    for (int k = 0; k < n_categories; ++k) against[c] += category[k] * distance(c, k);
+    unordered += 0.5 * category[c] * against[c];
+  }
+
+  Rcpp::NumericVector eta(n_items, NA_REAL);
+  const double items = n_items - 1.0;
+  for (int i = 0; i < n_items; ++i) {
+    const double ratings = total - raters[i];
+    if (items < 2.0 || ratings <= items) continue;
+    double removed = -within[i];
+    for (int c = 0; c < n_categories; ++c) removed += counts(i, c) * against[c];
+    const double item_mse = raters[i] > 1.0 ? within[i] / (raters[i] - 1.0) : 0.0;
+    // A difference at rounding level means that no disagreement remains.
+    const double remaining = mse_sum - item_mse;
+    if (remaining <= 1e-12 * mse_sum) continue;
+    const double mse = remaining / ratings;
+    const double msa = ((unordered - removed) / ratings - (ratings - items) * mse) / (items - 1.0);
+    if (mse > 0.0 && msa > 0.0) eta[i] = std::log(msa / mse);
+  }
+  return eta;
+}

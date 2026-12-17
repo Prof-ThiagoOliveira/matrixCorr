@@ -15,7 +15,8 @@ ccc_rm_ustat(
   n_threads = getOption("matrixCorr.threads", 1L),
   verbose = FALSE,
   Dmat = NULL,
-  delta = 1
+  delta = 1,
+  ci_method = c("delta", "jackknife")
 )
 }
 \arguments{
@@ -62,6 +63,10 @@ aggregation, analogous to a repeated-measures kappa-type distance.
 }
 In most applications, \code{delta = 1} should be used because it matches
 the usual quadratic distance used in repeated-measures CCC.}
+
+\item{ci_method}{Interval method. \code{"delta"} (default) uses the large-sample
+standard error. \code{"jackknife"} removes one subject at a time and gives
+wider intervals with better coverage when there are few subjects.}
 }
 \value{
 If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} (estimates only).
@@ -130,6 +135,17 @@ their subject-level projections.
 \item Normal-based intervals are computed on the Z-scale and then
 back-transformed to the CCC scale.
 }
+The factor four applies because both U-statistics average over pairs of
+subjects. The package \pkg{cccrm} uses smaller factors for the within-subject
+term, so its standard errors are smaller although the estimates agree.
+
+These intervals are too narrow with few subjects. With
+\code{ci_method = "jackknife"}, the standard error on the Z-scale is
+\deqn{\sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}\bigl(Z_{(i)} - \bar Z\bigr)^2},}
+where \eqn{Z_{(i)}} is the transformed CCC without subject \eqn{i} and
+\eqn{\bar Z} is the mean of these values. The limits use the \eqn{t}
+distribution with \eqn{n - 1} degrees of freedom. They need more than three
+subjects, and can still be too narrow when subject effects are skewed.
 }
 
 \subsection{Assumptions}{

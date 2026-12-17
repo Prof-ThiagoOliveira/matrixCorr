@@ -45,6 +45,9 @@
 #' @param n_threads Integer (\eqn{\geq} 1). Number of OpenMP threads to use for computation.
 #'   Defaults to \code{getOption("matrixCorr.threads", 1L)}.
 #' @param verbose Logical. If TRUE, prints diagnostic output (default FALSE).
+#' @param ci_method Interval method. `"delta"` (default) uses the large-sample
+#'   standard error. `"jackknife"` removes one subject at a time and gives
+#'   wider intervals with better coverage when there are few subjects.
 #'
 #' @return
 #' If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} (estimates only).
@@ -100,6 +103,17 @@
 #'   \item Normal-based intervals are computed on the Z-scale and then
 #'   back-transformed to the CCC scale.
 #' }
+#' The factor four applies because both U-statistics average over pairs of
+#' subjects. The package \pkg{cccrm} uses smaller factors for the within-subject
+#' term, so its standard errors are smaller although the estimates agree.
+#'
+#' These intervals are too narrow with few subjects. With
+#' `ci_method = "jackknife"`, the standard error on the Z-scale is
+#' \deqn{\sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}\bigl(Z_{(i)} - \bar Z\bigr)^2},}
+#' where \eqn{Z_{(i)}} is the transformed CCC without subject \eqn{i} and
+#' \eqn{\bar Z} is the mean of these values. The limits use the \eqn{t}
+#' distribution with \eqn{n - 1} degrees of freedom. They need more than three
+#' subjects, and can still be too narrow when subject effects are skewed.
 #'
 #' ## Assumptions
 #' \itemize{
@@ -149,7 +163,9 @@ ccc_rm_ustat <- function(data,
                         n_threads = getOption("matrixCorr.threads", 1L),
                         verbose = FALSE,
                         Dmat = NULL,
-                        delta = 1) {
+                        delta = 1,
+                        ci_method = c("delta", "jackknife")) {
+  ci_method <- match_arg(ci_method, c("delta", "jackknife"), arg_name = "ci_method")
   df <- as.data.frame(data)
 
   req_cols <- c(response, subject, method)
@@ -296,8 +312,16 @@ ccc_rm_ustat <- function(data,
       n_obs[i, j] <- n_obs[j, i] <- length(pair_rows)
       n_subjects[i, j] <- n_subjects[j, i] <- ns
       cccr_est[i, j] <- cccr_est[j, i] <- res$CCC
-      cccr_lwr[i, j] <- cccr_lwr[j, i] <- res$LL_CI
-      cccr_upr[i, j] <- cccr_upr[j, i] <- res$UL_CI
+      limits <- if (identical(ci_method, "jackknife")) {
+        se <- .mc_jackknife_se(
+          .mc_jackknife_z(res$CCC), matrix(.mc_jackknife_z(res$without)), ns
+        )
+        .mc_jackknife_limits(res$CCC, se, ns, conf_level)
+      } else {
+        list(lwr = res$LL_CI, upr = res$UL_CI)
+      }
+      cccr_lwr[i, j] <- cccr_lwr[j, i] <- limits$lwr
+      cccr_upr[i, j] <- cccr_upr[j, i] <- limits$upr
     }
   }
 
@@ -317,6 +341,7 @@ ccc_rm_ustat <- function(data,
   attr(result, "n_obs") <- n_obs
   attr(result, "n_subjects") <- n_subjects
   if (ci) attr(result, "conf.level") <- conf_level
+  if (ci && identical(ci_method, "jackknife")) attr(result, "ci.method") <- "jackknife_fisher_z"
 
   return(result)
 }
@@ -460,9 +485,6 @@ ccc_rm_ustat <- function(data,
 #'   \code{include_subj_method}/\code{include_subj_time} (or, if \code{NULL},
 #'   from the presence of the corresponding factor in the design).
 #'
-#' @param vc_alpha,vc_test_order Accepted and validated, but without effect on
-#'   the fitted model. Supplying either gives a warning.
-#'
 #' @param include_subj_method,include_subj_time Logical scalars or \code{NULL}.
 #'   When \code{vc_select = "none"}, these control whether the
 #'   \eqn{\sigma^2_{A\times M}} ("subj_method") and \eqn{\sigma^2_{A\times T}} ("subj_time")
@@ -483,6 +505,7 @@ ccc_rm_ustat <- function(data,
 #'   inference in rare boundary cases; it has no effect when
 #'   \eqn{\widehat{S_B}} is comfortably above the threshold.
 
+#' @param ... Not used. An unknown argument is an error.
 #'
 #' @details
 #' For measurement \eqn{y_{ij}} on subject \eqn{i} under fixed
@@ -1046,14 +1069,7 @@ NULL
 #' Warn about variance-component arguments that cannot affect the fitted model.
 #' @keywords internal
 #' @noRd
-.mc_warn_unused_vc_args <- function(vc_select, include_subj_method, include_subj_time,
-                                    unused = character()) {
-  if (length(unused)) {
-    cli::cli_warn(
-      "{.arg {unused}} {?has/have} no effect because no test selects the variance components.",
-      class = "matrixCorr_unused_argument"
-    )
-  }
+.mc_warn_unused_vc_args <- function(vc_select, include_subj_method, include_subj_time) {
   excluded <- c("include_subj_method", "include_subj_time")[
     c(isFALSE(include_subj_method), isFALSE(include_subj_time))]
   if (identical(vc_select, "auto") && length(excluded)) {
@@ -1151,21 +1167,16 @@ ccc_rm_reml <- function(data, response, subject,
                          slope_Z = NULL,
                          drop_zero_cols = TRUE,
                          vc_select = c("auto","none"),
-                         vc_alpha = 0.05,
-                         vc_test_order = c("subj_time","subj_method"),
                          include_subj_method = NULL,
                          include_subj_time = NULL,
-                         sb_zero_tol = 1e-10, elapsed = NULL, decay = NA_real_) {
+                         sb_zero_tol = 1e-10, elapsed = NULL, decay = NA_real_, ...) {
 
   ar         <- match.arg(ar)
   slope      <- match.arg(slope)
   Dmat_type  <- match.arg(Dmat_type)
   vc_select    <- match.arg(vc_select)
-  .mc_warn_unused_vc_args(
-    vc_select, include_subj_method, include_subj_time,
-    unused = c("vc_alpha", "vc_test_order")[!c(missing(vc_alpha), missing(vc_test_order))]
-  )
-  vc_test_order<- match.arg(vc_test_order, several.ok = TRUE)
+  .mc_take_deprecated_args(list(...), c("vc_alpha", "vc_test_order"))
+  .mc_warn_unused_vc_args(vc_select, include_subj_method, include_subj_time)
   ci_mode <- match.arg(ci_mode)
   ci_mode_int <- switch(ci_mode, raw = 0L, logit = 1L, auto = 2L)
 
@@ -1179,7 +1190,6 @@ ccc_rm_reml <- function(data, response, subject,
   check_bool(use_message, arg = "use_message")
   check_bool(Dmat_rescale, arg = "Dmat_rescale")
   check_bool(drop_zero_cols, arg = "drop_zero_cols")
-  check_prob_scalar(vc_alpha, arg = "vc_alpha", open_ends = TRUE)
 
   if (identical(ar, "ar1")) {
     if (length(ar_rho) != 1L) {
@@ -1311,8 +1321,6 @@ ccc_rm_reml <- function(data, response, subject,
       Dmat_weights      = Dmat_weights,
       Dmat_rescale      = Dmat_rescale,
       vc_select         = vc_select,
-      vc_alpha          = vc_alpha,
-      vc_test_order     = vc_test_order,
       include_subj_method = include_subj_method,
       include_subj_time   = include_subj_time,
       sb_zero_tol       = sb_zero_tol,
@@ -1796,169 +1804,6 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
 }
 
 #' @keywords internal
-recommend_ar1_from_refit <- function(ans_iid, Xr, yr, subject, method_int, time_int, Laux, Z,
-                                     max_iter = 100, tol = 1e-6, conf_level = 0.95,
-                                     ci_mode_int,
-                                     include_subj_method = TRUE, include_subj_time = TRUE,
-                                     sb_zero_tol = 1e-10, eval_single_visit = FALSE,
-                                     time_weights = NULL) {
-  if (!isTRUE(ans_iid[["use_ar1"]])) return(FALSE)
-
-  rho_fit <- tryCatch(
-    estimate_rho(
-      Xr, yr, subject, method_int, time_int, Laux, Z,
-      max_iter = max_iter, tol = tol, conf_level = conf_level,
-      ci_mode_int = ci_mode_int,
-      include_subj_method = include_subj_method,
-      include_subj_time   = include_subj_time,
-      sb_zero_tol = sb_zero_tol,
-      eval_single_visit = eval_single_visit,
-      time_weights = time_weights
-    ),
-    error = function(e) NULL
-  )
-  rho_hat <- num_or_na(rho_fit$rho %||% NA_real_)
-  if (!is.finite(rho_hat) || rho_hat <= 0) return(FALSE)
-
-  sag_share <- if (isTRUE(include_subj_time)) {
-    sag_hat <- num_or_na(ans_iid[["sigma2_subject_time"]])
-    se_hat  <- num_or_na(ans_iid[["sigma2_error"]])
-    if (is.finite(sag_hat) && is.finite(se_hat)) {
-      sag_hat / max(1e-12, sag_hat + se_hat)
-    } else {
-      0
-    }
-  } else {
-    0
-  }
-  thr <- if (sag_share > 0.25) 0.20 else 0.10
-  rho_hat >= thr
-}
-
-#' @keywords internal
-#' @importFrom stats pchisq
-p_half_chisq1 <- function(lrt) 0.5 * pchisq(lrt, df = 1, lower.tail = FALSE)
-
-#' @keywords internal
-reml_lrt_select <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
-                            ar = c("none","ar1"), ar_rho = NA_real_,
-                            max_iter = 100, tol = 1e-6, conf_level = 0.95,
-                            ci_mode_int,
-                            alpha = 0.05, test_order = c("subj_time","subj_method"),
-                            sb_zero_tol = 1e-10,
-                            eval_single_visit = FALSE,
-                            time_weights = NULL,
-                            metric_mode = 0L) {
-  ar <- match.arg(ar)
-  can_subj_method <- isTRUE(Laux$nm > 0)
-  can_subj_time   <- isTRUE(Laux$nt > 0)
-
-  inc_subj_method <- can_subj_method
-  inc_subj_time   <- can_subj_time
-
-  # Function to get rho for a given (inc_subj_method, inc_subj_time)
-  get_rho <- function(inc_subj_method, inc_subj_time) {
-    if (!identical(ar, "ar1") || !is.na(ar_rho)) return(ar_rho)
-    er <- estimate_rho(Xr, yr, subject, method_int, time_int, Laux, Z,
-                       max_iter = max_iter, tol = tol, conf_level = conf_level,
-                       ci_mode_int = ci_mode_int,
-                       include_subj_method = inc_subj_method,
-                       include_subj_time   = inc_subj_time,
-                       sb_zero_tol = sb_zero_tol,
-                       eval_single_visit = eval_single_visit,
-                       time_weights = time_weights,
-                       metric_mode = metric_mode)
-    er$rho
-  }
-
-  # Fit full (with rho profiled if needed)
-  rho_full <- get_rho(inc_subj_method, inc_subj_time)
-  fit_full <- run_cpp(Xr, yr, subject, method_int, time_int, Laux, Z,
-                      use_ar1 = identical(ar, "ar1"),
-                      ar1_rho = if (identical(ar, "ar1")) rho_full else 0,
-                      max_iter = max_iter, tol = tol, conf_level = conf_level,
-                      ci_mode_int = ci_mode_int,
-                      include_subj_method = inc_subj_method,
-                      include_subj_time   = inc_subj_time,
-                      sb_zero_tol = sb_zero_tol,
-                      eval_single_visit = eval_single_visit,
-                      time_weights = time_weights,
-                      metric_mode = metric_mode)
-
-  for (what in test_order) {
-    if (what == "subj_time" && inc_subj_time) {
-      rho0 <- get_rho(inc_subj_method, FALSE)
-      fit0_ll <- run_cpp(Xr, yr, subject, method_int, time_int, Laux, Z,
-                         use_ar1 = identical(ar, "ar1"),
-                         ar1_rho = if (identical(ar, "ar1")) rho0 else 0,
-                         max_iter = max_iter, tol = tol, conf_level = conf_level,
-                         ci_mode_int = ci_mode_int,
-                         include_subj_method = inc_subj_method, include_subj_time = FALSE,
-                         sb_zero_tol = sb_zero_tol,
-                         eval_single_visit = eval_single_visit,
-                         time_weights = time_weights,
-                         metric_mode = metric_mode,
-                         loglik_only = FALSE,
-                         need_reml_loglik = TRUE)
-      lrt <- 2 * (as.numeric(fit_full$reml_loglik) - as.numeric(fit0_ll$reml_loglik))
-      p   <- p_half_chisq1(max(lrt, 0))
-      if (is.finite(p) && p > alpha) {
-        inc_subj_time <- FALSE
-        fit_full <- run_cpp(Xr, yr, subject, method_int, time_int, Laux, Z,
-                            use_ar1 = identical(ar, "ar1"),
-                            ar1_rho = if (identical(ar, "ar1")) rho0 else 0,
-                            max_iter = max_iter, tol = tol, conf_level = conf_level,
-                            ci_mode_int = ci_mode_int,
-                            include_subj_method = inc_subj_method, include_subj_time = FALSE,
-                            sb_zero_tol = sb_zero_tol,
-                            eval_single_visit = eval_single_visit,
-                            time_weights = time_weights,
-                            metric_mode = metric_mode,
-                            need_reml_loglik = FALSE)
-        rho_full <- rho0
-      }
-    }
-    if (what == "subj_method" && inc_subj_method) {
-      rho0 <- get_rho(FALSE, inc_subj_time)
-      fit0_ll <- run_cpp(Xr, yr, subject, method_int, time_int, Laux, Z,
-                         use_ar1 = identical(ar, "ar1"),
-                         ar1_rho = if (identical(ar, "ar1")) rho0 else 0,
-                         max_iter = max_iter, tol = tol, conf_level = conf_level,
-                         ci_mode_int = ci_mode_int,
-                         include_subj_method = FALSE, include_subj_time = inc_subj_time,
-                         sb_zero_tol = sb_zero_tol,
-                         eval_single_visit = eval_single_visit,
-                         time_weights = time_weights,
-                         metric_mode = metric_mode,
-                         loglik_only = FALSE,
-                         need_reml_loglik = TRUE)
-      lrt <- 2 * (as.numeric(fit_full$reml_loglik) - as.numeric(fit0_ll$reml_loglik))
-      p   <- p_half_chisq1(max(lrt, 0))
-      if (is.finite(p) && p > alpha) {
-        inc_subj_method <- FALSE
-        fit_full <- run_cpp(Xr, yr, subject, method_int, time_int, Laux, Z,
-                            use_ar1 = identical(ar, "ar1"),
-                            ar1_rho = if (identical(ar, "ar1")) rho0 else 0,
-                            max_iter = max_iter, tol = tol, conf_level = conf_level,
-                            ci_mode_int = ci_mode_int,
-                            include_subj_method = FALSE, include_subj_time = inc_subj_time,
-                            sb_zero_tol = sb_zero_tol,
-                            eval_single_visit = eval_single_visit,
-                            time_weights = time_weights,
-                            metric_mode = metric_mode,
-                            need_reml_loglik = FALSE)
-        rho_full <- rho0
-      }
-    }
-  }
-
-  list(include_subj_method = inc_subj_method,
-       include_subj_time   = inc_subj_time,
-       rho = rho_full,
-       fit = fit_full)
-}
-
-#' @keywords internal
 .ccc_rm_reml_no_time_fallback <- function(df,
                                           response,
                                           rind,
@@ -2071,8 +1916,6 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
                                   Dmat_weights = NULL,
                                   Dmat_rescale = TRUE,
                                   vc_select = c("auto","none"),
-                                  vc_alpha = 0.05,
-                                  vc_test_order = c("subj_time","subj_method"),
                                   include_subj_method = NULL,
                                   include_subj_time = NULL,
                                   sb_zero_tol = 1e-10,
@@ -2092,7 +1935,6 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   Dmat_type <- match.arg(Dmat_type)
   eval_single_visit <- Dmat_type %in% c("typical-visit","weighted-sq")
   vc_select <- match.arg(vc_select)
-  vc_test_order <- match.arg(vc_test_order, several.ok = TRUE)
 
   df[[method]] <- droplevels(df[[method]])
   method_levels <- levels(df[[method]])

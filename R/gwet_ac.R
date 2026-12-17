@@ -130,6 +130,10 @@
 #'        \sum_{i=1}^m (\xi_i - AC)^2, }
 #' where \eqn{m} is the number of retained items.
 #'
+#' These large-sample intervals are too narrow when the sample is small, most
+#' ratings fall in one category, and agreement is close to perfect. An interval
+#' of zero width does not mean that the estimate is exact.
+#'
 #' The reported standard error is
 #' \eqn{\widehat{\mathrm{se}}(\widehat{AC}) =
 #' \sqrt{\widehat{\mathrm{Var}}(\widehat{AC})}}, and the confidence interval is

@@ -248,13 +248,26 @@ List cccUst_rcpp(NumericVector y_vec,
   double ci_low = (std::exp(2 * z_low) - 1) / (std::exp(2 * z_low) + 1);
   double ci_upp = (std::exp(2 * z_upp) - 1) / (std::exp(2 * z_upp) + 1);
 
+  // Each pair enters both ordered sums, so removing a subject removes its row
+  // and its column.
+  NumericVector without(ns, NA_REAL);
+  if (ns > 2) {
+    const double rest = ns - 1.0;
+    for (int i = 0; i < ns; ++i) {
+      const double u = (denom * U - 2.0 * rest * phi1_sum[i]) / (rest * (rest - 1.0));
+      const double v = (denom * V - 2.0 * rest * phi2_sum[i]) / (rest * (rest - 1.0));
+      without[i] = ((rest - 1.0) * (v - u)) / (u + (rest - 1.0) * v);
+    }
+  }
+
   return List::create(
     Named("CCC")     = CCC,
     Named("LL_CI")   = ci_low,
     Named("UL_CI")   = ci_upp,
     Named("SE_CCC")  = std::sqrt(VarCCC),
     Named("Z")       = z,
-    Named("SE_Z")    = seZ
+    Named("SE_Z")    = seZ,
+    Named("without") = without
   );
 }
 

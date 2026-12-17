@@ -35,11 +35,10 @@ icc_rm_reml(
   slope_Z = NULL,
   drop_zero_cols = TRUE,
   vc_select = c("auto", "none"),
-  vc_alpha = 0.05,
-  vc_test_order = c("subj_time", "subj_method"),
   include_subj_method = NULL,
   include_subj_time = NULL,
-  sb_zero_tol = 1e-10
+  sb_zero_tol = 1e-10,
+  ...
 )
 
 \method{print}{icc_rm_reml}(
@@ -208,9 +207,6 @@ is estimated at zero. No hypothesis test decides inclusion. With
 \code{include_subj_method}/\code{include_subj_time} (or, if \code{NULL},
 from the presence of the corresponding factor in the design).}
 
-\item{vc_alpha, vc_test_order}{Accepted and validated, but without effect on
-the fitted model. Supplying either gives a warning.}
-
 \item{include_subj_method, include_subj_time}{Logical scalars or \code{NULL}.
 When \code{vc_select = "none"}, these control whether the
 \eqn{\sigma^2_{A\times M}} ("subj_method") and \eqn{\sigma^2_{A\times T}} ("subj_time")
@@ -225,6 +221,8 @@ Numerical threshold for the fixed-effect dispersion term \eqn{S_B}.
 After computing \eqn{\widehat{S_B}} and its delta-method variance, if
 \eqn{\widehat{S_B} \le} \code{sb_zero_tol} or non-finite, the procedure
 treats \eqn{S_B} as fixed at zero in the delta step.}
+
+\item{...}{Passed to the underlying display helpers.}
 
 \item{x}{For \code{print()}, an object returned by \code{icc_rm_reml()} or
 \code{summary.icc_rm_reml()}.}
@@ -242,8 +240,6 @@ this from console width.}
 \item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
-
-\item{...}{Passed to the underlying display helpers.}
 
 \item{object}{For \code{summary()}, an object returned by \code{icc_rm_reml()}.}
 }

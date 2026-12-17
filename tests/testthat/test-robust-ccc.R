@@ -364,7 +364,9 @@ test_that("robust_ccc inherits standard accessors and representation dispatch", 
   expect_true(is.matrix(estimate_matrix))
   expect_false(inherits(estimate_matrix, "corr_result"))
   expect_equal(coef(fit), estimate_matrix, tolerance = 0)
-  expect_identical(ci(fit), attr(fit, "ci"))
+  stored <- attr(fit, "ci", exact = TRUE)
+  expect_identical(ci(fit)[names(stored)], stored)
+  expect_identical(ci(fit)$lwr, stored$lwr.ci)
   expect_true(all(c("item1", "item2", "estimate", "lwr", "upr") %in% names(tidy(fit))))
   expect_true(all(c("item1", "item2", "lwr", "upr") %in% names(confint(fit))))
 

@@ -67,7 +67,20 @@
 #' \hat\psi_k \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}(\hat\psi_k).
 #' }
 #' Under the bootstrap option, the interval is given by the empirical
-#' percentile limits from subject-resampled estimates. The argument
+#' percentile limits from subject-resampled estimates.
+#'
+#' With `inference = "jackknife"`, let \eqn{\hat\psi_{(i)}} be the unconstrained
+#' estimate without subject \eqn{i}. The limits are
+#' \deqn{
+#' \log\hat\psi \pm t_{n-1,\,1-\alpha/2}
+#' \sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}
+#' \bigl(\log\hat\psi_{(i)} - \overline{\log\hat\psi}\bigr)^2},
+#' }
+#' transformed back by the exponential. The limits use the unconstrained ratio
+#' and are capped at one under `estimator = "vc_constrained"`. They need more
+#' than three subjects and are missing when a ratio is not positive.
+#'
+#' The argument
 #' `estimator` controls whether the reported result is the literal
 #' method-of-moments ratio or a bounded variance-component variant. Under
 #' `estimator = "vc_constrained"`, the estimated subject-method variance
@@ -100,8 +113,9 @@
 #'   constrains the estimated subject-method variance component to be
 #'   non-negative before converting it back to CIA. `"mom_unconstrained"` is
 #'   the raw method-of-moments CIA ratio and may exceed 1.
-#' @param inference One of `"delta"`, `"bootstrap"`, or `"none"`. The delta
-#'   method is the default when `ci = TRUE`.
+#' @param inference One of `"delta"`, `"bootstrap"`, `"none"`, or `"jackknife"`.
+#'   The delta method is the default when `ci = TRUE`. `"jackknife"` gives wider
+#'   intervals that are closer to the nominal coverage with few subjects.
 #' @param verbose Logical; if `TRUE`, emit progress messages for CI work.
 #' @param digits Integer print precision carried on the returned object.
 #' @param use_message Logical; if `TRUE`, use package messaging helpers when
@@ -244,7 +258,7 @@ cia_rm <- function(data,
                    conf_level = 0.95,
                    n_threads = getOption("matrixCorr.threads", 1L),
                    estimator = c("vc_constrained", "mom_unconstrained"),
-                   inference = c("delta", "bootstrap", "none"),
+                   inference = c("delta", "bootstrap", "none", "jackknife"),
                    verbose = FALSE,
                    digits = 4,
                    use_message = TRUE,
@@ -320,14 +334,15 @@ cia_rm <- function(data,
     .mc_cia_rm_note(
       sprintf(
         "Computing %s confidence intervals for repeated-measures CIA.",
-        if (identical(inference, "delta")) "delta-method" else "bootstrap"
+        if (identical(inference, "delta")) "delta-method" else inference
       ),
       use_message = use_message
     )
   }
 
-  if (identical(inference, "delta")) {
-    delta <- .mc_cia_rm_delta(
+  if (inference %in% c("delta", "jackknife")) {
+    limits <- if (identical(inference, "delta")) .mc_cia_rm_delta else .mc_cia_rm_jackknife
+    delta <- limits(
       prep = prep,
       raw = raw,
       conf_level = conf_level,
@@ -349,7 +364,7 @@ cia_rm <- function(data,
       out$overall.common.lwr.ci <- delta$overall_common_lwr
       out$overall.common.upr.ci <- delta$overall_common_upr
     }
-    attr(out, "ci.method") <- "delta_normal"
+    attr(out, "ci.method") <- if (identical(inference, "delta")) "delta_normal" else "jackknife_log"
     attr(out, "estimator") <- estimator
   } else if (identical(inference, "bootstrap")) {
     boot <- .mc_cia_rm_bootstrap(
@@ -643,6 +658,62 @@ cia_rm <- function(data,
     upr <- pmin(1, upr)
   }
   list(lwr = lwr, upr = upr)
+}
+
+.mc_cia_rm_jackknife <- function(prep, raw, conf_level, homogeneous, estimator, n_threads = 1L) {
+  # The unconstrained ratios keep the limits informative when a constrained
+  # estimate sits at one.
+  fit <- function(keep) {
+    rows <- unlist(prep$subject_rows[keep], use.names = FALSE)
+    out <- cia_rm_anova_cpp(
+      y = prep$y[rows],
+      subject = rep(seq_along(keep), each = prep$rows_per_subject),
+      method = prep$method_code[rows],
+      time = prep$time_code[rows],
+      n_subjects = length(keep),
+      n_methods = prep$n_methods,
+      n_times = prep$n_times,
+      homogeneous = homogeneous,
+      constrain_vc = FALSE,
+      n_threads = n_threads
+    )
+    parts <- lapply(out[c("est", "common", "overall", "overall_common")], as.numeric)
+    unlist(parts, use.names = FALSE)
+  }
+  everyone <- seq_len(prep$n_subjects)
+  full <- fit(everyone)
+  # The ANOVA needs at least two subjects after one is removed.
+  without <- if (prep$n_subjects > 3L) {
+    t(vapply(everyone, function(i) fit(everyone[-i]), full))
+  } else {
+    matrix(NA_real_, prep$n_subjects, length(full))
+  }
+  limits <- .mc_cia_jackknife(full, without, prep$n_subjects, conf_level, estimator)
+
+  sizes <- c(
+    est = prep$n_methods^2 * prep$n_times, common = prep$n_methods^2,
+    overall = length(raw$overall), overall_common = length(raw$overall_common)
+  )
+  part <- rep(names(sizes), sizes)
+  shape <- function(values) {
+    values <- split(values, factor(part, names(sizes)))
+    list(
+      est = .mc_cia_rm_array(values$est, prep$method_levels, prep$time_levels),
+      common = .mc_cia_rm_matrix(matrix(values$common, prep$n_methods), prep$method_levels),
+      overall = if (prep$n_methods >= 3L) stats::setNames(values$overall, prep$time_levels),
+      overall_common = if (prep$n_methods >= 3L) values$overall_common
+    )
+  }
+  se <- shape(limits$se)
+  lwr <- shape(limits$lwr)
+  upr <- shape(limits$upr)
+  list(
+    se = se$est, lwr = lwr$est, upr = upr$est,
+    common_se = se$common, common_lwr = lwr$common, common_upr = upr$common,
+    overall_se = se$overall, overall_lwr = lwr$overall, overall_upr = upr$overall,
+    overall_common_se = se$overall_common, overall_common_lwr = lwr$overall_common,
+    overall_common_upr = upr$overall_common
+  )
 }
 
 .mc_cia_rm_delta <- function(prep, raw, conf_level, homogeneous, estimator, n_threads = 1L) {

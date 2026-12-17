@@ -37,7 +37,7 @@
 #'   \code{output = "matrix"}.
 #' @param diag Logical; whether to include diagonal entries in
 #'   \code{"sparse"} and \code{"edge_list"} outputs.
-#' @param ... Compatibility arguments, including deprecated `check_na`.
+#' @param ... Not used. An unknown argument is an error.
 #'
 #' @return A symmetric correlation result where the \code{(i, j)} entry is
 #' the selected estimate. The `estimator` attribute identifies the method.

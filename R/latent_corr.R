@@ -1082,7 +1082,7 @@ tetrachoric <- function(data,
     ))
   }
 
-  legacy_args <- .mc_extract_legacy_aliases(list(...), allowed = "check_na")
+  legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
   na_cfg <- resolve_na_args(
     na_method = na_method,
     check_na = legacy_args$check_na %||% NULL,
@@ -1718,7 +1718,7 @@ polychoric <- function(data,
     ))
   }
 
-  legacy_args <- .mc_extract_legacy_aliases(list(...), allowed = "check_na")
+  legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
   na_cfg <- resolve_na_args(
     na_method = na_method,
     check_na = legacy_args$check_na %||% NULL,
@@ -2161,8 +2161,7 @@ print.summary.polychoric_corr <- function(x, digits = NULL, n = NULL,
 #' Olsson, U., Drasgow, F., & Dorans, N. J. (1982). The polyserial
 #' correlation coefficient. \emph{Psychometrika}, 47(3), 337-347.
 #' \doi{10.1007/BF02294164}
-#' @param ... Deprecated compatibility aliases. The legacy \code{check_na}
-#'   argument is still accepted temporarily.
+#' @param ... Not used. An unknown argument is an error.
 #'
 #' @examples
 #' # Relate wind and temperature to ordered categories of observed ozone.
@@ -2228,7 +2227,7 @@ polyserial <- function(data,
     ))
   }
 
-  legacy_args <- .mc_extract_legacy_aliases(list(...), allowed = "check_na")
+  legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
   na_cfg <- resolve_na_args(
     na_method = na_method,
     check_na = legacy_args$check_na %||% NULL,
@@ -2576,8 +2575,7 @@ print.summary.polyserial_corr <- function(x, digits = NULL, n = NULL,
 #' Tate, R. F. (1955). The theory of correlation between two continuous
 #' variables when one is dichotomized. \emph{Biometrika}, 42(1-2), 205-216.
 #' \doi{10.1093/biomet/42.1-2.205}
-#' @param ... Deprecated compatibility aliases. The legacy \code{check_na}
-#'   argument is still accepted temporarily.
+#' @param ... Not used. An unknown argument is an error.
 #'
 #' @examples
 #' # Estimate latent associations if ozone is recorded only as above/below 50 ppb.
@@ -2641,7 +2639,7 @@ biserial <- function(data,
     ))
   }
 
-  legacy_args <- .mc_extract_legacy_aliases(list(...), allowed = "check_na")
+  legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
   na_cfg <- resolve_na_args(
     na_method = na_method,
     check_na = legacy_args$check_na %||% NULL,

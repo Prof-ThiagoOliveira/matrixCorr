@@ -90,6 +90,12 @@
 #' truncated to \eqn{[-1, 1]} in the returned result. Use [cohen_kappa()] for
 #' unordered nominal categories where all disagreements are equally serious.
 #'
+#' These large-sample intervals are unreliable when the sample is small and most
+#' ratings fall in one category. The coverage of a nominal 95\% interval can
+#' then fall well below 80\%, and an interval of zero width does not mean
+#' that the estimate is exact. Report the category frequencies with the estimate
+#' in such samples.
+#'
 #' @return
 #' If \code{y} is supplied, a scalar S3 object of class
 #' \code{c("weighted_kappa", "numeric")} is returned with diagnostics and

@@ -193,7 +193,9 @@ test_that("sparse confint reads stored limits and reports unavailable intervals"
 
   bare <- pearson_corr(X, ci = FALSE, output = "sparse", threshold = 0, diag = FALSE)
   expect_error(confint(bare), "does not contain confidence limits")
-  expect_identical(ci(sp), attr(sp, "ci", exact = TRUE))
+  stored <- attr(sp, "ci", exact = TRUE)
+  expect_identical(ci(sp)[names(stored)], stored)
+  expect_identical(ci(sp)$lwr, stored$lwr.ci)
 })
 
 test_that("dense, sparse, and edge accessors retain the same statistical values", {

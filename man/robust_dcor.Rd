@@ -89,8 +89,7 @@ Must be \code{0} when \code{output = "matrix"}.}
 \item{diag}{Logical; whether to include diagonal entries in
 \code{"sparse"} and \code{"edge_list"} outputs.}
 
-\item{...}{Deprecated compatibility aliases. Currently only
-\code{check_na} is supported.}
+\item{...}{Not used. An unknown argument is an error.}
 
 \item{x, object}{An object of class \code{robust_dcor}.}
 

@@ -172,6 +172,11 @@ CCC scale. This is the same broad strategy used elsewhere for CCC-style
 intervals because it is usually more stable than a raw Wald interval near
 the boundaries. CI limits are not forcibly truncated to \eqn{[0, 1]}.
 
+The intervals are too narrow with few subjects. In simulations with 20
+subjects, nominal 95\\% intervals covered the true value in about 87\\% to 92\\%
+of samples. Plan for about 60 subjects or more when the interval is the main
+result.
+
 For \code{overdispersion = "pearson"}, \eqn{\phi} is a post-fit Pearson
 dispersion estimate rather than a likelihood parameter. Delta-method
 confidence intervals therefore treat \eqn{\phi} as fixed and a warning is

@@ -92,6 +92,12 @@
 #' \deqn{ \hat\kappa \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}(\hat\kappa), }
 #' truncated to \eqn{[-1, 1]} in the returned result.
 #'
+#' These large-sample intervals are unreliable when the sample is small and most
+#' ratings fall in one category. The coverage of a nominal 95\% interval can
+#' then fall well below 80\%, and an interval of zero width does not mean
+#' that the estimate is exact. Report the category frequencies with the estimate
+#' in such samples.
+#'
 #' @return
 #' If \code{y} is supplied, a scalar S3 object of class \code{"cohen_kappa"}
 #' backed by a numeric value, with attributes \code{diagnostics}, and

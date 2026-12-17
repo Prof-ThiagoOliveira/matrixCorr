@@ -33,8 +33,9 @@
 #' @param ci_method Confidence-interval engine. \code{"auto"} (default)
 #'   resolves to \code{"fisher_z"} for \code{estimator = "ancova"} and to
 #'   subject-level \code{"bootstrap"} for \code{estimator = "weighted"} when
-#'   \code{n_boot > 0}; otherwise \code{"none"}. \code{"none"} returns
-#'   \code{NA} bounds.
+#'   \code{n_boot > 0}; otherwise \code{"none"}. \code{"jackknife"} suits data
+#'   with heavy tails and is available for \code{estimator = "ancova"}.
+#'   \code{"none"} returns \code{NA} bounds.
 #' @param n_boot Integer \eqn{\ge 0}. Number of subject-level bootstrap
 #'   resamples when \code{ci_method = "bootstrap"}.
 #' @param seed Optional positive integer seed used for bootstrap
@@ -56,8 +57,7 @@
 #'   returned object alone.
 #' @param verbose Logical; if \code{TRUE}, prints a short note about the thread
 #'   count used in matrix mode.
-#' @param ... Deprecated compatibility aliases. The legacy \code{check_na}
-#'   argument is still accepted here temporarily.
+#' @param ... Not used. An unknown argument is an error.
 #'
 #' @return
 #' Either a \code{"rmcorr"} object (exactly two responses) or a
@@ -133,7 +133,17 @@
 #' Confidence intervals are computed with a Fisher \eqn{z}-transformation of
 #' \eqn{r_{\mathrm{rm}}} and then back-transformed to the correlation scale. In
 #' matrix mode, the same estimator is applied to every pair of selected
-#' response columns.
+#' response columns. The \code{"fisher_z"} standard error assumes normal errors.
+#' With heavy tailed errors the intervals are too narrow, and more subjects do
+#' not correct them.
+#'
+#' With \code{ci_method = "jackknife"}, the standard error on the \eqn{z} scale is
+#' \deqn{\sqrt{\frac{S - 1}{S}\sum_{i=1}^{S}\bigl(z_{(i)} - \bar z\bigr)^2},}
+#' where \eqn{z_{(i)}} is the transformed correlation without subject \eqn{i}
+#' and \eqn{\bar z} is the mean of these values. The limits use the \eqn{t}
+#' distribution with \eqn{S - 1} degrees of freedom and need more than three
+#' subjects. The p-value always comes from the test of the common slope, which
+#' assumes normal errors.
 #'
 #' With \code{estimator = "weighted"}, the package implements the weighted
 #' repeated-measures estimator from Kondo et al. (2025) using complete observed
@@ -184,7 +194,7 @@ rmcorr <- function(data = NULL, response, subject,
                    keep_data = FALSE,
                    verbose = FALSE,
                    estimator = c("ancova", "weighted"),
-                   ci_method = c("auto", "fisher_z", "bootstrap", "none"),
+                   ci_method = c("auto", "fisher_z", "jackknife", "bootstrap", "none"),
                    n_boot = 999L,
                    seed = NULL,
                    ...) {
@@ -312,7 +322,7 @@ rmcorr <- function(data = NULL, response, subject,
     ))
   }
 
-  legacy_args <- .mc_extract_legacy_aliases(list(...), allowed = "check_na")
+  legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
   na_cfg <- resolve_na_args(
     na_method = na_method,
     check_na = legacy_args$check_na %||% NULL,
@@ -381,6 +391,10 @@ rmcorr <- function(data = NULL, response, subject,
       )
       stats$conf_low <- ci_vals[[1L]]
       stats$conf_high <- ci_vals[[2L]]
+    } else if (identical(ci_method_resolved, "jackknife")) {
+      limits <- .mc_rmcorr_jackknife_limits(response_mat, subject_vec, conf_level)
+      stats$conf_low <- limits$lwr
+      stats$conf_high <- limits$upr
     } else if (identical(ci_method_resolved, "none")) {
       stats$conf_low <- NA_real_
       stats$conf_high <- NA_real_
@@ -442,6 +456,17 @@ rmcorr <- function(data = NULL, response, subject,
     )
     conf_low <- boot_ci$conf_low
     conf_high <- boot_ci$conf_high
+  } else if (identical(ci_method_resolved, "jackknife")) {
+    diag(conf_low) <- diag(conf_high) <- diag(est)
+    for (j in seq_len(ncol(est) - 1L)) {
+      for (k in (j + 1L):ncol(est)) {
+        limits <- .mc_rmcorr_jackknife_limits(
+          response_mat[, c(j, k), drop = FALSE], subject_vec, conf_level
+        )
+        conf_low[j, k] <- conf_low[k, j] <- limits$lwr
+        conf_high[j, k] <- conf_high[k, j] <- limits$upr
+      }
+    }
   } else if (identical(ci_method_resolved, "none")) {
     conf_low[,] <- NA_real_
     conf_high[,] <- NA_real_
@@ -483,7 +508,7 @@ rmcorr <- function(data = NULL, response, subject,
     },
     symmetric = !directional,
     diagnostics = diagnostics,
-    extra_attrs = if (directional && ci_method_resolved != "none") {
+    extra_attrs = if (ci_method_resolved != "none") {
       list(ci = list(lwr.ci = conf_low, upr.ci = conf_high,
                      conf.level = conf_level, ci.method = ci_method_resolved))
     }
@@ -539,6 +564,12 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
       return("fisher_z")
     }
     return(if (n_boot > 0L) "bootstrap" else "none")
+  }
+  if (identical(ci_method, "jackknife") && !identical(estimator, "ancova")) {
+    abort_bad_arg(
+      "ci_method",
+      message = "{.val jackknife} is available only for {.code estimator = \"ancova\"}."
+    )
   }
   if (identical(ci_method, "bootstrap") && n_boot <= 0L) {
     abort_bad_arg(
@@ -695,6 +726,31 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
     )
   )
   .mc_percentile_boot_ci(boot_vals, conf_level = conf_level)
+}
+
+# Removing a subject removes its within-subject sums of squares and products.
+.mc_rmcorr_jackknife_limits <- function(response_mat, subject, conf_level) {
+  missing_limits <- list(lwr = NA_real_, upr = NA_real_)
+  dat <- .mc_rmcorr_pair_data(response_mat, subject)
+  n <- nlevels(dat$.subject)
+  if (!nrow(dat) || n <= 3L) return(missing_limits)
+  within <- function(x) {
+    x <- x - stats::ave(x, dat$.subject)
+    x / max(abs(x))
+  }
+  x <- within(dat$.response1)
+  y <- within(dat$.response2)
+  if (anyNA(x) || anyNA(y)) return(missing_limits)
+  sums <- rowsum(cbind(xx = x^2, yy = y^2, xy = x * y), dat$.subject)
+  coefficient <- function(s) s[, "xy"] / sqrt(s[, "xx"] * s[, "yy"])
+  total <- colSums(sums)
+  # Summing the other subjects avoids losing digits when one of them dominates.
+  without <- t(vapply(seq_len(n), function(i) colSums(sums[-i, , drop = FALSE]), total))
+  estimate <- coefficient(t(total))
+  se <- .mc_jackknife_se(
+    .mc_jackknife_z(estimate), matrix(.mc_jackknife_z(coefficient(without))), n
+  )
+  .mc_jackknife_limits(unname(estimate), se, n, conf_level)
 }
 
 .mc_rmcorr_matrix_bootstrap_ci <- function(response_mat,

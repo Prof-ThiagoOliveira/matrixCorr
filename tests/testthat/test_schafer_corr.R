@@ -212,13 +212,27 @@ test_that("print and plot methods cover optional arguments", {
   out <- capture.output(print(R, digits = 3, max_rows = 2, max_cols = 3))
   expect_true(any(grepl("omitted", out)))
 
-  p1 <- plot(R, cluster = TRUE, triangle = "lower", show_values = TRUE, value_text_limit = 10)
+  p1 <- plot(R, cluster = TRUE, triangle = "lower", show_value = TRUE, value_text_limit = 10)
   expect_s3_class(p1, "ggplot")
 
   if (requireNamespace("viridisLite", quietly = TRUE)) {
     p2 <- plot(R, cluster = FALSE, triangle = "upper", palette = "viridis")
     expect_s3_class(p2, "ggplot")
   }
+})
+
+test_that("estimator-specific plot options reach the estimator method", {
+  skip_if_not_installed("ggplot2")
+  set.seed(457)
+  X <- matrix(rnorm(60), nrow = 15, dimnames = list(NULL, letters[1:4]))
+  tiles <- function(fit, ...) nrow(ggplot2::layer_data(plot(fit, ...), 1L))
+  expect_no_warning({
+    expect_equal(tiles(shrinkage_corr(X), triangle = "lower"), 10L)
+    expect_equal(tiles(shrinkage_corr(X), triangle = "full"), 16L)
+    expect_equal(plot(shrinkage_corr(X), title = "Mine", cluster = FALSE)$labels$title, "Mine")
+    expect_s3_class(plot(bicor(X), reorder = "hclust", triangle = "lower"), "ggplot")
+  })
+  expect_error(plot(shrinkage_corr(X), triangle = "middle"), "triangle|should be one of")
 })
 
 test_that("shrinkage_corr matches independent base reference on Gaussian and non-Gaussian data", {

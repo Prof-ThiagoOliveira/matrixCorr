@@ -284,8 +284,7 @@ krippendorff_alpha <- function(data,
       full_raw = raw,
       conf_level = conf_level,
       ci = ci,
-      p_value = p_value,
-      n_threads = n_threads
+      p_value = p_value
     )
     se_out <- jackknife$se
     statistic_out <- jackknife$statistic
@@ -912,8 +911,7 @@ krippendorff_alpha <- function(data,
                                                   full_raw,
                                                   conf_level = 0.95,
                                                   ci = FALSE,
-                                                  p_value = FALSE,
-                                                  n_threads = 1L) {
+                                                  p_value = FALSE) {
   out <- list(
     se = NA_real_,
     statistic = NA_real_,
@@ -931,16 +929,7 @@ krippendorff_alpha <- function(data,
     return(out)
   }
 
-  eta_minus <- vapply(seq_len(a), function(i) {
-    raw_i <- krippendorff_alpha_core_cpp(
-      counts = counts[-i, , drop = FALSE],
-      delta2 = delta2,
-      method_code = 2L,
-      return_matrices = FALSE,
-      n_threads = n_threads
-    )
-    as.numeric(raw_i$eta)
-  }, numeric(1))
+  eta_minus <- krippendorff_eta_without_cpp(counts, delta2)
 
   if (any(!is.finite(eta_minus))) {
     out$eta_minus <- eta_minus

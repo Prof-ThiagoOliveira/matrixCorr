@@ -31,13 +31,12 @@ ccc_rm_reml(
   slope_Z = NULL,
   drop_zero_cols = TRUE,
   vc_select = c("auto", "none"),
-  vc_alpha = 0.05,
-  vc_test_order = c("subj_time", "subj_method"),
   include_subj_method = NULL,
   include_subj_time = NULL,
   sb_zero_tol = 1e-10,
   elapsed = NULL,
-  decay = NA_real_
+  decay = NA_real_,
+  ...
 )
 }
 \arguments{
@@ -177,9 +176,6 @@ is estimated at zero. No hypothesis test decides inclusion. With
 \code{include_subj_method}/\code{include_subj_time} (or, if \code{NULL},
 from the presence of the corresponding factor in the design).}
 
-\item{vc_alpha, vc_test_order}{Accepted and validated, but without effect on
-the fitted model. Supplying either gives a warning.}
-
 \item{include_subj_method, include_subj_time}{Logical scalars or \code{NULL}.
 When \code{vc_select = "none"}, these control whether the
 \eqn{\sigma^2_{A\times M}} ("subj_method") and \eqn{\sigma^2_{A\times T}} ("subj_time")
@@ -206,6 +202,8 @@ identity remains in \code{time}.}
 \item{decay}{Positive continuous-time decay per unit of elapsed time, or
 \code{NA_real_} to estimate it by Gaussian REML. The fitted decay, half-life,
 likelihood and status are recorded in the \code{car1} attribute.}
+
+\item{...}{Not used. An unknown argument is an error.}
 }
 \description{
 Compute Lin's Concordance Correlation Coefficient (CCC) from a linear

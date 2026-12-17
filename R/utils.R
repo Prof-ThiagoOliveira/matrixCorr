@@ -445,19 +445,11 @@ resolve_na_args <- function(na_method = "error",
       abort_bad_arg(
         arg_na_method,
         message = "and {.arg check_na} cannot both be supplied.",
-        .hint = "Use only {.arg na_method}; {.arg check_na} is deprecated."
+        .hint = "Use only {.arg na_method}."
       )
     }
     if (isTRUE(warn)) {
-      replacement <- if (isTRUE(check_na)) "error" else "pairwise"
-      cli::cli_warn(
-        c(
-          "{.arg check_na} is deprecated.",
-          "i" = "Use {.arg na_method} = {.val {replacement}} instead."
-        ),
-        replacement = replacement,
-        class = c("matrixCorr_warning", "matrixCorr_deprecated_warning")
-      )
+      .mc_warn_deprecated_arg("check_na")
     }
     resolved <- if (isTRUE(check_na)) "error" else "pairwise"
     if (!resolved %in% allowed) {
@@ -472,15 +464,7 @@ resolve_na_args <- function(na_method = "error",
 
   if (!isTRUE(na_method_missing) && rlang::is_bool(na_method)) {
     if (isTRUE(warn)) {
-      replacement <- if (isTRUE(na_method)) "error" else "pairwise"
-      cli::cli_warn(
-        c(
-          "Logical {.arg na_method} is deprecated compatibility input.",
-          "i" = "Use {.arg na_method} = {.val {replacement}} instead."
-        ),
-        replacement = replacement,
-        class = c("matrixCorr_warning", "matrixCorr_deprecated_warning")
-      )
+      .mc_warn_deprecated_arg("na_method", "A logical {.arg na_method}")
     }
   }
 
@@ -568,7 +552,7 @@ resolve_na_args <- function(na_method = "error",
   .mc_enter_omp_threads(check_scalar_int_pos(n_threads, arg = arg))
 }
 
-#' Extract deprecated compatibility aliases from dots
+#' Reject dots other than the allowed names
 #' @keywords internal
 #' @noRd
 .mc_extract_legacy_aliases <- function(dots,

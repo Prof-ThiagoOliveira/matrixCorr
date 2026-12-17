@@ -35,8 +35,7 @@
 #' Must be \code{0} when \code{output = "matrix"}.
 #' @param diag Logical; whether to include diagonal entries in
 #' \code{"sparse"} and \code{"edge_list"} outputs.
-#' @param ... Deprecated compatibility aliases. Currently only
-#' \code{check_na} is supported.
+#' @param ... Not used. An unknown argument is an error.
 #' @param x,object An object of class \code{robust_dcor}.
 #' @param digits Integer; number of decimal places to print.
 #' @param n Optional row threshold for compact preview output.
@@ -191,7 +190,7 @@ robust_dcor <- function(data,
     diag = diag
   )
 
-  legacy_args <- .mc_extract_legacy_aliases(list(...), allowed = "check_na")
+  legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
   na_cfg <- resolve_na_args(
     na_method = na_method,
     check_na = legacy_args$check_na %||% NULL,

@@ -1,112 +1,68 @@
-#' Deprecated Compatibility Wrappers
+#' Renamed functions
 #'
-#' Temporary wrappers for functions renamed in `matrixCorr` 1.0.0. These
-#' wrappers preserve the pre-1.0 entry points while warning that they will be
-#' removed in 2.0.0.
-#'
-#' @param group1,group2 Numeric vectors of equal length.
-#' @param two Positive scalar; the multiple of the standard deviation used to
-#'   define the limits of agreement.
-#' @param mode Integer; 1 uses `group1 - group2`, 2 uses `group2 - group1`.
-#' @param conf_level Confidence level.
-#' @param verbose Logical; print brief progress or diagnostic output.
-#' @param data A `data.frame`, matrix, or repeated-measures dataset accepted by
-#'   the corresponding replacement function.
-#' @param response Numeric response vector or column name, depending on the
-#'   target method.
-#' @param subject Subject identifier or subject column name.
-#' @param method Method label or method column name.
-#' @param time Replicate/time index or time column name.
-#' @param include_slope Logical; whether to estimate proportional bias.
-#' @param use_ar1 Logical; whether to use AR(1) within-subject correlation.
-#' @param ar1_rho AR(1) parameter.
-#' @param max_iter,tol Iteration limit and convergence tolerance of the fit.
-#' @param c_const Positive numeric Tukey biweight tuning constant.
-#' @param max_p_outliers Numeric in `(0, 1]`; optional cap on the maximum
-#'   proportion of outliers on each side.
-#' @param pearson_fallback Character fallback policy used by `bicor()`.
-#' @param na_method Missing-data policy used by `bicor()`.
-#' @param mad_consistent Logical; if `TRUE`, uses the consistency-corrected MAD.
-#' @param w Optional vector of case weights.
-#' @param sparse_threshold Optional threshold controlling sparse output.
-#' @param output Output representation for the computed estimates.
-#' @param threshold Non-negative absolute-value filter for non-matrix outputs.
-#' @param diag Logical; whether to include diagonal entries in non-matrix outputs.
-#' @param n_threads Integer number of OpenMP threads.
-#' @param rind Character; column identifying subjects, forwarded as `subject`
-#'   to `ccc_rm_reml()`.
-#' @param interaction Logical; forwarded to `ccc_rm_reml()`.
-#' @param Dmat Optional distance matrix forwarded to `ccc_rm_reml()`.
-#' @param Dmat_type Character selector controlling how `Dmat` is constructed.
-#' @param Dmat_weights Optional weights used when `Dmat_type` requires them.
-#' @param Dmat_rescale Logical; whether to rescale `Dmat`.
-#' @param ci_mode Character selector for the confidence-interval scale used by
-#'   `ccc_rm_reml()`.
-#' @param digits Display precision forwarded to `ccc_rm_reml()`.
-#' @param use_message Logical; whether the deprecated wrapper emits a lifecycle
-#'   message.
-#' @param ar Character selector for the within-subject residual correlation
-#'   model.
-#' @param ar_rho Numeric AR(1) parameter.
-#' @param slope Character selector for the proportional-bias slope structure.
-#' @param slope_var Optional covariance matrix for custom slopes.
-#' @param slope_Z Optional design matrix for custom slopes.
-#' @param drop_zero_cols Logical; whether zero-variance design columns are
-#'   dropped.
-#' @param vc_select Character selector controlling variance-component
-#'   selection.
-#' @param vc_alpha Significance level used in variance-component selection.
-#' @param vc_test_order Character vector controlling the variance-component
-#'   test order.
-#' @param include_subj_method Optional logical override for the
-#'   subject-by-method component.
-#' @param include_subj_time Optional logical override for the subject-by-time
-#'   component.
-#' @param sb_zero_tol Numerical tolerance used when stabilising the scale-bias
-#'   term.
-#' @param delta Numeric power exponent for U-statistics distances.
-#' @param lambda Numeric regularisation strength used by `pcorr()`.
-#' @param return_cov_precision Logical; if `TRUE`, also return covariance and
-#'   precision matrices.
-#' @param ci Logical; if `TRUE`, request confidence intervals when supported by
-#'   the replacement function.
-#' @param na_method Missing-data policy forwarded to the replacement function
-#'   when supported.
-#' @param ... Additional arguments forwarded to the replacement function when
-#'   supported.
-#'
-#' @details
-#' Renamed functions:
-#' \itemize{
-#'   \item `bland_altman()` -> `ba()`
-#'   \item `bland_altman_repeated()` -> `ba_rm()`
-#'   \item `biweight_mid_corr()` -> `bicor()`
-#'   \item `distance_corr()` -> `dcor()`
-#'   \item `partial_correlation()` -> `pcorr()`
-#'   \item `ccc_lmm_reml()` -> `ccc_rm_reml()`
-#'   \item `ccc_pairwise_u_stat()` -> `ccc_rm_ustat()`
-#' }
-#'
-#' The deprecated wrappers will be removed in `matrixCorr` 2.0.0.
+#' `bland_altman()` is now [ba()], `bland_altman_repeated()` is [ba_rm()],
+#' `biweight_mid_corr()` is [bicor()], `distance_corr()` is [dcor()],
+#' `partial_correlation()` is [pcorr()], `ccc_lmm_reml()` is [ccc_rm_reml()],
+#' and `ccc_pairwise_u_stat()` is [ccc_rm_ustat()]. The old names will be
+#' removed on 31 December 2027.
 #'
 #' @name deprecated-matrixCorr
+#' @keywords internal
 NULL
 
-.mc_deprecate <- function(old,
-                          new,
-                          details = NULL,
-                          remove_in = "2.0.0") {
+# Everything deprecated is listed here. To remove it, delete this file, then the
+# code that calls `.mc_take_deprecated_args()` or `.mc_warn_deprecated_arg()`.
+# `test_deprecated_api.R` fails from the removal date while any of it remains.
+.mc_deprecated <- list(
+  removal_date = as.Date("2027-12-31"),
+  functions = c(
+    bland_altman = "ba",
+    bland_altman_repeated = "ba_rm",
+    biweight_mid_corr = "bicor",
+    distance_corr = "dcor",
+    partial_correlation = "pcorr",
+    ccc_lmm_reml = "ccc_rm_reml",
+    ccc_pairwise_u_stat = "ccc_rm_ustat"
+  ),
+  arguments = c(
+    check_na = "Use {.arg na_method} instead.",
+    na_method = "Use {.val error} or {.val pairwise} instead of a logical value.",
+    show_values = "Use {.arg show_value} instead.",
+    vc_alpha = "It has no effect because no test selects the variance components.",
+    vc_test_order = "It has no effect because no test selects the variance components."
+  )
+)
+
+.mc_deprecate <- function(old, details = NULL) {
+  new <- .mc_deprecated$functions[[old]]
   msg <- paste0(
-    "`", old, "()` is deprecated in matrixCorr 1.0.0; use `", new,
-    "()` instead. It will be removed in ", remove_in, ".",
+    "`", old, "()` is deprecated; use `", new, "()` instead. It will be removed on ",
+    format(.mc_deprecated$removal_date), ".",
     if (!is.null(details)) paste0(" ", details) else ""
   )
-
   .Deprecated(new = new, package = "matrixCorr", msg = msg)
   invisible(NULL)
 }
 
+.mc_warn_deprecated_arg <- function(arg, usage = "{.arg {arg}}") {
+  cli::cli_warn(
+    c(
+      paste(usage, "is deprecated and will be removed on {format(.mc_deprecated$removal_date)}."),
+      "i" = .mc_deprecated$arguments[[arg]]
+    ),
+    class = c("matrixCorr_warning", "matrixCorr_deprecated_warning")
+  )
+}
+
+# Takes deprecated arguments from the dots. Any other argument is an error.
+.mc_take_deprecated_args <- function(dots, allowed, warn = TRUE) {
+  .mc_extract_legacy_aliases(dots, allowed = allowed)
+  if (isTRUE(warn)) for (arg in names(dots)) .mc_warn_deprecated_arg(arg)
+  dots
+}
+
 #' @rdname deprecated-matrixCorr
+#' @usage NULL
 #' @export
 bland_altman <- function(group1,
                          group2,
@@ -116,8 +72,7 @@ bland_altman <- function(group1,
                          n_threads = getOption("matrixCorr.threads", 1L),
                          verbose = FALSE) {
   .mc_deprecate(
-    old = "bland_altman",
-    new = "ba",
+    "bland_altman",
     details = "Argument `two` was renamed to `loa_multiplier`."
   )
 
@@ -133,6 +88,7 @@ bland_altman <- function(group1,
 }
 
 #' @rdname deprecated-matrixCorr
+#' @usage NULL
 #' @export
 bland_altman_repeated <- function(data = NULL, response, subject, method, time,
                                   two = 1.96, conf_level = 0.95,
@@ -142,8 +98,7 @@ bland_altman_repeated <- function(data = NULL, response, subject, method, time,
                                   max_iter = 200L, tol = 1e-6,
                                   verbose = FALSE) {
   .mc_deprecate(
-    old = "bland_altman_repeated",
-    new = "ba_rm",
+    "bland_altman_repeated",
     details = "Argument `two` was renamed to `loa_multiplier`."
   )
 
@@ -166,6 +121,7 @@ bland_altman_repeated <- function(data = NULL, response, subject, method, time,
 }
 
 #' @rdname deprecated-matrixCorr
+#' @usage NULL
 #' @export
 biweight_mid_corr <- function(
     data,
@@ -181,7 +137,7 @@ biweight_mid_corr <- function(
     threshold = 0,
     diag = TRUE
 ) {
-  .mc_deprecate(old = "biweight_mid_corr", new = "bicor")
+  .mc_deprecate("biweight_mid_corr")
 
   bicor(
     data = data,
@@ -200,9 +156,10 @@ biweight_mid_corr <- function(
 }
 
 #' @rdname deprecated-matrixCorr
+#' @usage NULL
 #' @export
 distance_corr <- function(data, na_method = c("error", "pairwise", "complete"), ...) {
-  .mc_deprecate(old = "distance_corr", new = "dcor")
+  .mc_deprecate("distance_corr")
   if (missing(na_method)) {
     return(dcor(data = data, ...))
   }
@@ -210,6 +167,7 @@ distance_corr <- function(data, na_method = c("error", "pairwise", "complete"), 
 }
 
 #' @rdname deprecated-matrixCorr
+#' @usage NULL
 #' @export
 partial_correlation <- function(data,
                                 method = c("oas", "ridge", "sample"),
@@ -221,8 +179,7 @@ partial_correlation <- function(data,
                                 threshold = 0,
                                 diag = TRUE) {
   .mc_deprecate(
-    old = "partial_correlation",
-    new = "pcorr",
+    "partial_correlation",
     details = "This wrapper preserves the pre-1.0 default `method = \"oas\"`."
   )
 
@@ -240,6 +197,7 @@ partial_correlation <- function(data,
 }
 
 #' @rdname deprecated-matrixCorr
+#' @usage NULL
 #' @export
 ccc_lmm_reml <- function(data, response, rind,
                          method = NULL, time = NULL, interaction = FALSE,
@@ -258,16 +216,10 @@ ccc_lmm_reml <- function(data, response, rind,
                          slope_Z = NULL,
                          drop_zero_cols = TRUE,
                          vc_select = c("auto", "none"),
-                         vc_alpha = 0.05,
-                         vc_test_order = c("subj_time", "subj_method"),
                          include_subj_method = NULL,
                          include_subj_time = NULL,
-                         sb_zero_tol = 1e-10) {
-  .mc_deprecate(old = "ccc_lmm_reml", new = "ccc_rm_reml")
-  .mc_warn_unused_vc_args(
-    "none", NULL, NULL,
-    unused = c("vc_alpha", "vc_test_order")[!c(missing(vc_alpha), missing(vc_test_order))]
-  )
+                         sb_zero_tol = 1e-10, ...) {
+  .mc_deprecate("ccc_lmm_reml")
 
   ccc_rm_reml(
     data = data,
@@ -297,11 +249,13 @@ ccc_lmm_reml <- function(data, response, rind,
     vc_select = vc_select,
     include_subj_method = include_subj_method,
     include_subj_time = include_subj_time,
-    sb_zero_tol = sb_zero_tol
+    sb_zero_tol = sb_zero_tol,
+    ...
   )
 }
 
 #' @rdname deprecated-matrixCorr
+#' @usage NULL
 #' @export
 ccc_pairwise_u_stat <- function(data,
                                 response,
@@ -314,7 +268,7 @@ ccc_pairwise_u_stat <- function(data,
                                 conf_level = 0.95,
                                 n_threads = getOption("matrixCorr.threads", 1L),
                                 verbose = FALSE) {
-  .mc_deprecate(old = "ccc_pairwise_u_stat", new = "ccc_rm_ustat")
+  .mc_deprecate("ccc_pairwise_u_stat")
 
   ccc_rm_ustat(
     data = data,

@@ -188,6 +188,15 @@ ci.corr_result <- function(x, ...) {
   if (is.null(out)) {
     cli::cli_abort("No confidence intervals are available for this object.")
   }
+  .mc_name_ci_limits(out)
+}
+
+# Every `ci()` result has elements named `lwr` and `upr`.
+.mc_name_ci_limits <- function(out) {
+  if (is.list(out) && !is.data.frame(out)) {
+    out[["lwr"]] <- out[["lwr", exact = TRUE]] %||% out[["lwr.ci", exact = TRUE]]
+    out[["upr"]] <- out[["upr", exact = TRUE]] %||% out[["upr.ci", exact = TRUE]]
+  }
   out
 }
 
@@ -291,7 +300,7 @@ ci.weighted_kappa <- function(x, ...) .mc_ci_payload(x)
   }
   out <- attr(x, "ci", exact = TRUE)
   if (!is.null(out) && !is.logical(out)) {
-    return(out)
+    return(.mc_name_ci_limits(out))
   }
   if (inherits(x, c("ba", "ba_repeated"))) {
     return(.mc_ba_lines_ci_payload(x))

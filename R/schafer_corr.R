@@ -219,8 +219,6 @@ print.schafer_corr <- print.shrinkage_corr
 #' Default to \code{upper}.
 #' @param show_value Logical; if \code{TRUE} (default), overlay numeric values
 #'   on the heatmap tiles (subject to \code{value_text_limit}).
-#' @param show_values Deprecated compatibility alias for \code{show_value}. If
-#'   supplied, it overrides \code{show_value}.
 #' @param value_text_limit Integer threshold controlling when values are drawn.
 #' @param value_text_size Font size for values if shown.
 #' @param palette Character; \code{"diverging"} (default) or \code{"viridis"}.
@@ -236,16 +234,18 @@ plot.shrinkage_corr <- function(
     hclust_method = "complete",
     triangle = c("upper", "lower", "full"),
     show_value = TRUE,
-    show_values = NULL,
     value_text_limit = 60,
     value_text_size = 3,
     palette = c("diverging", "viridis"),
     ...
 ) {
   check_inherits(x, c("shrinkage_corr", "schafer_corr"))
-  if (!is.null(show_values)) {
-    show_value <- show_values
+  theme_args <- list(...)
+  if (!is.null(theme_args$show_values)) {
+    .mc_warn_deprecated_arg("show_values")
+    show_value <- theme_args$show_values
   }
+  theme_args$show_values <- NULL
   check_bool(show_value, arg = "show_value")
   triangle <- match.arg(triangle)
   palette  <- match.arg(palette)
@@ -298,11 +298,10 @@ plot.shrinkage_corr <- function(
     ggplot2::coord_fixed() +
     ggplot2::labs(title = title, x = NULL, y = NULL) +
     ggplot2::theme_minimal(base_size = 12) +
-    ggplot2::theme(
+    do.call(ggplot2::theme, c(list(
       panel.grid = ggplot2::element_blank(),
-      axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
-      ...
-    )
+      axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)
+    ), theme_args))
 
   # Draw numbers only for small matrices
   if (show_value && p <= value_text_limit) {

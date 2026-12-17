@@ -5,7 +5,7 @@ test_that("bland_altman wrapper warns and preserves `two` mapping", {
 
   expect_warning(
     bland_altman(x, y, two = 2),
-    "removed in 2.0.0"
+    "removed on 2027-12-31"
   )
 
   old_fit <- suppressWarnings(bland_altman(x, y, two = 2))
@@ -40,7 +40,7 @@ test_that("repeated-measures wrappers warn and preserve outputs", {
       method = "method",
       time = "time"
     ),
-    "removed in 2.0.0"
+    "removed on 2027-12-31"
   )
 
   old_ba <- suppressWarnings(
@@ -77,7 +77,7 @@ test_that("repeated-measures wrappers warn and preserve outputs", {
       subject = "subject",
       time = "time"
     ),
-    "removed in 2.0.0"
+    "removed on 2027-12-31"
   )
 
   old_u <- suppressWarnings(
@@ -108,7 +108,7 @@ test_that("repeated-measures wrappers warn and preserve outputs", {
       time = "time",
       ci = TRUE
     ),
-    "removed in 2.0.0"
+    "removed on 2027-12-31"
   )
 
   old_reml <- suppressWarnings(
@@ -138,12 +138,12 @@ test_that("correlation wrappers warn and preserve outputs", {
   X <- matrix(rnorm(120), ncol = 4)
   X[1, 1] <- 8
 
-  expect_warning(biweight_mid_corr(X), "removed in 2.0.0")
+  expect_warning(biweight_mid_corr(X), "removed on 2027-12-31")
   old_bicor <- suppressWarnings(biweight_mid_corr(X))
   new_bicor <- bicor(X)
   expect_equal(unclass(old_bicor), unclass(new_bicor), tolerance = 1e-12)
 
-  expect_warning(distance_corr(X), "removed in 2.0.0")
+  expect_warning(distance_corr(X), "removed on 2027-12-31")
   old_dcor <- suppressWarnings(distance_corr(X))
   new_dcor <- dcor(X)
   expect_equal(unclass(old_dcor), unclass(new_dcor), tolerance = 1e-12)
@@ -160,4 +160,36 @@ test_that("partial_correlation wrapper preserves the old default method", {
 
   expect_equal(estimate(old_fit), estimate(new_fit), tolerance = 1e-12)
   expect_equal(attr(old_fit, "partial_method", exact = TRUE), "oas")
+})
+
+test_that("deprecated arguments warn with the removal date", {
+  d <- expand.grid(time = 1:3, method = c("A", "B"), subject = 1:12)
+  set.seed(75)
+  d$y <- rnorm(12)[d$subject] + rnorm(nrow(d), sd = 0.5)
+  for (fun in list(ccc_rm_reml, icc_rm_reml)) {
+    fit <- function(...) fun(d, "y", "subject", method = "method", time = "time", ...)
+    for (args in list(list(vc_alpha = 0.1), list(vc_test_order = "subj_time"))) {
+      expect_warning(old <- do.call(fit, args), "removed on 2027-12-31",
+                     class = "matrixCorr_deprecated_warning")
+      expect_equal(estimate(old), estimate(fit()))
+    }
+    expect_error(fit(vc_alfa = 0.1), "vc_alfa")
+  }
+  x <- matrix(rnorm(40), 10, dimnames = list(NULL, letters[1:4]))
+  for (args in list(list(check_na = TRUE), list(na_method = TRUE))) {
+    expect_warning(do.call(dcor, c(list(x), args)), "removed on 2027-12-31",
+                   class = "matrixCorr_deprecated_warning")
+  }
+  fit <- shrinkage_corr(x)
+  expect_warning(hidden <- plot(fit, show_values = FALSE), "removed on 2027-12-31",
+                 class = "matrixCorr_deprecated_warning")
+  expect_length(hidden$layers, length(plot(fit, show_value = FALSE)$layers))
+})
+
+# Starts to fail on the removal date, as a reminder to delete what is left.
+test_that("nothing deprecated remains after the removal date", {
+  skip_on_cran()
+  expect_setequal(intersect(names(.mc_deprecated$functions), getNamespaceExports("matrixCorr")),
+                  names(.mc_deprecated$functions))
+  expect_lt(Sys.Date(), .mc_deprecated$removal_date)
 })

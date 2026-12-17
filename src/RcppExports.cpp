@@ -1018,6 +1018,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// krippendorff_eta_without_cpp
+Rcpp::NumericVector krippendorff_eta_without_cpp(Rcpp::IntegerMatrix counts, Rcpp::NumericMatrix delta2);
+RcppExport SEXP _matrixCorr_krippendorff_eta_without_cpp(SEXP countsSEXP, SEXP delta2SEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type counts(countsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type delta2(delta2SEXP);
+    rcpp_result_gen = Rcpp::wrap(krippendorff_eta_without_cpp(counts, delta2));
+    return rcpp_result_gen;
+END_RCPP
+}
 // lancaster_matrix_cpp
 Rcpp::List lancaster_matrix_cpp(Rcpp::NumericMatrix X, bool rank_based, bool ci, bool p_value, double conf_level, int n_boot, int n_perm, int seed, int n_threads, bool conservative);
 RcppExport SEXP _matrixCorr_lancaster_matrix_cpp(SEXP XSEXP, SEXP rank_basedSEXP, SEXP ciSEXP, SEXP p_valueSEXP, SEXP conf_levelSEXP, SEXP n_bootSEXP, SEXP n_permSEXP, SEXP seedSEXP, SEXP n_threadsSEXP, SEXP conservativeSEXP) {
@@ -1690,6 +1702,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_kendall_tau2_from_mat_cpp", (DL_FUNC) &_matrixCorr_kendall_tau2_from_mat_cpp, 1},
     {"_matrixCorr_kendall_matrix_pairwise_cpp", (DL_FUNC) &_matrixCorr_kendall_matrix_pairwise_cpp, 4},
     {"_matrixCorr_krippendorff_alpha_core_cpp", (DL_FUNC) &_matrixCorr_krippendorff_alpha_core_cpp, 5},
+    {"_matrixCorr_krippendorff_eta_without_cpp", (DL_FUNC) &_matrixCorr_krippendorff_eta_without_cpp, 2},
     {"_matrixCorr_lancaster_matrix_cpp", (DL_FUNC) &_matrixCorr_lancaster_matrix_cpp, 10},
     {"_matrixCorr_multirater_kappa_counts_cpp", (DL_FUNC) &_matrixCorr_multirater_kappa_counts_cpp, 6},
     {"_matrixCorr_multirater_kappa_ratings_cpp", (DL_FUNC) &_matrixCorr_multirater_kappa_ratings_cpp, 10},

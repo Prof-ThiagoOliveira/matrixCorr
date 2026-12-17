@@ -25,7 +25,7 @@
     return(list(na_method = "error", check_na = TRUE))
   }
 
-  legacy_args <- .mc_extract_legacy_aliases(dots, allowed = "check_na")
+  legacy_args <- .mc_take_deprecated_args(dots, "check_na", warn = FALSE)
   resolve_na_args(
     na_method = na_method,
     check_na = legacy_args$check_na %||% NULL,
@@ -291,16 +291,48 @@
   if (identical(used, "jackknife_fisher_z")) used else default
 }
 
+# The z transform is unbounded at one, and rounding dominates very close to it.
+.mc_jackknife_z <- function(r) {
+  r[!is.finite(r) | abs(r) >= 1 - 1e-12] <- NA_real_
+  atanh(r)
+}
+
 # Jackknife limits on the Fisher z scale. `se` holds the standard errors on that
-# scale, and the quantile has one degree of freedom less than the sample size.
-.mc_jackknife_limits <- function(est, se, n_complete, conf_level) {
+# scale, and `n` the number of independent units.
+.mc_jackknife_limits <- function(est, se, n, conf_level) {
   est <- unclass(est)
-  spread <- stats::qt((1 - conf_level) / 2, pmax(n_complete - 1, 1), lower.tail = FALSE) * se
-  centre <- matrix(NA_real_, nrow(est), ncol(est))
+  spread <- stats::qt((1 - conf_level) / 2, pmax(n - 1, 1), lower.tail = FALSE) * se
+  spread[is.nan(spread)] <- NA_real_
+  centre <- est
+  centre[] <- NA_real_
   inside <- is.finite(est) & abs(est) < 1
   centre[inside] <- atanh(est[inside])
-  spread[is.nan(spread)] <- NA_real_
+  attributes(centre) <- NULL
+  dim(centre) <- dim(est)
   list(lwr = tanh(centre - spread), upr = tanh(centre + spread))
+}
+
+# Delete-one-unit jackknife standard errors. `without` has one row per unit and
+# one column per coefficient. A unit that does not contribute to a coefficient
+# leaves it unchanged, and `n` counts the units that do contribute.
+.mc_jackknife_se <- function(full, without, n) {
+  change <- sweep(without, 2L, full)
+  out <- sqrt(pmax((n - 1) / n * (colSums(change^2) - colSums(change)^2 / n), 0))
+  out[!is.finite(out) | n <= 3] <- NA_real_
+  out
+}
+
+# Jackknife limits on the log scale for positive ratios. The standard error is
+# returned on the ratio scale.
+.mc_log_jackknife <- function(full, without, n, conf_level) {
+  positive_log <- function(x) {
+    x[!is.finite(x) | x <= 0] <- NA_real_
+    log(x)
+  }
+  centre <- positive_log(full)
+  se <- .mc_jackknife_se(centre, positive_log(without), n)
+  spread <- stats::qt((1 - conf_level) / 2, pmax(n - 1, 1), lower.tail = FALSE) * se
+  list(lwr = exp(centre - spread), upr = exp(centre + spread), se = full * se)
 }
 
 .mc_ci_attr <- function(x) {
