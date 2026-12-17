@@ -127,6 +127,8 @@
 #' For continuous time, the delta calculation includes estimated log decay.
 #' Confidence intervals are unavailable at a variance boundary, with weak
 #' decay identification, or when their gradients are unidentified.
+#' The standard errors assume normal random effects and errors. Skewed or heavy
+#' tailed subject effects make the intervals too narrow at any sample size.
 #'
 #' @seealso [agreement_rm_visit()], [ccc_rm_reml()], [ba_rm()]
 #' @examples
@@ -312,6 +314,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   check_scalar_nonneg(tol, arg = "tol", strict = TRUE)
   if (!is.null(include_subj_method)) check_bool(include_subj_method, arg = "include_subj_method")
   if (!is.null(include_subj_time)) check_bool(include_subj_time, arg = "include_subj_time")
+  .mc_warn_unused_vc_args(vc_select, include_subj_method, include_subj_time)
 
   previous_threads <- .mc_prepare_omp_threads(n_threads)
   on.exit(.mc_exit_omp_threads(previous_threads), add = TRUE)

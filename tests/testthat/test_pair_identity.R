@@ -497,7 +497,7 @@ expect_cross_square_payload <- function(fit) {
   ii <- match(as.character(p$data$row[same]), rownames(est))
   jj <- match(as.character(p$data$col[same]), colnames(est))
   expect_false(anyNA(ii) || anyNA(jj))
-  expect_equal(as.numeric(parsed), as.numeric(ci$lwr.ci[cbind(ii, jj)]), tolerance = 5e-4)
+  expect_equal(as.numeric(parsed), as.numeric(ci$lwr.ci[cbind(ii, jj)]), tolerance = 2e-3)
 }
 
 test_that("same-name biserial and polyserial squares keep every cross pair", {

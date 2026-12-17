@@ -18,20 +18,25 @@ method_spec(
 \arguments{
 \item{estimator}{Estimator name. Numeric association methods include
 \code{pearson}, \code{spearman}, \code{kendall}, \code{bicor}, \code{pbcor}, \code{wincor},
-\code{dcor}, \code{bcdcor}, \code{robust_dcor}, \code{lancaster}, \code{hsic}, \code{xi},
+\code{skipped}, \code{dcor}, \code{bcdcor}, \code{robust_dcor}, \code{lancaster}, \code{hsic}, \code{xi},
 \code{pcorr}, and \code{shrinkage}. Concordance and reliability methods include
 \code{ccc}, \code{robust_ccc}, \code{ccc_rm_reml}, \code{ccc_rm_ustat}, \code{ccc_glmm},
 \code{icc}, and \code{icc_rm_reml}. Repeated correlation uses \code{rmcorr}.
-Continuous agreement methods include \code{ba}, \code{ba_rm}, \code{cia},
+Continuous agreement methods include \code{ba}, \code{ba_rm}, \code{cia}, \code{cia_rm},
 \code{agreement_rm_avg}, and \code{agreement_rm_visit}. Categorical and latent
 methods include \code{cohen_kappa}, \code{weighted_kappa}, \code{multirater_kappa},
 \code{gwet_ac}, \code{krippendorff_alpha}, \code{polychoric}, and \code{tetrachoric}.
-Native names such as \code{pearson_corr} and \code{xi_corr} are also accepted.}
+\code{biserial} and \code{polyserial} pair numeric with discrete measurements.
+Native names such as \code{pearson_corr} and \code{xi_corr} are also accepted, and
+\code{rmcorr_weighted} selects the weighted estimator of \code{rmcorr}.
+\code{\link[=prob_agree]{prob_agree()}} returns a fitted curve and is called directly.}
 
 \item{...}{Arguments of that estimator, evaluated in the ordinary way.
 Names that are not formals of the estimator are an error. In particular,
 \code{ci = TRUE} is an error for \code{ba()} because \code{ba()} has no \code{ci} argument.
-\code{data}, \code{group1}, and \code{group2} are reserved for the workflow.}
+\code{data}, \code{group1}, and \code{group2} are reserved for the workflow.
+For \code{biserial} and \code{polyserial}, \code{y} names the discrete columns. Without
+it, the measurement columns that are not numeric are the discrete ones.}
 
 \item{name}{Optional specification name. When the specification is an
 element of a named list, that name is used and \code{name} must agree with it.}

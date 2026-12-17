@@ -166,7 +166,16 @@ test_that("multirater_kappa balanced 3-rater regression examples match known est
   )
 
   expect_equal(fit_std$kappa[[1L]], 0.3159716, tolerance = 1e-7)
-  expect_equal(fit_std$se[[1L]], 0.02586107388050949, tolerance = 1e-12)
+  # The statistic uses the variance under no agreement. The standard error uses
+  # the variance of the item contributions.
+  counts <- vapply(c("A", "B", "C"), function(k) rowSums(dat == k), numeric(nrow(dat)))
+  p <- colMeans(counts) / 3
+  pa_item <- rowSums(counts * (counts - 1)) / 6
+  pe_item <- drop(counts %*% p) / 3
+  pe <- sum(p^2)
+  kappa <- (mean(pa_item) - pe) / (1 - pe)
+  item <- (pa_item - pe) / (1 - pe) - 2 * (1 - kappa) * (pe_item - pe) / (1 - pe)
+  expect_equal(fit_std$se[[1L]], stats::sd(item) / sqrt(nrow(dat)), tolerance = 1e-12)
   expect_equal(fit_std$statistic[[1L]], 12.2180397, tolerance = 1e-7)
   expect_identical(attr(fit_std, "se.method"), "asymptotic")
 

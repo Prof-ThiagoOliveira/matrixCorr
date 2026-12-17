@@ -224,8 +224,10 @@ List cccUst_rcpp(NumericVector y_vec,
   Saux(1, 0) = s12;
   Saux(1, 1) = s22;
 
-  arma::mat C; C.eye(2, 2); C(1, 1) = 2;
-  arma::mat Smat = C * (Saux / (ns * ns)) * C;
+  // Both phi1 and phi2 are symmetric kernels of degree two, so the variance of
+  // each U-statistic is four times that of its projection. phi1 averages the
+  // two within-subject terms, hence its projection carries a factor one half.
+  const arma::mat Smat = 4.0 * Saux / (static_cast<double>(ns) * ns);
 
   arma::rowvec dev(2);
   dev[0] = (-ns * (ns - 1) * V) / std::pow(U + (ns - 1) * V, 2);

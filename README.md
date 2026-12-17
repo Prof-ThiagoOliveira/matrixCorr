@@ -176,7 +176,7 @@ plots keep association and concordance in distinct panels.
 results <- tidy(fits)
 summary(fits, type = "diagnostics")
 #> Workflow diagnostics
-#>
+#> 
 #>      name estimator  grouping group  status n_warnings n_input n_prepared
 #>   pearson   pearson ungrouped   all success          0      40         40
 #>  spearman  spearman ungrouped   all success          0      40         40
@@ -232,17 +232,17 @@ summary(fit_ccc_rm)
 #> Concordance estimates
 #> 
 #>  item1 item2 estimate n_subjects n_obs SB     se_ccc
-#>  A     B     0.8328   24         192   0.1096 0.0381
+#>  A     B     0.8865   24         192   0.0547 0.0401
 #> 
 #> Variance components
 #> 
 #>  sigma2_subject sigma2_subject_method sigma2_subject_time sigma2_error
-#>  0.7848         0.0192                0.007               0.1168      
+#>  0.8205         0.0193                0.0012              0.1243      
 #> 
 #> AR(1) diagnostics
 #> 
 #>  ar1_rho ar1_rho_lag1 ar1_rho_mom ar1_pairs ar1_pval use_ar1 ar1_recommend
-#>  -0.1073 -0.1073      -0.1073     144       0.198    FALSE   FALSE
+#>  -0.1272 -0.1272      -0.1272     144       0.1269   FALSE   FALSE
 ```
 
 Use `agreement_rm_avg()` when each method reports an average over
@@ -260,8 +260,8 @@ plans <- list(
 fit_avg <- agreement_rm_avg(dat_rm, "y", "id", "method", "time", planned = plans)
 estimate(fit_avg)
 #>   item1 item2 schedule  estimate      bias lower_limit upper_limit n_subjects
-#> 1     A     B  planned 0.8543499 0.3370413  -0.4350105    1.109093         NA
-#> 2     A     B  planned 0.8481399 0.3346495  -0.4711598    1.140459         NA
+#> 1     A     B  planned 0.8558919 0.3370413  -0.4540040    1.128087         NA
+#> 2     A     B  planned 0.8528902 0.3346495  -0.4759559    1.145255         NA
 #>   n_obs    scenario
 #> 1    NA same_visits
 #> 2    NA     later_B
@@ -277,7 +277,7 @@ visits. For both functions, bias and limits of agreement are for method
 fit_visit <- agreement_rm_visit(dat_rm, "y", "id", "method", "time", visits = 1:2)
 estimate(fit_visit)
 #>   item1 item2  estimate      bias lower_limit upper_limit
-#> 1     A     B 0.8042028 0.3370413  -0.6850229    1.359105
+#> 1     A     B 0.8039123 0.3370413  -0.7133949    1.387477
 ```
 
 For measurements at irregular times, use `ar = "car1"` and pass an

@@ -107,7 +107,8 @@ keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
 
 \item{bandwidth}{Positive smoothing bandwidth in observation units, either
 shared or one per retained numeric column. By default, \code{stats::bw.nrd0}
-is applied to each margin on the rows used for that pair.}
+is applied to each margin on the rows used for that pair. This rule is
+the package default. The source paper does not prescribe a rule.}
 
 \item{x}{An object of class \code{summary.dcor}.}
 
@@ -199,6 +200,10 @@ By default, \code{dcor()} returns conventional nonnegative distance correlation 
 a U-centred bias-corrected squared distance-correlation statistic that may be
 negative in finite samples and is used by the bias-corrected dCor t-test. In
 finite samples, \code{bcdcor(x)} is not generally equal to \code{dcor(x)^2}.
+
+The t reference distribution is a limit for increasing dimension. With
+single columns it is an approximation, and the test can reject slightly more
+often than the nominal level. \code{hsic()} offers a permutation test.
 }
 
 \examples{

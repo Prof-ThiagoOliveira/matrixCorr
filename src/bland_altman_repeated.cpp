@@ -1,5 +1,5 @@
 // Thiago de Paula Oliveira
-// Repeated-measures Bland-Altman via stabilized EM/GLS with optional AR(1)
+// Repeated-measures Bland-Altman by profiled REML with optional AR(1)
 // [[Rcpp::depends(RcppArmadillo)]]
 #include <RcppArmadillo.h>
 #include <unordered_map>
@@ -29,7 +29,7 @@ constexpr const char* BA_RM_IDENTIFIABILITY_ERROR =
 constexpr const char* BA_RM_SLOPE_SCALE_ERROR =
   "The proportional-bias slope is not estimable because the paired means are near-degenerate on the observed data scale.";
 constexpr const char* BA_RM_CONVERGENCE_ERROR =
-  "The repeated-measures Bland-Altman model is conceptually estimable on the supplied paired data, but the EM/GLS algorithm failed to converge to admissible finite variance-component estimates.";
+  "The repeated-measures Bland-Altman model is conceptually estimable on the supplied paired data, but the REML fit failed to converge to finite variance-component estimates.";
 constexpr double BA_RM_RHO_BOUND = 0.99;
 constexpr double BA_RM_AR1_RIDGE = 1e-10;
 
@@ -45,11 +45,6 @@ static DuplicatePolicy parse_duplicate_policy(const std::string& value) {
   return DuplicatePolicy::Error;
 }
 } // namespace
-
-static inline bool all_finite(const arma::vec& v) {
-  for (arma::uword i = 0; i < v.n_elem; ++i) if (!std::isfinite(v[i])) return false;
-  return true;
-}
 
 struct BaRMSlopeScaleInfo {
   double s_sd = NA_REAL;
@@ -694,186 +689,6 @@ static double ba_rm_variance_all_y(const std::vector<BlockData>& blocks) {
   return std::max(0.0, (sumsq - static_cast<double>(n) * mean * mean) / static_cast<double>(n - 1));
 }
 
-static FitOut fit_diff_em(int p,
-                          const std::vector<BlockData>& blocks,
-                          const std::vector<BlockStats>& stats,
-                          int max_iter,
-                          double tol) {
-  const int m = static_cast<int>(blocks.size());
-  int n = 0;
-  for (const BlockData& B : blocks) n += B.n_i;
-
-  const double vref = ba_rm_variance_all_y(blocks);
-  const double EPS = std::max(1e-12, vref * 1e-12);
-  const double MAXV = std::max(10.0 * vref, 1.0);
-
-  std::vector<double> mu_s(m, 0.0);
-  std::vector<int> cnt_s(m, 0);
-  int used_mu = 0;
-  int n_replicated_subjects = 0;
-  double cnt_sum = 0.0;
-
-  for (int i = 0; i < m; ++i) {
-    cnt_s[i] = blocks[i].n_i;
-    if (cnt_s[i] <= 0) continue;
-    mu_s[i] = std::accumulate(blocks[i].y.begin(), blocks[i].y.end(), 0.0) / static_cast<double>(cnt_s[i]);
-    ++used_mu;
-    cnt_sum += static_cast<double>(cnt_s[i]);
-    if (cnt_s[i] >= 2) ++n_replicated_subjects;
-  }
-
-  if (used_mu < 2 || n_replicated_subjects < 1) {
-    stop(BA_RM_IDENTIFIABILITY_ERROR);
-  }
-
-  arma::vec mu_s_vec(used_mu, arma::fill::zeros);
-  {
-    int k = 0;
-    for (int i = 0; i < m; ++i) if (cnt_s[i] > 0) mu_s_vec[k++] = mu_s[i];
-  }
-
-  const double var_mu = (used_mu >= 2 ? arma::var(mu_s_vec, /*unbiased*/ true) : 0.0);
-  double num_w = 0.0;
-  double den_w = 0.0;
-  bool se2_init_fallback = false;
-
-  for (const BlockData& B : blocks) {
-    if (B.n_i < 2) continue;
-    const double sum = std::accumulate(B.y.begin(), B.y.end(), 0.0);
-    double sumsq = 0.0;
-    for (double value : B.y) sumsq += value * value;
-    const double mean = sum / static_cast<double>(B.n_i);
-    const double vsi = (sumsq - static_cast<double>(B.n_i) * mean * mean) / static_cast<double>(B.n_i - 1);
-    if (std::isfinite(vsi) && vsi > 0.0) {
-      num_w += static_cast<double>(B.n_i - 1) * vsi;
-      den_w += static_cast<double>(B.n_i - 1);
-    }
-  }
-
-  double se2_init = NA_REAL;
-  if (den_w > 0.5) {
-    se2_init = num_w / den_w;
-  } else {
-    se2_init_fallback = true;
-    se2_init = std::max(EPS, 0.5 * std::max(vref, 0.0));
-  }
-
-  double su2_init = std::max(
-    0.0,
-    var_mu - se2_init / std::max(1.0, cnt_sum / static_cast<double>(used_mu))
-  );
-
-  se2_init = nan_preserve(se2_init, EPS, MAXV);
-  su2_init = nan_preserve(su2_init, 0.0, MAXV);
-
-  auto damp_to_ratio = [](double oldv, double newv, double rmax) {
-    if (!std::isfinite(newv)) return oldv;
-    if (oldv <= 0.0) return nan_preserve(newv, 0.0, rmax);
-    const double lo = oldv / rmax;
-    const double hi = oldv * rmax;
-    return nan_preserve(newv, std::min(lo, hi), std::max(lo, hi));
-  };
-
-  double su2 = su2_init;
-  double se2 = se2_init;
-  arma::vec beta(p, arma::fill::zeros);
-  arma::mat beta_vcov(p, p, arma::fill::zeros);
-  bool converged = false;
-  int it = -1;
-  std::string init_warn;
-  if (se2_init_fallback) {
-    init_warn = "Residual-variance initialization used 0.5 * v_ref only as a positive EM starting heuristic because no finite positive pooled within-subject variance could be formed after pairing.";
-  }
-
-  for (it = 0; it < max_iter; ++it) {
-    GLSAccumulator acc;
-    acc.p = p;
-    for (const BlockStats& B : stats) {
-      if (B.n_i == 0) continue;
-      ba_rm_accumulate_gls_block(B, p, su2, se2, acc);
-    }
-
-    if (!ba_rm_solve_gls_system(acc, beta, beta_vcov) || !all_finite(beta) || !beta_vcov.is_finite()) break;
-
-    double su_acc = 0.0;
-    double se_num = 0.0;
-    for (const BlockStats& B : stats) {
-      if (B.n_i == 0) continue;
-      const double inv_su = 1.0 / std::max(su2, EPS);
-      const double M = std::max(inv_su + (1.0 / std::max(se2, EPS)) * B.UCU, 1e-12);
-      const double Minv = 1.0 / M;
-
-      double UTCr = 0.0;
-      double q = 0.0;
-      ba_rm_residual_quadratics(B, beta, UTCr, q);
-
-      const double Utr = (1.0 / std::max(se2, EPS)) * UTCr;
-      const double b_i = Minv * Utr;
-      // REML integrates the GLS fixed effects in the conditional moments.
-      // W is the sensitivity of the random intercept to the fixed effects.
-      const double inv_se = 1.0 / std::max(se2, EPS);
-      const double w0 = Minv * inv_se * B.UCU;
-      const double w1 = p == 2 ? Minv * inv_se * B.UTCx : 0.0;
-      double random_trace = w0 * w0 * beta_vcov(0, 0);
-      double residual_trace = std::pow(1.0 - w0, 2) * B.UCU * beta_vcov(0, 0);
-      if (p == 2) {
-        random_trace += 2.0 * w0 * w1 * beta_vcov(0, 1) + w1 * w1 * beta_vcov(1, 1);
-        residual_trace += 2.0 * (1.0 - w0) * (B.UTCx - w1 * B.UCU) * beta_vcov(0, 1) +
-          (B.xCx - 2.0 * w1 * B.UTCx + w1 * w1 * B.UCU) * beta_vcov(1, 1);
-      }
-      su_acc += b_i * b_i + Minv + random_trace;
-
-      const double q_cond = q - 2.0 * b_i * UTCr + b_i * b_i * B.UCU;
-      se_num += q_cond + B.UCU * Minv + residual_trace;
-    }
-
-    double su2_new = su_acc / std::max(1, m);
-    double se2_new = se_num / std::max(1, n);
-    su2_new = damp_to_ratio(su2, su2_new, 3.0);
-    se2_new = damp_to_ratio(se2, se2_new, 3.0);
-    su2_new = nan_preserve(su2_new, 0.0, MAXV);
-    se2_new = nan_preserve(se2_new, EPS, MAXV);
-
-    const bool admissible =
-      std::isfinite(su2_new) &&
-      std::isfinite(se2_new) &&
-      su2_new >= 0.0 &&
-      se2_new >= EPS;
-    if (!admissible) break;
-
-    const double diff = std::fabs(su2_new - su2) + std::fabs(se2_new - se2);
-    su2 = su2_new;
-    se2 = se2_new;
-    if (diff < tol) {
-      converged = true;
-      break;
-    }
-  }
-
-  if (!converged || !all_finite(beta) || !beta_vcov.is_finite() ||
-      !std::isfinite(su2) || !std::isfinite(se2) ||
-      su2 < 0.0 || se2 < EPS) {
-    stop(BA_RM_CONVERGENCE_ERROR);
-  }
-
-  GLSAccumulator final_gls;
-  final_gls.p = p;
-  for (const BlockStats& B : stats) {
-    if (B.n_i > 0) ba_rm_accumulate_gls_block(B, p, su2, se2, final_gls);
-  }
-  if (!ba_rm_solve_gls_system(final_gls, beta, beta_vcov)) stop(BA_RM_CONVERGENCE_ERROR);
-
-  FitOut out;
-  out.beta = beta;
-  out.beta_vcov = beta_vcov;
-  out.su2 = su2;
-  out.se2 = se2;
-  out.iter = it + 1;
-  out.converged = true;
-  out.warn = init_warn;
-  return out;
-}
-
 static inline double loa_var_subject_equal_weight(const std::vector<BlockData>& blocks,
                                                   double mu0) {
   double acc = 0.0;
@@ -1039,6 +854,90 @@ static double ba_rm_reml_loglik(const std::vector<BlockStats>& stats,
   return ba_rm_reml_loglik_fixed(stats, fit.beta, fit.su2, fit.se2);
 }
 
+// REML fit with a free subject variance. Given the ratio of the subject to the
+// residual variance, the fixed effects and the residual variance have closed
+// forms, so the restricted likelihood is maximised over the ratio alone.
+static FitOut fit_diff_reml(int p,
+                            const std::vector<BlockStats>& stats,
+                            int max_iter,
+                            double tol) {
+  int n = 0, used = 0, replicated = 0;
+  for (const BlockStats& B : stats) {
+    n += B.n_i;
+    if (B.n_i > 0) ++used;
+    if (B.n_i > 1) ++replicated;
+  }
+  if (used < 2 || replicated < 1) stop(BA_RM_IDENTIFIABILITY_ERROR);
+
+  auto fit_at = [&](const double log_ratio, FitOut& out) {
+    const double ratio = std::exp(log_ratio);
+    GLSAccumulator acc;
+    acc.p = p;
+    for (const BlockStats& B : stats) {
+      if (B.n_i > 0) ba_rm_accumulate_gls_block(B, p, ratio, 1.0, acc);
+    }
+    if (!ba_rm_solve_gls_system(acc, out.beta, out.beta_vcov)) {
+      return -std::numeric_limits<double>::infinity();
+    }
+    double quadratic = 0.0;
+    for (const BlockStats& B : stats) {
+      if (B.n_i == 0) continue;
+      double UTCr = 0.0, q = 0.0;
+      ba_rm_residual_quadratics(B, out.beta, UTCr, q);
+      quadratic += q - UTCr * UTCr / (1.0 / ratio + B.UCU);
+    }
+    out.se2 = quadratic / std::max(1, n - p);
+    if (!std::isfinite(out.se2) || out.se2 <= 1e-12) {
+      return -std::numeric_limits<double>::infinity();
+    }
+    out.su2 = ratio * out.se2;
+    out.beta_vcov *= out.se2;
+    return ba_rm_reml_loglik_fixed(stats, out.beta, out.su2, out.se2);
+  };
+
+  // A grid brackets the best maximum before the local search.
+  const double lower = std::log(1e-8), upper = std::log(1e8);
+  const int n_grid = 33;
+  const double spacing = (upper - lower) / (n_grid - 1);
+  FitOut trial;
+  double best_x = NA_REAL;
+  double best = -std::numeric_limits<double>::infinity();
+  for (int i = 0; i < n_grid; ++i) {
+    const double x = lower + i * spacing;
+    const double value = fit_at(x, trial);
+    if (value > best) { best = value; best_x = x; }
+  }
+  if (!std::isfinite(best)) stop(BA_RM_CONVERGENCE_ERROR);
+
+  double left = std::max(lower, best_x - spacing);
+  double right = std::min(upper, best_x + spacing);
+  const double golden = 0.5 * (std::sqrt(5.0) - 1.0);
+  double x1 = right - golden * (right - left), x2 = left + golden * (right - left);
+  double f1 = fit_at(x1, trial), f2 = fit_at(x2, trial);
+  // The likelihood is flat to rounding within about 1e-8 of the maximum.
+  const double width = std::max(tol, 1e-8);
+  int iter = 0;
+  while (right - left > width && iter < max_iter) {
+    ++iter;
+    if (f1 >= f2) {
+      right = x2; x2 = x1; f2 = f1;
+      x1 = right - golden * (right - left);
+      f1 = fit_at(x1, trial);
+    } else {
+      left = x1; x1 = x2; f1 = f2;
+      x2 = left + golden * (right - left);
+      f2 = fit_at(x2, trial);
+    }
+  }
+  if (right - left > width) stop(BA_RM_CONVERGENCE_ERROR);
+
+  FitOut out;
+  if (!std::isfinite(fit_at(0.5 * (left + right), out))) stop(BA_RM_CONVERGENCE_ERROR);
+  out.iter = iter;
+  out.converged = true;
+  return out;
+}
+
 struct RhoProfile {
   double rho = NA_REAL;
   std::vector<double> correlations, logliks, biases, dispersions, subject_vars, residual_vars;
@@ -1061,7 +960,7 @@ static RhoProfile estimate_rho_profile(const std::vector<BlockData>& blocks,
     FitOut fit = fit_diff_boundary_su0(p, *stats);
     double loglik = ba_rm_reml_loglik(*stats, fit);
     try {
-      FitOut interior = fit_diff_em(p, blocks, *stats, max_iter, tol);
+      FitOut interior = fit_diff_reml(p, *stats, max_iter, tol);
       const double value = ba_rm_reml_loglik(*stats, interior);
       if (std::isfinite(value) && (!std::isfinite(loglik) || value > loglik + 1e-8)) {
         fit = std::move(interior);
@@ -1299,26 +1198,29 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
     x2_scale = ba_rm_slope_scale_denom(P.mean);
   }
 
+  // The fit runs on differences with unit standard deviation, which makes every
+  // numerical floor relative to the data. Results are returned in input units.
+  PairData standardised = P;
+  double unit = arma::stddev(arma::vec(P.d));
+  if (!std::isfinite(unit) || unit <= 0.0) unit = 1.0;
+  for (double& value : standardised.d) value /= unit;
+
   std::vector<BlockData> blocks =
-    build_subject_blocks(P, subj_idx, m, include_slope, x2_mean, x2_scale);
+    build_subject_blocks(standardised, subj_idx, m, include_slope, x2_mean, x2_scale);
 
   bool ar1_estimated = false;
   RhoProfile ar1_profile;
   double rho_used = NA_REAL;
   FitOut fit;
 
-  auto select_best_fit = [&](const std::vector<BlockStats>& stats_local,
-                             const FitOut* fit_interior_or_null) -> FitOut {
-    FitOut fit_boundary = fit_diff_boundary_su0(p, stats_local);
-    const double ll_boundary = ba_rm_reml_loglik(stats_local, fit_boundary);
-
-    if (fit_interior_or_null == nullptr) return fit_boundary;
-
-    const double ll_interior = ba_rm_reml_loglik(stats_local, *fit_interior_or_null);
-    if (!std::isfinite(ll_interior)) return fit_boundary;
-    if (!std::isfinite(ll_boundary)) return *fit_interior_or_null;
-    if (ll_boundary >= ll_interior - 1e-8) return fit_boundary;
-    return *fit_interior_or_null;
+  auto best_fit = [&](const std::vector<BlockStats>& stats_local) -> FitOut {
+    const FitOut boundary = fit_diff_boundary_su0(p, stats_local);
+    // The fixed effects reproduce the differences, so no variance is left to split.
+    if (boundary.se2 <= 1e-12) return boundary;
+    const FitOut interior = fit_diff_reml(p, stats_local, max_iter, tol);
+    const double ll_boundary = ba_rm_reml_loglik(stats_local, boundary);
+    const double ll_interior = ba_rm_reml_loglik(stats_local, interior);
+    return ll_boundary >= ll_interior - 1e-8 ? boundary : interior;
   };
 
   if (use_ar1 && Rcpp::NumericVector::is_na(ar1_rho)) {
@@ -1327,15 +1229,7 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
       stop("Failed to build iid sufficient statistics for paired blocks.");
     }
 
-    FitOut fit_iid_interior;
-    FitOut* fit_iid_ptr = nullptr;
-    try {
-      fit_iid_interior = fit_diff_em(p, blocks, stats_iid, max_iter, tol);
-      fit_iid_ptr = &fit_iid_interior;
-    } catch (...) {
-      fit_iid_ptr = nullptr;
-    }
-    FitOut fit_iid = select_best_fit(stats_iid, fit_iid_ptr);
+    FitOut fit_iid = best_fit(stats_iid);
 
     const double rho_mom = estimate_rho_moments(fit_iid, blocks);
     ar1_profile = estimate_rho_profile(blocks, include_slope, p, max_iter, tol, rho_mom);
@@ -1348,15 +1242,7 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
       stop("Failed to build AR(1) sufficient statistics for paired blocks.");
     }
 
-    FitOut fit_ar1_interior;
-    FitOut* fit_ar1_ptr = nullptr;
-    try {
-      fit_ar1_interior = fit_diff_em(p, blocks, stats_ar1, max_iter, tol);
-      fit_ar1_ptr = &fit_ar1_interior;
-    } catch (...) {
-      fit_ar1_ptr = nullptr;
-    }
-    fit = select_best_fit(stats_ar1, fit_ar1_ptr);
+    fit = best_fit(stats_ar1);
   } else {
     if (use_ar1) rho_used = nan_preserve(ar1_rho, -0.999, 0.999);
 
@@ -1365,15 +1251,7 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
       stop("Failed to build sufficient statistics for paired blocks.");
     }
 
-    FitOut fit_interior;
-    FitOut* fit_ptr = nullptr;
-    try {
-      fit_interior = fit_diff_em(p, blocks, stats, max_iter, tol);
-      fit_ptr = &fit_interior;
-    } catch (...) {
-      fit_ptr = nullptr;
-    }
-    fit = select_best_fit(stats, fit_ptr);
+    fit = best_fit(stats);
   }
 
   arma::vec beta = fit.beta;
@@ -1504,6 +1382,12 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
 
   Rcpp::DataFrame profile;
   if (rho_free) {
+    const double jacobian = static_cast<double>(P.d.size() - p) * std::log(unit);
+    for (double& value : ar1_profile.logliks) value -= jacobian;
+    for (double& value : ar1_profile.biases) value *= unit;
+    for (double& value : ar1_profile.dispersions) value *= unit;
+    for (double& value : ar1_profile.subject_vars) value *= unit * unit;
+    for (double& value : ar1_profile.residual_vars) value *= unit * unit;
     const NumericVector bias = wrap(ar1_profile.biases);
     const NumericVector sd = wrap(ar1_profile.dispersions);
     profile = DataFrame::create(_["rho"] = ar1_profile.correlations, _["loglik"] = ar1_profile.logliks,
@@ -1524,26 +1408,26 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
     _["n_subjects"] = m,
     _["pairs_mean"] = Rcpp::NumericVector(P.mean.begin(), P.mean.end()),
     _["pairs_diff"] = Rcpp::NumericVector(P.d.begin(), P.d.end()),
-    _["bias_mu0"] = mu0,
-    _["bias_se"] = se_bias,
-    _["bias_lwr"] = bias_lwr,
-    _["bias_upr"] = bias_upr,
-    _["beta_intercept"] = beta0_orig,
-    _["beta_slope"] = (include_slope ? beta1_orig : NA_REAL),
-    _["beta_center"] = beta_center,
+    _["bias_mu0"] = unit * mu0,
+    _["bias_se"] = unit * se_bias,
+    _["bias_lwr"] = unit * bias_lwr,
+    _["bias_upr"] = unit * bias_upr,
+    _["beta_intercept"] = unit * beta0_orig,
+    _["beta_slope"] = (include_slope ? unit * beta1_orig : NA_REAL),
+    _["beta_center"] = unit * beta_center,
     _["beta_center_reference_mean"] = (include_slope ? x2_mean : NA_REAL),
-    _["sigma2_subject"] = su2,
-    _["sigma2_resid"] = se2,
-    _["sd_loa"] = sd_loa,
-    _["loa_var_model"] = V_loa_model,
-    _["loa_lower"] = loa_lower,
-    _["loa_upper"] = loa_upper,
-    _["loa_lower_lwr"] = loa_lower_lwr,
-    _["loa_lower_upr"] = loa_lower_upr,
-    _["loa_upper_lwr"] = loa_upper_lwr,
-    _["loa_upper_upr"] = loa_upper_upr,
-    _["loa_var_empirical"] = V_loa_empirical,
-    _["sd_loa_empirical"] = sd_loa_empirical,
+    _["sigma2_subject"] = unit * unit * su2,
+    _["sigma2_resid"] = unit * unit * se2,
+    _["sd_loa"] = unit * sd_loa,
+    _["loa_var_model"] = unit * unit * V_loa_model,
+    _["loa_lower"] = unit * loa_lower,
+    _["loa_upper"] = unit * loa_upper,
+    _["loa_lower_lwr"] = unit * loa_lower_lwr,
+    _["loa_lower_upr"] = unit * loa_lower_upr,
+    _["loa_upper_lwr"] = unit * loa_upper_lwr,
+    _["loa_upper_upr"] = unit * loa_upper_upr,
+    _["loa_var_empirical"] = unit * unit * V_loa_empirical,
+    _["sd_loa_empirical"] = unit * sd_loa_empirical,
     _["use_ar1"] = use_ar1,
     _["ar1_rho"] = (use_ar1 ? rho_used : NA_REAL),
     _["ar1_estimated"] = (use_ar1 ? ar1_estimated : false),

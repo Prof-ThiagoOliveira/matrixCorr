@@ -496,7 +496,8 @@ inline double skipcor_pair_core_ptr(const double* x_orig,
       for (arma::uword j = 0; j < n; ++j) {
         work_buf[static_cast<std::size_t>(j)] = std::abs(dist_buf[static_cast<std::size_t>(j)] - med);
       }
-      spread = median_select_std(work_buf);
+      // Normal-consistent MAD, as in the projection rule of Wilcox.
+      spread = 1.4826 * median_select_std(work_buf);
     } else {
       spread = idealf_iqr_select_std(work_buf);
     }
@@ -539,10 +540,13 @@ inline double skipcor_pair_core_ptr(const double* x_orig,
     return spearman_vec_core(xkeep, ykeep);
   }
 
+  // Offsets from the first retained row keep a constant column exactly zero.
+  const double x0 = x_orig[keep_idx.front()];
+  const double y0 = y_orig[keep_idx.front()];
   double sum_x = 0.0, sum_y = 0.0;
   for (const arma::uword idx : keep_idx) {
-    sum_x += x_orig[idx];
-    sum_y += y_orig[idx];
+    sum_x += x_orig[idx] - x0;
+    sum_y += y_orig[idx] - y0;
   }
   const double inv_n = 1.0 / static_cast<double>(keep_idx.size());
   const double mean_x = sum_x * inv_n;
@@ -550,8 +554,8 @@ inline double skipcor_pair_core_ptr(const double* x_orig,
 
   double sxy = 0.0, sxx = 0.0, syy = 0.0;
   for (const arma::uword idx : keep_idx) {
-    const double dx = x_orig[idx] - mean_x;
-    const double dy = y_orig[idx] - mean_y;
+    const double dx = (x_orig[idx] - x0) - mean_x;
+    const double dy = (y_orig[idx] - y0) - mean_y;
     sxy += dx * dy;
     sxx += dx * dx;
     syy += dy * dy;

@@ -78,8 +78,9 @@
 #'   their log-likelihood drop is at most the \code{conf_level} quantile of a
 #'   chi-squared distribution with one degree of freedom. This is a
 #'   sensitivity diagnostic.
-#' @param max_iter Maximum number of EM/GLS iterations used by the backend.
-#' @param tol Convergence tolerance for the backend EM/GLS iterations.
+#' @param max_iter Maximum number of iterations in the search for the variance ratio.
+#' @param tol Convergence tolerance on the log ratio of the subject to the residual
+#' variance.
 #' @param verbose Logical. If `TRUE`, print progress for the pairwise
 #'   \eqn{\ge 3}-method path. It has no material effect in the exactly-two-method
 #'   path.
@@ -308,22 +309,25 @@
 #' }
 #'
 #' \subsection{Estimation}{
-#' The backend uses a stabilised EM/GLS scheme.
-#'
-#' Conditional on current variance components, the fixed effects are updated by
-#' GLS using the marginal precision of the paired differences after integrating
-#' out the random subject intercept. The resulting fixed-effect covariance used
-#' in the confidence-interval calculations is the GLS covariance
+#' The model is fitted by restricted maximum likelihood (REML) to the paired
+#' differences divided by their standard deviation, and results are returned in
+#' the original units. Let \eqn{\lambda = \sigma_u^2/\sigma_e^2} and
+#' \eqn{V_i = \sigma_e^2 H_i(\lambda)}. For given \eqn{\lambda}, the fixed effects are the
+#' GLS estimates and the residual variance is
+#' \deqn{
+#' \hat\sigma_e^2(\lambda) = \frac{1}{n-p}
+#' \sum_i (d_i - X_i\hat\beta)^\top H_i(\lambda)^{-1} (d_i - X_i\hat\beta).
+#' }
+#' The restricted likelihood is therefore maximised over \eqn{\log\lambda}
+#' alone, by a grid followed by a golden-section search. The fit with
+#' \eqn{\sigma_u^2 = 0} is returned when its restricted likelihood is at least as
+#' large. The fixed-effect covariance used in the confidence-interval
+#' calculations is the GLS covariance
 #' \deqn{
 #' \mathrm{Var}(\hat\beta \mid \hat\theta)
 #' =
 #' \left( \sum_i X_i^\top V_i^{-1} X_i \right)^{-1}.
 #' }
-#'
-#' Given updated fixed effects, the variance components are refreshed by EM using
-#' the conditional moments of the subject random intercept and the residual
-#' quadratic forms. Variance updates are ratio-damped and clipped to admissible
-#' ranges for numerical stability.
 #' }
 #'
 #' \subsection{Reported BA centre and limits of agreement}{
@@ -396,16 +400,9 @@
 #' paired data are not adequate to separate these components, the fit stops with
 #' an identifiability error.
 #'
-#' If the model is conceptually estimable but no finite positive pooled
-#' within-subject variance can be formed during initialisation, the backend uses
-#' \eqn{0.5 \times v_{\mathrm{ref}}} only as a temporary positive starting value
-#' for the EM routine and records a warning string in the backend output. The
-#' exported wrapper does not otherwise modify the final estimates.
-#'
-#' If the EM/GLS routine fails to reach admissible finite variance-component
-#' estimates, the backend throws an explicit convergence error. The exported
-#' wrapper reports that failure and does not refit a different residual
-#' covariance structure.
+#' If the REML fit does not reach finite variance-component estimates, the
+#' function stops with a convergence error and does not refit a different
+#' residual covariance structure.
 #' }
 #'
 #' @examples

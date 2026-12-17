@@ -156,6 +156,10 @@ By default, \code{dcor()} returns conventional nonnegative distance correlation 
 \code{dcor(squared = TRUE)} returns conventional \eqn{R_n^2}. \code{bcdcor()} returns
 the U-centred bias-corrected squared statistic used by the t-test. In finite
 samples, \code{bcdcor(x)} is not generally equal to \code{dcor(x)^2}.
+
+The t reference distribution is a limit for increasing dimension. With
+single columns it is an approximation, and the test can reject slightly more
+often than the nominal level. \code{hsic()} offers a permutation test.
 }
 
 \examples{

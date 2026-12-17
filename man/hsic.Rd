@@ -99,9 +99,10 @@ independence test.}
 \item{B}{Positive integer. Number of permutations used when
 \code{p_value = TRUE}.}
 
-\item{seed}{Optional positive integer seed for reproducible permutation
-inference. The seed is passed to the C++ permutation engine and does not
-mutate the user's global R RNG state.}
+\item{seed}{Optional positive integer seed for permutation inference. With
+\code{NULL}, the seed is drawn from R's random number generator, so
+\code{set.seed()} makes the p-values reproducible. A supplied seed does not
+change R's generator.}
 
 \item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 \code{getOption("matrixCorr.threads", 1L)}.}

@@ -125,7 +125,8 @@ observations.}
 \item{outlier_rule}{One of \code{"idealf"} (default) or \code{"mad"}.
 The default uses the ideal-fourths interquartile width of projected
 distances; \code{"mad"} uses the median absolute deviation of projected
-distances.}
+distances multiplied by 1.4826, which makes it consistent for the standard
+deviation under normality.}
 
 \item{cutoff}{Positive numeric constant multiplying the projected spread in
 the outlier rule
@@ -259,7 +260,7 @@ d_{ij} \;>\; \mathrm{med}(d_{i\cdot}) + g\, s(d_{i\cdot}),
 \qquad g = \code{cutoff},
 }
 where \eqn{s(\cdot)} is either the ideal-fourths interquartile width
-(\code{outlier_rule = "idealf"}) or the median absolute deviation
+(\code{outlier_rule = "idealf"}) or 1.4826 times the median absolute deviation
 (\code{outlier_rule = "mad"}). An observation is removed if it is flagged
 for at least one projection direction. The skipped correlation is then the
 ordinary Pearson or Spearman correlation computed from the retained

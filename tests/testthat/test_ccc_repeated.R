@@ -15,7 +15,7 @@ test_that("ccc_rm_ustat: basic structure, symmetry, CI container", {
 
   # Theoretical CCC for 2 methods, T = 1, no AxM/AxT:
   # N = sA; D = sA + S_B + sE
-  ccc_theory <- sigA / (sigA + biasB^2 + sigE)
+  ccc_theory <- sigA / (sigA + biasB^2 / 2 + sigE)
 
   # estimates only
   c1 <- ccc_rm_ustat(df, response = "y", subject = "id", method = "method")
@@ -89,8 +89,8 @@ test_that("ccc_rm_reml (pairwise, no time): matches simple theory and returns VC
   expect_equal(colnames(cfit$est), c("A","B"))
   expect_equal(as.numeric(diag(cfit$est)), c(1,1))
 
-  # theory for T=1 (no AxM/AxT): sA / (sA + b^2 + sE)
-  ccc_theory <- sigA / (sigA + biasB^2 + sigE)
+  # theory for T=1 (no AxM/AxT): sA / (sA + b^2 / 2 + sE)
+  ccc_theory <- sigA / (sigA + biasB^2 / 2 + sigE)
   est <- cfit$est["A","B"]
   expect_lt(abs(est - ccc_theory), 0.05)
 
@@ -209,7 +209,7 @@ test_that("ccc_vc_cpp handles absent optional method/time vectors safely", {
   expect_true(is.finite(as.numeric(fit$sigma2_subject)))
 })
 
-test_that("ccc_vc_cpp S_B uses undirected method-pair denominator", {
+test_that("ccc_vc_cpp S_B is half the squared bias for two methods", {
   n_subj <- 80L
   mu <- c(10, 12)
   subject <- rep(seq_len(n_subj), each = 2L)
@@ -258,9 +258,26 @@ test_that("ccc_vc_cpp S_B uses undirected method-pair denominator", {
     need_loglik = TRUE
   )
 
-  expected_sb <- (mu[[1L]] - mu[[2L]])^2
+  expected_sb <- (mu[[1L]] - mu[[2L]])^2 / 2
   expect_equal(as.numeric(fit$SB), expected_sb, tolerance = 1e-6)
-  expect_gt(abs(as.numeric(fit$SB) - expected_sb / 2), 1)
+})
+
+test_that("repeated CCC and agreement ICC match Lin's definition under a large bias", {
+  set.seed(128)
+  n <- 400L
+  visits <- 4L
+  d <- expand.grid(time = factor(seq_len(visits)), method = factor(c("A", "B")),
+                   id = factor(seq_len(n)))
+  d$y <- 1.5 * (d$method == "B") + rnorm(n)[d$id] + rnorm(nrow(d), sd = 0.4)
+  means <- tapply(d$y, list(d$id, d$method), mean)
+  lin <- 2 * cov(means)[1, 2] /
+    (sum(diag(cov(means))) + diff(colMeans(means))^2)
+  args <- list(d, "y", "id", "method", "time", vc_select = "none",
+               include_subj_method = FALSE, include_subj_time = FALSE)
+  avg <- do.call(ccc_rm_reml, args)[1, 2]
+  icc_avg <- do.call(icc_rm_reml, c(args, type = "agreement"))[1, 2]
+  expect_equal(as.numeric(avg), unname(lin), tolerance = 5e-3)
+  expect_equal(as.numeric(icc_avg), unname(lin), tolerance = 5e-3)
 })
 
 test_that("ccc_vc_cpp rejects malformed time and optional design inputs before native indexing", {
@@ -1061,4 +1078,28 @@ test_that("repeated-measures CCC honors n_threads without changing estimates", {
   )
 
   expect_equal(unname(fit1["A", "B"]), unname(fit2["A", "B"]), tolerance = 1e-12)
+})
+
+test_that("variance-component arguments without effect give a warning", {
+  set.seed(8)
+  d <- expand.grid(time = 1:3, method = c("A", "B"), subject = 1:12)
+  d$y <- rnorm(12)[d$subject] + rnorm(nrow(d), sd = 0.5)
+  fit <- function(fun, ...) fun(d, "y", "subject", method = "method", time = "time", ...)
+  unused <- "matrixCorr_unused_argument"
+  expect_no_warning(reference <- fit(ccc_rm_reml), class = unused)
+  for (fun in list(ccc_rm_reml, icc_rm_reml, agreement_rm_avg, agreement_rm_visit)) {
+    expect_warning(fit(fun, include_subj_method = FALSE), "include_subj_method = FALSE", class = unused)
+    expect_warning(fit(fun, include_subj_time = FALSE), "vc_select = \"none\"", class = unused)
+    expect_no_warning(fit(fun, include_subj_time = TRUE), class = unused)
+    expect_no_warning(fit(fun, vc_select = "none", include_subj_method = FALSE), class = unused)
+  }
+  expect_warning(fit(ccc_rm_reml, vc_alpha = 0.1), "vc_alpha", class = unused)
+  expect_warning(changed <- fit(icc_rm_reml, vc_test_order = "subj_time"), "vc_test_order", class = unused)
+  expect_warning(ignored <- fit(ccc_rm_reml, include_subj_method = FALSE), class = unused)
+  expect_equal(estimate(ignored), estimate(reference))
+  expect_no_warning(
+    suppressWarnings(ccc_lmm_reml(d, "y", "subject", method = "method", time = "time"),
+                     classes = "deprecatedWarning"),
+    class = unused
+  )
 })

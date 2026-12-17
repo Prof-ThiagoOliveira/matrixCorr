@@ -127,6 +127,8 @@ from a likelihood stationary point or a variance component is near zero.
 For continuous time, the delta calculation includes estimated log decay.
 Confidence intervals are unavailable at a variance boundary, with weak
 decay identification, or when their gradients are unidentified.
+The standard errors assume normal random effects and errors. Skewed or heavy
+tailed subject effects make the intervals too narrow at any sample size.
 }
 \description{
 Compute Lin's Concordance Correlation Coefficient (CCC), bias, and limits

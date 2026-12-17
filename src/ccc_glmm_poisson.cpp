@@ -91,118 +91,139 @@ static double log_sum_exp(const std::vector<double>& values) {
   return max_log + std::log(sum_exp);
 }
 
-static double ccc_glmm_poisson_ghq_nll_blocks_impl(
-    Rcpp::NumericVector par,
-    const std::vector<SubjectPoissonBlock>& blocks,
-    bool include_subject_method,
-    Rcpp::NumericVector gh_nodes,
-    Rcpp::NumericVector gh_weights
+struct PoissonPosterior {
+  double loglik = R_NegInf;
+  arma::vec mean;  // posterior mean of the random effect on each method
+  bool ok = false;
+};
+
+// Marginal likelihood of one subject by adaptive Gauss-Hermite quadrature.
+// The random effects on the two linear predictors are u = L z with z standard
+// normal. The rule is centred at the posterior mode of z and scaled by the
+// curvature there, so its accuracy does not depend on the size of the counts.
+static PoissonPosterior integrate_subject(
+    const SubjectPoissonBlock& block,
+    const double beta0,
+    const double beta_method,
+    const arma::mat& L,
+    const Rcpp::NumericVector& gh_nodes,
+    const Rcpp::NumericVector& gh_weights
 ) {
-  const int expected_par = include_subject_method ? 4 : 3;
-  if (par.size() != expected_par) {
+  PoissonPosterior out;
+  const arma::uword d = L.n_cols;
+  const arma::vec total = {block.y1, block.y2};
+  const arma::vec exposure = {block.n1, block.n2};
+  const arma::vec offset = {beta0, beta0 + beta_method};
+
+  auto log_joint = [&](const arma::vec& z) {
+    const arma::vec eta = offset + L * z;
+    const double value = arma::dot(total, eta) - arma::dot(exposure, arma::exp(eta)) -
+      block.log_factorial - 0.5 * arma::dot(z, z);
+    return std::isfinite(value) ? value : R_NegInf;
+  };
+  auto negative_hessian = [&](const arma::vec& z) {
+    const arma::vec rate = exposure % arma::exp(offset + L * z);
+    return arma::mat(arma::eye(d, d) + L.t() * arma::diagmat(rate) * L);
+  };
+
+  // The log joint density is strictly concave, so damped Newton steps reach its
+  // only mode.
+  arma::vec mode(d, arma::fill::zeros);
+  double current = log_joint(mode);
+  if (!std::isfinite(current)) return out;
+  bool found = false;
+  for (int iter = 0; iter < 200 && !found; ++iter) {
+    const arma::vec rate = exposure % arma::exp(offset + L * mode);
+    const arma::vec gradient = L.t() * (total - rate) - mode;
+    arma::mat root;
+    if (!arma::chol(root, negative_hessian(mode))) return out;
+    const arma::mat half = arma::inv(arma::trimatu(root));
+    const arma::vec step = half * (half.t() * gradient);
+    // Half the squared distance to the mode in posterior standard deviations.
+    if (arma::dot(gradient, step) < 1e-10) {
+      found = true;
+      break;
+    }
+    double fraction = 1.0;
+    double proposed = log_joint(mode + step);
+    while (!(proposed >= current) && fraction > 1e-10) {
+      fraction *= 0.5;
+      proposed = log_joint(mode + fraction * step);
+    }
+    if (!(proposed >= current)) {
+      return out;
+    }
+    mode += fraction * step;
+    current = proposed;
+  }
+  if (!found) return out;
+
+  arma::mat root;
+  if (!arma::chol(root, negative_hessian(mode))) return out;
+  const arma::mat spread = std::sqrt(2.0) * arma::inv(arma::trimatu(root));
+  const int Q = gh_nodes.size();
+  const int n_terms = d == 1u ? Q : Q * Q;
+  std::vector<double> log_terms(n_terms);
+  arma::mat effects(2, n_terms);
+  for (int k = 0; k < n_terms; ++k) {
+    arma::vec x(d);
+    double log_weight = 0.0;
+    int index = k;
+    for (arma::uword j = 0; j < d; ++j, index /= Q) {
+      x[j] = gh_nodes[index % Q];
+      log_weight += std::log(gh_weights[index % Q]) + x[j] * x[j];
+    }
+    const arma::vec z = mode + spread * x;
+    log_terms[k] = log_weight + log_joint(z);
+    effects.col(k) = L * z;
+  }
+  const double log_sum = log_sum_exp(log_terms);
+  if (!std::isfinite(log_sum)) return out;
+  out.loglik = log_sum - 0.5 * static_cast<double>(d) * std::log(M_PI) -
+    arma::accu(arma::log(root.diag()));
+
+  out.mean.zeros(2);
+  double mass = 0.0;
+  for (int k = 0; k < n_terms; ++k) {
+    const double weight = std::exp(log_terms[k] - log_sum);
+    out.mean += weight * effects.col(k);
+    mass += weight;
+  }
+  out.mean /= mass;
+  out.ok = true;
+  return out;
+}
+
+// Returns false when the parameters do not define a proper random-effect
+// covariance.
+static bool random_effect_root(const Rcpp::NumericVector& par,
+                               const bool include_subject_method,
+                               arma::mat& L) {
+  if (par.size() != (include_subject_method ? 4 : 3)) {
     Rcpp::stop("Invalid Poisson GLMM likelihood inputs.");
   }
+  for (double value : par) if (!std::isfinite(value)) return false;
+  const double subject = std::exp(2.0 * par[2]);
+  if (!std::isfinite(subject) || subject <= 0.0) return false;
+  if (!include_subject_method) {
+    L = arma::mat(2, 1, arma::fill::value(std::sqrt(subject)));
+    return true;
+  }
+  const double interaction = std::exp(2.0 * par[3]);
+  if (!std::isfinite(interaction) || interaction <= 0.0) return false;
+  // Subject and subject by method effects enter each linear predictor as a sum.
+  const double l11 = std::sqrt(subject + interaction);
+  const double l21 = subject / l11;
+  L = {{l11, 0.0},
+       {l21, std::sqrt(interaction * (2.0 * subject + interaction)) / l11}};
+  return true;
+}
+
+static void check_quadrature_rule(const Rcpp::NumericVector& gh_nodes,
+                                  const Rcpp::NumericVector& gh_weights) {
   if (gh_nodes.size() != gh_weights.size() || gh_nodes.size() < 3) {
     Rcpp::stop("Gauss-Hermite nodes and weights must have matching length >= 3.");
   }
-
-  const double beta0 = par[0];
-  const double beta_method = par[1];
-  const double sigma_subject = std::exp(par[2]);
-  const double sigma_subject_method = include_subject_method ? std::exp(par[3]) : 0.0;
-
-  if (!std::isfinite(beta0) ||
-      !std::isfinite(beta_method) ||
-      !std::isfinite(sigma_subject) ||
-      sigma_subject <= 0.0 ||
-      (include_subject_method &&
-       (!std::isfinite(sigma_subject_method) || sigma_subject_method <= 0.0))) {
-    return R_PosInf;
-  }
-
-  const int Q = gh_nodes.size();
-  const int n_subjects = blocks.size();
-  const double log_sqrt_pi = 0.5 * std::log(M_PI);
-  std::vector<double> log_weights(Q);
-  for (int q = 0; q < Q; ++q) {
-    log_weights[q] = std::log(gh_weights[q]);
-  }
-  double total_loglik = 0.0;
-
-  if (!include_subject_method) {
-    std::vector<double> log_terms(Q);
-
-    for (int s = 0; s < n_subjects; ++s) {
-      const SubjectPoissonBlock& block = blocks[s];
-
-      for (int q = 0; q < Q; ++q) {
-        const double alpha = std::sqrt(2.0) * sigma_subject * gh_nodes[q];
-        const double eta1 = beta0 + alpha;
-        const double eta2 = beta0 + beta_method + alpha;
-        if (eta1 > 700.0 || eta2 > 700.0) return R_PosInf;
-
-        log_terms[q] =
-            log_weights[q] - log_sqrt_pi +
-            block.y1 * eta1 - block.n1 * std::exp(eta1) +
-            block.y2 * eta2 - block.n2 * std::exp(eta2) -
-            block.log_factorial;
-      }
-
-      const double subject_loglik = log_sum_exp(log_terms);
-      if (!std::isfinite(subject_loglik)) return R_PosInf;
-      total_loglik += subject_loglik;
-    }
-
-    return -total_loglik;
-  }
-
-  std::vector<double> log_terms(static_cast<std::size_t>(Q) * Q * Q);
-  std::vector<double> tensor_log_weights(static_cast<std::size_t>(Q) * Q * Q);
-  {
-    std::size_t pos = 0;
-    for (int qa = 0; qa < Q; ++qa) {
-      for (int q1 = 0; q1 < Q; ++q1) {
-        for (int q2 = 0; q2 < Q; ++q2) {
-          tensor_log_weights[pos++] =
-              log_weights[qa] + log_weights[q1] + log_weights[q2] -
-              3.0 * log_sqrt_pi;
-        }
-      }
-    }
-  }
-
-  for (int s = 0; s < n_subjects; ++s) {
-    const SubjectPoissonBlock& block = blocks[s];
-    std::size_t pos = 0;
-
-    for (int qa = 0; qa < Q; ++qa) {
-      const double alpha = std::sqrt(2.0) * sigma_subject * gh_nodes[qa];
-
-      for (int q1 = 0; q1 < Q; ++q1) {
-        const double gamma1 = std::sqrt(2.0) * sigma_subject_method * gh_nodes[q1];
-
-        for (int q2 = 0; q2 < Q; ++q2) {
-          const double gamma2 = std::sqrt(2.0) * sigma_subject_method * gh_nodes[q2];
-          const double eta1 = beta0 + alpha + gamma1;
-          const double eta2 = beta0 + beta_method + alpha + gamma2;
-          if (eta1 > 700.0 || eta2 > 700.0) return R_PosInf;
-
-          const std::size_t idx = pos++;
-          log_terms[idx] =
-              tensor_log_weights[idx] +
-              block.y1 * eta1 - block.n1 * std::exp(eta1) +
-              block.y2 * eta2 - block.n2 * std::exp(eta2) -
-              block.log_factorial;
-        }
-      }
-    }
-
-    const double subject_loglik = log_sum_exp(log_terms);
-    if (!std::isfinite(subject_loglik)) return R_PosInf;
-    total_loglik += subject_loglik;
-  }
-
-  return -total_loglik;
 }
 
 // [[Rcpp::export]]
@@ -256,13 +277,47 @@ double ccc_glmm_poisson_ghq_nll_blocks_cpp(
     Rcpp::NumericVector gh_nodes,
     Rcpp::NumericVector gh_weights
 ) {
+  check_quadrature_rule(gh_nodes, gh_weights);
   const std::vector<SubjectPoissonBlock> blocks =
       subject_blocks_from_vectors(y1, y2, n1, n2, log_factorial);
-  return ccc_glmm_poisson_ghq_nll_blocks_impl(
-    par,
-    blocks,
-    include_subject_method,
-    gh_nodes,
-    gh_weights
-  );
+  arma::mat L;
+  if (!random_effect_root(par, include_subject_method, L)) return R_PosInf;
+
+  double total_loglik = 0.0;
+  for (const SubjectPoissonBlock& block : blocks) {
+    const PoissonPosterior subject =
+      integrate_subject(block, par[0], par[1], L, gh_nodes, gh_weights);
+    if (!subject.ok) return R_PosInf;
+    total_loglik += subject.loglik;
+  }
+  return -total_loglik;
+}
+
+// Posterior means of the random effects on each linear predictor, one row per
+// subject and one column per method.
+// [[Rcpp::export]]
+arma::mat ccc_glmm_poisson_posterior_cpp(
+    Rcpp::NumericVector par,
+    Rcpp::NumericVector y1,
+    Rcpp::NumericVector y2,
+    Rcpp::NumericVector n1,
+    Rcpp::NumericVector n2,
+    Rcpp::NumericVector log_factorial,
+    bool include_subject_method,
+    Rcpp::NumericVector gh_nodes,
+    Rcpp::NumericVector gh_weights
+) {
+  check_quadrature_rule(gh_nodes, gh_weights);
+  const std::vector<SubjectPoissonBlock> blocks =
+      subject_blocks_from_vectors(y1, y2, n1, n2, log_factorial);
+  arma::mat out(blocks.size(), 2);
+  out.fill(NA_REAL);
+  arma::mat L;
+  if (!random_effect_root(par, include_subject_method, L)) return out;
+  for (std::size_t s = 0; s < blocks.size(); ++s) {
+    const PoissonPosterior subject =
+      integrate_subject(blocks[s], par[0], par[1], L, gh_nodes, gh_weights);
+    if (subject.ok) out.row(s) = subject.mean.t();
+  }
+  return out;
 }

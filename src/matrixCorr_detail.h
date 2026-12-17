@@ -7,6 +7,7 @@
 #include <numeric>
 #include <limits>
 #include "matrixCorr_omp.h"
+#include "centered_crossproducts.h"
 
 namespace matrixCorr_detail {
 
@@ -596,41 +597,11 @@ inline void subtract_n_outer_mu(arma::mat& M, const arma::rowvec& mu, double n) 
 // This avoids an extra full-matrix symmetrization compared with
 // crossprod_no_copy() + subtract_n_outer_mu().
 inline arma::mat centered_crossprod_no_copy(const arma::mat& X, arma::rowvec& mu_out) {
-  const arma::uword n = X.n_rows;
-  const arma::uword p = X.n_cols;
-
-  mu_out = arma::sum(X, 0) / static_cast<double>(n);
-
-  arma::mat XtX(p, p);
-#if defined(ARMA_USE_BLAS)
-{
-  XtX.zeros();
-  const arma::blas_int N = static_cast<arma::blas_int>(p);
-  const arma::blas_int K = static_cast<arma::blas_int>(n);
-  const double alpha = 1.0, beta = 0.0;
-  const char uplo  = 'U';
-  const char trans = 'T';
-  arma::blas::syrk<double>(&uplo, &trans, &N, &K,
-                           &alpha, X.memptr(), &K,
-                           &beta,  XtX.memptr(), &N);
-}
-#else
-XtX = X.t() * X;
-#endif
-
-  const double scale = -static_cast<double>(n);
-  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static) if (use_omp)
-#endif
-  for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
-    const arma::uword uj = static_cast<arma::uword>(j);
-    const double muj = mu_out[uj];
-    const double fj  = scale * muj; // = -n * mu_j
-    for (arma::uword i = 0; i <= uj; ++i) {
-      XtX(i, uj) += fj * mu_out[i];
-    }
-  }
+  // Centre before multiplying. X'X - n mu mu' cancels when means are large
+  // relative to the standard deviations.
+  const centered_crossproducts::ColumnCenters centers(X);
+  mu_out = centers.origin + centers.mean_offset;
+  arma::mat XtX = centers.crossprod(X, 0, X.n_cols, 0, X.n_cols);
   copy_upper_to_lower_inplace(XtX);
   return XtX;
 }
@@ -773,17 +744,6 @@ inline double logdet_spd_safe(const arma::mat& A,
   double acc = 0.0;
   for (arma::uword i = 0; i < s.n_elem; ++i) if (s[i] > 0.0) acc += std::log(s[i]);
   return acc;
-}
-
-// Copy a subset of rows (by integer indices) into 'out'
-inline void rows_take_to(const arma::mat& M,
-                         const std::vector<int>& rows,
-                         arma::mat& out)
-{
-  const int n_i = static_cast<int>(rows.size());
-  const int q   = static_cast<int>(M.n_cols);
-  out.set_size(n_i, q);
-  for (int k = 0; k < n_i; ++k) out.row(k) = M.row(rows[k]);
 }
 
 } // namespace linalg
@@ -1558,17 +1518,6 @@ inline void standardise_bicor_column(const arma::vec& x,
 namespace timeseries {
 namespace ar1 {
 
-// κ_T = mean of all entries of the TxT AR(1) correlation matrix (used for time-averaged factors)
-inline double kappa_T(double rho, int T) {
-  if (T <= 1) return 1.0;
-  const double r = rho;
-  double acc = static_cast<double>(T);
-  double rpow = r;
-  for (int k = 1; k <= T - 1; ++k) { acc += 2.0 * static_cast<double>(T - k) * rpow; rpow *= r; }
-  const double TT = static_cast<double>(T) * static_cast<double>(T);
-  return std::max(acc / TT, 1e-12);
-}
-
 inline void make_Cinv_by_method(const std::vector<int>& tim_ord,
                                 const std::vector<int>& met_ord,
                                 int nm_levels, double rho,
@@ -1633,23 +1582,6 @@ inline double clamp01(double x, double lo = 1e-12, double hi = 1.0) {
   return x;
 }
 
-// equal-weights AR(1) kappa_e (reference formula)
-// kappa_e = { T + 2 * sum_{k=1}^{T-1} (T-k) * rho^k } / T^2
-inline double kappa_e_equal_ar1(int T, double rho) {
-  if (T <= 1) return 1.0;
-  if (!std::isfinite(rho) || std::abs(rho) < 1e-15) return 1.0 / static_cast<double>(T);
-  double num = static_cast<double>(T);
-  const double r = rho;
-  // accumulate 2 * sum_{k=1}^{T-1} (T-k) * r^k
-  double rk = r;
-  for (int k = 1; k <= T - 1; ++k) {
-    num += 2.0 * (static_cast<double>(T - k)) * rk;
-    rk *= r;
-  }
-  const double den = static_cast<double>(T) * static_cast<double>(T);
-  return clamp01(num / den);
-}
-
 // weighted kappa_g = sum_t w_t^2
 inline double kappa_g_weighted(const std::vector<double>& w) {
   double s = 0.0;
@@ -1657,20 +1589,6 @@ inline double kappa_g_weighted(const std::vector<double>& w) {
   return clamp01(s);
 }
 
-// weighted kappa_e = sum_{t,s} w_t w_s rho^{|t-s|}
-inline double kappa_e_weighted_ar1(const std::vector<double>& w, double rho) {
-  const int T = static_cast<int>(w.size());
-  if (T <= 1) return 1.0; // single visit => no shrinkage
-  if (!std::isfinite(rho) || std::abs(rho) < 1e-15) return kappa_g_weighted(w);
-  double acc = 0.0;
-  for (int t = 0; t < T; ++t) {
-    for (int s = 0; s < T; ++s) {
-      const int d = (t > s) ? (t - s) : (s - t);
-      acc += w[t] * w[s] * std::pow(rho, d);
-    }
-  }
-  return clamp01(acc);
-}
 } // namespace kappas
 
 } // namespace matrixCorr_detail::timeseries
@@ -1774,141 +1692,6 @@ inline void build_U_base(const std::vector<int>& met_i,   // size n_i, −1 allo
       if (tt >= nt) Rcpp::stop("build_U_base(): time code out of bounds.");
       if (tt >= 0) U(t, col + tt) = 1.0;
     }
-  }
-}
-
-// Gram matrix UtU for U = [1 | method dummies | time dummies]
-inline void gram_UtU(const std::vector<int>& met_i,
-                     const std::vector<int>& tim_i,
-                     int n_i, int nm, int nt,
-                     arma::mat& UtU)                      // r x r
-{
-  if ((int)met_i.size() != n_i || (int)tim_i.size() != n_i) {
-    Rcpp::stop("gram_UtU(): input vectors must match n_i.");
-  }
-  const int r = 1 + (nm > 0 ? nm : 0) + (nt > 0 ? nt : 0);
-  UtU.zeros(r, r);
-  UtU(0, 0) = n_i;
-
-  if (nm > 0) {
-    arma::vec cm(nm, arma::fill::zeros);
-    for (int v : met_i) {
-      if (v >= nm) Rcpp::stop("gram_UtU(): method code out of bounds.");
-      if (v >= 0) cm[v] += 1.0;
-    }
-    for (int l = 0; l < nm; ++l) {
-      UtU(0, 1 + l) = UtU(1 + l, 0) = cm[l];
-      UtU(1 + l, 1 + l) = cm[l];
-    }
-    if (nt > 0) {
-      arma::vec ct(nt, arma::fill::zeros);
-      for (int v : tim_i) {
-        if (v >= nt) Rcpp::stop("gram_UtU(): time code out of bounds.");
-        if (v >= 0) ct[v] += 1.0;
-      }
-      for (int t = 0; t < nt; ++t) {
-        const int jt = 1 + nm + t;
-        UtU(0, jt) = UtU(jt, 0) = ct[t];
-        UtU(jt, jt) = ct[t];
-      }
-      arma::mat cmt(nm, nt, arma::fill::zeros);
-      for (int k = 0; k < n_i; ++k) {
-        const int l = met_i[k], t = tim_i[k];
-        if (l >= nm) Rcpp::stop("gram_UtU(): method code out of bounds.");
-        if (t >= nt) Rcpp::stop("gram_UtU(): time code out of bounds.");
-        if (l >= 0 && t >= 0) cmt(l, t) += 1.0;
-      }
-      for (int l = 0; l < nm; ++l)
-        for (int t = 0; t < nt; ++t) {
-          const int il = 1 + l;
-          const int jt = 1 + nm + t;
-          UtU(il, jt) = UtU(jt, il) = cmt(l, t);
-        }
-    }
-  } else if (nt > 0) {
-    arma::vec ct(nt, arma::fill::zeros);
-    for (int v : tim_i) {
-      if (v >= nt) Rcpp::stop("gram_UtU(): time code out of bounds.");
-      if (v >= 0) ct[v] += 1.0;
-    }
-    for (int t = 0; t < nt; ++t) {
-      const int jt = 1 + t;
-      UtU(0, jt) = UtU(jt, 0) = ct[t];
-      UtU(jt, jt) = ct[t];
-    }
-  }
-}
-
-// Accumulate U^T * v where v is accessed via a callable v(row_index).
-template <class Accessor>
-inline void accumulate_Ut_vec(const std::vector<int>& rows_i,
-                              const std::vector<int>& met_i,
-                              const std::vector<int>& tim_i,
-                              int nm, int nt,
-                              Accessor v, arma::vec& Utv)         // length r
-{
-  const int n_i = static_cast<int>(rows_i.size());
-  if ((int)met_i.size() != n_i || (int)tim_i.size() != n_i) {
-    Rcpp::stop("accumulate_Ut_vec(): input vectors must match rows_i.");
-  }
-  const int r_expected = 1 + (nm > 0 ? nm : 0) + (nt > 0 ? nt : 0);
-  Utv.zeros(r_expected);
-
-  double s0 = 0.0;
-  for (int ridx : rows_i) s0 += v(ridx);
-  Utv[0] = s0;
-
-  if (nm > 0) {
-    for (int l = 0; l < nm; ++l) {
-      double sm = 0.0;
-      for (int k = 0; k < n_i; ++k) {
-        if (met_i[k] >= nm) Rcpp::stop("accumulate_Ut_vec(): method code out of bounds.");
-        if (met_i[k] == l) sm += v(rows_i[k]);
-      }
-      Utv[1 + l] = sm;
-    }
-  }
-  if (nt > 0) {
-    const int off = 1 + (nm > 0 ? nm : 0);
-    for (int t = 0; t < nt; ++t) {
-      double st = 0.0;
-      for (int k = 0; k < n_i; ++k) {
-        if (tim_i[k] >= nt) Rcpp::stop("accumulate_Ut_vec(): time code out of bounds.");
-        if (tim_i[k] == t) st += v(rows_i[k]);
-      }
-      Utv[off + t] = st;
-    }
-  }
-}
-
-// out += U * a (U as base design with optional method/time columns)
-inline void add_U_times(const std::vector<int>& rows_i,
-                        const std::vector<int>& met_i,
-                        const std::vector<int>& tim_i,
-                        int nm, int nt,
-                        const arma::vec& a, arma::vec& out)        // out length n_i
-{
-  const int n_i = static_cast<int>(rows_i.size());
-  if ((int)met_i.size() != n_i || (int)tim_i.size() != n_i) {
-    Rcpp::stop("add_U_times(): input vectors must match rows_i.");
-  }
-  const int a_expected = 1 + (nm > 0 ? nm : 0) + (nt > 0 ? nt : 0);
-  if ((int)a.n_elem != a_expected) {
-    Rcpp::stop("add_U_times(): coefficient vector has unexpected length.");
-  }
-  const double a0 = a[0];
-
-  std::vector<double> am(nm > 0 ? nm : 0), at(nt > 0 ? nt : 0);
-  if (nm > 0) for (int l = 0; l < nm; ++l) am[l] = a[1 + l];
-  if (nt > 0) for (int t = 0; t < nt; ++t) at[t] = a[1 + (nm > 0 ? nm : 0) + t];
-
-  for (int k = 0; k < n_i; ++k) {
-    double val = a0;
-    if (nm > 0 && met_i[k] >= nm) Rcpp::stop("add_U_times(): method code out of bounds.");
-    if (nt > 0 && tim_i[k] >= nt) Rcpp::stop("add_U_times(): time code out of bounds.");
-    if (nm > 0 && met_i[k] >= 0) val += am[ met_i[k] ];
-    if (nt > 0 && tim_i[k] >= 0) val += at[ tim_i[k] ];
-    out[k] += val;
   }
 }
 

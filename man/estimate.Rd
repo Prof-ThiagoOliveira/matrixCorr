@@ -269,6 +269,9 @@ stored level, recompute the original object with the desired level.}
 \code{estimate()} returns the primary estimate in its natural shape: a
 dense matrix-like result returns a plain numeric matrix, an edge-list
 result returns a data frame, and a scalar result returns a numeric value.
+For \code{cia_rm()} it is an array with one method-by-method matrix per
+condition, and \code{tidy()} adds a \code{time} column that identifies the
+condition.
 A matrixCorr sparse result returns the original S4 \code{Matrix} object
 unchanged, including its class and stored entries. An ordinary \code{Matrix}
 object without matrixCorr sparse metadata keeps the previous default method.

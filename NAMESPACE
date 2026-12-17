@@ -114,6 +114,7 @@ S3method(plot,dgCMatrix)
 S3method(plot,dsCMatrix)
 S3method(plot,gwet_ac)
 S3method(plot,hsic)
+S3method(plot,icc)
 S3method(plot,kendall_matrix)
 S3method(plot,krippendorff_alpha)
 S3method(plot,matrixCorr_fitset)
@@ -349,49 +350,59 @@ export(xi_corr)
 import(ggplot2)
 importFrom(Matrix,Matrix)
 importFrom(Rcpp,evalCpp)
-importFrom(cli,cli_abort)
-importFrom(cli,cli_inform)
-importFrom(cli,cli_warn)
+importFrom(cli,
+  cli_abort,
+  cli_inform,
+  cli_warn
+)
 importFrom(generics,tidy)
-importFrom(ggplot2,aes)
-importFrom(ggplot2,annotate)
-importFrom(ggplot2,coord_cartesian)
-importFrom(ggplot2,coord_fixed)
-importFrom(ggplot2,element_blank)
-importFrom(ggplot2,element_text)
-importFrom(ggplot2,facet_wrap)
-importFrom(ggplot2,geom_hline)
-importFrom(ggplot2,geom_point)
-importFrom(ggplot2,geom_smooth)
-importFrom(ggplot2,geom_text)
-importFrom(ggplot2,geom_tile)
-importFrom(ggplot2,ggplot)
-importFrom(ggplot2,labs)
-importFrom(ggplot2,scale_fill_gradient2)
-importFrom(ggplot2,theme)
-importFrom(ggplot2,theme_minimal)
-importFrom(graphics,abline)
-importFrom(graphics,lines)
-importFrom(graphics,par)
-importFrom(graphics,plot)
-importFrom(graphics,rect)
-importFrom(rlang,.data)
-importFrom(rlang,arg_match)
-importFrom(rlang,is_bool)
-importFrom(rlang,is_scalar_character)
-importFrom(rlang,is_scalar_integerish)
-importFrom(stats,as.dist)
-importFrom(stats,as.formula)
-importFrom(stats,cor)
-importFrom(stats,cov)
-importFrom(stats,hclust)
-importFrom(stats,model.matrix)
-importFrom(stats,optimize)
-importFrom(stats,pchisq)
-importFrom(stats,plogis)
-importFrom(stats,qlogis)
-importFrom(stats,qnorm)
-importFrom(stats,setNames)
-importFrom(stats,var)
+importFrom(ggplot2,
+  aes,
+  annotate,
+  coord_cartesian,
+  coord_fixed,
+  element_blank,
+  element_text,
+  facet_wrap,
+  geom_hline,
+  geom_point,
+  geom_smooth,
+  geom_text,
+  geom_tile,
+  ggplot,
+  labs,
+  scale_fill_gradient2,
+  theme,
+  theme_minimal
+)
+importFrom(graphics,
+  abline,
+  lines,
+  par,
+  plot,
+  rect
+)
+importFrom(rlang,
+  .data,
+  arg_match,
+  is_bool,
+  is_scalar_character,
+  is_scalar_integerish
+)
+importFrom(stats,
+  as.dist,
+  as.formula,
+  cor,
+  cov,
+  hclust,
+  model.matrix,
+  optimize,
+  pchisq,
+  plogis,
+  qlogis,
+  qnorm,
+  setNames,
+  var
+)
 importFrom(utils,capture.output)
 useDynLib(matrixCorr, .registration = TRUE)

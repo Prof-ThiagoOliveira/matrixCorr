@@ -20,7 +20,7 @@
 #' @param include_slope Logical; whether to estimate proportional bias.
 #' @param use_ar1 Logical; whether to use AR(1) within-subject correlation.
 #' @param ar1_rho AR(1) parameter.
-#' @param max_iter,tol EM control parameters.
+#' @param max_iter,tol Iteration limit and convergence tolerance of the fit.
 #' @param c_const Positive numeric Tukey biweight tuning constant.
 #' @param max_p_outliers Numeric in `(0, 1]`; optional cap on the maximum
 #'   proportion of outliers on each side.
@@ -264,6 +264,10 @@ ccc_lmm_reml <- function(data, response, rind,
                          include_subj_time = NULL,
                          sb_zero_tol = 1e-10) {
   .mc_deprecate(old = "ccc_lmm_reml", new = "ccc_rm_reml")
+  .mc_warn_unused_vc_args(
+    "none", NULL, NULL,
+    unused = c("vc_alpha", "vc_test_order")[!c(missing(vc_alpha), missing(vc_test_order))]
+  )
 
   ccc_rm_reml(
     data = data,
@@ -291,8 +295,6 @@ ccc_lmm_reml <- function(data, response, rind,
     slope_Z = slope_Z,
     drop_zero_cols = drop_zero_cols,
     vc_select = vc_select,
-    vc_alpha = vc_alpha,
-    vc_test_order = vc_test_order,
     include_subj_method = include_subj_method,
     include_subj_time = include_subj_time,
     sb_zero_tol = sb_zero_tol

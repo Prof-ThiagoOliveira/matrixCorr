@@ -29,9 +29,10 @@
 #'   independence test.
 #' @param B Positive integer. Number of permutations used when
 #'   `p_value = TRUE`.
-#' @param seed Optional positive integer seed for reproducible permutation
-#'   inference. The seed is passed to the C++ permutation engine and does not
-#'   mutate the user's global R RNG state.
+#' @param seed Optional positive integer seed for permutation inference. With
+#'   \code{NULL}, the seed is drawn from R's random number generator, so
+#'   \code{set.seed()} makes the p-values reproducible. A supplied seed does not
+#'   change R's generator.
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 #'   `getOption("matrixCorr.threads", 1L)`.
 #' @param output Output representation: `"matrix"`, `"sparse"`, or
@@ -179,9 +180,8 @@ hsic <- function(data,
   check_bool(p_value, arg = "p_value")
   if (isTRUE(p_value)) {
     B <- check_scalar_int_pos(B, arg = "B")
-    if (!is.null(seed)) {
-      seed <- check_scalar_int_pos(seed, arg = "seed")
-    }
+    seed <- if (is.null(seed)) sample.int(.Machine$integer.max, 1L) else
+      check_scalar_int_pos(seed, arg = "seed")
   }
   output_cfg <- .mc_validate_output_args(
     output = output,

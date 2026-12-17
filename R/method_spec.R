@@ -44,6 +44,8 @@
                                   "robust_association", independent_ci = "argument"),
       wincor = .mc_registry_entry("wincor", "wincor", "association", "matrix",
                                    "robust_association", independent_ci = "argument"),
+      skipped = .mc_registry_entry("skipped", "skipped_corr", "association", "matrix",
+                                    "robust_association", independent_ci = "argument"),
       dcor = .mc_registry_entry("dcor", "dcor", "association", "matrix",
                                  "nonlinear_dependence", independent_ci = "argument"),
       bcdcor = .mc_registry_entry("bcdcor", "bcdcor", "association", "matrix",
@@ -98,6 +100,14 @@
         "polychoric", "polychoric", "association", "categorical", "latent_association",
         independent_ci = "argument"
       ),
+      biserial = .mc_registry_entry(
+        "biserial", "biserial", "association", "mixed", "latent_association",
+        independent_ci = "argument"
+      ),
+      polyserial = .mc_registry_entry(
+        "polyserial", "polyserial", "association", "mixed", "latent_association",
+        independent_ci = "argument"
+      ),
       ba = .mc_registry_entry(
         id = "ba",
         fun = "ba",
@@ -148,6 +158,10 @@
         required = c("response", "subject", "method", "replicate"),
         consumes = c(response = "response", subject = "subject", method = "method",
                      replicate = "replicate")
+      ),
+      cia_rm = .mc_registry_entry(
+        "cia_rm", "cia_rm", "agreement", "repeated_long", "repeated_individual_agreement",
+        required = names(.mc_long_roles()), consumes = .mc_long_roles()
       ),
       agreement_rm_avg = .mc_registry_entry(
         "agreement_rm_avg", "agreement_rm_avg", "agreement", "repeated_long", "repeated_agreement",
@@ -210,7 +224,14 @@
     lancaster_corr = "lancaster", xi_corr = "xi", shrinkage_corr = "shrinkage",
     partial_correlation = "pcorr", schafer_corr = "shrinkage",
     biweight_mid_corr = "bicor", ccc_lmm_reml = "ccc_rm_reml",
-    ccc_pairwise_u_stat = "ccc_rm_ustat")
+    ccc_pairwise_u_stat = "ccc_rm_ustat", skipped_corr = "skipped",
+    rmcorr_weighted = "rmcorr")
+}
+
+#' Arguments implied by a native name that fixes an option of its estimator.
+#' @noRd
+.mc_alias_arguments <- function(estimator) {
+  if (identical(estimator, "rmcorr_weighted")) list(estimator = "weighted") else list()
 }
 
 #' Roles a design list may name.
@@ -514,19 +535,24 @@
 #'
 #' @param estimator Estimator name. Numeric association methods include
 #'   `pearson`, `spearman`, `kendall`, `bicor`, `pbcor`, `wincor`,
-#'   `dcor`, `bcdcor`, `robust_dcor`, `lancaster`, `hsic`, `xi`,
+#'   `skipped`, `dcor`, `bcdcor`, `robust_dcor`, `lancaster`, `hsic`, `xi`,
 #'   `pcorr`, and `shrinkage`. Concordance and reliability methods include
 #'   `ccc`, `robust_ccc`, `ccc_rm_reml`, `ccc_rm_ustat`, `ccc_glmm`,
 #'   `icc`, and `icc_rm_reml`. Repeated correlation uses `rmcorr`.
-#'   Continuous agreement methods include `ba`, `ba_rm`, `cia`,
+#'   Continuous agreement methods include `ba`, `ba_rm`, `cia`, `cia_rm`,
 #'   `agreement_rm_avg`, and `agreement_rm_visit`. Categorical and latent
 #'   methods include `cohen_kappa`, `weighted_kappa`, `multirater_kappa`,
 #'   `gwet_ac`, `krippendorff_alpha`, `polychoric`, and `tetrachoric`.
-#'   Native names such as `pearson_corr` and `xi_corr` are also accepted.
+#'   `biserial` and `polyserial` pair numeric with discrete measurements.
+#'   Native names such as `pearson_corr` and `xi_corr` are also accepted, and
+#'   `rmcorr_weighted` selects the weighted estimator of `rmcorr`.
+#'   [prob_agree()] returns a fitted curve and is called directly.
 #' @param ... Arguments of that estimator, evaluated in the ordinary way.
 #'   Names that are not formals of the estimator are an error. In particular,
 #'   `ci = TRUE` is an error for `ba()` because `ba()` has no `ci` argument.
 #'   `data`, `group1`, and `group2` are reserved for the workflow.
+#'   For `biserial` and `polyserial`, `y` names the discrete columns. Without
+#'   it, the measurement columns that are not numeric are the discrete ones.
 #' @param name Optional specification name. When the specification is an
 #'   element of a named list, that name is used and `name` must agree with it.
 #' @param dataset Name of one dataset when [fit_methods()] receives a named
@@ -588,6 +614,7 @@ method_spec <- function(estimator,
       )
     )
   }
+  implied <- .mc_alias_arguments(estimator)
   estimator <- .mc_match_estimator(estimator)
   entry <- .mc_workflow_registry()[[estimator]]
   .mc_validate_estimator_args(entry, args)
@@ -602,6 +629,15 @@ method_spec <- function(estimator,
     )
   }
   args <- c(args, native_args)
+  for (nm in names(implied)) {
+    if (!is.null(args[[nm]]) && !identical(args[[nm]], implied[[nm]])) {
+      abort_bad_arg(
+        "native_args",
+        message = paste0("{.val ", nm, "} contradicts the estimator name, which sets it to {.val ", implied[[nm]], "}.")
+      )
+    }
+    args[[nm]] <- implied[[nm]]
+  }
   if (!is.null(name) &&
         (!is.character(name) || length(name) != 1L || !nzchar(name) || is.na(name))) {
     abort_bad_arg("name", message = "must be a single non-missing name.")
@@ -708,7 +744,7 @@ print.matrixCorr_spec <- function(x, ...) {
     specs <- lapply(methods, function(id) {
       method_spec(id)
     })
-    ids <- vapply(specs, `[[`, "", "estimator")
+    ids <- lapply(specs, `[`, c("estimator", "args"))
     if (anyDuplicated(ids) && !anyDuplicated(methods)) {
       abort_bad_arg("methods", message = "Aliases resolve to the same estimator. Name separate specifications to run it twice.")
     }

@@ -133,7 +133,9 @@ disagreement matrix in \code{attr(x, "matrices")}.}
 A one-row data frame with class
 \code{c("krippendorff_alpha", "agreement_result", "data.frame")}. The
 object stores method metadata, diagnostics, and optional matrices in
-attributes.
+attributes. With \code{method = "analytical"}, the \code{se} column is the
+jackknife standard error of \eqn{\hat\eta}, not of alpha, because the
+interval and the test are computed on that scale.
 }
 \description{
 Estimates Krippendorff's alpha as a panel-level reliability/agreement

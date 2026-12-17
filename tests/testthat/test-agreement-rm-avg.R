@@ -481,8 +481,11 @@ test_that("average delta intervals share covariance across schedules and support
   disjoint <- subset(panel, (visit <= 2) == ((method == "A") == (id <= 16)))
   aliased <- rm_avg_agreement(disjoint, max_iter = 2000, ci = TRUE)
   expect_true(all(is.finite(confint(aliased)$se)))
-  expect_warning(rm_avg_agreement(panel, max_iter = 1, ci = TRUE),
-                 "away from a likelihood stationary point")
+  # Missing cells leave no closed-form step, so one iteration is not enough.
+  messages <- capture_warnings(
+    rm_avg_agreement(panel[-c(3, 10, 22, 31, 47), ], max_iter = 1, ci = TRUE)
+  )
+  expect_match(messages, "did not converge in 1 iteration", all = FALSE)
 })
 
 test_that("Bland-Altman plots use the observed subject averages and reading pairs", {

@@ -1,4 +1,4 @@
-# matrixCorr 0.14.0
+# matrixCorr 1.0.0
 
 ## Breaking changes
 
@@ -20,10 +20,49 @@
 
 ## Bug fixes
 
+* Permutation p-values from `hsic()` and `robust_dcor()` are reproducible with
+  `set.seed()` and with the `seed` argument of `fit_methods()`.
 * The repeated-measures Gaussian models in `ccc_rm_reml()`, `icc_rm_reml()`,
   `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()` estimate
   variance components by REML, including discrete and continuous-time AR(1)
   residual models.
+* `ccc_rm_reml()`, `icc_rm_reml()`, `agreement_rm_avg()`, and
+  `agreement_rm_visit()` maximise the restricted likelihood by Fisher scoring.
+  Delta standard errors use the inverse expected information of all variance
+  components. Estimates do not depend on the measurement scale, and a fit that
+  has not converged gives a warning.
+* The method dispersion in `ccc_rm_reml()` and agreement `icc_rm_reml()` is the
+  sum of squared differences between method means divided by the number of
+  ordered method pairs. For two methods it is half the squared bias, as in the
+  definition of Lin.
+* A discrete AR(1) profile that is flat up to rounding is reported as weakly
+  identified, whichever value of the correlation is selected.
+* `ba_rm()` maximises the restricted likelihood over the ratio of the subject
+  to the residual variance. Estimates do not depend on the measurement scale.
+* `ccc_rm_ustat()` standard errors use the variance of a U-statistic with
+  kernels of degree two, and agree with the jackknife.
+* `ccc_glmm()` integrates the random effects by adaptive Gauss-Hermite
+  quadrature centred at the conditional mode of each subject.
+* `biserial()` tests a zero coefficient with the pooled two-sample statistic.
+  Its confidence limits solve the large-sample equation with the variance of
+  Tate (1955) evaluated at each limit.
+* `multirater_kappa()` with Fleiss' method and asymptotic inference uses the
+  variance under no agreement for the test statistic, and the variance of the
+  item contributions for the standard error and confidence interval.
+* `skipped_corr(outlier_rule = "mad")` scales the median absolute deviation by
+  1.4826. Pairs with a constant column return `NaN`.
+* `kendall_tau()` matrices rank the observed values directly, so the result
+  does not depend on the measurement unit.
+* `dcor()`, `bcdcor()`, `shrinkage_corr()`, and `pcorr()` centre the columns
+  before forming products, which keeps precision when means are large relative
+  to the standard deviations.
+* `tidy()`, `estimate()`, `confint()`, and `ci()` return stored precision. Pass
+  `digits` to round Bland-Altman results. For `cia_rm()`, `tidy()` and
+  `confint()` return one row per method pair and condition, and `estimate()`
+  returns one matrix per condition.
+* `prob_agree()` stops when the predictor separates the two outcomes in a
+  group, because the reliability curve then has no finite estimate, and warns
+  when a curve does not converge.
 * `rmcorr_weighted()` reports both directions in matrix mode. Rows identify
   explanatory variables and columns identify responses. Undefined coefficients
   retain their weighted sums of squares, and each direction has its own interval.
@@ -65,8 +104,24 @@
 
 ## New features
 
+* `ccc_rm_reml()`, `icc_rm_reml()`, `agreement_rm_avg()`, and
+  `agreement_rm_visit()` warn when `include_subj_method = FALSE` or
+  `include_subj_time = FALSE` is combined with `vc_select = "auto"`, which fits
+  every component that the design supports. `ccc_rm_reml()` and `icc_rm_reml()`
+  warn when `vc_alpha` or `vc_test_order` is supplied.
+* `plot()` supports `icc()` and `icc_rm_reml()` results. Pairwise fits give a
+  heatmap with the stored intervals, and overall fits give one point per
+  coefficient.
+* `method_spec()` and `fit_methods()` support `skipped_corr()`, `cia_rm()`,
+  `biserial()`, and `polyserial()`, and accept `"rmcorr_weighted"` for the
+  weighted repeated-measures correlation. Biserial and polyserial
+  specifications pair every numeric column with every discrete column. The
+  discrete columns are those that are not numeric, or those named in `y`.
+* Workflow summaries show a `Condition` column when an estimator reports
+  several conditions or schedules for the same pair.
+
 * Workflow tables use full precision for Bland-Altman bias and agreement
-  limits. The native Bland-Altman accessors retain their historical output.
+  limits.
   Workflow summaries print four decimal places, keep grouping identifiers in
   their own format, and point warnings at
   `summary(fits, type = "diagnostics")`.

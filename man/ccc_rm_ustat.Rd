@@ -124,8 +124,9 @@ of the CCC. Specifically,
 \itemize{
 \item The CCC is transformed using
 \eqn{Z = 0.5 \log((1 + \rho_c) / (1 - \rho_c))}.
-\item Standard errors are computed from the asymptotic variance of the
-U-statistic.
+\item Standard errors use the delta method with the asymptotic covariance
+\eqn{4 S/n} of the two U-statistics, where \eqn{S} is the covariance of
+their subject-level projections.
 \item Normal-based intervals are computed on the Z-scale and then
 back-transformed to the CCC scale.
 }

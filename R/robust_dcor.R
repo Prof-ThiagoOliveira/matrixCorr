@@ -22,7 +22,9 @@
 #' p-values are inferred and returned.
 #' @param n_perm Positive integer; number of permutations used when
 #' \code{p_value = TRUE}. Default \code{999}.
-#' @param seed Optional positive integer seed for permutation inference.
+#' @param seed Optional positive integer seed for permutation inference. With
+#'   \code{NULL}, the seed is drawn from R's random number generator, so
+#'   \code{set.seed()} makes the p-values reproducible.
 #' @param c_const Positive numeric tuning constant for the biloop
 #' transformation. Default \code{4}.
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
@@ -215,7 +217,8 @@ robust_dcor <- function(data,
 
   if (isTRUE(p_value)) {
     n_perm <- check_scalar_int_pos(n_perm, arg = "n_perm")
-    if (!is.null(seed)) seed <- check_scalar_int_pos(seed, arg = "seed")
+    seed <- if (is.null(seed)) sample.int(.Machine$integer.max, 1L) else
+      check_scalar_int_pos(seed, arg = "seed")
   }
 
   numeric_data <- validate_corr_input(data, check_na = na_cfg$check_na)

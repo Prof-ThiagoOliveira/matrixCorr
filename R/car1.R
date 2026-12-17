@@ -201,7 +201,9 @@
   })
   g <- if (!length(time)) 0 else if (single) 1 else mean(vapply(weights, function(w) sum(w^2), 0.0))
   A <- Laux$L %*% Laux$Dm %*% t(Laux$L)
-  n_contrasts <- ncol(Laux$L)
+  # S_B averages squared differences over ordered method pairs; L holds each
+  # unordered pair once.
+  n_ordered <- 2 * ncol(Laux$L)
   get_ccc <- function(beta, v, rate, beta_cov = NULL) {
     if (is.null(beta_cov)) {
       precision <- lapply(blocks, function(rows) {
@@ -212,7 +214,7 @@
       })
       beta_cov <- solve(Reduce(`+`, precision))
     }
-    sb <- max(0, (drop(crossprod(beta, A %*% beta)) - sum(diag(A %*% beta_cov))) / n_contrasts)
+    sb <- max(0, (drop(crossprod(beta, A %*% beta)) - sum(diag(A %*% beta_cov))) / n_ordered)
     if (sb <= sb_zero_tol) sb <- 0
     e <- if (single) 1 else mean(vapply(seq_along(series), function(i) {
       rows <- series[[i]]

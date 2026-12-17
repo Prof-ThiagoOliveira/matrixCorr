@@ -140,7 +140,7 @@ structure need to be handled explicitly.
 
 ## Repeated ICC
 
-`icc_rm_reml()` uses the same REML and Woodbury backend as repeated CCC, but it
+`icc_rm_reml()` uses the same REML backend as repeated CCC, but it
 targets a different reliability quantity.
 
 ```{r}

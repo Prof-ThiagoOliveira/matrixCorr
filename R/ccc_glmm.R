@@ -1,5 +1,5 @@
 # Internal helpers for the Poisson GLMM implementation.
-.mc_ccc_glmm_ghq_rule <- function(n = 40L) {
+.mc_ccc_glmm_ghq_rule <- function(n = 25L) {
   n <- as.integer(n)
   i <- seq_len(n - 1L)
   J <- matrix(0, n, n)
@@ -147,7 +147,7 @@
                              max_iter = 1000L,
                              tol = 1e-8,
                              compute_vcov = FALSE) {
-  gh <- .mc_ccc_glmm_ghq_rule(if (isTRUE(include_subject_method)) 11L else 40L)
+  gh <- .mc_ccc_glmm_ghq_rule(if (isTRUE(include_subject_method)) 15L else 25L)
   mean_a <- mean(y[method == 1L])
   mean_b <- mean(y[method == 2L])
   beta0_start <- log(mean_a + 0.1)
@@ -249,67 +249,11 @@
     message = best$message %||% "",
     counts = best$counts,
     gh = gh,
+    blocks = blocks,
     include_subject_method = include_subject_method,
     hessian = hessian,
     vcov_par = vcov_par
   )
-}
-
-.mc_ccc_glmm_random_effect_hat <- function(y, subject, method, par, gh, include_subject_method) {
-  beta0 <- par[[1L]]
-  beta_method <- par[[2L]]
-  sigma <- exp(par[[3L]])
-  sigma_sm <- if (isTRUE(include_subject_method)) exp(par[[4L]]) else 0
-  n_subjects <- max(subject)
-  alpha_hat <- numeric(n_subjects)
-  gamma1_hat <- numeric(n_subjects)
-  gamma2_hat <- numeric(n_subjects)
-  log_sqrt_pi <- 0.5 * log(pi)
-  rows_by_subject <- split(seq_along(subject), subject)
-  log_weights <- log(gh$weights)
-
-  if (!isTRUE(include_subject_method)) {
-    alpha <- sqrt(2) * sigma * gh$nodes
-    log_base <- log_weights - log_sqrt_pi
-  } else {
-    vals <- expand.grid(
-      qa = seq_along(gh$nodes),
-      q1 = seq_along(gh$nodes),
-      q2 = seq_along(gh$nodes)
-    )
-    alpha <- sqrt(2) * sigma * gh$nodes[vals$qa]
-    gamma1 <- sqrt(2) * sigma_sm * gh$nodes[vals$q1]
-    gamma2 <- sqrt(2) * sigma_sm * gh$nodes[vals$q2]
-    log_base <- log_weights[vals$qa] + log_weights[vals$q1] +
-      log_weights[vals$q2] - 3 * log_sqrt_pi
-  }
-
-  for (s in seq_len(n_subjects)) {
-    idx <- rows_by_subject[[as.character(s)]]
-    if (!isTRUE(include_subject_method)) {
-      log_terms <- log_base
-      for (q in seq_along(alpha)) {
-        eta <- beta0 + ifelse(method[idx] == 2L, beta_method, 0) + alpha[[q]]
-        log_terms[[q]] <- log_terms[[q]] + sum(y[idx] * eta - exp(eta) - lgamma(y[idx] + 1))
-      }
-      mx <- max(log_terms)
-      w <- exp(log_terms - mx)
-      alpha_hat[[s]] <- sum(w * alpha) / sum(w)
-    } else {
-      log_terms <- log_base
-      for (q in seq_along(alpha)) {
-        eta <- beta0 + ifelse(method[idx] == 2L, beta_method + gamma2[[q]], gamma1[[q]]) + alpha[[q]]
-        log_terms[[q]] <- log_terms[[q]] + sum(y[idx] * eta - exp(eta) - lgamma(y[idx] + 1))
-      }
-      mx <- max(log_terms)
-      w <- exp(log_terms - mx)
-      denom <- sum(w)
-      alpha_hat[[s]] <- sum(w * alpha) / denom
-      gamma1_hat[[s]] <- sum(w * gamma1) / denom
-      gamma2_hat[[s]] <- sum(w * gamma2) / denom
-    }
-  }
-  list(alpha = alpha_hat, gamma1 = gamma1_hat, gamma2 = gamma2_hat)
 }
 
 .mc_ccc_glmm_metrics_from_fit <- function(y,
@@ -332,16 +276,19 @@
 
   phi <- 1
   if (identical(overdispersion, "pearson")) {
-    re_hat <- .mc_ccc_glmm_random_effect_hat(
-      y = y,
-      subject = subject,
-      method = method,
+    blocks <- fit$blocks
+    random_effects <- ccc_glmm_poisson_posterior_cpp(
       par = fit$par,
-      gh = fit$gh,
-      include_subject_method = fit$include_subject_method
+      y1 = blocks$y1,
+      y2 = blocks$y2,
+      n1 = blocks$n1,
+      n2 = blocks$n2,
+      log_factorial = blocks$log_factorial,
+      include_subject_method = fit$include_subject_method,
+      gh_nodes = fit$gh$nodes,
+      gh_weights = fit$gh$weights
     )
-    eta_hat <- beta0 + ifelse(method == 2L, beta_method + re_hat$gamma2[subject], re_hat$gamma1[subject]) +
-      re_hat$alpha[subject]
+    eta_hat <- beta0 + beta_method * (method == 2L) + random_effects[cbind(subject, method)]
     mu_hat <- pmax(exp(eta_hat), .Machine$double.eps)
     pearson <- sum((y - mu_hat)^2 / mu_hat)
     n_re <- max(subject) + if (isTRUE(fit$include_subject_method)) 2L * max(subject) else 0L
@@ -387,7 +334,7 @@
     nll = fit$value,
     logLik = -fit$value,
     fit_engine = "matrixCorr_ghq",
-    approximation = if (isTRUE(fit$include_subject_method)) "tensor_ghq" else "ghq",
+    approximation = if (isTRUE(fit$include_subject_method)) "adaptive_tensor_ghq" else "adaptive_ghq",
     convergence_code = fit$convergence,
     optimiser_message = fit$message,
     converged = TRUE,
@@ -441,12 +388,24 @@
 #' is fixed at zero. The fixed method difference contributes to disagreement
 #' through \code{sigma2_method}.
 #'
-#' The model is fitted by marginal maximum likelihood using Gauss-Hermite
-#' quadrature. The random-intercept model uses 40 quadrature points. The
-#' subject-by-method model uses tensor-product quadrature with fewer points per
-#' dimension because it integrates over a three-dimensional subject block. The
-#' reported CCC quantities are then computed from the fitted Poisson-log mean
-#' and variance components.
+#' The model is fitted by marginal maximum likelihood. Each subject integral is
+#' evaluated by adaptive Gauss-Hermite quadrature, with nodes centred at the
+#' posterior mode of the random effects and scaled by the curvature there. The
+#' random-intercept model uses 25 nodes. The subject-by-method model integrates
+#' over the two method-specific sums \eqn{\alpha_i + \gamma_{ij}} with 15 nodes
+#' per dimension.
+#'
+#' With \eqn{\beta} the fixed method difference on the log scale, let
+#' \eqn{\sigma_M^2 = \beta^2/2},
+#' \eqn{\sigma^2 = \sigma_\alpha^2 + \sigma_M^2 + \sigma_\gamma^2} and
+#' \eqn{\mu = \exp\{(\eta_1 + \eta_2)/2 + \sigma^2/2\}}. The total coefficient is
+#' \deqn{
+#' \rho_{\mathrm{CCC}} =
+#'   \frac{\mu\{\exp(\sigma_\alpha^2) - 1\}}
+#'        {\mu\{\exp(\sigma^2) - 1\} + \phi},
+#' }
+#' and \code{rho_ccc_inter} replaces \eqn{\phi} by \eqn{\phi/m}. The method
+#' difference therefore enters as a variance component on the log scale.
 #'
 #' The main matrix value, \code{rho_ccc}, is the total agreement coefficient.
 #' Use it as the primary overall count-agreement summary when each individual
@@ -944,7 +903,7 @@ ccc_glmm <- function(data,
   attr(out, "nll") <- nll_mat
   attr(out, "logLik") <- loglik_mat
   attr(out, "fit_engine") <- "matrixCorr_ghq"
-  attr(out, "approximation") <- if (isTRUE(include_subject_method)) "tensor_ghq" else "ghq"
+  attr(out, "approximation") <- if (isTRUE(include_subject_method)) "adaptive_tensor_ghq" else "adaptive_ghq"
   attr(out, "convergence_code") <- convergence_code_mat
   attr(out, "optimiser_message") <- optimiser_message_mat
   if (isTRUE(ci)) {

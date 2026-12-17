@@ -70,7 +70,9 @@ p-values are inferred and returned.}
 \item{n_perm}{Positive integer; number of permutations used when
 \code{p_value = TRUE}. Default \code{999}.}
 
-\item{seed}{Optional positive integer seed for permutation inference.}
+\item{seed}{Optional positive integer seed for permutation inference. With
+\code{NULL}, the seed is drawn from R's random number generator, so
+\code{set.seed()} makes the p-values reproducible.}
 
 \item{c_const}{Positive numeric tuning constant for the biloop
 transformation. Default \code{4}.}

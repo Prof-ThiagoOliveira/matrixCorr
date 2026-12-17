@@ -100,12 +100,24 @@
 #' proportions, and define
 #' \deqn{ S = \sum_j p_j(1-p_j), \qquad
 #'        C = \sum_j p_j(1-p_j)(1-2p_j). }
-#' Then the variance estimator is
-#' \deqn{ \widehat{\mathrm{Var}}(\hat\kappa)
+#' Under the hypothesis of no agreement beyond chance, the variance is
+#' \deqn{ \widehat{\mathrm{Var}}_0(\hat\kappa)
 #'       \;=\;
 #'       \frac{2\,(S^2 - C)}{S^2\,m\,n\,(n-1)}. }
-#' The standard error and CI are then obtained from the same Wald form
-#' above and truncated to \eqn{[-1, 1]}. When asymptotic inference is
+#' This variance is valid only when \eqn{\kappa = 0}, so it is used for the test
+#' statistic \eqn{\hat\kappa / \widehat{\mathrm{se}}_0} and its p-value. The
+#' reported standard error and CI use the linearised variance
+#' \deqn{ \widehat{\mathrm{Var}}(\hat\kappa)
+#'       \;=\;
+#'       \frac{1}{m(m-1)}\sum_{i=1}^m(\kappa_i^\ast - \hat\kappa)^2,
+#'       \qquad
+#'       \kappa_i^\ast = \frac{P_i - P_e}{1 - P_e} -
+#'       2(1-\hat\kappa)\frac{P_{e,i} - P_e}{1 - P_e}, }
+#' where \eqn{P_i} is the agreement of item \eqn{i},
+#' \eqn{P_{e,i} = \sum_j p_j n_{ij}/n}, and \eqn{n_{ij}} counts the raters who
+#' assigned item \eqn{i} to category \eqn{j}. The statistic is therefore not the
+#' ratio of the estimate to the reported standard error. Limits are truncated
+#' to \eqn{[-1, 1]}. When asymptotic inference is
 #' unavailable and inferential output is requested with the default setting,
 #' \code{multirater_kappa()} automatically falls back to the jackknife path.
 #'

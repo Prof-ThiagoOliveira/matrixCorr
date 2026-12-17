@@ -146,7 +146,7 @@ target method.}
 
 \item{ar1_rho}{AR(1) parameter.}
 
-\item{max_iter, tol}{EM control parameters.}
+\item{max_iter, tol}{Iteration limit and convergence tolerance of the fit.}
 
 \item{c_const}{Positive numeric Tukey biweight tuning constant.}
 

@@ -258,6 +258,25 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// ccc_glmm_poisson_posterior_cpp
+arma::mat ccc_glmm_poisson_posterior_cpp(Rcpp::NumericVector par, Rcpp::NumericVector y1, Rcpp::NumericVector y2, Rcpp::NumericVector n1, Rcpp::NumericVector n2, Rcpp::NumericVector log_factorial, bool include_subject_method, Rcpp::NumericVector gh_nodes, Rcpp::NumericVector gh_weights);
+RcppExport SEXP _matrixCorr_ccc_glmm_poisson_posterior_cpp(SEXP parSEXP, SEXP y1SEXP, SEXP y2SEXP, SEXP n1SEXP, SEXP n2SEXP, SEXP log_factorialSEXP, SEXP include_subject_methodSEXP, SEXP gh_nodesSEXP, SEXP gh_weightsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type par(parSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type y1(y1SEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type y2(y2SEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type n1(n1SEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type n2(n2SEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type log_factorial(log_factorialSEXP);
+    Rcpp::traits::input_parameter< bool >::type include_subject_method(include_subject_methodSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type gh_nodes(gh_nodesSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type gh_weights(gh_weightsSEXP);
+    rcpp_result_gen = Rcpp::wrap(ccc_glmm_poisson_posterior_cpp(par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cccUst_rcpp
 List cccUst_rcpp(NumericVector y_vec, IntegerVector met_vec, IntegerVector time_vec, IntegerVector subj_vec, int nmet0, int nmet1, int ntime, int ns, NumericMatrix Dmat, double delta, double cl);
 RcppExport SEXP _matrixCorr_cccUst_rcpp(SEXP y_vecSEXP, SEXP met_vecSEXP, SEXP time_vecSEXP, SEXP subj_vecSEXP, SEXP nmet0SEXP, SEXP nmet1SEXP, SEXP ntimeSEXP, SEXP nsSEXP, SEXP DmatSEXP, SEXP deltaSEXP, SEXP clSEXP) {
@@ -1566,6 +1585,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_mc_car1_profile_cpp", (DL_FUNC) &_matrixCorr_mc_car1_profile_cpp, 3},
     {"_matrixCorr_ccc_glmm_poisson_prepare_blocks_cpp", (DL_FUNC) &_matrixCorr_ccc_glmm_poisson_prepare_blocks_cpp, 4},
     {"_matrixCorr_ccc_glmm_poisson_ghq_nll_blocks_cpp", (DL_FUNC) &_matrixCorr_ccc_glmm_poisson_ghq_nll_blocks_cpp, 9},
+    {"_matrixCorr_ccc_glmm_poisson_posterior_cpp", (DL_FUNC) &_matrixCorr_ccc_glmm_poisson_posterior_cpp, 9},
     {"_matrixCorr_cccUst_rcpp", (DL_FUNC) &_matrixCorr_cccUst_rcpp, 11},
     {"_matrixCorr_set_omp_threads", (DL_FUNC) &_matrixCorr_set_omp_threads, 1},
     {"_matrixCorr_get_omp_threads", (DL_FUNC) &_matrixCorr_get_omp_threads, 0},

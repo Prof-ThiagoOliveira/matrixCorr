@@ -76,7 +76,9 @@
 #'   common wide matrix.
 #'
 #' When `ci = TRUE`, confidence intervals are obtained from the classical
-#' F-based ANOVA formulas corresponding to the selected coefficient. For
+#' F-based ANOVA formulas corresponding to the selected coefficient. These
+#' formulas assume normal subject effects and errors, and skewed subject effects
+#' make the intervals too narrow at any sample size. For
 #' `scope = "pairwise"`, non-estimable off-diagonal pairs return `NA`. For
 #' `scope = "overall"`, the coefficient table includes interval columns for all
 #' six standard rows.
@@ -523,6 +525,39 @@ print.summary.icc <- function(x, digits = NULL, n = NULL,
 }
 
 #' @rdname icc
+#' @method plot icc
+#' @param title Plot title. With `NULL`, the stored method label is used.
+#' @return `plot()` returns a ggplot object. Pairwise fits give a heatmap, and
+#'   overall fits give one point per coefficient with its interval when stored.
+#' @export
+plot.icc <- function(x, title = NULL, ...) {
+  if (inherits(x, "icc_overall")) {
+    table <- x$coefficients
+    table$coefficient <- factor(table$coefficient, levels = rev(table$coefficient))
+    p <- ggplot2::ggplot(table, ggplot2::aes(x = .data$estimate, y = .data$coefficient)) +
+      ggplot2::geom_point(na.rm = TRUE) +
+      ggplot2::theme_minimal(base_size = 12) +
+      ggplot2::theme(...) +
+      ggplot2::labs(
+        title = .mc_coalesce(title, "Overall intraclass correlation coefficients"),
+        x = "ICC", y = NULL
+      )
+    if (all(c("lwr", "upr") %in% names(table))) {
+      p <- p + ggplot2::geom_segment(
+        ggplot2::aes(x = .data$lwr, xend = .data$upr, yend = .data$coefficient), na.rm = TRUE
+      )
+    }
+    return(p)
+  }
+  title <- .mc_coalesce(title, .mc_coalesce(attr(x, "method", exact = TRUE), "Intraclass correlation"))
+  class(x) <- "ccc"
+  p <- plot.ccc(x, title = title, ...)
+  fill <- p$scales$get_scales("fill")
+  fill$name <- "ICC"
+  p
+}
+
+#' @rdname icc
 #' @method print icc_overall
 #' @param x An intraclass-correlation object returned by `icc()`, or a summary
 #'   object returned by `summary()` for that fit.
@@ -722,12 +757,12 @@ print.summary.icc_overall <- function(x,
 #'
 #' @description
 #' Computes pairwise repeated-measures intraclass correlation coefficients from
-#' long-format data using the same REML and Woodbury-identity backend used by
+#' long-format data using the same REML backend used by
 #' the repeated-measures agreement models.
 #'
 #' @details
 #' The repeated-measures model is fit separately for each method pair using the
-#' same REML and Woodbury-identity backend used by the repeated-measures
+#' same REML backend used by the repeated-measures
 #' concordance estimator.
 #'
 #' \strong{Kernel \eqn{D_m} and the fixed-bias term \eqn{S_B}.}
@@ -843,24 +878,15 @@ print.summary.icc_overall <- function(x,
 #'        \frac{\partial\,\mathrm{ICC}}{\partial S_B}
 #'       \;=\; -\,\frac{I_A\,N}{D^2}. }
 #'
-#' The covariance matrix \eqn{\widehat{\mathrm{Var}}(\hat\theta)} is assembled
-#' from the same REML fit:
-#' \itemize{
-#'   \item the
-#'   \eqn{(\sigma_S^2,\sigma_{S\times M,\mathrm{eff}}^2,
-#'   \sigma_{S\times T,\mathrm{eff}}^2)} block comes from the empirical
-#'   subject-level covariance of the per-subject REML component updates;
-#'   \item \eqn{\widehat{\mathrm{Var}}(\hat\sigma_E^2)} is approximated as the
-#'   variance of the weighted mean of subject-level residual quadratic forms;
-#'   \item \eqn{\widehat{\mathrm{Var}}(S_B)} uses the fixed-effect quadratic-form
-#'   delta method already computed in the backend.
-#' }
-#' Cross-covariances across these blocks are ignored as a large-sample
-#' simplification, so
-#' \deqn{ \widehat{\mathrm{se}}\{\widehat{\mathrm{ICC}}\}
-#'       \;=\; \sqrt{\,\nabla \mathrm{ICC}(\hat\theta)^\top\,
-#'                     \widehat{\mathrm{Var}}(\hat\theta)\,
-#'                     \nabla \mathrm{ICC}(\hat\theta)\,}. }
+#' The covariance matrix of the variance components is the inverse expected REML
+#' information \eqn{\mathcal{I}^{-1}} at the fitted values, and
+#' \eqn{\widehat{\mathrm{Var}}(S_B)} is the variance of a quadratic form in the
+#' fixed effects. The two sources are asymptotically independent, so
+#' \deqn{ \widehat{\mathrm{se}}\{\widehat{\mathrm{ICC}}\}^2
+#'       \;=\; g^\top \mathcal{I}^{-1} g +
+#'       \Big(\frac{\partial\,\mathrm{ICC}}{\partial S_B}\Big)^2
+#'       \widehat{\mathrm{Var}}(S_B), }
+#' where \eqn{g} is the gradient for the variance components.
 #'
 #' If `ci_mode = "raw"`, a Wald interval is formed on the ICC scale,
 #' \deqn{ \widehat{\mathrm{ICC}} \;\pm\; z_{1-\alpha/2}\,
@@ -877,6 +903,11 @@ print.summary.icc_overall <- function(x,
 #' If `ci_mode = "auto"`, the backend selects between the raw-scale and
 #' logit-scale interval per estimate, typically preferring the logit form near
 #' the boundaries.
+#'
+#' The standard error relies on normal random effects and errors. Skewed or
+#' heavy tailed subject effects make the interval too narrow, and a larger
+#' sample does not remove the problem. A bootstrap that resamples subjects is
+#' a suitable check in that setting.
 #'
 #' \strong{Choosing \eqn{\rho} for AR(1).}
 #' When \code{ar="ar1"} and \code{ar_rho = NA}, \eqn{\rho} is estimated by
@@ -1016,26 +1047,15 @@ print.summary.icc_overall <- function(x,
 #' @param vc_select Character scalar; one of \code{c("auto","none")}.
 #'   Controls how the subject by method \eqn{\sigma^2_{A\times M}} ("subj_method") and
 #'   subject by time \eqn{\sigma^2_{A\times T}} ("subj_time") variance components are
-#'   included. If \code{"auto"} (default), the function performs boundary-aware
-#'   REML likelihood-ratio tests (LRTs; null on the boundary at zero with a
-#'   half-\eqn{\chi^2_1} reference) to decide whether to retain each component,
-#'   in the order given by \code{vc_test_order}. If \code{"none"}, no testing
-#'   is done and inclusion is taken from \code{include_subj_method}/\code{include_subj_time}
-#'   (or, if \code{NULL}, from the mere presence of the corresponding factor in
-#'   the design). In pairwise fits, the decision is made independently for each
-#'   method pair.
+#'   included. With \code{"auto"} (default), every component whose factor is
+#'   present in the pair is fitted, and a component without support in the data
+#'   is estimated at zero. No hypothesis test decides inclusion. With
+#'   \code{"none"}, inclusion is taken from
+#'   \code{include_subj_method}/\code{include_subj_time} (or, if \code{NULL},
+#'   from the presence of the corresponding factor in the design).
 #'
-#' @param vc_alpha Numeric scalar in \eqn{(0,1)}; default \code{0.05}.
-#'   Per-component significance level for the boundary-aware REML LRTs used when
-#'   \code{vc_select = "auto"}. The tests are one-sided for variance components
-#'   on the boundary and are not multiplicity-adjusted.
-#'
-#' @param vc_test_order Character vector (length 2) with a permutation of
-#'   \code{c("subj_time","subj_method")}; default \code{c("subj_time","subj_method")}. Specifies the order
-#'   in which the two variance components are tested when \code{vc_select = "auto"}.
-#'   The component tested first may be dropped before testing the second. If a
-#'   factor is absent in the design (e.g., no time factor so "subj_time" is undefined),
-#'   the corresponding test is skipped.
+#' @param vc_alpha,vc_test_order Accepted and validated, but without effect on
+#'   the fitted model. Supplying either gives a warning.
 #'
 #' @param include_subj_method,include_subj_time Logical scalars or \code{NULL}.
 #'   When \code{vc_select = "none"}, these control whether the
@@ -1043,8 +1063,8 @@ print.summary.icc_overall <- function(x,
 #'   random effects are included (\code{TRUE}) or excluded (\code{FALSE}) in the model.
 #'   If \code{NULL} (default), inclusion defaults to the presence of the
 #'   corresponding factor in the data (i.e., at least two method/time levels).
-#'   When \code{vc_select = "auto"}, these arguments are ignored (automatic
-#'   selection is used instead).
+#'   When \code{vc_select = "auto"}, these arguments cannot exclude a
+#'   component, and \code{FALSE} gives a warning.
 #'
 #' @param sb_zero_tol Non-negative numeric scalar; default \code{1e-10}.
 #'   Numerical threshold for the fixed-effect dispersion term \eqn{S_B}.
@@ -1120,6 +1140,10 @@ icc_rm_reml <- function(data, response, subject,
   slope <- match.arg(slope)
   Dmat_type <- match.arg(Dmat_type)
   vc_select <- match.arg(vc_select)
+  .mc_warn_unused_vc_args(
+    vc_select, include_subj_method, include_subj_time,
+    unused = c("vc_alpha", "vc_test_order")[!c(missing(vc_alpha), missing(vc_test_order))]
+  )
   vc_test_order <- match.arg(vc_test_order, several.ok = TRUE)
   ci_mode <- match.arg(ci_mode)
   ci_mode_int <- switch(ci_mode, raw = 0L, logit = 1L, auto = 2L)

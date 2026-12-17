@@ -204,7 +204,7 @@ skipcor_manual_R <- function(x, y,
     dis <- abs(drop(B %*% B[i, ])) / sqrt(bot[i])
     med <- stats::median(dis)
     spread <- if (outlier_rule == "mad") {
-      stats::mad(dis, center = med, constant = 1)
+      stats::mad(dis, center = med)
     } else {
       idealf_iqr_R(dis)
     }
@@ -256,7 +256,7 @@ skipcor_manual_mask_R <- function(x, y,
     dis <- abs(drop(B %*% B[i, ])) / sqrt(bot[i])
     med <- stats::median(dis)
     spread <- if (outlier_rule == "mad") {
-      stats::mad(dis, center = med, constant = 1)
+      stats::mad(dis, center = med)
     } else {
       idealf_iqr_R(dis)
     }

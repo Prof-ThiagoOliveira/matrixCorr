@@ -99,12 +99,24 @@ between-subject heterogeneity. When \code{include_subject_method = TRUE},
 is fixed at zero. The fixed method difference contributes to disagreement
 through \code{sigma2_method}.
 
-The model is fitted by marginal maximum likelihood using Gauss-Hermite
-quadrature. The random-intercept model uses 40 quadrature points. The
-subject-by-method model uses tensor-product quadrature with fewer points per
-dimension because it integrates over a three-dimensional subject block. The
-reported CCC quantities are then computed from the fitted Poisson-log mean
-and variance components.
+The model is fitted by marginal maximum likelihood. Each subject integral is
+evaluated by adaptive Gauss-Hermite quadrature, with nodes centred at the
+posterior mode of the random effects and scaled by the curvature there. The
+random-intercept model uses 25 nodes. The subject-by-method model integrates
+over the two method-specific sums \eqn{\alpha_i + \gamma_{ij}} with 15 nodes
+per dimension.
+
+With \eqn{\beta} the fixed method difference on the log scale, let
+\eqn{\sigma_M^2 = \beta^2/2},
+\eqn{\sigma^2 = \sigma_\alpha^2 + \sigma_M^2 + \sigma_\gamma^2} and
+\eqn{\mu = \exp\{(\eta_1 + \eta_2)/2 + \sigma^2/2\}}. The total coefficient is
+\deqn{
+\rho_{\mathrm{CCC}} =
+  \frac{\mu\{\exp(\sigma_\alpha^2) - 1\}}
+       {\mu\{\exp(\sigma^2) - 1\} + \phi},
+}
+and \code{rho_ccc_inter} replaces \eqn{\phi} by \eqn{\phi/m}. The method
+difference therefore enters as a variance component on the log scale.
 
 The main matrix value, \code{rho_ccc}, is the total agreement coefficient.
 Use it as the primary overall count-agreement summary when each individual

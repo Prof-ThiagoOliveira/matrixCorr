@@ -101,7 +101,9 @@ retained for Bland-Altman plots.
 When \code{ci = TRUE}, \code{\link[=confint]{confint()}} returns pointwise confidence intervals
 for CCC and both LoA endpoints. \code{\link[=ci]{ci()}} also returns their joint covariance.
 The large-sample delta calculation holds the visit weights fixed. CCC bounds
-are restricted to \eqn{[0,1]}. See \code{\link[=agreement_rm_avg]{agreement_rm_avg()}} for fit diagnostics.
+are restricted to \eqn{[0,1]}. The standard errors assume normal random
+effects and errors. Skewed or heavy tailed subject effects make the intervals
+too narrow at any sample size. See \code{\link[=agreement_rm_avg]{agreement_rm_avg()}} for fit diagnostics.
 }
 \description{
 Compute Lin's Concordance Correlation Coefficient (CCC), bias, and limits

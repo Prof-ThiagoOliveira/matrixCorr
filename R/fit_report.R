@@ -165,6 +165,7 @@
     within_subject_association = "Within-subject association",
     concordance = "Concordance",
     replicated_agreement = "Replicated agreement",
+    repeated_individual_agreement = "Repeated-measures individual agreement",
     agreement = "Agreement",
     repeated_agreement = "Repeated agreement",
     pairwise_reliability = "Pairwise reliability",
@@ -834,6 +835,9 @@ print.summary.matrixCorr_fitset <- function(x, ..., digits = NULL) {
   if (any(!is.na(df$item1))) {
     out[["Variable 1"]] <- ifelse(is.na(df$item1), "", as.character(df$item1))
     out[["Variable 2"]] <- ifelse(is.na(df$item2), "", as.character(df$item2))
+  }
+  if ("scenario" %in% names(df) && any(!is.na(df$scenario))) {
+    out$Condition <- ifelse(is.na(df$scenario), "", as.character(df$scenario))
   }
   per_estimator <- tapply(df$statistic, df$name, function(values) length(unique(values)) > 1L)
   show_statistic <- any(df$domain == "agreement") || any(per_estimator)

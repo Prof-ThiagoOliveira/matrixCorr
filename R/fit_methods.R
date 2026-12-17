@@ -462,6 +462,11 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     data <- registry$objects[[if (registry$single) "data" else spec$dataset]]
     supplied <- .mc_design_for_dataset(spec, design, data, entry)
     resolved_args <- .mc_merge_defaults(spec$args, defaults, entry)
+    discrete <- NULL
+    if (entry$role == "mixed") {
+      discrete <- .mc_validate_discrete(resolved_args$args$y, data)
+      resolved_args$args$y <- NULL
+    }
     point_matrix <- .mc_default_point_matrix(entry$id, resolved_args$args)
     schemes <- .mc_grouping_schemes(spec$group_by)
     if (is.null(schemes)) {
@@ -493,7 +498,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
         data = data,
         args = resolved_args$args,
         cache = cache,
-        dataset_key = data_name
+        dataset_key = data_name,
+        discrete = discrete
       )
       groups <- .mc_cached_groups(cache, data, data_name, cols)
       interface <- .mc_ba_interface(
@@ -519,7 +525,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
         ba_interface = interface,
         whole = isTRUE(measurements$whole),
         layout = layout,
-        point_matrix = point_matrix
+        point_matrix = point_matrix,
+        discrete = measurements$discrete
       )
       tasks <- c(tasks, lapply(groups, .mc_task_group, template = template))
     }
@@ -668,7 +675,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 .mc_resolve_measurements <- function(spec, entry, method_design, workflow_design,
                                      workflow_vars, group_cols, data, args,
                                      cache = NULL, dataset_key = NA_character_,
-                                     specification_groups = group_cols) {
+                                     specification_groups = group_cols,
+                                     discrete = NULL) {
   role <- entry$role
   if (role %in% c("repeated_wide", "repeated_long")) {
     chosen <- .mc_choose_response(
@@ -740,7 +748,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       specification_groups,
       unlist(.mc_merge_design(method_design, workflow_design), use.names = FALSE)
     ))
-    chosen <- if (role == "categorical" && is.data.frame(data)) {
+    chosen <- if (role %in% c("categorical", "mixed") && is.data.frame(data)) {
       categorical <- vapply(data, function(x) {
         is.factor(x) || is.character(x) || is.logical(x) || .mc_is_measurement_column(x)
       }, logical(1))
@@ -753,7 +761,11 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
         protected
       )
     }
-    if (length(chosen) < 2L) {
+    # Naming the discrete columns leaves the numeric ones as their partners.
+    if (length(discrete)) {
+      chosen <- Filter(function(col) .mc_is_measurement_column(.mc_column(data, col)), chosen)
+    }
+    if (length(union(chosen, discrete)) < 2L) {
       abort_bad_arg(
         "vars",
         message = paste0(
@@ -764,10 +776,38 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     }
   }
   .mc_check_columns_exist(data, chosen, "vars")
+  if (role == "mixed") {
+    numeric <- vapply(chosen, function(col) .mc_is_measurement_column(.mc_column(data, col)), logical(1))
+    discrete <- discrete %||% chosen[!numeric]
+    continuous <- setdiff(chosen, discrete)
+    if (!length(discrete) || !length(continuous) || !all(numeric[match(continuous, chosen)])) {
+      abort_bad_arg(
+        "vars",
+        message = paste0(
+          "specification {.val ", spec$estimator,
+          "} needs at least one numeric and one discrete column."
+        ),
+        .hint = "Name discrete columns that are stored as numbers in {.arg y}."
+      )
+    }
+    chosen <- c(continuous, discrete)
+  }
   .mc_reject_measurement_overlap(
     chosen, group_cols, .mc_design_without_response(method_design, workflow_design), spec$estimator
   )
-  list(vars = chosen, response = NULL, explicit = explicit, whole = FALSE)
+  list(vars = chosen, response = NULL, explicit = explicit, whole = FALSE, discrete = discrete)
+}
+
+#' @noRd
+.mc_validate_discrete <- function(y, data) {
+  if (is.null(y)) {
+    return(NULL)
+  }
+  if (!is.character(y) || !length(y) || anyNA(y) || any(!nzchar(y)) || anyDuplicated(y)) {
+    abort_bad_arg("y", message = "must name each discrete measurement column once.")
+  }
+  .mc_check_columns_exist(data, y, "y")
+  y
 }
 
 #' @noRd
@@ -929,7 +969,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 .mc_new_task <- function(specification, entry, dataset, dataset_key, scheme,
                          vars, response, supplied, method_design, args, explicit,
                          from_defaults, defaults_ignored, ba_interface, whole = FALSE,
-                         layout = NULL, point_matrix = FALSE) {
+                         layout = NULL, point_matrix = FALSE, discrete = NULL) {
   if (is.null(method_design)) {
     method_design <- list()
   }
@@ -1007,6 +1047,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     group_label = NULL,
     rows = NULL,
     vars = vars,
+    discrete = discrete,
     response = response,
     subject = structural$subject,
     method_col = structural$method,
@@ -1246,6 +1287,15 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       return(list(run = function() .mc_fit_point_matrix(frame, task$estimator, cache), label = label))
     }
     args <- c(list(data = frame), task$args)
+  } else if (role == "mixed") {
+    frame <- .mc_shared_frame(cache, group_id, sliced, vars)
+    continuous <- setdiff(vars, task$discrete)
+    args <- c(
+      list(data = .mc_select_cols(frame, continuous), y = .mc_select_cols(frame, task$discrete)),
+      task$args
+    )
+    label <- paste0(task$fun, "(data[, c(", paste(continuous, collapse = ", "),
+                    ")], data[, c(", paste(task$discrete, collapse = ", "), ")])")
   } else if (role == "paired") {
     if (identical(task$ba_interface, "vectors")) {
       frame <- .mc_shared_frame(cache, group_id, sliced, vars)
@@ -1865,6 +1915,11 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     if (nrow(pairs) == nrow(fit) && all(is.finite(pairs$i) & pairs$i == pairs$j)) {
       native <- data.frame(item1 = character(), item2 = character(), estimate = numeric())
     }
+  }
+  if (inherits(fit, "cia_rm")) {
+    # The condition labels the rows in summaries and plots. Rows over all
+    # methods keep missing pair labels.
+    names(native)[names(native) == "time"] <- "scenario"
   }
   out <- .mc_harmonise_tidy(native, task)
   if (inherits(fit, c("ccc_glmm", "ccc_rm_reml")) && is.matrix(fit)) {

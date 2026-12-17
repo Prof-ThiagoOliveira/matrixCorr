@@ -54,7 +54,9 @@
 #' When \code{ci = TRUE}, [confint()] returns pointwise confidence intervals
 #' for CCC and both LoA endpoints. [ci()] also returns their joint covariance.
 #' The large-sample delta calculation holds the visit weights fixed. CCC bounds
-#' are restricted to \eqn{[0,1]}. See [agreement_rm_avg()] for fit diagnostics.
+#' are restricted to \eqn{[0,1]}. The standard errors assume normal random
+#' effects and errors. Skewed or heavy tailed subject effects make the intervals
+#' too narrow at any sample size. See [agreement_rm_avg()] for fit diagnostics.
 #'
 #' @seealso [agreement_rm_avg()], [ccc_rm_reml()], [ba_rm()]
 #' @examples

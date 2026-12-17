@@ -32,6 +32,9 @@
 #' \code{estimate()} returns the primary estimate in its natural shape: a
 #' dense matrix-like result returns a plain numeric matrix, an edge-list
 #' result returns a data frame, and a scalar result returns a numeric value.
+#' For \code{cia_rm()} it is an array with one method-by-method matrix per
+#' condition, and \code{tidy()} adds a \code{time} column that identifies the
+#' condition.
 #' A matrixCorr sparse result returns the original S4 \code{Matrix} object
 #' unchanged, including its class and stored entries. An ordinary \code{Matrix}
 #' object without matrixCorr sparse metadata keeps the previous default method.
@@ -316,7 +319,7 @@ ci.weighted_kappa <- function(x, ...) .mc_ci_payload(x)
       ))
     }
   }
-  sm <- tryCatch(summary(x), error = function(e) NULL)
+  sm <- .mc_unrounded_summary(x)
   if (is.data.frame(sm) && all(c("lwr", "upr") %in% names(sm))) {
     return(list(
       lwr = sm$lwr,
@@ -376,6 +379,9 @@ estimate.default <- function(x, ...) {
     if (is.matrix(est) || is.data.frame(est)) {
       return(.mc_plain_numeric_matrix(est))
     }
+    if (length(dim(est)) == 3L) {
+      return(array(as.numeric(est), dim(est), dimnames(est)))
+    }
     return(as.numeric(est)[1L])
   }
   estimate_value <- if (is.list(x) && .mc_is_matrixcorr_like(x)) x[["estimate", exact = TRUE]] else NULL
@@ -396,7 +402,7 @@ estimate.default <- function(x, ...) {
   if (is.numeric(x) && length(x) >= 1L && .mc_is_matrixcorr_like(x)) {
     return(unname(as.numeric(x)))
   }
-  sm <- tryCatch(summary(x), error = function(e) NULL)
+  sm <- .mc_unrounded_summary(x)
   if (is.data.frame(sm) && .mc_is_matrixcorr_like(sm) && "estimate" %in% names(sm)) {
     return(sm$estimate)
   }
@@ -465,7 +471,7 @@ tidy.partial_corr <- function(x,
 
 #' @rdname estimate
 #' @export
-tidy.ba <- function(x, ...) .mc_tidy_summary_with_conf_level(summary(x, ...))
+tidy.ba <- function(x, ...) .mc_tidy_summary_with_conf_level(.mc_unrounded_summary(x, ...))
 
 #' @rdname estimate
 #' @export
@@ -499,7 +505,7 @@ tidy.default <- function(x,
   if (is.list(x) && .mc_is_matrixcorr_like(x) && !is.null(x[["estimate", exact = TRUE]])) {
     return(.mc_tidy_named_estimate_list(x))
   }
-  sm <- tryCatch(summary(x), error = function(e) NULL)
+  sm <- .mc_unrounded_summary(x)
   if (is.data.frame(sm) && .mc_is_matrixcorr_like(sm)) {
     out <- .mc_tidy_summary_df(sm)
     if ("estimate" %in% names(out)) {
@@ -623,6 +629,15 @@ confint.rmcorr_matrix <- function(object, parm, level = NULL, ...) .mc_confint_f
 #' @rdname estimate
 #' @export
 confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_from_object(object, level = level, ...)
+
+# Summary methods round for display. Accessors return stored precision.
+.mc_unrounded_summary <- function(x, ...) {
+  exact <- utils::modifyList(list(digits = Inf, ci_digits = Inf, p_digits = Inf), list(...))
+  tryCatch(
+    do.call(summary, c(list(x), exact)),
+    error = function(e) tryCatch(summary(x, ...), error = function(e) NULL)
+  )
+}
 
 .mc_is_matrixcorr_like <- function(x) {
   cls <- class(x)
@@ -1350,6 +1365,9 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   if (is.matrix(est)) {
     return(.mc_tidy_estimate_matrix(est, x, diag, triangle))
   }
+  if (inherits(x, "cia_rm")) {
+    return(.mc_tidy_cia_rm(x))
+  }
   out <- data.frame(
     estimate = as.numeric(est)[1L],
     stringsAsFactors = FALSE,
@@ -1359,6 +1377,26 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   if (!is.null(x$upr.ci)) out$upr <- as.numeric(x$upr.ci)[1L]
   attr(out, "conf.level") <- x[["conf.level", exact = TRUE]] %||% attr(x, "conf.level", exact = TRUE)
   .mc_clean_extractor_metadata(.mc_drop_all_na_columns(out))
+}
+
+# One row per method pair and condition, then the rows over all methods, which
+# have no pair labels. `time` is "common" for the pooled coefficient.
+.mc_tidy_cia_rm <- function(x) {
+  pairs <- .mc_cia_rm_flatten(x)
+  names(pairs)[match(c("method_1", "method_2"), names(pairs))] <- c("item1", "item2")
+  overall <- rbind(.mc_cia_rm_overall_df(x), .mc_cia_rm_overall_common_df(x))
+  if (!is.null(overall)) {
+    overall[setdiff(names(pairs), names(overall))] <- NA
+    pairs <- rbind(pairs, overall[names(pairs)])
+  }
+  renamed <- c(cia = "estimate", lwr.ci = "lwr", upr.ci = "upr")
+  hit <- match(names(renamed), names(pairs))
+  names(pairs)[hit[!is.na(hit)]] <- renamed[!is.na(hit)]
+  lead <- intersect(c("item1", "item2", "time", "estimate", "lwr", "upr"), names(pairs))
+  pairs <- pairs[c(lead, setdiff(names(pairs), lead))]
+  rownames(pairs) <- NULL
+  attr(pairs, "conf.level") <- attr(x, "conf.level", exact = TRUE)
+  pairs
 }
 
 .mc_tidy_estimate_matrix <- function(est, x, diag, triangle) {

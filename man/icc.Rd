@@ -5,6 +5,7 @@
 \alias{print.icc}
 \alias{summary.icc}
 \alias{print.summary.icc}
+\alias{plot.icc}
 \alias{print.icc_overall}
 \alias{summary.icc_overall}
 \alias{print.summary.icc_overall}
@@ -58,6 +59,8 @@ icc(
   show_ci = NULL,
   ...
 )
+
+\method{plot}{icc}(x, title = NULL, ...)
 
 \method{print}{icc_overall}(
   x,
@@ -162,6 +165,8 @@ this from console width.}
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
 \item{object}{An intraclass-correlation object returned by \code{icc()}.}
+
+\item{title}{Plot title. With \code{NULL}, the stored method label is used.}
 }
 \value{
 For \code{scope = "pairwise"}, if \code{ci = FALSE}, a symmetric matrix of class
@@ -175,6 +180,9 @@ interval columns are attached when \code{ci = TRUE}.
 
 All outputs carry attributes describing the selected model, type, unit, and
 method.
+
+\code{plot()} returns a ggplot object. Pairwise fits give a heatmap, and
+overall fits give one point per coefficient with its interval when stored.
 }
 \description{
 Computes intraclass correlation coefficients for the numeric columns of a
@@ -262,7 +270,9 @@ common wide matrix.
 }
 
 When \code{ci = TRUE}, confidence intervals are obtained from the classical
-F-based ANOVA formulas corresponding to the selected coefficient. For
+F-based ANOVA formulas corresponding to the selected coefficient. These
+formulas assume normal subject effects and errors, and skewed subject effects
+make the intervals too narrow at any sample size. For
 \code{scope = "pairwise"}, non-estimable off-diagonal pairs return \code{NA}. For
 \code{scope = "overall"}, the coefficient table includes interval columns for all
 six standard rows.

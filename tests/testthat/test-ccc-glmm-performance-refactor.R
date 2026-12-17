@@ -39,52 +39,40 @@ reference_subject_blocks <- function(y, subject, method) {
   )
 }
 
-reference_poisson_ghq_nll <- function(theta, y, subject, method, include_subject_method, nodes, weights) {
-  beta0 <- theta[[1L]]
-  beta_method <- theta[[2L]]
-  sigma_subject <- exp(theta[[3L]])
-  sigma_sm <- if (isTRUE(include_subject_method)) exp(theta[[4L]]) else 0
-  log_w <- log(weights)
-  log_sqrt_pi <- 0.5 * log(pi)
+# Trapezoidal integration on a grid that spans the whole random-effect density.
+reference_poisson_grid_nll <- function(theta, blocks, include_subject_method) {
+  variance <- exp(2 * theta[[3L]])
+  variance_sm <- if (include_subject_method) exp(2 * theta[[4L]]) else 0
+  nodes <- seq(-9, 9, length.out = if (include_subject_method) 601L else 4001L)
+  step <- diff(nodes[1:2])
+  poisson <- function(sum_y, n, eta) sum_y * eta - n * exp(eta)
   total <- 0
-  for (id in sort(unique(subject))) {
-    keep <- subject == id
-    y_id <- y[keep]
-    m_id <- method[keep]
-    if (!include_subject_method) {
-      log_terms <- vapply(seq_along(nodes), function(q) {
-        alpha <- sqrt(2) * sigma_subject * nodes[[q]]
-        eta <- ifelse(m_id == 1L, beta0 + alpha, beta0 + beta_method + alpha)
-        log_w[[q]] - log_sqrt_pi + sum(stats::dpois(y_id, exp(eta), log = TRUE))
-      }, numeric(1))
+  for (i in seq_along(blocks$y1)) {
+    if (include_subject_method) {
+      # The two method-level effects are the correlated pair u and v.
+      rho <- variance / (variance + variance_sm)
+      u <- nodes * sqrt(variance + variance_sm)
+      log_density <- outer(nodes, nodes, function(a, b) {
+        -(a^2 - 2 * rho * a * b + b^2) / (2 * (1 - rho^2))
+      }) - log(2 * pi * sqrt(1 - rho^2))
+      log_terms <- log_density + outer(
+        poisson(blocks$y1[[i]], blocks$n1[[i]], theta[[1L]] + u),
+        poisson(blocks$y2[[i]], blocks$n2[[i]], theta[[1L]] + theta[[2L]] + u),
+        `+`
+      ) + 2 * log(step)
     } else {
-      log_terms <- numeric(length(nodes)^3)
-      pos <- 0L
-      for (qa in seq_along(nodes)) {
-        alpha <- sqrt(2) * sigma_subject * nodes[[qa]]
-        for (q1 in seq_along(nodes)) {
-          gamma1 <- sqrt(2) * sigma_sm * nodes[[q1]]
-          for (q2 in seq_along(nodes)) {
-            gamma2 <- sqrt(2) * sigma_sm * nodes[[q2]]
-            eta <- ifelse(
-              m_id == 1L,
-              beta0 + alpha + gamma1,
-              beta0 + beta_method + alpha + gamma2
-            )
-            pos <- pos + 1L
-            log_terms[[pos]] <- log_w[[qa]] + log_w[[q1]] + log_w[[q2]] - 3 * log_sqrt_pi +
-              sum(stats::dpois(y_id, exp(eta), log = TRUE))
-          }
-        }
-      }
+      u <- nodes * sqrt(variance)
+      log_terms <- stats::dnorm(nodes, log = TRUE) + log(step) +
+        poisson(blocks$y1[[i]], blocks$n1[[i]], theta[[1L]] + u) +
+        poisson(blocks$y2[[i]], blocks$n2[[i]], theta[[1L]] + theta[[2L]] + u)
     }
-    m <- max(log_terms)
-    total <- total + m + log(sum(exp(log_terms - m)))
+    top <- max(log_terms)
+    total <- total + top + log(sum(exp(log_terms - top))) - blocks$log_factorial[[i]]
   }
   -total
 }
 
-test_that("block Poisson GLMM likelihood matches an independent Gauss-Hermite reference", {
+test_that("block Poisson GLMM likelihood matches numerical integration", {
   df <- make_ccc_glmm_perf_data(n_subjects = 8, reps = 2, method_bias = 0.4, seed = 101)
   y <- as.numeric(df$y)
   subject <- as.integer(droplevels(factor(df$subject)))
@@ -99,8 +87,8 @@ test_that("block Poisson GLMM likelihood matches an independent Gauss-Hermite re
   expect_equal(blocks$n2, ref_blocks$n2, tolerance = 1e-12)
   expect_equal(blocks$log_factorial, ref_blocks$log_factorial, tolerance = 1e-12)
 
-  gh_simple <- matrixCorr:::.mc_ccc_glmm_ghq_rule(11L)
-  gh_sm <- matrixCorr:::.mc_ccc_glmm_ghq_rule(7L)
+  gh_simple <- matrixCorr:::.mc_ccc_glmm_ghq_rule(25L)
+  gh_sm <- matrixCorr:::.mc_ccc_glmm_ghq_rule(15L)
   theta_simple <- list(
     c(1.2, 0.15, log(0.35)),
     c(1.4, -0.2, log(0.65)),
@@ -117,8 +105,8 @@ test_that("block Poisson GLMM likelihood matches an independent Gauss-Hermite re
       blocks$y1, blocks$y2, blocks$n1, blocks$n2, blocks$log_factorial,
       include_sm, gh$nodes, gh$weights
     )
-    raw <- reference_poisson_ghq_nll(theta, y, subject, method, include_sm, gh$nodes, gh$weights)
-    expect_equal(prepared, raw, tolerance = 1e-12)
+    expect_equal(prepared, reference_poisson_grid_nll(theta, ref_blocks, include_sm),
+                 tolerance = 1e-7)
   }
   for (theta in theta_simple) check_case(theta, FALSE, gh_simple)
   for (theta in theta_sm) check_case(theta, TRUE, gh_sm)

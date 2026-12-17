@@ -143,6 +143,9 @@ test_that("default point matrices share validation without changing native resul
   dat <- preparation_measurements()
   measures <- c("uav", "manual", "sensor")
   native <- list(pearson = pearson_corr, spearman = spearman_rho, ccc = ccc)
+  # Validation is shared between single-threaded fits.
+  old <- options(matrixCorr.threads = 1L)
+  on.exit(options(old), add = TRUE)
   validation <- validate_corr_input
   calls <- 0L
   local_mocked_bindings(validate_corr_input = function(...) {

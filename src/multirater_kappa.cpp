@@ -516,7 +516,11 @@ JackknifeStats compute_jackknife_se_exact_ratings(const Rcpp::IntegerMatrix& rat
   );
 }
 
-JackknifeStats compute_asymptotic_se_fleiss_counts(const MultiKappaCore& full,
+// The closed-form variance under zero agreement drives the test statistic. The
+// standard error and interval use the linearised variance, which stays valid
+// when agreement is present.
+JackknifeStats compute_asymptotic_se_fleiss_counts(const Rcpp::IntegerMatrix& counts,
+                                                   const MultiKappaCore& full,
                                                    const double conf_level) {
   JackknifeStats out;
   if (!full.balanced || full.n_raters < 2 || full.n_items < 1 ||
@@ -545,12 +549,35 @@ JackknifeStats compute_asymptotic_se_fleiss_counts(const MultiKappaCore& full,
     return out;
   }
 
-  return finalize_inference_from_se(
+  const JackknifeStats null_test = finalize_inference_from_se(
     full.estimate,
     std::sqrt(std::max(variance, 0.0)),
     conf_level,
     true
   );
+
+  const double pe = full.expected_agreement;
+  const double kappa = full.estimate;
+  if (full.n_items >= 2 && std::isfinite(pe) && pe < 1.0) {
+    double ss = 0.0;
+    for (int i = 0; i < full.n_items; ++i) {
+      double pe_i = 0.0;
+      for (int j = 0; j < full.n_categories; ++j) {
+        pe_i += full.category_proportions[static_cast<std::size_t>(j)] *
+          static_cast<double>(counts(i, j)) / nr;
+      }
+      const double influence =
+        (full.item_agreement[static_cast<std::size_t>(i)] - pe) / (1.0 - pe) -
+        2.0 * (1.0 - kappa) * (pe_i - pe) / (1.0 - pe) - kappa;
+      ss += influence * influence;
+    }
+    out = finalize_inference_from_se(
+      kappa, std::sqrt(ss / (ns * (ns - 1.0))), conf_level
+    );
+  }
+  out.statistic = null_test.statistic;
+  out.p_value = null_test.p_value;
+  return out;
 }
 
 Rcpp::IntegerMatrix collapse_counts_for_category(const Rcpp::IntegerMatrix& counts,
@@ -633,7 +660,7 @@ Rcpp::List build_multirater_result_from_counts(const Rcpp::IntegerMatrix& counts
 
   if (inference_code != 0) {
     const JackknifeStats inf = (inference_code == 1)
-      ? compute_asymptotic_se_fleiss_counts(full, conf_level)
+      ? compute_asymptotic_se_fleiss_counts(counts, full, conf_level)
       : compute_jackknife_se_counts(
           counts,
           full,
@@ -670,7 +697,7 @@ Rcpp::List build_multirater_result_from_counts(const Rcpp::IntegerMatrix& counts
 
       if (inference_code != 0) {
         const JackknifeStats cat_inf = (inference_code == 1)
-          ? compute_asymptotic_se_fleiss_counts(cat_full, conf_level)
+          ? compute_asymptotic_se_fleiss_counts(collapsed, cat_full, conf_level)
           : compute_jackknife_se_counts(
               collapsed,
               cat_full,

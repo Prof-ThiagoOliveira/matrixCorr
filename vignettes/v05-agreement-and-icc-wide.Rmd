@@ -242,10 +242,9 @@ and fixed-effect bias term into repeated-measures CCC estimates. `ccc_rm_ustat()
 computes a nonparametric U-statistic repeated-measures CCC with optional
 Fisher-z confidence intervals. These repeated-measures functions estimate
 agreement parameters and optional confidence intervals; they do not implement a
-formal hypothesis test of the CCC parameter. `ccc_rm_reml()` can use
-boundary-aware likelihood-ratio tests for variance-component selection when
-`vc_select = "auto"`, but those tests are model-selection diagnostics rather
-than tests of CCC agreement.
+formal hypothesis test of the CCC parameter. `ccc_rm_reml()` fits
+every variance component that the design supports when `vc_select = "auto"`, and
+no hypothesis test decides which components enter the model.
 
 ### ICC functions
 

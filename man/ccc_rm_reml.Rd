@@ -170,26 +170,15 @@ columns of \eqn{Z} after subsetting (useful in pairwise fits). Default
 \item{vc_select}{Character scalar; one of \code{c("auto","none")}.
 Controls how the subject by method \eqn{\sigma^2_{A\times M}} ("subj_method") and
 subject by time \eqn{\sigma^2_{A\times T}} ("subj_time") variance components are
-included. If \code{"auto"} (default), the function performs boundary-aware
-REML likelihood-ratio tests (LRTs; null on the boundary at zero with a
-half-\eqn{\chi^2_1} reference) to decide whether to retain each component,
-in the order given by \code{vc_test_order}. If \code{"none"}, no testing
-is done and inclusion is taken from \code{include_subj_method}/\code{include_subj_time}
-(or, if \code{NULL}, from the mere presence of the corresponding factor in
-the design).  In pairwise fits, the decision is made independently for each
-method pair.}
+included. With \code{"auto"} (default), every component whose factor is
+present in the pair is fitted, and a component without support in the data
+is estimated at zero. No hypothesis test decides inclusion. With
+\code{"none"}, inclusion is taken from
+\code{include_subj_method}/\code{include_subj_time} (or, if \code{NULL},
+from the presence of the corresponding factor in the design).}
 
-\item{vc_alpha}{Numeric scalar in \eqn{(0,1)}; default \code{0.05}.
-Per-component significance level for the boundary-aware REML LRTs used when
-\code{vc_select = "auto"}. The tests are one-sided for variance components
-on the boundary and are \emph{not} multiplicity-adjusted.}
-
-\item{vc_test_order}{Character vector (length 2) with a permutation of
-\code{c("subj_time","subj_method")}; default \code{c("subj_time","subj_method")}. Specifies the order
-in which the two variance components are tested when \code{vc_select = "auto"}.
-The component tested first may be dropped before testing the second. If a
-factor is absent in the design (e.g., no time factor so "subj_time" is undefined),
-the corresponding test is skipped.}
+\item{vc_alpha, vc_test_order}{Accepted and validated, but without effect on
+the fitted model. Supplying either gives a warning.}
 
 \item{include_subj_method, include_subj_time}{Logical scalars or \code{NULL}.
 When \code{vc_select = "none"}, these control whether the
@@ -197,8 +186,8 @@ When \code{vc_select = "none"}, these control whether the
 random effects are included (\code{TRUE}) or excluded (\code{FALSE}) in the model.
 If \code{NULL} (default), inclusion defaults to the presence of the
 corresponding factor in the data (i.e., at least two method/time levels).
-When \code{vc_select = "auto"}, these arguments are ignored (automatic
-selection is used instead).}
+When \code{vc_select = "auto"}, these arguments cannot exclude a
+component, and \code{FALSE} gives a warning.}
 
 \item{sb_zero_tol}{Non-negative numeric scalar; default \code{1e-10}.
 Numerical threshold for the fixed-effect dispersion term \eqn{S_B}.
@@ -272,23 +261,13 @@ correlation: for a run of length \eqn{L\ge 2}, the tridiagonal inverse has
        (C^{-1})_{t,t+1}=(C^{-1})_{t+1,t}=\frac{-\rho}{1-\rho^2}. }
 The working inverse is \eqn{\,R_i^{-1}=\sigma_E^{-2}\,C_i(\rho)^{-1}}.
 
-\strong{Per-subject Woodbury system.} For subject \eqn{i} with \eqn{n_i}
-rows, define the per-subject random-effects design \eqn{U_i} (columns:
-intercept, method indicators, time indicators; dimension
-\eqn{\,r=1+nm+nt\,}). The core never forms
-\eqn{V_i = R_i + U_i G U_i^\top} explicitly. Instead,
-\deqn{ M_i \;=\; G^{-1} \;+\; U_i^\top R_i^{-1} U_i, }
-and accumulates GLS blocks via rank-\eqn{r} corrections using
-\eqn{\,V_i^{-1} = R_i^{-1}-R_i^{-1}U_i M_i^{-1}U_i^\top R_i^{-1}\,}:
-\deqn{ X^\top V^{-1} X \;=\; \sum_i \Big[
-       X_i^\top R_i^{-1}X_i \;-\; (X_i^\top R_i^{-1}U_i)\,
-       M_i^{-1}\,(U_i^\top R_i^{-1}X_i) \Big], }
-\deqn{ X^\top V^{-1} y \;=\; \sum_i \Big[
-       X_i^\top R_i^{-1}y_i \;-\; (X_i^\top R_i^{-1}U_i)\,M_i^{-1}\,
-       (U_i^\top R_i^{-1}y_i) \Big]. }
-Because \eqn{G^{-1}} is diagonal with positive entries, each \eqn{M_i} is
-symmetric positive definite; solves/inversions use symmetric-PD routines with
-a small diagonal ridge and a pseudo-inverse if needed.
+\strong{Marginal covariance.} For subject \eqn{i} with \eqn{n_i} rows, let
+\eqn{U_i} hold the random-effect columns (intercept, method indicators, time
+indicators and any slope columns). With \eqn{U_{ij}} the columns that share
+variance component \eqn{\theta_j},
+\deqn{ V_i \;=\; \sum_j \theta_j\,U_{ij}U_{ij}^\top + \sigma_E^2\,C_i(\rho). }
+The fixed effects are the generalised least squares estimates
+\eqn{\hat\beta = F X^\top V^{-1} y} with \eqn{F = (X^\top V^{-1}X)^{-1}}.
 
 \strong{Random-slope \eqn{Z}.}
 Besides \eqn{U_i}, the function can include an extra design \eqn{Z_i}.
@@ -305,39 +284,32 @@ variance \eqn{\sigma_{Z,\ell}^2}.
 Each column is an independent random effect with its own variance
 \eqn{\sigma_{Z,j}^2}; cross-covariances among columns are set to 0.
 }
-Computations simply augment \eqn{\tilde U_i=[U_i\ Z_i]} and the corresponding
-inverse-variance block. The EM updates then include, for each column \eqn{j=1,\ldots,q_Z},
-\deqn{ \sigma_{Z,j}^{2\,(new)} \;=\; \frac{1}{m}
-      \sum_{i=1}^m \Big( b_{i,\text{extra},j}^2 +
-      (H_i)_{\text{extra},jj} \Big)
-      \quad (\text{if } q_Z>0). }
-\emph{Interpretation:} the \eqn{\sigma_{Z,j}^2} represent additional within-subject
-variability explained by the slope regressor(s) in column \eqn{j} and are \emph{not} part of the CCC
-denominator (agreement across methods/time).
+The variances \eqn{\sigma_{Z,j}^2} enter the CCC through the covariance and
+the variance that the slope columns induce between and within the two method
+summaries, averaged over subjects observed under both methods.
 
-\strong{Restricted likelihood and EM updates.} With block marginal
+\strong{Restricted likelihood and Fisher scoring.} With block marginal
 covariance \eqn{V}, the Gaussian restricted log-likelihood is
 \deqn{\ell_R = -\tfrac12\{(n-p)\log(2\pi) + \log|V|
 + \log|X^\top V^{-1}X| + y^\top P y\},}
-where \eqn{P = V^{-1} - V^{-1}X F X^\top V^{-1}} and
-\eqn{F = (X^\top V^{-1}X)^{-1}} is the GLS covariance of the fixed effects.
-Write \eqn{W_i = M_i^{-1}U_i^\top R_i^{-1}X_i} and
-\eqn{b_i = M_i^{-1}U_i^\top R_i^{-1}(y_i-X_i\hat\beta)}.
-The random-effect second moments for REML use
-\eqn{H_i = M_i^{-1} + W_i F W_i^\top}. Each variance update averages
-\eqn{b_{ij}^2 + (H_i)_{jj}} over the random effects sharing that variance.
-The residual update divides by \eqn{n} and sums the squared residual
-\eqn{e_i = y_i - X_i\hat\beta - U_i b_i} in the metric \eqn{C_i^{-1}},
-plus the trace of its conditional covariance in the same metric. That
-covariance is \eqn{U_i M_i^{-1}U_i^\top + E_i F E_i^\top}, where
-\eqn{E_i = X_i - U_i W_i}. Iteration stops when the sum of absolute
-component changes falls below \code{tol} or \code{max_iter} is reached.
+where \eqn{P = V^{-1} - V^{-1}X F X^\top V^{-1}}. Writing
+\eqn{B_j = \partial V/\partial\theta_j}, the score and the expected
+information are
+\deqn{ s_j = \tfrac12\{y^\top P B_j P y - \mathrm{tr}(P B_j)\}, \qquad
+       \mathcal{I}_{jk} = \tfrac12\,\mathrm{tr}(P B_j P B_k). }
+Each iteration takes the step \eqn{\mathcal{I}^{-1}s}. Components that would
+become negative stop at zero and the step for the others is solved again. The
+step is halved until the restricted likelihood does not decrease. Components
+that the design cannot separate share a generalised inverse of
+\eqn{\mathcal{I}}. Iteration stops when the sum of absolute steps, divided by
+the sum of the components, falls below \code{tol}. A warning is issued when
+this does not happen within \code{max_iter} iterations.
 
 \strong{Fixed-effect dispersion \eqn{S_B}: choosing the time-kernel \eqn{D_m}.}
 
 Let \eqn{d = L^\top \hat\beta} stack the within-time, pairwise method differences,
 grouped by time as \eqn{d=(d_1^\top,\ldots,d_{n_t}^\top)^\top} with
-\eqn{d_t \in \mathbb{R}^{P}} and \eqn{P = n_m(n_m-1)}. The symmetric
+\eqn{d_t \in \mathbb{R}^{P}} and \eqn{P = n_m(n_m-1)/2}. The symmetric
 positive semidefinite kernel \eqn{D_m \succeq 0} selects which functional of the
 bias profile \eqn{t \mapsto d_t} is targeted by \eqn{S_B}. Internally, the code
 rescales any supplied/built \eqn{D_m} to satisfy \eqn{1^\top D_m 1 = n_t} for
@@ -396,7 +368,9 @@ per method within subject by default (\code{Dmat_type="time-avg"}). Averaging ov
 non-\code{NA} visits shrinks time-varying components by
 \deqn{ \kappa_T^{(g)} \;=\; 1/T, \qquad
       \kappa_T^{(e)} \;=\; \{T + 2\sum_{k=1}^{T-1}(T-k)\rho^k\}/T^2, }
-with \eqn{\kappa_T^{(e)}=1/T} when residuals are i.i.d. With unbalanced \eqn{T}, the
+with \eqn{\kappa_T^{(e)}=1/T} when residuals are i.i.d. Under AR(1), visits
+separated by a missing visit belong to different runs and contribute no
+correlation, as in \eqn{C_i(\rho)}. With unbalanced \eqn{T}, the
 implementation averages the per-(subject,method) \eqn{\kappa} values across the
 pairs contributing to CCC and then clamps \eqn{\kappa_T^{(e)}} to
 \eqn{[10^{-12},\,1]} for numerical stability. Choosing
@@ -411,8 +385,10 @@ randomly sampled occasion instead.
             \kappa_T^{(e)}\,\sigma_E^2}. }
 Special cases: with no method factor, \eqn{S_B=\sigma_{A\times M}^2=0}; with
 a single time level, \eqn{\sigma_{A\times T}^2=0} (no \eqn{\kappa}-shrinkage).
-When \eqn{T=1} or \eqn{\rho=0}, both \eqn{\kappa}-factors equal 1. The \emph{extra}
-random-effect variances \eqn{\{\sigma_{Z,j}^2\}} (if used) are \emph{not} included.
+Both \eqn{\kappa}-factors equal 1 when \eqn{T=1}, and \eqn{\rho=0} gives
+\eqn{\kappa_T^{(e)}=1/T}. With random slopes, the covariance that the slope
+columns induce between the two method summaries is added to the numerator
+and the mean of their induced variances is added to the denominator.
 
 \strong{CIs / SEs (delta method for CCC).}
 Let
@@ -434,56 +410,29 @@ The gradient components are
        \frac{\partial\,\mathrm{CCC}}{\partial S_B}
       \;=\; -\,\frac{N}{D^2}. }
 
-\emph{Estimating \eqn{\mathrm{Var}(\hat\theta)}.}
-The EM updates write each variance component as an average of per-subject
-quantities. For subject \eqn{i},
-\deqn{ t_{A,i} \;=\; b_{i,0}^2 + (M_i^{-1})_{00},\qquad
-       t_{M,i} \;=\; \frac{1}{nm}\sum_{\ell=1}^{nm}
-                       \Big(b_{i,\ell}^2 + (M_i^{-1})_{\ell\ell}\Big), }
-\deqn{ t_{T,i} \;=\; \frac{1}{nt}\sum_{j=1}^{nt}
-                       \Big(b_{i,j}^2 + (M_i^{-1})_{jj}\Big),\qquad
-       s_i \;=\; \frac{e_i^\top C_i(\rho)^{-1} e_i +
-       \mathrm{tr}\!\big(M_i^{-1}U_i^\top C_i(\rho)^{-1} U_i\big)}{n_i}, }
-where \eqn{b_i = M_i^{-1}(U_i^\top R_i^{-1} r_i)} and
-\eqn{M_i = G^{-1} + U_i^\top R_i^{-1} U_i}.
-With \eqn{m} subjects, form the empirical covariance of the stacked
-subject vectors and scale by \eqn{m} to approximate the covariance of the
-means:
-\deqn{ \widehat{\mathrm{Cov}}\!\left(
-      \begin{bmatrix} t_{A,\cdot} \\ t_{M,\cdot} \\ t_{T,\cdot} \end{bmatrix}
-      \right)
-      \;\approx\; \frac{1}{m}\,
-       \mathrm{Cov}_i\!\left(
-      \begin{bmatrix} t_{A,i} \\ t_{M,i} \\ t_{T,i} \end{bmatrix}\right). }
-(Drop rows/columns as needed when \code{nm==0} or \code{nt==0}.)
+The slope variances contribute in the same way through the coefficients with
+which they enter \eqn{N} and \eqn{D}.
 
-The residual variance estimator is a weighted mean
-\eqn{\hat\sigma_E^2=\sum_i w_i s_i} with \eqn{w_i=n_i/n}. Its variance is
-approximated by the variance of a weighted mean of independent terms,
-\deqn{ \widehat{\mathrm{Var}}(\hat\sigma_E^2)
-      \;\approx\; \Big(\sum_i w_i^2\Big)\,\widehat{\mathrm{Var}}(s_i), }
-where \eqn{\widehat{\mathrm{Var}}(s_i)} is the sample variance across
-subjects. The method-dispersion term uses the quadratic-form delta already
-computed for \eqn{S_B}:
+\emph{Estimating \eqn{\mathrm{Var}(\hat\theta)}.} The covariance matrix of
+the variance components is the inverse expected information
+\eqn{\mathcal{I}^{-1}} at the REML estimates, including components estimated
+at zero. The method-dispersion term uses the variance of a quadratic form in
+\eqn{\hat\beta},
 \deqn{ \widehat{\mathrm{Var}}(S_B)
-      \;=\; \frac{2\,\mathrm{tr}\!\big((A_{\!fix}\,\mathrm{Var}(\hat\beta))^2\big)
-             \;+\; 4\,\hat\beta^\top A_{\!fix}\,\mathrm{Var}(\hat\beta)\,
+      \;=\; \frac{2\,\mathrm{tr}\!\big((A_{\!fix}\,F)^2\big)
+             \;+\; 4\,\hat\beta^\top A_{\!fix}\,F\,
              A_{\!fix}\,\hat\beta}
                    {\big[nm\,(nm-1)\,\max(nt,1)\big]^2}, }
-with \eqn{A_{\!fix}=L\,D_m\,L^\top}.
-
-\emph{Putting it together.} Assemble
-\eqn{\widehat{\mathrm{Var}}(\hat\theta)} by combining the
-\eqn{(\sigma_A^2,\sigma_{A\times M}^2,\sigma_{A\times T}^2)} covariance
-block from the subject-level empirical covariance, add the
-\eqn{\widehat{\mathrm{Var}}(\hat\sigma_E^2)} and
-\eqn{\widehat{\mathrm{Var}}(S_B)} terms on the diagonal,
-and ignore cross-covariances across these blocks (a standard large-sample
-simplification). Then
-\deqn{ \widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}
-      \;=\; \sqrt{\,\nabla \mathrm{CCC}(\hat\theta)^\top\,
-                    \widehat{\mathrm{Var}}(\hat\theta)\,
-                    \nabla \mathrm{CCC}(\hat\theta)\,}. }
+with \eqn{A_{\!fix}=L\,D_m\,L^\top}. Fixed effects and variance components
+are asymptotically independent, so the two contributions are added,
+\deqn{ \widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}^2
+      \;=\; g^\top \mathcal{I}^{-1} g +
+      \Big(\frac{\partial\,\mathrm{CCC}}{\partial S_B}\Big)^2
+      \widehat{\mathrm{Var}}(S_B), }
+where \eqn{g} is the gradient for the variance components. The correlation
+\eqn{\rho} and the \eqn{\kappa}-factors are treated as known. The standard
+error is \code{NA} when the target depends on components that the design
+cannot separate.
 
 A two-sided \eqn{(1-\alpha)} normal CI is
 \deqn{ \widehat{\mathrm{CCC}} \;\pm\; z_{1-\alpha/2}\,
@@ -492,6 +441,11 @@ truncated to \eqn{[0,1]} in the output for convenience. When \eqn{S_B} is
 truncated at 0 or samples are very small/imbalanced, the normal CI can be
 mildly anti-conservative near the boundary; a logit transform for CCC or a
 subject-level (cluster) bootstrap can be used for sensitivity analysis.
+
+The standard error relies on normal random effects and errors. Skewed or
+heavy tailed subject effects make the interval too narrow, and a larger
+sample does not remove the problem. A bootstrap that resamples subjects is
+a suitable check in that setting.
 
 \strong{Choosing \eqn{\rho} for AR(1).}
 When \code{ar="ar1"} and \code{ar_rho = NA}, \eqn{\rho} is estimated by
@@ -510,11 +464,10 @@ that structure is an error.
 }
 \section{Notes on stability and performance}{
 
-All per-subject solves are \eqn{\,r\times r} with \eqn{r=1+nm+nt+q_Z}, so cost
-scales with the number of subjects and the fixed-effects dimension rather
-than the total number of observations. Solvers use symmetric-PD paths with
-a small diagonal ridge and pseudo-inverse,
-which helps for very small/unbalanced subsets and near-boundary estimates.
+Subjects with the same methods, times and slope values share one marginal
+covariance matrix, which is factorised once per iteration. The cost of each
+factorisation grows with the cube of the number of rows per subject. Results
+do not depend on the number of threads.
 For \code{AR(1)}, observations are ordered by time within subject; \code{NA} time codes
 break the run, and gaps between factor levels are treated as regular steps
 (elapsed time is not used).
@@ -577,7 +530,7 @@ sigA  <- 0.6   # subject
 sigAM <- 0.3   # subject x method
 sigAT <- 0.5   # subject x time
 sigE  <- 0.4   # residual
-# Expected estimate S_B = 0.2^2 = 0.04
+# Expected estimate S_B = 0.2^2 / 2 = 0.02
 biasB <- 0.2   # fixed method bias
 
 # random effects
@@ -635,7 +588,7 @@ g   <- gIT[ (as.integer(id) - 1L) * n_time + as.integer(time) ]
 y   <- (method == "B") * biasB + u + g + rnorm(length(id), 0, sqrt(sigE))
 dat_sag <- data.frame(y, id, method, time)
 
-# sigma_AT should be retained; sigma_AM may be dropped (since w_{i,m}=0)
+# Both components are fitted. sigma_AM is estimated near zero (since w_{i,m}=0)
 fit_sag <- ccc_rm_reml(dat_sag, "y", "id", method = "method", time = "time",
                         vc_select = "auto", verbose = TRUE)
 summary(fit_sag)
@@ -672,7 +625,7 @@ fit_both <- ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
 summary(fit_both)
 plot(fit_both)
 
-# If you want to force-include both VCs (skip testing):
+# State the fitted components explicitly:
 fit_both_forced <-
  ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
               vc_select = "none", include_subj_method  = TRUE,

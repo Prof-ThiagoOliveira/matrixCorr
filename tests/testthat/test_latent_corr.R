@@ -499,7 +499,7 @@ test_that("biserial matches the closed-form estimator in pair and matrix mode", 
   expect_equal(as.numeric(est_mat), as.numeric(ref_mat), tolerance = 1e-12)
 })
 
-test_that("biserial large-sample inference follows the established reference behaviour", {
+test_that("biserial large-sample inference matches the two-sample test and the Tate variance", {
   set.seed(160)
   n <- 180
   z1 <- rnorm(n)
@@ -524,35 +524,48 @@ test_that("biserial large-sample inference follows the established reference beh
     dim = c(2L, 2L),
     dimnames = list(names(X), names(Y))
   )
-  ref_statistic <- structure(
-    c(17.3188455939721, 1.38933751928313, 3.59758636169522, -4.67590196928005),
-    dim = c(2L, 2L),
-    dimnames = list(names(X), names(Y))
-  )
-  ref_p_value <- structure(
-    c(4.99830673160238e-40, 0.166465648114298, 0.000416008709530862, 5.76492513948137e-06),
-    dim = c(2L, 2L),
-    dimnames = list(names(X), names(Y))
-  )
-  ref_lwr <- structure(
-    c(0.730581588076149, -0.0433447862124336, 0.118604440134517, -0.455000651378134),
-    dim = c(2L, 2L),
-    dimnames = list(names(X), names(Y))
-  )
-  ref_upr <- structure(
-    c(0.841009788517119, 0.246110105580895, 0.391698804407742, -0.193863734545158),
-    dim = c(2L, 2L),
-    dimnames = list(names(X), names(Y))
-  )
+  ref_statistic <- ref_p_value <- ref_lwr <- ref_upr <- ref_estimate
+  for (i in names(X)) {
+    for (j in names(Y)) {
+      test <- stats::t.test(X[Y[[j]], i], X[!Y[[j]], i], var.equal = TRUE)
+      ref_statistic[i, j] <- test$statistic
+      ref_p_value[i, j] <- test$p.value
+      r <- ref_estimate[i, j]
+      p <- mean(Y[[j]])
+      z <- stats::qnorm(p)
+      h <- stats::dnorm(z)
+      # Squaring the defining equation gives a quartic in the limit.
+      k <- stats::qnorm(0.975)^2 / n
+      b <- p * (1 - p) * z^2 / h^2 - (2 * p - 1) * z / h - 5 / 2
+      roots <- polyroot(c(r^2 - k * p * (1 - p) / h^2, -2 * r, 1 - k * b, 0, -k))
+      roots <- Re(roots[abs(Im(roots)) < 1e-8])
+      ref_lwr[i, j] <- max(roots[roots < r])
+      ref_upr[i, j] <- min(roots[roots > r])
+    }
+  }
   ref_n_obs <- structure(rep(180L, 4L), dim = c(2L, 2L), dimnames = list(names(X), names(Y)))
 
   expect_equal(est_mat, ref_estimate, tolerance = 1e-12)
   expect_equal(inf$statistic, ref_statistic, tolerance = 1e-12)
   expect_equal(inf$p_value, ref_p_value, tolerance = 1e-12)
-  expect_equal(ci$lwr.ci, ref_lwr, tolerance = 1e-12)
-  expect_equal(ci$upr.ci, ref_upr, tolerance = 1e-12)
+  expect_equal(ci$lwr.ci, ref_lwr, tolerance = 1e-9)
+  expect_equal(ci$upr.ci, ref_upr, tolerance = 1e-9)
   expect_equal(inf$n_obs, ref_n_obs, tolerance = 0)
   expect_equal(attr(fit, "diagnostics", exact = TRUE)$n_complete, ref_n_obs, tolerance = 0)
+})
+
+test_that("the biserial standard error matches the simulated spread for unequal splits", {
+  set.seed(1010)
+  n <- 1000L
+  for (p in c(0.15, 0.85)) {
+    draws <- replicate(1500L, {
+      x <- rnorm(n)
+      upper <- 0.6 * x + 0.8 * rnorm(n) > stats::qnorm(1 - p)
+      q <- mean(upper)
+      stats::cor(x, upper) * sqrt(q * (1 - q)) / stats::dnorm(stats::qnorm(q))
+    })
+    expect_equal(.mc_biserial_se(0.6, p, n), stats::sd(draws), tolerance = 0.06)
+  }
 })
 
 test_that("biserial returns CI and p-value payloads only when requested", {

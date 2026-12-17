@@ -90,6 +90,18 @@ applies that calculation to all pairwise group comparisons.
 Missing rows in \code{response}, \code{predictor}, or \code{group} are removed before model
 fitting. The response must be binary, coded as \code{0}/\code{1}, \code{FALSE}/\code{TRUE}, or a
 two-level factor.
+
+Each group must contain both outcomes, and the predictor ranges of the two
+outcomes must overlap. Without overlap the maximum-likelihood curve has no
+finite coefficients and the function stops. A curve that does not converge
+within \code{max_iter} iterations gives a warning.
+
+The confidence limits use the delta method with the covariance of the fitted
+difference held fixed. The probability of agreement depends on the ratio of
+the fitted difference to its own standard error, so its sampling variation
+does not become negligible as that ratio stabilises. Coverage can fall well
+below the nominal level, in particular when the true probability is small.
+Read the limits together with the fitted curves.
 }
 \examples{
 # In the birth-weight study, how similar are the two fitted probabilities

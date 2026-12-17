@@ -76,4 +76,4 @@ Roxygen: list(markdown = TRUE)
 URL: https://github.com/Prof-ThiagoOliveira/matrixCorr
 BugReports: https://github.com/Prof-ThiagoOliveira/matrixCorr/issues
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.2

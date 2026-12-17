@@ -17,7 +17,8 @@
 #'   (at least two). Use `set.seed()` for reproducibility.
 #' @param bandwidth Positive smoothing bandwidth in observation units, either
 #'   shared or one per retained numeric column. By default, `stats::bw.nrd0`
-#'   is applied to each margin on the rows used for that pair.
+#'   is applied to each margin on the rows used for that pair. This rule is
+#'   the package default. The source paper does not prescribe a rule.
 #' @param na_method Character scalar controlling missing-data handling.
 #'   \code{"error"} rejects missing, \code{NaN}, and infinite values.
 #'   \code{"pairwise"} recomputes each association on its own pairwise
@@ -83,6 +84,10 @@
 #' a U-centred bias-corrected squared distance-correlation statistic that may be
 #' negative in finite samples and is used by the bias-corrected dCor t-test. In
 #' finite samples, `bcdcor(x)` is not generally equal to `dcor(x)^2`.
+#'
+#' The t reference distribution is a limit for increasing dimension. With
+#' single columns it is an approximation, and the test can reject slightly more
+#' often than the nominal level. `hsic()` offers a permutation test.
 #'
 #' @note Requires \eqn{n \ge 4}. Columns with zero distance variance yield
 #' \code{NA} in their off-diagonal row/column entries.
@@ -202,7 +207,7 @@ dcor <- function(data,
       n_threads,
       {
         .mc_finalize_corr_result(
-          mat = dcor_matrix_cpp(input$data, squared = squared),
+          mat = dcor_matrix_cpp(.mc_dcor_centre(input$data), squared = squared),
           class_name = "dcor",
           method = "distance_correlation",
           description = .mc_dcor_description(squared),
@@ -227,6 +232,7 @@ dcor <- function(data,
     check_bool(p_value, arg = "p_value")
   }
   input <- .mc_prepare_corr_input(data, na_cfg = na_cfg, min_n = 4L)
+  input$data <- .mc_dcor_centre(input$data)
   diagnostics <- NULL
   inference_attr <- NULL
 
@@ -320,6 +326,17 @@ dcor <- function(data,
   )
 }
 
+# Distances do not depend on location, but the O(n log n) sums cancel when means
+# are large relative to the spread, so columns are centred first.
+.mc_dcor_centre <- function(x) {
+  for (j in seq_len(ncol(x))) {
+    v <- x[, j]
+    centre <- mean(v[is.finite(v)])
+    if (is.finite(centre)) x[, j] <- v - centre
+  }
+  x
+}
+
 .mc_dcor_weight <- function(x, y, v, B, bandwidth) {
   if (is.null(bandwidth)) bandwidth <- c(stats::bw.nrd0(x), stats::bw.nrd0(y))
   n <- length(x)
@@ -402,6 +419,10 @@ dcor <- function(data,
 #' `dcor(squared = TRUE)` returns conventional \eqn{R_n^2}. `bcdcor()` returns
 #' the U-centred bias-corrected squared statistic used by the t-test. In finite
 #' samples, `bcdcor(x)` is not generally equal to `dcor(x)^2`.
+#'
+#' The t reference distribution is a limit for increasing dimension. With
+#' single columns it is an approximation, and the test can reject slightly more
+#' often than the nominal level. `hsic()` offers a permutation test.
 #'
 #' @references
 #' Szekely, G. J., & Rizzo, M. L. (2013).
@@ -490,7 +511,7 @@ bcdcor <- function(data,
       n_threads,
       {
         .mc_finalize_corr_result(
-          mat = bcdcor_matrix_cpp(input$data),
+          mat = bcdcor_matrix_cpp(.mc_dcor_centre(input$data)),
           class_name = "bcdcor",
           method = "bias_corrected_distance_correlation",
           description = .mc_bcdcor_description(),
@@ -514,6 +535,7 @@ bcdcor <- function(data,
     check_bool(p_value, arg = "p_value")
   }
   input <- .mc_prepare_corr_input(data, na_cfg = na_cfg, min_n = 4L)
+  input$data <- .mc_dcor_centre(input$data)
   diagnostics <- NULL
   inference_attr <- NULL
 

@@ -26,6 +26,18 @@
 #' fitting. The response must be binary, coded as `0`/`1`, `FALSE`/`TRUE`, or a
 #' two-level factor.
 #'
+#' Each group must contain both outcomes, and the predictor ranges of the two
+#' outcomes must overlap. Without overlap the maximum-likelihood curve has no
+#' finite coefficients and the function stops. A curve that does not converge
+#' within `max_iter` iterations gives a warning.
+#'
+#' The confidence limits use the delta method with the covariance of the fitted
+#' difference held fixed. The probability of agreement depends on the ratio of
+#' the fitted difference to its own standard error, so its sampling variation
+#' does not become negligible as that ratio stabilises. Coverage can fall well
+#' below the nominal level, in particular when the true probability is small.
+#' Read the limits together with the fitted curves.
+#'
 #' @param data A data frame containing the response, predictor, and group
 #'   variables.
 #' @param response Character scalar naming the binary pass/fail response column.
@@ -183,6 +195,21 @@ prob_agree <- function(data,
     abort_bad_arg("group", message = "must retain at least two levels after removing missing rows.")
   }
 
+  # With one predictor the reliability curve has finite coefficients only when
+  # the predictor ranges of the two outcomes overlap.
+  separated <- vapply(split(seq_along(y), g), function(i) {
+    failed <- range(x[i][y[i] == 0])
+    passed <- range(x[i][y[i] == 1])
+    failed[[2L]] <= passed[[1L]] || passed[[2L]] <= failed[[1L]]
+  }, logical(1)) & tapply(y, g, function(v) length(unique(v))) == 2L
+  if (any(separated)) {
+    groups <- levels(g)[separated]
+    abort_bad_arg(
+      "predictor",
+      message = "separates the two outcomes in group {.val {groups}}, so its reliability curve has no finite estimate."
+    )
+  }
+
   eval_x <- .pa_eval_predictor(data[[predictor]], predictor, newdata, grid_size)
   tol_obj <- .pa_tolerance(delta, limits, length(eval_x))
   link_code <- switch(link, logit = 1L, probit = 2L)
@@ -209,6 +236,11 @@ prob_agree <- function(data,
       max_iter = max_iter,
       tol = tol
     )
+    if (!all(raw$converged)) {
+      cli::cli_warn(
+        "The reliability curve for {.val {pair[!raw$converged]}} did not converge in {max_iter} iteration{?s}."
+      )
+    }
     pair_outputs[[j]] <- .pa_build_output(
       raw,
       ci = ci,

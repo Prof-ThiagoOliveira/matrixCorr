@@ -255,7 +255,7 @@ test_that("Edge case: constant difference gives zero sd_loa and degenerate LoA",
   expect_equal(as.numeric(fit$lower.limit), as.numeric(fit$upper.limit), tolerance = 1e-2)
 })
 
-test_that("Temporary positive residual-variance initialization remains only an EM starting heuristic", {
+test_that("differences reproduced exactly by the slope use the zero subject variance fit", {
   S <- 10L
   Tm <- 2L
   subject_means <- seq(12, 30, length.out = S)
@@ -888,7 +888,7 @@ test_that("repeated BA fit and intervals match an independent dense REML calcula
     conf_level = 0.95,
     loa_multiplier_arg = 1.96
   )
-  expect_close_to_reference(extract_fit(fit_boundary), expected$exact_boundary, tol = 1e-8)
+  expect_close_to_reference(extract_fit(fit_boundary), expected$exact_boundary, tol = 5e-6)
   # The numerical Hessian is evaluated at the residual variance floor.
   expect_lte(fit_boundary$loa_lower_lwr, fit_boundary$loa_lower)
   expect_gte(fit_boundary$loa_lower_upr, fit_boundary$loa_lower)

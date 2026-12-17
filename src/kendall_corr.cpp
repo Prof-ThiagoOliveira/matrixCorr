@@ -559,6 +559,8 @@ Rcpp::NumericMatrix kendall_matrix_cpp(Rcpp::NumericMatrix mat){
   const int n = mat.nrow();
   const int p = mat.ncol();
 
+  const double* mat_ptr = mat.begin();
+
   // --- Scalar fast path (p == 2): raw doubles, no discretisation
   if (p == 2) {
     const double* x = &mat(0, 0);
@@ -570,28 +572,23 @@ Rcpp::NumericMatrix kendall_matrix_cpp(Rcpp::NumericMatrix mat){
     return out;
   }
 
-  // --- Discretise once per column for p >= 3 (matrix path)
+  // --- Dense ranks, computed once per column. Ranks keep the exact ordering and
+  // ties of the input at every scale.
   std::vector<long long> cols(static_cast<std::size_t>(p) * static_cast<std::size_t>(n));
 #if defined(_OPENMP)
 #pragma omp parallel for schedule(static) if(p > 1 && omp_get_max_threads() > 1)
 #endif
   for (int j = 0; j < p; ++j) {
-    const double* cj = &mat(0, j);
+    const double* cj = mat_ptr + static_cast<std::size_t>(j) * static_cast<std::size_t>(n);
     long long* col_j = cols.data() + static_cast<std::size_t>(j) * static_cast<std::size_t>(n);
-    double max_abs = 0.0;
-    for (int i = 0; i < n; ++i)
-      max_abs = std::max(max_abs, std::abs(cj[i]));
-
-    double scale = 1e8;
-    if (max_abs > 0.0) {
-      const double max_ll = static_cast<double>(std::numeric_limits<long long>::max()) / 4.0;
-      double safe_scale = std::floor(max_ll / max_abs);
-      if (!std::isfinite(safe_scale) || safe_scale < 1.0) safe_scale = 1.0;
-      scale = std::min(1e8, safe_scale);
+    std::vector<int> ord(static_cast<std::size_t>(n));
+    std::iota(ord.begin(), ord.end(), 0);
+    std::sort(ord.begin(), ord.end(), [cj](int a, int b) { return cj[a] < cj[b]; });
+    long long rank = 0;
+    for (int i = 0; i < n; ++i) {
+      if (i > 0 && cj[ord[i - 1]] < cj[ord[i]]) ++rank;
+      col_j[ord[i]] = rank;
     }
-
-    for (int i = 0; i < n; ++i)
-      col_j[i] = static_cast<long long>(std::floor(cj[i] * scale));
   }
 
   Rcpp::NumericMatrix out(p, p);

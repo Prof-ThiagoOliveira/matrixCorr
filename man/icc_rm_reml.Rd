@@ -201,26 +201,15 @@ columns of \eqn{Z} after subsetting (useful in pairwise fits). Default
 \item{vc_select}{Character scalar; one of \code{c("auto","none")}.
 Controls how the subject by method \eqn{\sigma^2_{A\times M}} ("subj_method") and
 subject by time \eqn{\sigma^2_{A\times T}} ("subj_time") variance components are
-included. If \code{"auto"} (default), the function performs boundary-aware
-REML likelihood-ratio tests (LRTs; null on the boundary at zero with a
-half-\eqn{\chi^2_1} reference) to decide whether to retain each component,
-in the order given by \code{vc_test_order}. If \code{"none"}, no testing
-is done and inclusion is taken from \code{include_subj_method}/\code{include_subj_time}
-(or, if \code{NULL}, from the mere presence of the corresponding factor in
-the design). In pairwise fits, the decision is made independently for each
-method pair.}
+included. With \code{"auto"} (default), every component whose factor is
+present in the pair is fitted, and a component without support in the data
+is estimated at zero. No hypothesis test decides inclusion. With
+\code{"none"}, inclusion is taken from
+\code{include_subj_method}/\code{include_subj_time} (or, if \code{NULL},
+from the presence of the corresponding factor in the design).}
 
-\item{vc_alpha}{Numeric scalar in \eqn{(0,1)}; default \code{0.05}.
-Per-component significance level for the boundary-aware REML LRTs used when
-\code{vc_select = "auto"}. The tests are one-sided for variance components
-on the boundary and are not multiplicity-adjusted.}
-
-\item{vc_test_order}{Character vector (length 2) with a permutation of
-\code{c("subj_time","subj_method")}; default \code{c("subj_time","subj_method")}. Specifies the order
-in which the two variance components are tested when \code{vc_select = "auto"}.
-The component tested first may be dropped before testing the second. If a
-factor is absent in the design (e.g., no time factor so "subj_time" is undefined),
-the corresponding test is skipped.}
+\item{vc_alpha, vc_test_order}{Accepted and validated, but without effect on
+the fitted model. Supplying either gives a warning.}
 
 \item{include_subj_method, include_subj_time}{Logical scalars or \code{NULL}.
 When \code{vc_select = "none"}, these control whether the
@@ -228,8 +217,8 @@ When \code{vc_select = "none"}, these control whether the
 random effects are included (\code{TRUE}) or excluded (\code{FALSE}) in the model.
 If \code{NULL} (default), inclusion defaults to the presence of the
 corresponding factor in the data (i.e., at least two method/time levels).
-When \code{vc_select = "auto"}, these arguments are ignored (automatic
-selection is used instead).}
+When \code{vc_select = "auto"}, these arguments cannot exclude a
+component, and \code{FALSE} gives a warning.}
 
 \item{sb_zero_tol}{Non-negative numeric scalar; default \code{1e-10}.
 Numerical threshold for the fixed-effect dispersion term \eqn{S_B}.
@@ -267,12 +256,12 @@ variance-component matrices as attributes.
 }
 \description{
 Computes pairwise repeated-measures intraclass correlation coefficients from
-long-format data using the same REML and Woodbury-identity backend used by
+long-format data using the same REML backend used by
 the repeated-measures agreement models.
 }
 \details{
 The repeated-measures model is fit separately for each method pair using the
-same REML and Woodbury-identity backend used by the repeated-measures
+same REML backend used by the repeated-measures
 concordance estimator.
 
 \strong{Kernel \eqn{D_m} and the fixed-bias term \eqn{S_B}.}
@@ -388,24 +377,15 @@ The gradient used in the delta method is
        \frac{\partial\,\mathrm{ICC}}{\partial S_B}
       \;=\; -\,\frac{I_A\,N}{D^2}. }
 
-The covariance matrix \eqn{\widehat{\mathrm{Var}}(\hat\theta)} is assembled
-from the same REML fit:
-\itemize{
-\item the
-\eqn{(\sigma_S^2,\sigma_{S\times M,\mathrm{eff}}^2,
-  \sigma_{S\times T,\mathrm{eff}}^2)} block comes from the empirical
-subject-level covariance of the per-subject REML component updates;
-\item \eqn{\widehat{\mathrm{Var}}(\hat\sigma_E^2)} is approximated as the
-variance of the weighted mean of subject-level residual quadratic forms;
-\item \eqn{\widehat{\mathrm{Var}}(S_B)} uses the fixed-effect quadratic-form
-delta method already computed in the backend.
-}
-Cross-covariances across these blocks are ignored as a large-sample
-simplification, so
-\deqn{ \widehat{\mathrm{se}}\{\widehat{\mathrm{ICC}}\}
-      \;=\; \sqrt{\,\nabla \mathrm{ICC}(\hat\theta)^\top\,
-                    \widehat{\mathrm{Var}}(\hat\theta)\,
-                    \nabla \mathrm{ICC}(\hat\theta)\,}. }
+The covariance matrix of the variance components is the inverse expected REML
+information \eqn{\mathcal{I}^{-1}} at the fitted values, and
+\eqn{\widehat{\mathrm{Var}}(S_B)} is the variance of a quadratic form in the
+fixed effects. The two sources are asymptotically independent, so
+\deqn{ \widehat{\mathrm{se}}\{\widehat{\mathrm{ICC}}\}^2
+      \;=\; g^\top \mathcal{I}^{-1} g +
+      \Big(\frac{\partial\,\mathrm{ICC}}{\partial S_B}\Big)^2
+      \widehat{\mathrm{Var}}(S_B), }
+where \eqn{g} is the gradient for the variance components.
 
 If \code{ci_mode = "raw"}, a Wald interval is formed on the ICC scale,
 \deqn{ \widehat{\mathrm{ICC}} \;\pm\; z_{1-\alpha/2}\,
@@ -422,6 +402,11 @@ and then back-transforms
 If \code{ci_mode = "auto"}, the backend selects between the raw-scale and
 logit-scale interval per estimate, typically preferring the logit form near
 the boundaries.
+
+The standard error relies on normal random effects and errors. Skewed or
+heavy tailed subject effects make the interval too narrow, and a larger
+sample does not remove the problem. A bootstrap that resamples subjects is
+a suitable check in that setting.
 
 \strong{Choosing \eqn{\rho} for AR(1).}
 When \code{ar="ar1"} and \code{ar_rho = NA}, \eqn{\rho} is estimated by

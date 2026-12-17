@@ -251,7 +251,9 @@ degrees of freedom, with
 
 Assumptions include approximately normal differences and roughly constant
 variability across the measurement range; if differences increase with
-magnitude, consider a transformation before analysis. Missing values are
+magnitude, consider a transformation before analysis. With skewed or heavy
+tailed differences, the intervals for the limits of agreement are too narrow
+at any sample size. Missing values are
 removed pairwise (rows with an \code{NA} in either input are dropped before
 calling the C++ backend).
 

@@ -69,8 +69,8 @@ two-level columns are retained.}
 complete cases.}
 
 \item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach
-approximate large-sample confidence intervals derived from a Fisher
-\eqn{z}-transformation of the biserial estimate.}
+approximate large-sample confidence intervals based on the biserial sampling
+variance and a Fisher \eqn{z}-transformation.}
 
 \item{p_value}{Logical (default \code{FALSE}). If \code{TRUE}, attach
 model-based large-sample p-values, test statistics, and degrees of freedom
@@ -164,18 +164,31 @@ large-sample approximations used for correlation coefficients. These
 inferential quantities are therefore model-based and should not be
 interpreted as distribution-free summaries.
 
-\strong{Inference.} When \code{p_value = TRUE}, the package reports the
-large-sample \eqn{t}-statistic
+\strong{Inference.} The biserial coefficient is zero exactly when the two
+group means are equal. When \code{p_value = TRUE}, the package therefore
+tests a zero coefficient with the pooled two-sample statistic
 \deqn{
-t = r_b \sqrt{\frac{n - 2}{1 - r_b^2}},
+t = r_{pb} \sqrt{\frac{n - 2}{1 - r_{pb}^2}},
 }
-referenced to a Student \eqn{t}-distribution with \eqn{n - 2} degrees of
-freedom. When \code{ci = TRUE}, the package forms an approximate Fisher
-\eqn{z}-interval by transforming \eqn{r_b} with
-\eqn{z = \operatorname{atanh}(r_b)}, using standard error
-\eqn{1 / \sqrt{n - 3}}, and mapping the limits back with
-\eqn{\tanh(\cdot)}. The CI is therefore an internal large-sample
-extension and is only computed when explicitly requested.
+where \eqn{r_{pb}} is the point-biserial correlation, referenced to a
+Student \eqn{t}-distribution with \eqn{n - 2} degrees of freedom. The
+statistic is not obtained by inserting \eqn{r_b} in this expression, because
+the sampling variance of \eqn{r_b} is larger than that of a Pearson
+correlation.
+
+When \code{ci = TRUE}, the large-sample variance under the latent normal
+model at a coefficient \eqn{\rho} is
+\deqn{
+V(\rho) = \frac{1}{n}\left\{ \rho^4 + \rho^2\left[
+\frac{pq z_p^2}{\phi(z_p)^2} - \frac{(2p - 1) z_p}{\phi(z_p)} -
+\frac{5}{2}\right] + \frac{pq}{\phi(z_p)^2}\right\},
+}
+where \eqn{p} is the proportion in the upper group and
+\eqn{z_p = \Phi^{-1}(p)}. The limits are the values of \eqn{\rho} on each side
+of the estimate that satisfy
+\eqn{|r_b - \rho| = z_{1-\alpha/2}\sqrt{V(\rho)}}. A limit with no solution in
+\eqn{[-1, 1]} is set to the boundary. When the estimate is truncated at
+\eqn{-1} or \eqn{1}, the limits are returned as \code{NA}.
 
 In vector mode a single biserial correlation is returned. In
 matrix/data-frame mode, every numeric column of \code{data} is paired with every
@@ -212,8 +225,9 @@ Olsson, U., Drasgow, F., & Dorans, N. J. (1982). The polyserial
 correlation coefficient. \emph{Psychometrika}, 47(3), 337-347.
 \doi{10.1007/BF02294164}
 
-Fisher, R. A. (1921). On the probable error of a coefficient of
-correlation deduced from a small sample. \emph{Metron}, 1, 3-32.
+Tate, R. F. (1955). The theory of correlation between two continuous
+variables when one is dichotomized. \emph{Biometrika}, 42(1-2), 205-216.
+\doi{10.1093/biomet/42.1-2.205}
 }
 \author{
 Thiago de Paula Oliveira

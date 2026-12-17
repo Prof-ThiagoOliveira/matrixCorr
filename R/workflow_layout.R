@@ -8,7 +8,9 @@
   }
   roles <- c("subject", "time", "method", "response")
   have <- if (is.matrix(data)) colnames(data) else names(data)
-  is_long <- all(roles %in% names(supplied)) && length(supplied$response) == 1L
+  # One response column cannot hold both numeric and discrete measurements.
+  is_long <- all(roles %in% names(supplied)) && length(supplied$response) == 1L &&
+    entry$role != "mixed"
   if (is_long && entry$role != "repeated_long" &&
       is.null(args$response) && (is.null(selection) || !all(selection %in% have))) {
     protected <- unique(c(unlist(supplied, use.names = FALSE), groups))

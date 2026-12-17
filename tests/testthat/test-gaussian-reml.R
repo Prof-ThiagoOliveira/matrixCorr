@@ -41,7 +41,7 @@ test_that("public repeated-measures agreement and reliability use REML component
   vc <- as.data.frame(lme4::VarCorr(ref))
   v <- setNames(vc$vcov, vc$grp)
   bias2 <- unname(lme4::fixef(ref)["methodB"])^2
-  SB <- max(0, bias2 - as.matrix(vcov(ref))["methodB", "methodB"])
+  SB <- max(0, bias2 - as.matrix(vcov(ref))["methodB", "methodB"]) / 2
   avg_cov <- v[["subject"]] + v[["st"]] / 4
   avg_var <- avg_cov + v[["sm"]] + v[["Residual"]] / 4
   visit_cov <- v[["subject"]] + v[["st"]]

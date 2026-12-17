@@ -186,6 +186,8 @@
 #' }
 #' followed by back-transformation with \code{tanh()}. Confidence intervals are currently available only for dense,
 #' unweighted outputs.
+#' The transformation uses the sampling variance of the Pearson correlation, so
+#' the interval is too narrow when the association is very strong.
 #'
 #' \strong{Basic properties.}
 #' \eqn{\mathrm{bicor}(a x + b,\; c y + d) = \mathrm{sign}(ac)\,\mathrm{bicor}(x,y)}.
