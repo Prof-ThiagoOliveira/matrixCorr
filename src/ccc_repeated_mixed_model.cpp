@@ -1032,7 +1032,31 @@ Rcpp::List ccc_vc_cpp(
     logit_l = logit_ord.first;
     logit_u = logit_ord.second;
 
+    // Fisher z: z = atanh(estimate) with se_z = se / (1 - estimate^2), limits
+    // back transformed with tanh and floored at the lower end of the domain.
+    const double est_z = std::isfinite(estimate_in)
+      ? std::min(1.0 - eps_c, std::max(-1.0 + eps_c, estimate_in)) : NA_REAL;
+    const double z_hat = std::atanh(est_z);
+    const double se_z = se_safe / (1.0 - est_z * est_z);
+    double fisher_l = clamp_ci(std::tanh(z_hat - z * se_z));
+    double fisher_u = clamp_ci(std::tanh(z_hat + z * se_z));
+    std::pair<double, double> fisher_ord = order_ci(fisher_l, fisher_u);
+    fisher_l = fisher_ord.first;
+    fisher_u = fisher_ord.second;
+
     int mode_used = ci_mode;
+    if (ci_mode == 3) {
+      return Rcpp::List::create(
+        _["lwr"] = fisher_l,
+        _["upr"] = fisher_u,
+        _["lwr_raw"] = raw_l,
+        _["upr_raw"] = raw_u,
+        _["lwr_logit"] = logit_l,
+        _["upr_logit"] = logit_u,
+        _["ci_mode_used"] = 3,
+        _["ci_mode_label_used"] = "fisher_z"
+      );
+    }
     if (ci_mode == 2) {
       bool near_boundary = (estimate_in > 0.90 || estimate_in < 0.10);
       bool clipped_raw   = (raw_l <= eps_c || raw_u >= 1.0 - eps_c);

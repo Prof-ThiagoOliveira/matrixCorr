@@ -249,6 +249,13 @@
     fit$se_ccc <- .mc_car1_delta(gradient, fit$inference)
     if (!is.finite(fit$se_ccc)) fit$car1$inference <- "unavailable"
   }
+  if (ci_mode == 3L) {
+    interval <- compute_ci_fisher_from_se(fit$ccc, fit$se_ccc, conf_level)
+    fit$lwr <- interval[1L]
+    fit$upr <- interval[2L]
+    fit$ci_method <- "fisher-z"
+    return(fit)
+  }
   raw <- compute_ci_from_se(fit$ccc, fit$se_ccc, conf_level)
   logit <- compute_ci_logit_from_se(fit$ccc, fit$se_ccc, conf_level)
   distance <- min(fit$ccc, 1 - fit$ccc)

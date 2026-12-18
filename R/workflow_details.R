@@ -165,7 +165,7 @@
     icc_rm_reml = list(model = "REML variance components", type = "consistency",
                        unit = "single", ci_mode = "auto", Dmat_type = "time-avg",
                        vc_select = "auto", slope = "none"),
-    ccc_rm_reml = list(ci_mode = "auto", Dmat_type = "time-avg", vc_select = "auto", slope = "none"),
+    ccc_rm_reml = list(ci_mode = "fisher", Dmat_type = "time-avg", vc_select = "auto", slope = "none"),
     list()
   )
   diagnostics <- .mc_fit_field(fit, "diagnostics")

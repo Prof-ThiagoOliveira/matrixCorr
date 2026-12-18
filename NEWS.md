@@ -53,6 +53,9 @@
 * `ccc_rm_reml()`, `icc_rm_reml()`, `agreement_rm_avg()`,
   `agreement_rm_visit()`, and `ba_rm()` estimate variance components by REML.
   Estimates and standard errors can differ from earlier versions.
+* `ccc_rm_reml()` forms confidence intervals on the Fisher z scale by default
+  (`ci_mode = "fisher"`), so the limits stay inside the parameter space.
+  `ci_mode = "auto"`, `"raw"` and `"logit"` remain available.
 * `ccc_rm_ustat()` has corrected standard errors, which are larger and give
   wider confidence intervals.
 * `ccc_glmm()` uses adaptive quadrature, which is accurate for large counts.

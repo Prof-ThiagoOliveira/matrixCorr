@@ -429,13 +429,16 @@ ccc_rm_ustat <- function(data,
 #'   \code{ci = TRUE} (default \code{0.95}).
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads to use for
 #'   computation. Defaults to \code{getOption("matrixCorr.threads", 1L)}.
-#' @param ci_mode Character scalar; one of \code{c("auto","raw","logit")}.
-#'   Controls how confidence intervals are computed when \code{ci = TRUE}.
+#' @param ci_mode Character scalar; one of
+#'   \code{c("fisher","auto","raw","logit")}. Controls how confidence intervals
+#'   are computed when \code{ci = TRUE}. If \code{"fisher"} (default), the
+#'   interval is formed on the Fisher scale \eqn{z = \operatorname{atanh}(\mathrm{CCC})}
+#'   with standard error \eqn{\mathrm{se}/(1 - \mathrm{CCC}^2)} and back
+#'   transformed with \eqn{\tanh}, so it stays inside the parameter space.
 #'   If \code{"raw"}, a Wald CI is formed on the CCC scale and truncated to
 #'   \code{[0,1]}. If \code{"logit"}, a Wald CI is computed on the
 #'   \eqn{\mathrm{logit}(\mathrm{CCC})} scale and back-transformed to the
-#'   original scale (often more stable near 0 or 1). If \code{"auto"}
-#'   (default), the method is chosen per estimate based on simple diagnostics
+#'   original scale (often more stable near 0 or 1). If \code{"auto"}, the method is chosen per estimate based on simple diagnostics
 #'   (e.g., proximity to the \code{[0,1]} boundary / numerical stability),
 #'   typically preferring \code{"logit"} near the boundaries and \code{"raw"}
 #'   otherwise.
@@ -739,13 +742,20 @@ ccc_rm_ustat <- function(data,
 #' error is \code{NA} when the target depends on components that the design
 #' cannot separate.
 #'
-#' A two-sided \eqn{(1-\alpha)} normal CI is
-#' \deqn{ \widehat{\mathrm{CCC}} \;\pm\; z_{1-\alpha/2}\,
-#'       \widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}, }
-#' truncated to \eqn{[0,1]} in the output for convenience. When \eqn{S_B} is
-#' truncated at 0 or samples are very small/imbalanced, the normal CI can be
-#' mildly anti-conservative near the boundary; a logit transform for CCC or a
-#' subject-level (cluster) bootstrap can be used for sensitivity analysis.
+#' By default (\code{ci_mode = "fisher"}) the two-sided \eqn{(1-\alpha)}
+#' interval is formed on the Fisher scale \eqn{\hat z = \operatorname{atanh}(\widehat{\mathrm{CCC}})},
+#' whose delta method standard error is
+#' \eqn{\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}/(1 - \widehat{\mathrm{CCC}}^2)},
+#' \deqn{ \tanh\Big(\hat z \;\pm\; z_{1-\alpha/2}\,
+#'       \frac{\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}}{1 - \widehat{\mathrm{CCC}}^2}\Big), }
+#' with the lower limit floored at 0. The limits stay inside the parameter
+#' space, and on this scale the estimator is closer to normal than on the CCC
+#' scale (Lin, 1989). With \code{ci_mode = "raw"} the interval is
+#' \eqn{\widehat{\mathrm{CCC}} \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}}
+#' truncated to \eqn{[0,1]}. When \eqn{S_B} is truncated at 0 or samples are
+#' very small or imbalanced, any of these intervals can be anti-conservative
+#' near the boundary; a subject-level (cluster) bootstrap can be used for
+#' sensitivity analysis.
 #'
 #' The standard error relies on normal random effects and errors. Skewed or
 #' heavy tailed subject effects make the interval too narrow, and a larger
@@ -1171,7 +1181,7 @@ ccc_rm_reml <- function(data, response, subject,
                          method = NULL, time = NULL,
                          ci = FALSE, conf_level = 0.95,
                          n_threads = getOption("matrixCorr.threads", 1L),
-                         ci_mode = c("auto","raw","logit"),
+                         ci_mode = c("fisher","auto","raw","logit"),
                          verbose = FALSE, digits = 4, use_message = TRUE,
                          interaction = FALSE,
                          max_iter = 100, tol = 1e-6,
@@ -1197,7 +1207,7 @@ ccc_rm_reml <- function(data, response, subject,
   .mc_take_deprecated_args(list(...), c("vc_alpha", "vc_test_order"))
   .mc_warn_unused_vc_args(vc_select, include_subj_method, include_subj_time)
   ci_mode <- match.arg(ci_mode)
-  ci_mode_int <- switch(ci_mode, raw = 0L, logit = 1L, auto = 2L)
+  ci_mode_int <- switch(ci_mode, raw = 0L, logit = 1L, auto = 2L, fisher = 3L)
 
   check_bool(interaction, arg = "interaction")
   max_iter <- check_scalar_int_pos(max_iter, arg = "max_iter")
@@ -1368,6 +1378,15 @@ compute_ci_from_se <- function(ccc, se, level) {
 
 #' @keywords internal
 #' @importFrom stats plogis qlogis
+# Fisher z limits: tanh(atanh(ccc) -/+ q se / (1 - ccc^2)), floored at 0.
+compute_ci_fisher_from_se <- function(ccc, se, level) {
+  if (!is.finite(ccc) || !is.finite(se) || se < 0) return(c(NA_real_, NA_real_))
+  q <- qnorm(1 - (1 - level)/2)
+  r <- min(1 - 1e-12, max(-1 + 1e-12, ccc))
+  half <- q * se / (1 - r^2)
+  c(max(0, tanh(atanh(r) - half)), max(0, tanh(atanh(r) + half)))
+}
+
 compute_ci_logit_from_se <- function(ccc, se, level) {
   if (!is.finite(ccc) || !is.finite(se) || ccc <= 0 || ccc >= 1) return(c(NA_real_, NA_real_))
   z <- qnorm(1 - (1 - level)/2)
@@ -1768,6 +1787,7 @@ ci_mode_name <- function(code) {
          "0" = "wald-raw",
          "1" = "wald-logit",
          "2" = "auto",     # chosen per-estimate in C++
+         "3" = "fisher-z",
          "unknown")
 }
 
@@ -2308,7 +2328,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         ci_label <- ans[["ci_mode_label_used"]] %||% ans[["ci_method"]]
         if (length(ci_label) == 1L) {
           ci_methods[i, j] <- ci_methods[j, i] <- switch(ci_label,
-            raw = "wald-raw", logit = "wald-logit", ci_label)
+            raw = "wald-raw", logit = "wald-logit", fisher_z = "fisher-z", ci_label)
         }
         vc_SB[i, j]             <- vc_SB[j, i]             <- num_or_na(ans[["SB"]])
         vc_se_metric[i, j]      <- vc_se_metric[j, i]      <- num_or_na(ans[[se_key]])

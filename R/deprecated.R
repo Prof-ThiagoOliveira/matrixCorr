@@ -220,6 +220,7 @@ ccc_lmm_reml <- function(data, response, rind,
                          include_subj_time = NULL,
                          sb_zero_tol = 1e-10, ...) {
   .mc_deprecate("ccc_lmm_reml")
+  ci_mode <- match.arg(ci_mode)
 
   ccc_rm_reml(
     data = data,

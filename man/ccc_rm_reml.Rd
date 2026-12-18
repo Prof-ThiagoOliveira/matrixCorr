@@ -13,7 +13,7 @@ ccc_rm_reml(
   ci = FALSE,
   conf_level = 0.95,
   n_threads = getOption("matrixCorr.threads", 1L),
-  ci_mode = c("auto", "raw", "logit"),
+  ci_mode = c("fisher", "auto", "raw", "logit"),
   verbose = FALSE,
   digits = 4,
   use_message = TRUE,
@@ -61,13 +61,16 @@ by a large-sample delta method for CCC (see \strong{CIs} note below).}
 \item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads to use for
 computation. Defaults to \code{getOption("matrixCorr.threads", 1L)}.}
 
-\item{ci_mode}{Character scalar; one of \code{c("auto","raw","logit")}.
-Controls how confidence intervals are computed when \code{ci = TRUE}.
+\item{ci_mode}{Character scalar; one of
+\code{c("fisher","auto","raw","logit")}. Controls how confidence intervals
+are computed when \code{ci = TRUE}. If \code{"fisher"} (default), the
+interval is formed on the Fisher scale \eqn{z = \operatorname{atanh}(\mathrm{CCC})}
+with standard error \eqn{\mathrm{se}/(1 - \mathrm{CCC}^2)} and back
+transformed with \eqn{\tanh}, so it stays inside the parameter space.
 If \code{"raw"}, a Wald CI is formed on the CCC scale and truncated to
 \code{[0,1]}. If \code{"logit"}, a Wald CI is computed on the
 \eqn{\mathrm{logit}(\mathrm{CCC})} scale and back-transformed to the
-original scale (often more stable near 0 or 1). If \code{"auto"}
-(default), the method is chosen per estimate based on simple diagnostics
+original scale (often more stable near 0 or 1). If \code{"auto"}, the method is chosen per estimate based on simple diagnostics
 (e.g., proximity to the \code{[0,1]} boundary / numerical stability),
 typically preferring \code{"logit"} near the boundaries and \code{"raw"}
 otherwise.}
@@ -440,13 +443,20 @@ where \eqn{g} is the gradient for the variance components. The correlation
 error is \code{NA} when the target depends on components that the design
 cannot separate.
 
-A two-sided \eqn{(1-\alpha)} normal CI is
-\deqn{ \widehat{\mathrm{CCC}} \;\pm\; z_{1-\alpha/2}\,
-      \widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}, }
-truncated to \eqn{[0,1]} in the output for convenience. When \eqn{S_B} is
-truncated at 0 or samples are very small/imbalanced, the normal CI can be
-mildly anti-conservative near the boundary; a logit transform for CCC or a
-subject-level (cluster) bootstrap can be used for sensitivity analysis.
+By default (\code{ci_mode = "fisher"}) the two-sided \eqn{(1-\alpha)}
+interval is formed on the Fisher scale \eqn{\hat z = \operatorname{atanh}(\widehat{\mathrm{CCC}})},
+whose delta method standard error is
+\eqn{\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}/(1 - \widehat{\mathrm{CCC}}^2)},
+\deqn{ \tanh\Big(\hat z \;\pm\; z_{1-\alpha/2}\,
+      \frac{\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}}{1 - \widehat{\mathrm{CCC}}^2}\Big), }
+with the lower limit floored at 0. The limits stay inside the parameter
+space, and on this scale the estimator is closer to normal than on the CCC
+scale (Lin, 1989). With \code{ci_mode = "raw"} the interval is
+\eqn{\widehat{\mathrm{CCC}} \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}}
+truncated to \eqn{[0,1]}. When \eqn{S_B} is truncated at 0 or samples are
+very small or imbalanced, any of these intervals can be anti-conservative
+near the boundary; a subject-level (cluster) bootstrap can be used for
+sensitivity analysis.
 
 The standard error relies on normal random effects and errors. Skewed or
 heavy tailed subject effects make the interval too narrow, and a larger

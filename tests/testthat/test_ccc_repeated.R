@@ -1101,3 +1101,47 @@ test_that("variance-component arguments without effect give a warning", {
     class = unused
   )
 })
+
+test_that("ccc_rm_reml intervals are Fisher z limits from the delta method standard error", {
+  set.seed(1)
+  n <- 30
+  d <- expand.grid(subj = 1:n, time = 1:4, met = c("A", "B"))
+  u <- stats::rnorm(n)
+  d$y <- u[d$subj] + 0.3 * (d$met == "B") + stats::rnorm(nrow(d), sd = 0.6)
+  fisher_limits <- function(r, se, level = 0.95) {
+    q <- stats::qnorm(1 - (1 - level) / 2)
+    z <- atanh(r)
+    se_z <- se / (1 - r^2)
+    pmax(0, tanh(z + c(-1, 1) * q * se_z))
+  }
+  for (ar in c("none", "ar1")) {
+    fit <- ccc_rm_reml(d, "y", "subj", "met", time = "time", ci = TRUE, ar = ar)
+    r <- fit$est["A", "B"]
+    se <- attr(fit, "se_ccc")["A", "B"]
+    expect_equal(c(fit$lwr.ci["A", "B"], fit$upr.ci["A", "B"]),
+                 fisher_limits(r, se), tolerance = 1e-10)
+    expect_identical(unname(attr(fit, "ci.method")["A", "B"]), "fisher-z")
+    lev <- ccc_rm_reml(d, "y", "subj", "met", time = "time", ci = TRUE,
+                       ar = ar, conf_level = 0.8)
+    expect_equal(c(lev$lwr.ci["A", "B"], lev$upr.ci["A", "B"]),
+                 fisher_limits(r, se, 0.8), tolerance = 1e-10)
+  }
+  # The other scales stay available.
+  raw <- ccc_rm_reml(d, "y", "subj", "met", time = "time", ci = TRUE, ci_mode = "raw")
+  r <- raw$est["A", "B"]
+  se <- attr(raw, "se_ccc")["A", "B"]
+  expect_equal(c(raw$lwr.ci["A", "B"], raw$upr.ci["A", "B"]),
+               pmin(1, pmax(0, r + c(-1, 1) * stats::qnorm(0.975) * se)), tolerance = 1e-10)
+})
+
+test_that("ccc_rm_reml Fisher z limits lie inside the unit interval for a CCC near 1", {
+  set.seed(2)
+  n <- 12
+  d <- expand.grid(subj = 1:n, time = 1:3, met = c("A", "B"))
+  u <- stats::rnorm(n, sd = 3)
+  d$y <- u[d$subj] + stats::rnorm(nrow(d), sd = 0.1)
+  fit <- ccc_rm_reml(d, "y", "subj", "met", time = "time", ci = TRUE)
+  lim <- c(fit$lwr.ci["A", "B"], fit$upr.ci["A", "B"])
+  expect_true(all(lim > 0 & lim < 1))
+  expect_true(lim[1] < fit$est["A", "B"] && fit$est["A", "B"] < lim[2])
+})
