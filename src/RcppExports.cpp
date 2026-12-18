@@ -1156,8 +1156,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // partial_correlation_cpp
-Rcpp::List partial_correlation_cpp(SEXP X_, const std::string method, const double lambda, const bool return_cov_precision, const bool return_p_value);
-RcppExport SEXP _matrixCorr_partial_correlation_cpp(SEXP X_SEXP, SEXP methodSEXP, SEXP lambdaSEXP, SEXP return_cov_precisionSEXP, SEXP return_p_valueSEXP) {
+Rcpp::List partial_correlation_cpp(SEXP X_, const std::string method, const double lambda, const bool return_cov_precision, const bool return_p_value, const double shrinkage, const int n_threads);
+RcppExport SEXP _matrixCorr_partial_correlation_cpp(SEXP X_SEXP, SEXP methodSEXP, SEXP lambdaSEXP, SEXP return_cov_precisionSEXP, SEXP return_p_valueSEXP, SEXP shrinkageSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -1166,7 +1166,27 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const double >::type lambda(lambdaSEXP);
     Rcpp::traits::input_parameter< const bool >::type return_cov_precision(return_cov_precisionSEXP);
     Rcpp::traits::input_parameter< const bool >::type return_p_value(return_p_valueSEXP);
-    rcpp_result_gen = Rcpp::wrap(partial_correlation_cpp(X_, method, lambda, return_cov_precision, return_p_value));
+    Rcpp::traits::input_parameter< const double >::type shrinkage(shrinkageSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(partial_correlation_cpp(X_, method, lambda, return_cov_precision, return_p_value, shrinkage, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pcorr_lowrank_threshold_triplets_cpp
+Rcpp::List pcorr_lowrank_threshold_triplets_cpp(SEXP X_, const std::string method, const double lambda, const double shrinkage, const double threshold, const bool diag, const int block_size, const int n_threads);
+RcppExport SEXP _matrixCorr_pcorr_lowrank_threshold_triplets_cpp(SEXP X_SEXP, SEXP methodSEXP, SEXP lambdaSEXP, SEXP shrinkageSEXP, SEXP thresholdSEXP, SEXP diagSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type X_(X_SEXP);
+    Rcpp::traits::input_parameter< const std::string >::type method(methodSEXP);
+    Rcpp::traits::input_parameter< const double >::type lambda(lambdaSEXP);
+    Rcpp::traits::input_parameter< const double >::type shrinkage(shrinkageSEXP);
+    Rcpp::traits::input_parameter< const double >::type threshold(thresholdSEXP);
+    Rcpp::traits::input_parameter< const bool >::type diag(diagSEXP);
+    Rcpp::traits::input_parameter< const int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pcorr_lowrank_threshold_triplets_cpp(X_, method, lambda, shrinkage, threshold, diag, block_size, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1885,7 +1905,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_lancaster_matrix_cpp", (DL_FUNC) &_matrixCorr_lancaster_matrix_cpp, 10},
     {"_matrixCorr_multirater_kappa_counts_cpp", (DL_FUNC) &_matrixCorr_multirater_kappa_counts_cpp, 6},
     {"_matrixCorr_multirater_kappa_ratings_cpp", (DL_FUNC) &_matrixCorr_multirater_kappa_ratings_cpp, 10},
-    {"_matrixCorr_partial_correlation_cpp", (DL_FUNC) &_matrixCorr_partial_correlation_cpp, 5},
+    {"_matrixCorr_partial_correlation_cpp", (DL_FUNC) &_matrixCorr_partial_correlation_cpp, 7},
+    {"_matrixCorr_pcorr_lowrank_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_pcorr_lowrank_threshold_triplets_cpp, 8},
     {"_matrixCorr_pearson_matrix_cpp", (DL_FUNC) &_matrixCorr_pearson_matrix_cpp, 1},
     {"_matrixCorr_pearson_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_pearson_threshold_triplets_cpp, 6},
     {"_matrixCorr_pearson_cross_matrix_cpp", (DL_FUNC) &_matrixCorr_pearson_cross_matrix_cpp, 4},

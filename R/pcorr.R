@@ -1,10 +1,11 @@
-#' @title Partial correlation matrix (sample / ridge / OAS / graphical lasso)
+#' @title Partial correlation matrix (sample / ridge / OAS / shrinkage / graphical lasso)
 #'
 #' @description
 #' Computes Gaussian partial correlations for the numeric columns of a matrix
 #' or data frame using a high-performance 'C++' backend. Covariance estimation
 #' is available via the classical sample estimator, ridge regularisation, OAS
-#' shrinkage, or graphical lasso. Optional p-values and Fisher-z confidence
+#' shrinkage, shrinkage of the correlation matrix towards the identity, or
+#' graphical lasso. Optional p-values and Fisher-z confidence
 #' intervals are available for the classical sample estimator in the ordinary
 #' low-dimensional setting. Jackknife intervals are available for the same
 #' setting.
@@ -12,7 +13,8 @@
 #' @param data A numeric matrix or data frame with at least two numeric columns.
 #'   Non-numeric columns are ignored.
 #' @param method Character; one of \code{"sample"}, \code{"oas"},
-#'   \code{"ridge"}, or \code{"glasso"}. Default \code{"sample"}.
+#'   \code{"ridge"}, \code{"glasso"}, or \code{"shrink"}. Default
+#'   \code{"sample"}.
 #' @param na_method Character scalar controlling missing-data handling.
 #'   \code{"error"} rejects missing, \code{NaN}, and infinite values.
 #'   \code{"complete"} performs listwise deletion once across the retained
@@ -21,7 +23,8 @@
 #' @param lambda Numeric \eqn{\ge 0}; regularisation strength. For
 #'   \code{method = "ridge"}, this is the penalty added to the covariance
 #'   diagonal. For \code{method = "glasso"}, this is the off-diagonal
-#'   precision-matrix \eqn{\ell_1} penalty. Ignored otherwise. Default
+#'   precision-matrix \eqn{\ell_1} penalty. Ignored otherwise; the intensity
+#'   of \code{method = "shrink"} is set by \code{shrinkage}. Default
 #'   \code{1e-3}.
 #' @param return_cov_precision Logical; if \code{TRUE}, also return the
 #'   covariance (\code{cov}) and precision (\code{precision}) matrices used to
@@ -67,6 +70,15 @@
 #' @param ci_method Character; interval used when \code{ci = TRUE}. \code{"fisher"}
 #'   (default) assumes Gaussian data. \code{"jackknife"} suits data with heavy
 #'   tails or skewness. See Details.
+#' @param shrinkage \code{NULL} (default) or a number in \eqn{[0, 1]}; the
+#'   intensity \eqn{\lambda} of \code{method = "shrink"}. \code{NULL} estimates
+#'   it from the data as described in Details. Supplying it with any other
+#'   method is an error, as is supplying \code{lambda} with
+#'   \code{method = "shrink"}.
+#' @param n_threads Integer \eqn{\geq 1}. Number of 'OpenMP' threads for the
+#'   blocks of the low rank route, used by \code{"shrink"}, \code{"ridge"} and
+#'   \code{"oas"} when \eqn{p > n}. The result does not depend on the number of
+#'   threads. Defaults to \code{getOption("matrixCorr.threads", 1L)}.
 #'
 #' @return With the default \code{return_details = FALSE}, a standard
 #'   matrixCorr correlation result: a dense \code{corr_matrix}, sparse matrix,
@@ -84,13 +96,25 @@
 #'     \item \code{diagnostics}: metadata used for inference, including the
 #'     effective complete-case sample size and number of conditioned variables.
 #'     \item \code{method}: the estimator used (\code{"oas"}, \code{"ridge"},
-#'     \code{"sample"}, or \code{"glasso"}).
+#'     \code{"sample"}, \code{"glasso"}, or \code{"shrink"}).
 #'     \item \code{lambda}: ridge or graphical-lasso penalty
 #'     (or \code{NA_real_}).
 #'     \item \code{rho}: OAS shrinkage weight in \eqn{[0,1]} (or \code{NA_real_}).
 #'     \item \code{jitter}: diagonal jitter added (if any) to ensure positive
 #'     definiteness.
+#'     \item \code{shrinkage}, \code{shrinkage_estimated} (\code{"shrink"}
+#'     only): the intensity \eqn{\lambda} used and whether it was estimated.
+#'     \item \code{spv} (\code{"shrink"} only): the standardised partial
+#'     variances \eqn{1/\omega_{ii}}, \code{NA} for constant columns.
+#'     \item \code{route}: \code{"dense"} or \code{"low_rank"}, the computation
+#'     used (see Details).
 #'   }
+#'   The matrix, sparse and edge list results carry \code{partial_method},
+#'   \code{lambda}, \code{rho}, \code{jitter} and \code{route} as attributes,
+#'   and \code{shrinkage} and \code{shrinkage_estimated} for
+#'   \code{method = "shrink"}. The low rank \code{"sparse"} and
+#'   \code{"edge_list"} results also carry \code{na_method} and
+#'   \code{n_complete} as single values.
 #'
 #' @details
 #' \strong{Statistical overview.} Given an \eqn{n \times p} data matrix \eqn{X}
@@ -129,6 +153,25 @@
 #'         - \lambda\sum_{i \ne j} |\theta_{ij}|,}
 #'         with \eqn{\lambda \ge 0}. The returned covariance matrix is
 #'         \eqn{\Sigma = \Theta^{-1}}.
+#'   \item \emph{Shrinkage (Schafer and Strimmer):} shrink the sample
+#'         correlation matrix \eqn{R} towards the identity,
+#'         \deqn{\Sigma = R_\lambda = (1-\lambda)\,R + \lambda I_p,}
+#'         and take partial correlations from \eqn{\Omega = R_\lambda^{-1}}.
+#'         With \code{shrinkage = NULL}, the intensity is estimated as
+#'         \deqn{\hat\lambda = \min\!\left\{1,\max\!\left(0,\;
+#'         \frac{\sum_{i \ne j}\widehat{\mathrm{Var}}(r_{ij})}
+#'              {\sum_{i \ne j} r_{ij}^2}\right)\right\},\qquad
+#'         \widehat{\mathrm{Var}}(r_{ij}) = \frac{n}{(n-1)^3}
+#'         \sum_{k=1}^{n}\bigl(w_{kij} - \bar w_{ij}\bigr)^2,}
+#'         where \eqn{w_{kij} = z_{ki} z_{kj}}, \eqn{z_{ki}} is observation
+#'         \eqn{k} of variable \eqn{i} centred and divided by its standard
+#'         deviation with divisor \eqn{n - 1}, and \eqn{\bar w_{ij}} is the
+#'         mean of \eqn{w_{kij}} over \eqn{k}. This is the intensity of
+#'         \code{\link{shrinkage_corr}}, which returns \eqn{R_\lambda} itself.
+#'         The standardised partial variance \eqn{1/\omega_{ii}} is the share
+#'         of the standardised variance of variable \eqn{i} left unexplained by
+#'         the others under \eqn{R_\lambda}, and is returned as \code{spv} with
+#'         \code{return_details = TRUE}.
 #' }
 #'
 #' The method then ensures positive definiteness of \eqn{\Sigma} (adding a very
@@ -183,10 +226,29 @@
 #' variable \eqn{j} on all the remaining variables; equivalently, it encodes
 #' conditional dependence in a Gaussian graphical model, where
 #' \eqn{\mathrm{pcor}_{ij}=0} if variables \eqn{i} and \eqn{j} are
-#' conditionally independent given the others. Partial correlations are
-#' invariant to separate rescalings of each
-#' variable; in particular, multiplying \eqn{\Sigma} by any positive scalar
-#' leaves the partial correlations unchanged.
+#' conditionally independent given the others. Multiplying \eqn{\Sigma} by
+#' any positive scalar leaves the partial correlations unchanged. The sample
+#' and \code{"shrink"} estimates are also invariant to separate positive
+#' rescalings and shifts of each variable, since \code{"shrink"} works on the
+#' correlation scale. Ridge, OAS and graphical lasso act on the covariance
+#' scale, so their estimates change when variables are rescaled separately.
+#'
+#' Shrinkage moves \eqn{R_\lambda} towards the identity, so \code{"shrink"}
+#' partial correlations are generally smaller in magnitude than the population
+#' values, more so when \eqn{\lambda} is larger. They are best read as a ranking of conditional associations, for
+#' example to select the strongest edges of a network, rather than as unbiased
+#' estimates of the population values.
+#'
+#' \strong{Degenerate data.} For \code{"shrink"}, a constant column has no
+#' correlation, so its row and column of the result are \code{NA} and it does
+#' not enter the intensity; for \code{"ridge"} and \code{"oas"} a constant
+#' column has zero partial correlation with every other variable. The
+#' shrinkage estimator needs \eqn{n \ge 3}. When \eqn{\lambda = 0}, whether
+#' supplied or estimated, and the number of non constant columns is at least
+#' \eqn{n}, \eqn{R} is singular and the function stops with an error rather
+#' than adding jitter. With \eqn{\lambda = 1} the result is the identity.
+#' P-values and confidence intervals are not available for \code{"shrink"},
+#' because the shrunken estimate has no exact sampling distribution.
 #'
 #' \strong{Why shrinkage/regularisation?} When \eqn{p \ge n}, the sample
 #' covariance is singular and inversion is ill-posed. Ridge and OAS both yield
@@ -212,6 +274,31 @@
 #' verified via a Cholesky factorisation; if it fails, a tiny diagonal jitter is
 #' increased geometrically up to a small cap, at which point the routine
 #' signals an error.
+#'
+#' When \eqn{p > n}, \code{"shrink"}, \code{"ridge"} and \code{"oas"} use a low
+#' rank route (\code{route = "low_rank"}). Each of these covariance estimates has
+#' the form \eqn{\Sigma = c I_p + A^\top A} with \eqn{A} of size
+#' \eqn{n \times p}: \eqn{c = \lambda} and
+#' \eqn{A = \sqrt{(1-\lambda)/(n-1)}\,Z} for \code{"shrink"}, with \eqn{Z}
+#' the standardised data; \eqn{c = \lambda} and \eqn{A = X_c/\sqrt{n-1}} for
+#' \code{"ridge"}; and \eqn{c = \rho\mu_I} and
+#' \eqn{A = \sqrt{(1-\rho)/n}\,X_c} for \code{"oas"}, with \eqn{X_c} the
+#' centred data. With the Cholesky factorisation
+#' \eqn{c I_n + A A^\top = C C^\top} and \eqn{B = C^{-1} A}, the Woodbury
+#' identity gives \eqn{\Omega = (I_p - B^\top B)/c}, so with
+#' \eqn{d_i = 1 - \lVert b_i \rVert^2},
+#' \deqn{\mathrm{pcor}_{ij} = \frac{b_i^\top b_j}{\sqrt{d_i d_j}}.}
+#' The factor costs \eqn{O(n^2 p)} time and \eqn{O(np)} memory. For
+#' \code{"sparse"} and \code{"edge_list"} output the coefficients are computed
+#' block by block and screened against \code{threshold}, so no \eqn{p \times p}
+#' matrix is formed; their diagnostics hold \code{n_complete} and
+#' \code{n_conditioning} as single integers. When \eqn{c = 0}, as for
+#' \code{"ridge"} with \code{lambda = 0}, \eqn{\Sigma} is singular and
+#' \eqn{c} is raised with the jitter schedule above, as it is when the
+#' factorisation fails. Only the \eqn{n \times n} matrix
+#' \eqn{c I_n + A A^\top} is factorised, so the partial correlations stay
+#' accurate when the penalty is small relative to the variances. When
+#' \eqn{p \le n}, \code{"shrink"} inverts \eqn{R_\lambda} directly.
 #'
 #' @examples
 #' # How much of the height-volume association remains after adjusting for girth?
@@ -356,15 +443,27 @@
 #'                 j = colnames(pcor)[edges[,2]],
 #'                 pcor = round(pcor[edges], 2)))
 #'
-#' @references
-#' Chen, Y., Wiesel, A., & Hero, A. O. III (2011).
-#' Robust Shrinkage Estimation of High-dimensional Covariance Matrices.
-#' IEEE Transactions on Signal Processing.
+#' ## Shrinkage partial correlations with p > n, keeping the strongest edges
+#' ## without forming the p x p matrix
+#' pc_shrink <- pcorr(X_hd, method = "shrink", output = "edge_list",
+#'                    threshold = 0.1, diag = FALSE)
+#' attr(pc_shrink, "shrinkage")
+#' head(pc_shrink)
 #'
 #' @references
-#' Friedman, J., Hastie, T., & Tibshirani, R. (2007).
+#' Chen, Y., Wiesel, A., Eldar, Y. C., & Hero, A. O. (2010).
+#' Shrinkage algorithms for MMSE covariance estimation.
+#' IEEE Transactions on Signal Processing, 58(10), 5016-5029.
+#' \doi{10.1109/TSP.2010.2053029}
+#'
+#' @references
+#' Friedman, J., Hastie, T., & Tibshirani, R. (2008).
 #' Sparse inverse covariance estimation with the graphical lasso.
-#' Biostatistics.
+#' Biostatistics, 9(3), 432-441. \doi{10.1093/biostatistics/kxm045}
+#'
+#' @references
+#' Hager, W. W. (1989). Updating the inverse of a matrix.
+#' SIAM Review, 31(2), 221-239. \doi{10.1137/1031049}
 #'
 #' @references
 #' Ledoit, O., & Wolf, M. (2004).
@@ -376,9 +475,20 @@
 #' A shrinkage approach to large-scale covariance matrix estimation and
 #' implications for functional genomics.
 #' Statistical Applications in Genetics and Molecular Biology, 4(1), Article 32.
+#' \doi{10.2202/1544-6115.1175}
+#'
+#' @references
+#' Warton, D. I. (2008). Penalized normal likelihood and ridge regularization
+#' of correlation and covariance matrices. Journal of the American Statistical
+#' Association, 103(481), 340-349. \doi{10.1198/016214508000000021}
+#'
+#' @references
+#' Zuber, V., & Strimmer, K. (2009). Gene ranking and biomarker discovery
+#' under correlation. Bioinformatics, 25(20), 2700-2707.
+#' \doi{10.1093/bioinformatics/btp460}
 #'
 #' @export
-pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
+pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
                                 na_method = c("error", "complete"),
                                 ci = FALSE, conf_level = 0.95,
                                 return_cov_precision = FALSE,
@@ -387,7 +497,9 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
                                 output = c("matrix", "sparse", "edge_list"),
                                 threshold = 0,
                                 diag = TRUE,
-                                ci_method = c("fisher", "jackknife")) {
+                                ci_method = c("fisher", "jackknife"),
+                                shrinkage = NULL,
+                                n_threads = getOption("matrixCorr.threads", 1L)) {
   ci_method <- match_arg(ci_method, c("fisher", "jackknife"), arg_name = "ci_method")
   output_cfg <- .mc_validate_output_args(
     output = output,
@@ -396,8 +508,29 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
   )
   method <- match.arg(method)
   na_method <- match.arg(na_method)
+  if (identical(method, "shrink") && !missing(lambda)) {
+    abort_bad_arg(
+      "lambda",
+      message = "is not used with {.code method = \"shrink\"}.",
+      .hint = "Set the intensity with {.arg shrinkage}."
+    )
+  }
   lambda <- check_scalar_numeric(lambda, arg = "lambda", lower = 0, closed_lower = TRUE)
   lambda <- as.numeric(lambda)
+  if (!is.null(shrinkage)) {
+    if (!identical(method, "shrink")) {
+      abort_bad_arg(
+        "shrinkage",
+        message = "is used only with {.code method = \"shrink\"}.",
+        .hint = "Use {.arg lambda} to set the penalty of {.code method = \"ridge\"} or {.code method = \"glasso\"}."
+      )
+    }
+    shrinkage <- check_scalar_numeric(
+      shrinkage, arg = "shrinkage", lower = 0, upper = 1,
+      closed_lower = TRUE, closed_upper = TRUE
+    )
+  }
+  n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
   check_bool(return_cov_precision, arg = "return_cov_precision")
   check_bool(return_details, arg = "return_details")
   check_bool(return_p_value, arg = "return_p_value")
@@ -432,6 +565,21 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
     diagnostics_extra <- cc$diagnostics
   }
 
+  if (identical(method, "shrink") && nrow(numeric_data) < 3L) {
+    abort_bad_arg(
+      "data",
+      message = "must have at least 3 rows for {.code method = \"shrink\"}."
+    )
+  }
+  lowrank <- method %in% c("shrink", "oas", "ridge") &&
+    ncol(numeric_data) > nrow(numeric_data)
+  if (lowrank && !identical(output_cfg$output, "matrix")) {
+    return(.mc_pcorr_lowrank_threshold(
+      numeric_data, method, lambda, shrinkage, output_cfg, n_threads,
+      diagnostics_extra, na_method
+    ))
+  }
+
   if (isTRUE(return_p_value) && !identical(method, "sample")) {
     cli::cli_abort(
       "{.arg return_p_value} is available only for {.code method = \"sample\"}."
@@ -464,7 +612,9 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
     method,
     lambda,
     return_cov_precision,
-    return_p_value
+    return_p_value,
+    shrinkage %||% NA_real_,
+    as.integer(n_threads)
   )
 
   if (isTRUE(return_p_value) && isTRUE(res$jitter > 0)) {
@@ -475,6 +625,7 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
   dn <- list(colnames(numeric_data), colnames(numeric_data))
   if (!is.null(res$pcor)) {
     res$pcor <- structure(res$pcor, dimnames = dn)
+    if (!is.null(res$spv))       res$spv <- stats::setNames(res$spv, dn[[1L]])
     if (!is.null(res$p_value))   res$p_value <- structure(res$p_value, dimnames = dn)
     if (!is.null(res$cov))       res$cov <- structure(res$cov, dimnames = dn)
     if (!is.null(res$precision)) res$precision <- structure(res$precision, dimnames = dn)
@@ -525,6 +676,10 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
   res$lambda <- if (method %in% c("ridge", "glasso")) lambda else NA_real_
   res$rho    <- if (identical(method, "oas"))   res$rho %||% NA_real_ else NA_real_
   res$jitter <- res$jitter %||% NA_real_
+  shrink <- identical(method, "shrink")
+  res$shrinkage <- if (shrink) res$shrinkage else NULL
+  res$shrinkage_estimated <- if (shrink) isTRUE(res$shrinkage_estimated) else NULL
+  res$route <- res$route %||% "dense"
   res$diagnostics <- diagnostics
   if (!is.null(ci_attr)) {
     res$ci <- ci_attr
@@ -572,6 +727,8 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
         rho = out$rho,
         jitter = out$jitter
       ),
+      .mc_pcorr_shrink_attrs(method, out$shrinkage, out$shrinkage_estimated),
+      list(route = out$route),
       if (!is.null(ci_attr)) {
         list(
           ci = ci_attr,
@@ -589,6 +746,59 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso"),
     output = output_cfg$output,
     threshold = output_cfg$threshold,
     diag = output_cfg$diag
+  )
+}
+
+.mc_pcorr_shrink_attrs <- function(method, shrinkage, estimated) {
+  if (!identical(method, "shrink")) {
+    return(list())
+  }
+  list(shrinkage = shrinkage, shrinkage_estimated = isTRUE(estimated))
+}
+
+# Thresholded partial correlations of the shrinkage, ridge and OAS estimators
+# when p > n, computed through the low-rank factor without a p x p matrix.
+.mc_pcorr_lowrank_threshold <- function(x, method, lambda, shrinkage, output_cfg,
+                                        n_threads, diagnostics_extra, na_method) {
+  trip <- pcorr_lowrank_threshold_triplets_cpp(
+    x, method, lambda, shrinkage %||% NA_real_,
+    threshold = output_cfg$threshold, diag = output_cfg$diag,
+    n_threads = as.integer(n_threads)
+  )
+  p <- ncol(x)
+  dn <- list(colnames(x), colnames(x))
+  diagnostics <- .mc_merge_diagnostics(
+    list(
+      n_complete = as.integer(nrow(x)),
+      n_conditioning = as.integer(p - 2L)
+    ),
+    diagnostics_extra
+  )
+  .mc_finalize_triplets_output(
+    triplets = trip[c("i", "j", "x")],
+    output = output_cfg$output,
+    estimator_class = "partial_corr_matrix",
+    method = paste0("partial_correlation_", method),
+    description = "Partial correlation matrix",
+    threshold = output_cfg$threshold,
+    diag = output_cfg$diag,
+    source_dim = c(p, p),
+    source_dimnames = dn,
+    diagnostics = diagnostics,
+    extra_attrs = c(
+      list(
+        partial_method = method,
+        lambda = if (identical(method, "ridge")) lambda else NA_real_,
+        rho = if (identical(method, "oas")) trip$rho else NA_real_,
+        jitter = trip$jitter
+      ),
+      .mc_pcorr_shrink_attrs(method, trip$shrinkage, trip$shrinkage_estimated),
+      list(
+        route = "low_rank",
+        na_method = na_method,
+        n_complete = as.integer(nrow(x))
+      )
+    )
   )
 }
 
@@ -765,6 +975,10 @@ print.partial_corr <- function(
       "glasso" = {
         lam <- if (!is.null(x$lambda) && is.finite(x$lambda)) sprintf(", lambda=%.3g", x$lambda) else ""
         paste0("Partial correlation (glasso", lam, ")")
+      },
+      "shrink" = {
+        lam <- if (!is.null(x$shrinkage) && is.finite(x$shrinkage)) sprintf(", lambda=%.3g", x$shrinkage) else ""
+        paste0("Partial correlation (shrinkage", lam, ")")
       },
       "sample" = "Partial correlation (sample covariance)",
       "Partial correlation"
@@ -953,6 +1167,7 @@ plot.partial_corr <- function(
       "oas"   = if (is.finite(x$rho %||% NA_real_)) sprintf(" (OAS, rho=%.3f)", x$rho) else " (OAS)",
       "ridge" = if (is.finite(x$lambda %||% NA_real_)) sprintf(" (ridge, lambda=%.3g)", x$lambda) else " (ridge)",
       "glasso" = if (is.finite(x$lambda %||% NA_real_)) sprintf(" (glasso, lambda=%.3g)", x$lambda) else " (glasso)",
+      "shrink" = if (is.finite(x$shrinkage %||% NA_real_)) sprintf(" (shrinkage, lambda=%.3g)", x$shrinkage) else " (shrinkage)",
       "sample" = " (sample)",
       ""
     )

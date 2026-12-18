@@ -39,6 +39,11 @@
   `ci = TRUE` stores limits for the retained pairs only, as columns `lwr` and
   `upr` of an edge list or as sparse matrices with the pattern of a sparse
   result. With complete data, the limits are computed for those pairs alone.
+* `pcorr()` accepts `method = "shrink"` for partial correlations from the
+  correlation matrix shrunk towards the identity. The intensity is estimated
+  from the data or set with `shrinkage`. When there are more variables than
+  observations, `"sparse"` and `"edge_list"` output for `"shrink"`, `"ridge"`,
+  and `"oas"` never forms the full matrix, and `n_threads` sets the threads.
 * `plot()` supports `icc()` and `icc_rm_reml()` results.
 * Correlation results report whether the matrix is guaranteed to be positive
   semidefinite.
@@ -56,6 +61,10 @@
   a column with a small spread around a large mean.
 * `ccc()` reports a concordance of exactly one for identical columns, with
   both delta method limits at one.
+* `pcorr()` with `method = "ridge"` or `"oas"` and more variables than
+  observations computes the partial correlations through a factor of rank
+  below the number of observations. Results are more accurate, and differ
+  from earlier versions when `lambda` is small relative to the variances.
 * `multirater_kappa()` has corrected asymptotic standard errors and tests for
   Fleiss' kappa.
 * `plot()` applies the `triangle` option and the other estimator options to

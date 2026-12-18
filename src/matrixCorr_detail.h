@@ -753,6 +753,18 @@ inline double logdet_spd_safe(const arma::mat& A,
 //------------------------------------------------------------------------------
 namespace cov_shrinkage {
 
+// OAS weight of Chen, Wiesel, Eldar and Hero (2010) for the target mu*I, from
+// tr(S) and tr(S^2) of the maximum likelihood covariance S with n samples.
+// A zero denominator means S is already proportional to the identity.
+inline double oas_rho_from_gram(const double tr_S, const double tr_S2,
+                                const double n, const arma::uword p) {
+  const double pd  = static_cast<double>(p);
+  const double num = (1.0 - 2.0 / pd) * tr_S2 + tr_S * tr_S;
+  const double den = (n + 1.0 - 2.0 / pd) * (tr_S2 - (tr_S * tr_S) / pd);
+  const double rho = (den > 0.0) ? (num / den) : 1.0;
+  return std::max(0.0, std::min(1.0, rho));
+}
+
 // Chen–Wiesel–Hero (2010) OAS shrinkage to mu*I.
 // Input: cov_mle = (1/n) * (X - mu)'(X - mu), with n samples.
 // Returns Sigma = (1 - rho)*S + rho*mu*I, rho in [0,1]; writes rho to rho_out.
@@ -761,13 +773,7 @@ inline arma::mat oas_shrink(const arma::mat& cov_mle, double n, double& rho_out)
   const double trS  = arma::trace(cov_mle);
   const double trS2 = arma::accu(cov_mle % cov_mle); // Frobenius^2 = tr(S^2)
   const double mu   = trS / static_cast<double>(p);
-
-  const double pd  = static_cast<double>(p);
-  const double num = (1.0 - 2.0 / pd) * trS2 + trS * trS;
-  const double den = (n + 1.0 - 2.0 / pd) * (trS2 - (trS * trS) / pd);
-
-  double rho = (den > 0.0) ? (num / den) : 1.0;
-  rho = std::max(0.0, std::min(1.0, rho));
+  const double rho  = oas_rho_from_gram(trS, trS2, n, p);
   rho_out = rho;
 
   arma::mat Sigma = (1.0 - rho) * cov_mle;
@@ -781,17 +787,149 @@ inline void oas_shrink_inplace(arma::mat& cov_mle, double n, double& rho_out) {
   const double trS  = arma::trace(cov_mle);
   const double trS2 = arma::accu(cov_mle % cov_mle);
   const double mu   = trS / static_cast<double>(p);
-
-  const double pd  = static_cast<double>(p);
-  const double num = (1.0 - 2.0 / pd) * trS2 + trS * trS;
-  const double den = (n + 1.0 - 2.0 / pd) * (trS2 - (trS * trS) / pd);
-
-  double rho = (den > 0.0) ? (num / den) : 1.0;
-  rho = std::max(0.0, std::min(1.0, rho));
+  const double rho  = oas_rho_from_gram(trS, trS2, n, p);
   rho_out = rho;
 
   cov_mle *= (1.0 - rho);
   cov_mle.diag() += rho * mu;
+}
+
+// Schafer and Strimmer (2005) intensity for the correlation target I, with
+// equal weights. Z is the n x p standardised data (sd divisor n - 1), with
+// zero columns for constant variables. The intensity is
+//   lambda = clamp((n S_A - S_B) / ((n - 1) S_B), 0, 1),
+//   S_A = sum_k [(sum_i z_ki^2)^2 - sum_i z_ki^4],
+//   S_B = sum_{i != j} (z_i' z_j)^2,
+// and is 1 when S_B is not positive. Sums are accumulated in long double.
+inline long double schafer_strimmer_row_moment(const arma::mat& Z) {
+  const arma::uword n = Z.n_rows;
+  const arma::uword p = Z.n_cols;
+  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
+  long double S_A = 0.0L;
+#ifdef _OPENMP
+#pragma omp parallel for reduction(+:S_A) schedule(static) if (use_omp)
+#endif
+  for (arma::sword ii = 0; ii < static_cast<arma::sword>(n); ++ii) {
+    const arma::uword i = static_cast<arma::uword>(ii);
+    long double sq = 0.0L;
+    long double quartic = 0.0L;
+    for (arma::uword j = 0; j < p; ++j) {
+      const double v = Z(i, j);
+      const double v2 = v * v;
+      sq += static_cast<long double>(v2);
+      quartic += static_cast<long double>(v2 * v2);
+    }
+    S_A += sq * sq - quartic;
+  }
+  return S_A;
+}
+
+// S_B from the upper triangle of the sample correlation matrix R, where
+// z_i' z_j = (n - 1) r_ij. Columns with valid[j] == 0 are skipped.
+inline long double schafer_strimmer_corr_moment(const arma::mat& R,
+                                                const std::vector<unsigned char>& valid,
+                                                const double n) {
+  const arma::uword p = R.n_cols;
+  long double off = 0.0L;
+  for (arma::uword j = 1; j < p; ++j) {
+    if (valid[j] == 0u) continue;
+    for (arma::uword i = 0; i < j; ++i) {
+      if (valid[i] == 0u) continue;
+      const double r = R(i, j);
+      if (!std::isfinite(r)) continue;
+      off += static_cast<long double>(r) * static_cast<long double>(r);
+    }
+  }
+  const long double m = static_cast<long double>(n - 1.0);
+  return 2.0L * m * m * off;
+}
+
+// S_B from the n x n Gram matrix G = Z Z', using
+// sum_{i != j} (z_i' z_j)^2 = ||Z Z'||_F^2 - sum_j ||z_j||^4.
+inline long double schafer_strimmer_gram_moment(const arma::mat& Z, const arma::mat& G) {
+  long double frob = 0.0L;
+  for (arma::uword j = 0; j < G.n_cols; ++j) {
+    for (arma::uword i = 0; i < G.n_rows; ++i) {
+      const long double g = static_cast<long double>(G(i, j));
+      frob += g * g;
+    }
+  }
+  long double norms = 0.0L;
+  for (arma::uword j = 0; j < Z.n_cols; ++j) {
+    const double* z = Z.colptr(j);
+    long double ss = 0.0L;
+    for (arma::uword i = 0; i < Z.n_rows; ++i) {
+      ss += static_cast<long double>(z[i]) * static_cast<long double>(z[i]);
+    }
+    norms += ss * ss;
+  }
+  return frob - norms;
+}
+
+inline double schafer_strimmer_lambda(const long double S_A, const long double S_B,
+                                      const double n) {
+  if (!(S_B > 0.0L)) return 1.0;
+  const long double nn = static_cast<long double>(n);
+  const double lambda = static_cast<double>((nn * S_A - S_B) / ((nn - 1.0L) * S_B));
+  if (!std::isfinite(lambda)) return 1.0;
+  return std::max(0.0, std::min(1.0, lambda));
+}
+
+// Sample correlation matrix R (p x p, full, unit diagonal) and the
+// Schafer and Strimmer moments of X. Constant columns are marked invalid,
+// and their rows and columns of R are zero with a unit diagonal.
+struct StandardisedCorrelation {
+  arma::mat R;
+  std::vector<unsigned char> valid;
+  arma::uword p_valid = 0;
+  long double S_A = 0.0L;
+  long double S_B = 0.0L;
+};
+
+inline StandardisedCorrelation standardised_correlation(const arma::mat& X) {
+  const arma::uword n = X.n_rows;
+  const arma::uword p = X.n_cols;
+  const double dn = static_cast<double>(n);
+  StandardisedCorrelation out;
+  arma::rowvec mu;
+  out.R = linalg::centered_crossprod_no_copy(X, mu);
+  out.R /= (dn - 1.0);
+
+  arma::vec s = arma::sqrt(
+    arma::clamp(out.R.diag(), 0.0, std::numeric_limits<double>::infinity())
+  );
+  out.valid.assign(p, 0u);
+  for (arma::uword j = 0; j < p; ++j) {
+    if (std::isfinite(s[j]) && s[j] > 0.0) {
+      out.valid[j] = 1u;
+      ++out.p_valid;
+    }
+  }
+
+  for (arma::uword j = 0; j < p; ++j) {
+    for (arma::uword i = 0; i < p; ++i) {
+      if (i == j) {
+        out.R(i, j) = 1.0;
+      } else if (out.valid[i] == 0u || out.valid[j] == 0u) {
+        out.R(i, j) = 0.0;
+      } else {
+        out.R(i, j) /= (s[i] * s[j]);
+      }
+    }
+  }
+
+  arma::mat Z(n, p, arma::fill::zeros);
+  for (arma::uword j = 0; j < p; ++j) {
+    if (out.valid[j] == 0u) continue;
+    const double mj = mu[j];
+    const double inv = 1.0 / s[j];
+    const double* x = X.colptr(j);
+    double* z = Z.colptr(j);
+    for (arma::uword i = 0; i < n; ++i) z[i] = (x[i] - mj) * inv;
+  }
+  out.S_A = schafer_strimmer_row_moment(Z);
+  out.S_B = schafer_strimmer_corr_moment(out.R, out.valid, dn);
+  return out;
 }
 
 } // namespace cov_shrinkage

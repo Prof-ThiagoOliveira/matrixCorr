@@ -293,8 +293,12 @@ multirater_kappa_ratings_cpp <- function(ratings, n_levels, method_code = 1L, na
     .Call(`_matrixCorr_multirater_kappa_ratings_cpp`, ratings, n_levels, method_code, na_code, min_raters, by_category, inference_code, conf_level, n_threads, exact)
 }
 
-partial_correlation_cpp <- function(X_, method = "sample", lambda = 1e-3, return_cov_precision = TRUE, return_p_value = FALSE) {
-    .Call(`_matrixCorr_partial_correlation_cpp`, X_, method, lambda, return_cov_precision, return_p_value)
+partial_correlation_cpp <- function(X_, method = "sample", lambda = 1e-3, return_cov_precision = TRUE, return_p_value = FALSE, shrinkage = NA_real_, n_threads = 1L) {
+    .Call(`_matrixCorr_partial_correlation_cpp`, X_, method, lambda, return_cov_precision, return_p_value, shrinkage, n_threads)
+}
+
+pcorr_lowrank_threshold_triplets_cpp <- function(X_, method, lambda = 1e-3, shrinkage = NA_real_, threshold = 0.0, diag = TRUE, block_size = 256L, n_threads = 1L) {
+    .Call(`_matrixCorr_pcorr_lowrank_threshold_triplets_cpp`, X_, method, lambda, shrinkage, threshold, diag, block_size, n_threads)
 }
 
 pearson_matrix_cpp <- function(X_) {
