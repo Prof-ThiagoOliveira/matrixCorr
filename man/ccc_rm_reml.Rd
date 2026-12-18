@@ -367,8 +367,14 @@ per method within subject by default (\code{Dmat_type="time-avg"}). Averaging ov
 non-\code{NA} visits shrinks time-varying components by
 \deqn{ \kappa_T^{(g)} \;=\; 1/T, \qquad
       \kappa_T^{(e)} \;=\; \{T + 2\sum_{k=1}^{T-1}(T-k)\rho^k\}/T^2, }
-with \eqn{\kappa_T^{(e)}=1/T} when residuals are i.i.d. Under AR(1), visits
-separated by a missing visit belong to different runs and contribute no
+with \eqn{\kappa_T^{(e)}=1/T} when residuals are i.i.d. With
+\code{Dmat_type="weighted-avg"} and visit weights \eqn{w_t} renormalised
+over the observed visits, these become
+\eqn{\kappa_T^{(g)} = \sum_t w_t^2} and
+\eqn{\kappa_T^{(e)} = \sum_t \sum_s w_t w_s \rho^{|t-s|}}. With
+\code{Dmat_type="typical-visit"} or \code{"weighted-sq"} the target is a
+single occasion, so no averaging applies and both factors equal 1. Under
+AR(1), visits separated by a missing visit belong to different runs and contribute no
 correlation, as in \eqn{C_i(\rho)}. With unbalanced \eqn{T}, the
 implementation averages the per-(subject,method) \eqn{\kappa} values across the
 pairs contributing to CCC and then clamps \eqn{\kappa_T^{(e)}} to
@@ -384,7 +390,8 @@ randomly sampled occasion instead.
             \kappa_T^{(e)}\,\sigma_E^2}. }
 Special cases: with no method factor, \eqn{S_B=\sigma_{A\times M}^2=0}; with
 a single time level, \eqn{\sigma_{A\times T}^2=0} (no \eqn{\kappa}-shrinkage).
-Both \eqn{\kappa}-factors equal 1 when \eqn{T=1}, and \eqn{\rho=0} gives
+Both \eqn{\kappa}-factors equal 1 when \eqn{T=1} or for the single
+occasion targets, and \eqn{\rho=0} gives
 \eqn{\kappa_T^{(e)}=1/T}. With random slopes, the covariance that the slope
 columns induce between the two method summaries is added to the numerator
 and the mean of their induced variances is added to the denominator.
