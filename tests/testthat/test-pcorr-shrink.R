@@ -214,15 +214,22 @@ test_that("low-rank screen does not depend on block size or threads", {
   base <- kernel(X, "shrink", threshold = 0.01, diag = FALSE, block_size = 256L)
   ob <- order(base$i, base$j)
   base <- list(i = base$i[ob], j = base$j[ob], x = base$x[ob])
+  # A BLAS may choose its kernel by block shape, so different block sizes
+  # agree to rounding. The blocks do not depend on the thread count, so for
+  # one block size the result is identical on any number of threads.
   for (bs in c(1L, 2L, 3L, 17L, 256L)) {
+    one <- NULL
     for (th in c(1L, 2L, 4L)) {
       out <- kernel(X, "shrink", threshold = 0.01, diag = FALSE,
                     block_size = bs, n_threads = th)
       ord <- order(out$i, out$j)
-      expect_identical(out$i[ord], base$i)
-      expect_identical(out$j[ord], base$j)
-      expect_identical(out$x[ord], base$x)
+      out <- list(i = out$i[ord], j = out$j[ord], x = out$x[ord])
+      if (is.null(one)) one <- out
+      expect_identical(out, one)
     }
+    expect_identical(one$i, base$i)
+    expect_identical(one$j, base$j)
+    expect_equal(one$x, base$x, tolerance = 1e-12)
   }
   d1 <- pcorr(X, method = "shrink", n_threads = 1L)
   d4 <- pcorr(X, method = "shrink", n_threads = 4L)
