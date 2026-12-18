@@ -27,7 +27,9 @@ test_that("display precision does not turn near-perfect or tiny values into exac
   expect_match(.mc_fmt_num(1.23e-7), "1.23e-07")
   expect_match(.mc_fmt_num(123456789.123456), "123456789.1235")
 
-  dat <- data.frame(uav = 1:8, manual = 1:8 + 1e-4)
+  # The correlation is just below 1 (about 1 - 9e-8), not exactly 1, so the
+  # display must not round it to a bound on any BLAS.
+  dat <- data.frame(uav = 1:8, manual = 1:8 + 1e-3 * rep(c(1, -1), 4))
   native <- pearson_corr(dat)
   fits <- fit_methods(dat, methods = "pearson")
   before <- fits$pearson[1, 2]

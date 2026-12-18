@@ -112,7 +112,7 @@ test_that("a fixed zero autocorrelation remains an AR(1) model", {
   dat$y <- dat$y + as.integer(dat$method)
   fit <- ccc_rm_reml(dat, "y", "subject", method = "method", time = "time",
                      ar = "ar1", ar_rho = 0, ci = FALSE, verbose = FALSE,
-                     vc_select = "none")
+                     vc_select = "none", max_iter = 500)
   expect_identical(attr(fit, "residual_model"), "ar1")
   expect_equal(attr(fit, "ar_rho")["A", "B"], 0, tolerance = 1e-12)
 
