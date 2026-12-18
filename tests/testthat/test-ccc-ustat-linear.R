@@ -1,0 +1,97 @@
+# Direct sums over ordered pairs, written from the definition.
+ustat_direct <- function(x, y, weights) {
+  n <- nrow(x)
+  distance <- function(a, b) sum(weights * (a - b)^2)
+  within <- vapply(seq_len(n), function(i) distance(x[i, ], y[i, ]), numeric(1))
+  p1 <- p2 <- numeric(n)
+  for (i in seq_len(n)) {
+    others <- setdiff(seq_len(n), i)
+    p1[i] <- mean((within[i] + within[others]) / 2)
+    p2[i] <- mean(vapply(others, function(j) {
+      (distance(x[i, ], y[j, ]) + distance(x[j, ], y[i, ])) / 2
+    }, numeric(1)))
+  }
+  value <- function(u, v, n) (n - 1) * (v - u) / (u + (n - 1) * v)
+  u <- mean(p1)
+  v <- mean(p2)
+  gradient <- n * (n - 1) * c(-v, u) / (u + (n - 1) * v)^2
+  covariance <- 4 * crossprod(cbind(p1 - u, p2 - v)) / n^2
+  list(
+    estimate = value(u, v, n),
+    se = sqrt(drop(gradient %*% covariance %*% gradient)),
+    without = if (n > 2) {
+      value((n * u - 2 * p1) / (n - 2), (n * v - 2 * p2) / (n - 2), n - 1)
+    } else {
+      rep(NA_real_, n)
+    }
+  )
+}
+
+ustat_kernel <- function(x, y, D, delta = 1) {
+  n <- nrow(x)
+  visits <- ncol(x)
+  matrixCorr:::cccUst_rcpp(
+    c(x, y), rep(0:1, each = n * visits),
+    rep(rep(seq_len(visits) - 1L, each = n), 2),
+    rep(seq_len(n) - 1L, 2 * visits),
+    0L, 1L, visits, n, D, delta, 0.95
+  )
+}
+
+expect_ustat <- function(x, y, weights, tolerance = 1e-9) {
+  direct <- ustat_direct(x, y, weights)
+  fit <- ustat_kernel(x, y, diag(weights, nrow = length(weights)))
+  expect_equal(fit$CCC, direct$estimate, tolerance = tolerance)
+  expect_equal(fit$SE_CCC, direct$se, tolerance = tolerance)
+  expect_equal(as.numeric(fit$without), direct$without, tolerance = tolerance)
+}
+
+test_that("trajectory CCC from visit means equals direct sums over pairs", {
+  set.seed(20)
+  for (n in c(2L, 3L, 8L, 40L)) {
+    for (visits in c(1L, 2L, 5L)) {
+      subject <- rnorm(n)
+      x <- subject + matrix(rnorm(n * visits), n)
+      y <- subject + 0.3 + matrix(rnorm(n * visits), n)
+      expect_ustat(x, y, rep(1, visits))
+      expect_ustat(x, y, seq_len(visits) / 2)
+      expect_ustat(x, y, replace(rep(1, visits), visits, if (visits > 1L) 0 else 1))
+    }
+  }
+})
+
+test_that("trajectory CCC is stable for offsets, extreme scales, and outliers", {
+  set.seed(21)
+  subject <- rnorm(30)
+  x <- subject + matrix(rnorm(90), 30)
+  y <- subject + matrix(rnorm(90), 30)
+  weights <- rep(1, 3)
+  reference <- ustat_kernel(x, y, diag(3))
+  # The standard error squares the U-statistics, so only the estimate is
+  # checked at these scales.
+  for (scale in c(1e-100, 1e100)) {
+    scaled <- ustat_kernel(x * scale, y * scale, diag(3))
+    expect_equal(scaled$CCC, reference$CCC, tolerance = 1e-10)
+    expect_equal(as.numeric(scaled$without), as.numeric(reference$without), tolerance = 1e-10)
+  }
+  # The direct sums use the same rounded inputs.
+  expect_ustat(x + 1e8, y + 1e8, weights)
+  # Removing the outlying subject cancels most of each sum, in the direct
+  # calculation as well, so its jackknife value and the standard error agree
+  # only to the precision that remains.
+  expect_ustat(replace(x, 1, 1e6), y, weights, tolerance = 1e-3)
+  # One subject's own distance dominates all others.
+  expect_ustat(cbind(c(0, 1, 1)), cbind(c(1, 1e-7, 0)), 1)
+  expect_ustat(cbind(c(0, 1e-6, -1e-6, 0)), cbind(c(1e3, 0, 1e-6, 0)), 1)
+})
+
+test_that("diagonal, dense, and threaded trajectory CCC calculations agree", {
+  set.seed(22)
+  x <- matrix(rnorm(60), 20)
+  y <- x + matrix(rnorm(60, sd = 0.4), 20)
+  nearly <- diag(3)
+  nearly[1, 2] <- nearly[2, 1] <- 1e-300
+  expect_equal(ustat_kernel(x, y, nearly), ustat_kernel(x, y, diag(3)), tolerance = 1e-12)
+  constant <- matrix(1, 5, 2)
+  expect_true(is.nan(ustat_kernel(constant, constant, diag(2))$CCC))
+})

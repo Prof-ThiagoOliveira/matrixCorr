@@ -120,6 +120,9 @@ applying a time-weighted kernel matrix \eqn{D}.
 \item if \code{delta = 0}, the method reduces to a version similar to a
 repeated-measures kappa.
 }
+With \code{delta = 1} and nonnegative diagonal weights, the sums over pairs follow
+from visit means and sums of squares. The work is then proportional to the
+number of subjects. Other settings evaluate every pair.
 }
 
 \subsection{Confidence Intervals}{

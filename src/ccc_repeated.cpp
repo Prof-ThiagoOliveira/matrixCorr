@@ -71,6 +71,36 @@ inline double qform_dense(const std::vector<double>& v,
   return acc;
 }
 
+// Adds n * sum_t w_t (a_it - mean(b_t))^2 + sum_t w_t sum_j (b_jt - mean(b_t))^2,
+// which equals sum_j sum_t w_t (a_it - b_jt)^2, to total[i]. The weights are
+// nonnegative, so every term is nonnegative and no cancellation occurs.
+void add_cross_distances(const arma::mat& A,
+                         const arma::mat& B,
+                         const std::vector<double>& weights,
+                         std::vector<double>& total) {
+  const arma::uword n = B.n_rows;
+  for (arma::uword t = 0; t < B.n_cols; ++t) {
+    const double weight = weights[t];
+    if (weight == 0.0) continue;
+    const double* a = A.colptr(t);
+    const double* b = B.colptr(t);
+    // Shifting by an observed value keeps the mean accurate for large offsets.
+    const double origin = b[0];
+    double centre = 0.0;
+    for (arma::uword j = 0; j < n; ++j) centre += b[j] - origin;
+    centre /= static_cast<double>(n);
+    double spread = 0.0;
+    for (arma::uword j = 0; j < n; ++j) {
+      const double d = (b[j] - origin) - centre;
+      spread += d * d;
+    }
+    for (arma::uword i = 0; i < n; ++i) {
+      const double d = (a[i] - origin) - centre;
+      total[i] += weight * (static_cast<double>(n) * d * d + spread);
+    }
+  }
+}
+
 } // namespace
 
 // [[Rcpp::export]]
@@ -153,27 +183,50 @@ List cccUst_rcpp(NumericVector y_vec,
     within_quad[i] = D_is_diag ? qform_diag(diff_within, D_diag) : qform_dense(diff_within, D, ntime);
   }
 
-  arma::vec phi1_sum(ns, arma::fill::zeros);
-  arma::vec phi2_sum(ns, arma::fill::zeros);
-  double U = 0.0, V = 0.0;
+  const double n = static_cast<double>(ns);
 
-  // OpenMP ordered-pair loop
+  // Averages over the other subjects. phi1 is half the sum of two
+  // within-subject terms, so its average follows from their total.
+  const double within_total = arma::accu(within_quad);
+  arma::vec phi1_sum(ns);
+  for (int i = 0; i < ns; ++i) {
+    phi1_sum[i] = 0.5 * (within_quad[i] + (within_total - within_quad[i]) / (n - 1.0));
+  }
+
+  // For delta = 1 and nonnegative diagonal weights, the distances from subject i
+  // to all subjects follow from visit means and sums of squares, so the work is
+  // linear in the number of subjects. Otherwise every pair is evaluated.
+  bool from_means = delta_one && D_is_diag;
+  for (std::size_t t = 0; from_means && t < D_diag.size(); ++t) {
+    from_means = D_diag[t] >= 0.0;
+  }
+  std::vector<double> cross(static_cast<std::size_t>(ns), 0.0);
+  if (from_means) {
+    add_cross_distances(X, Y, D_diag, cross);
+    add_cross_distances(Y, X, D_diag, cross);
+  }
+
+  arma::vec phi2_sum(ns);
 #ifdef _OPENMP
-#pragma omp parallel for reduction(+:U,V)
+#pragma omp parallel for schedule(dynamic) if (!from_means)
 #endif
   for (int i = 0; i < ns; ++i) {
+    if (from_means) {
+      const double all = cross[static_cast<std::size_t>(i)];
+      const double others = all - 2.0 * within_quad[i];
+      // Removing the subject's own distance loses precision when it dominates,
+      // and that row is then evaluated pair by pair.
+      if (others > 1e-4 * all) {
+        phi2_sum[i] = 0.5 * others / (n - 1.0);
+        continue;
+      }
+    }
+
     std::vector<double> d3(static_cast<std::size_t>(ntime));
     std::vector<double> d4(static_cast<std::size_t>(ntime));
-
-    const double within_i = within_quad[i];
-    double phi1_acc = 0.0;
     double phi2_acc = 0.0;
-
     for (int j = 0; j < ns; ++j) {
       if (i == j) continue;
-
-      const double phi1 = 0.5 * (within_i + within_quad[j]);
-
       fill_abs_delta_diff(
         X, i, Y, j, ntime,
         delta_zero, delta_one, delta_two, delta,
@@ -184,27 +237,18 @@ List cccUst_rcpp(NumericVector y_vec,
         delta_zero, delta_one, delta_two, delta,
         d4
       );
-
-      const double phi2 = D_is_diag
+      phi2_acc += D_is_diag
         ? 0.5 * (qform_diag(d3, D_diag) + qform_diag(d4, D_diag))
         : 0.5 * (qform_dense(d3, D, ntime) + qform_dense(d4, D, ntime));
-
-      phi1_acc += phi1;
-      phi2_acc += phi2;
-      U += phi1;
-      V += phi2;
     }
-
-    phi1_sum[i] = phi1_acc / (ns - 1);
-    phi2_sum[i] = phi2_acc / (ns - 1);
+    phi2_sum[i] = phi2_acc / (n - 1.0);
   }
 
-  // Mean U and V
-  double denom = ns * (ns - 1);
-  U /= denom;
-  V /= denom;
+  const double U = within_total / n;
+  const double V = arma::accu(phi2_sum) / n;
+  const double denom = n * (n - 1.0);
 
-  double CCC = ((ns - 1) * (V - U)) / (U + (ns - 1) * V);
+  double CCC = ((n - 1.0) * (V - U)) / (U + (n - 1.0) * V);
 
   // Variance and CI
   double s11 = 0.0;
@@ -227,11 +271,11 @@ List cccUst_rcpp(NumericVector y_vec,
   // Both phi1 and phi2 are symmetric kernels of degree two, so the variance of
   // each U-statistic is four times that of its projection. phi1 averages the
   // two within-subject terms, hence its projection carries a factor one half.
-  const arma::mat Smat = 4.0 * Saux / (static_cast<double>(ns) * ns);
+  const arma::mat Smat = 4.0 * Saux / (n * n);
 
   arma::rowvec dev(2);
-  dev[0] = (-ns * (ns - 1) * V) / std::pow(U + (ns - 1) * V, 2);
-  dev[1] = (ns * (ns - 1) * U) / std::pow(U + (ns - 1) * V, 2);
+  dev[0] = (-denom * V) / std::pow(U + (n - 1.0) * V, 2);
+  dev[1] = (denom * U) / std::pow(U + (n - 1.0) * V, 2);
 
   double VarCCC = arma::as_scalar(dev * Smat * dev.t());
 
@@ -252,7 +296,7 @@ List cccUst_rcpp(NumericVector y_vec,
   // and its column.
   NumericVector without(ns, NA_REAL);
   if (ns > 2) {
-    const double rest = ns - 1.0;
+    const double rest = n - 1.0;
     for (int i = 0; i < ns; ++i) {
       const double u = (denom * U - 2.0 * rest * phi1_sum[i]) / (rest * (rest - 1.0));
       const double v = (denom * V - 2.0 * rest * phi2_sum[i]) / (rest * (rest - 1.0));

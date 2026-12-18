@@ -90,6 +90,9 @@
 #'   \item if `delta = 0`, the method reduces to a version similar to a
 #'   repeated-measures kappa.
 #' }
+#' With `delta = 1` and nonnegative diagonal weights, the sums over pairs follow
+#' from visit means and sums of squares. The work is then proportional to the
+#' number of subjects. Other settings evaluate every pair.
 #'
 #' ## Confidence Intervals
 #' Confidence intervals are constructed using a **Fisher Z-transformation**
