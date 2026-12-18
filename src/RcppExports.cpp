@@ -955,6 +955,55 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// pair_bootstrap_ci_cpp
+Rcpp::List pair_bootstrap_ci_cpp(Rcpp::NumericMatrix data, const bool concordance, const bool accelerated, const int n_boot, const double conf_level, const int seed);
+RcppExport SEXP _matrixCorr_pair_bootstrap_ci_cpp(SEXP dataSEXP, SEXP concordanceSEXP, SEXP acceleratedSEXP, SEXP n_bootSEXP, SEXP conf_levelSEXP, SEXP seedSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type data(dataSEXP);
+    Rcpp::traits::input_parameter< const bool >::type concordance(concordanceSEXP);
+    Rcpp::traits::input_parameter< const bool >::type accelerated(acceleratedSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_boot(n_bootSEXP);
+    Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
+    Rcpp::traits::input_parameter< const int >::type seed(seedSEXP);
+    rcpp_result_gen = Rcpp::wrap(pair_bootstrap_ci_cpp(data, concordance, accelerated, n_boot, conf_level, seed));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pair_bootstrap_parts_cpp
+Rcpp::List pair_bootstrap_parts_cpp(Rcpp::NumericVector x_, Rcpp::NumericVector y_, const bool concordance, const int n_boot, const double conf_level, const int seed, const int j, const int k);
+RcppExport SEXP _matrixCorr_pair_bootstrap_parts_cpp(SEXP x_SEXP, SEXP y_SEXP, SEXP concordanceSEXP, SEXP n_bootSEXP, SEXP conf_levelSEXP, SEXP seedSEXP, SEXP jSEXP, SEXP kSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x_(x_SEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type y_(y_SEXP);
+    Rcpp::traits::input_parameter< const bool >::type concordance(concordanceSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_boot(n_bootSEXP);
+    Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
+    Rcpp::traits::input_parameter< const int >::type seed(seedSEXP);
+    Rcpp::traits::input_parameter< const int >::type j(jSEXP);
+    Rcpp::traits::input_parameter< const int >::type k(kSEXP);
+    rcpp_result_gen = Rcpp::wrap(pair_bootstrap_parts_cpp(x_, y_, concordance, n_boot, conf_level, seed, j, k));
+    return rcpp_result_gen;
+END_RCPP
+}
+// bca_interval_cpp
+Rcpp::List bca_interval_cpp(const double estimate, Rcpp::NumericVector replicates_, Rcpp::NumericVector jackknife_, const double conf_level, const bool accelerated);
+RcppExport SEXP _matrixCorr_bca_interval_cpp(SEXP estimateSEXP, SEXP replicates_SEXP, SEXP jackknife_SEXP, SEXP conf_levelSEXP, SEXP acceleratedSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const double >::type estimate(estimateSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type replicates_(replicates_SEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type jackknife_(jackknife_SEXP);
+    Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
+    Rcpp::traits::input_parameter< const bool >::type accelerated(acceleratedSEXP);
+    rcpp_result_gen = Rcpp::wrap(bca_interval_cpp(estimate, replicates_, jackknife_, conf_level, accelerated));
+    return rcpp_result_gen;
+END_RCPP
+}
 // kendall_matrix_cpp
 Rcpp::NumericMatrix kendall_matrix_cpp(Rcpp::NumericMatrix mat);
 RcppExport SEXP _matrixCorr_kendall_matrix_cpp(SEXP matSEXP) {
@@ -1697,6 +1746,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_icc_overall_cpp", (DL_FUNC) &_matrixCorr_icc_overall_cpp, 3},
     {"_matrixCorr_pair_jackknife_se_cpp", (DL_FUNC) &_matrixCorr_pair_jackknife_se_cpp, 2},
     {"_matrixCorr_partial_jackknife_se_cpp", (DL_FUNC) &_matrixCorr_partial_jackknife_se_cpp, 1},
+    {"_matrixCorr_pair_bootstrap_ci_cpp", (DL_FUNC) &_matrixCorr_pair_bootstrap_ci_cpp, 6},
+    {"_matrixCorr_pair_bootstrap_parts_cpp", (DL_FUNC) &_matrixCorr_pair_bootstrap_parts_cpp, 8},
+    {"_matrixCorr_bca_interval_cpp", (DL_FUNC) &_matrixCorr_bca_interval_cpp, 5},
     {"_matrixCorr_kendall_matrix_cpp", (DL_FUNC) &_matrixCorr_kendall_matrix_cpp, 1},
     {"_matrixCorr_kendall_tau2_cpp", (DL_FUNC) &_matrixCorr_kendall_tau2_cpp, 2},
     {"_matrixCorr_kendall_tau2_from_mat_cpp", (DL_FUNC) &_matrixCorr_kendall_tau2_from_mat_cpp, 1},

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <vector>
+#include "bootstrap_bca.h"
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -62,15 +63,20 @@ PairSums sums_without(const std::vector<double>& x, const std::vector<double>& y
   return s;
 }
 
-double pair_jackknife_se(std::vector<double>& x, std::vector<double>& y,
-                         const bool concordance) {
-  const double nan = std::numeric_limits<double>::quiet_NaN();
-  const std::size_t n = x.size();
-  if (n <= 3u) return nan;
-  const double size = static_cast<double>(n);
-  const double rest = size - 1.0;
+// A pair of columns centred and scaled so that squares neither overflow nor
+// underflow, with the sums over all observations.
+struct ScaledPair {
+  std::vector<double> x, y;
+  PairSums all;
+  double shift = 0.0;  // scaled mean difference, used by concordance
+  bool concordance = false;
+  bool ok = false;
+};
 
-  // Centre and scale so that squares neither overflow nor underflow.
+ScaledPair scale_pair(std::vector<double> x, std::vector<double> y, const bool concordance) {
+  ScaledPair out;
+  out.concordance = concordance;
+  const std::size_t n = x.size();
   double centre[2] = {0.0, 0.0}, scale[2] = {0.0, 0.0};
   std::vector<double>* columns[2] = {&x, &y};
   for (int c = 0; c < 2; ++c) {
@@ -85,34 +91,148 @@ double pair_jackknife_se(std::vector<double>& x, std::vector<double>& y,
   double shift = centre[0] - centre[1];
   // Concordance depends on both scales and on the mean difference.
   if (concordance) scale[0] = scale[1] = std::max(scale[0], scale[1]);
-  if (!(scale[0] > 0.0) || !(scale[1] > 0.0)) return nan;
-  PairSums all;
+  if (!(scale[0] > 0.0) || !(scale[1] > 0.0)) return out;
   for (std::size_t i = 0; i < n; ++i) {
     x[i] /= scale[0];
     y[i] /= scale[1];
-    all.xx += x[i] * x[i];
-    all.yy += y[i] * y[i];
-    all.xy += x[i] * y[i];
+    out.all.xx += x[i] * x[i];
+    out.all.yy += y[i] * y[i];
+    out.all.xy += x[i] * y[i];
   }
-  shift = concordance ? shift / scale[0] : 0.0;
+  out.shift = concordance ? shift / scale[0] : 0.0;
+  out.x = std::move(x);
+  out.y = std::move(y);
+  out.ok = true;
+  return out;
+}
 
-  JackknifeSpread spread;
-  for (std::size_t i = 0; i < n && spread.ok; ++i) {
-    const double inflate = size / rest;
+double pair_coefficient(const PairSums& s, const double gap, const double count,
+                        const bool concordance) {
+  if (concordance) return 2.0 * s.xy / (s.xx + s.yy + count * gap * gap);
+  return s.xx > 0.0 && s.yy > 0.0 ? s.xy / std::sqrt(s.xx * s.yy)
+                                  : std::numeric_limits<double>::quiet_NaN();
+}
+
+// Coefficient of the whole sample, from the scaled columns.
+double pair_estimate(const ScaledPair& pair) {
+  return pair_coefficient(pair.all, pair.shift, static_cast<double>(pair.x.size()),
+                          pair.concordance);
+}
+
+// The coefficient without each observation in turn. Removing one observation
+// is a rank one downdate of the sums.
+void pair_leave_one_out(const ScaledPair& pair, std::vector<double>& out) {
+  const std::size_t n = pair.x.size();
+  const double size = static_cast<double>(n);
+  const double rest = size - 1.0;
+  const double inflate = size / rest;
+  const std::vector<double>& x = pair.x;
+  const std::vector<double>& y = pair.y;
+  out.resize(n);
+  for (std::size_t i = 0; i < n; ++i) {
     PairSums s;
-    s.xx = all.xx - inflate * x[i] * x[i];
-    s.yy = all.yy - inflate * y[i] * y[i];
-    s.xy = all.xy - inflate * x[i] * y[i];
+    s.xx = pair.all.xx - inflate * x[i] * x[i];
+    s.yy = pair.all.yy - inflate * y[i] * y[i];
+    s.xy = pair.all.xy - inflate * x[i] * y[i];
     // The update loses precision when one observation carries most of the spread.
-    if (s.xx < 1e-4 * all.xx || s.yy < 1e-4 * all.yy) s = sums_without(x, y, i);
-    if (concordance) {
-      const double gap = shift + (y[i] - x[i]) / rest;
-      spread.add(2.0 * s.xy / (s.xx + s.yy + rest * gap * gap));
-    } else {
-      spread.add(s.xx > 0.0 && s.yy > 0.0 ? s.xy / std::sqrt(s.xx * s.yy) : nan);
+    if (s.xx < 1e-4 * pair.all.xx || s.yy < 1e-4 * pair.all.yy) s = sums_without(x, y, i);
+    const double gap = pair.shift + (y[i] - x[i]) / rest;
+    out[i] = pair_coefficient(s, gap, rest, pair.concordance);
+  }
+}
+
+// The coefficient of one bootstrap sample, given by row indices.
+double pair_resample(const ScaledPair& pair, const std::vector<std::size_t>& rows) {
+  const double count = static_cast<double>(rows.size());
+  double mean_x = 0.0, mean_y = 0.0;
+  for (const std::size_t i : rows) {
+    mean_x += pair.x[i];
+    mean_y += pair.y[i];
+  }
+  mean_x /= count;
+  mean_y /= count;
+  PairSums s;
+  for (const std::size_t i : rows) {
+    const double dx = pair.x[i] - mean_x;
+    const double dy = pair.y[i] - mean_y;
+    s.xx += dx * dx;
+    s.yy += dy * dy;
+    s.xy += dx * dy;
+  }
+  return pair_coefficient(s, pair.shift + mean_x - mean_y, count, pair.concordance);
+}
+
+double pair_jackknife_se(std::vector<double>& x, std::vector<double>& y,
+                         const bool concordance) {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  if (x.size() <= 3u) return nan;
+  const ScaledPair pair = scale_pair(std::move(x), std::move(y), concordance);
+  if (!pair.ok) return nan;
+  std::vector<double> without;
+  pair_leave_one_out(pair, without);
+  JackknifeSpread spread;
+  for (std::size_t i = 0; i < without.size() && spread.ok; ++i) spread.add(without[i]);
+  return spread.se();
+}
+
+// Collects the rows where both columns are finite.
+void finite_pair(const arma::mat& X, const int j, const int k,
+                 std::vector<double>& x, std::vector<double>& y) {
+  x.clear();
+  y.clear();
+  for (arma::uword i = 0; i < X.n_rows; ++i) {
+    if (std::isfinite(X(i, j)) && std::isfinite(X(i, k))) {
+      x.push_back(X(i, j));
+      y.push_back(X(i, k));
     }
   }
-  return spread.se();
+}
+
+namespace bca = matrixCorr_detail::bca;
+
+// Percentile or BCa interval for one pair. Each pair draws from its own
+// stream, so the result does not depend on the thread count or on the other
+// columns.
+bca::Interval pair_bootstrap_interval(std::vector<double>& x, std::vector<double>& y,
+                                      const bool concordance, const bool accelerated,
+                                      const int n_boot, const double conf_level,
+                                      const std::uint64_t stream,
+                                      std::vector<double>* replicates_out = nullptr,
+                                      std::vector<double>* jackknife_out = nullptr,
+                                      double* estimate_out = nullptr,
+                                      std::vector<int>* rows_out = nullptr) {
+  bca::Interval out;
+  const std::size_t n = x.size();
+  if (n <= 3u) {
+    out.status = bca::kEstimateUndefined;
+    return out;
+  }
+  const ScaledPair pair = scale_pair(std::move(x), std::move(y), concordance);
+  if (!pair.ok) {
+    out.status = bca::kEstimateUndefined;
+    return out;
+  }
+  const double estimate = pair_estimate(pair);
+  bca::IndexSampler sampler(stream);
+  std::vector<std::size_t> rows(n);
+  std::vector<double> replicates(static_cast<std::size_t>(n_boot));
+  for (int b = 0; b < n_boot; ++b) {
+    for (std::size_t i = 0; i < n; ++i) rows[i] = static_cast<std::size_t>(sampler(n));
+    if (rows_out != nullptr) rows_out->insert(rows_out->end(), rows.begin(), rows.end());
+    replicates[static_cast<std::size_t>(b)] = pair_resample(pair, rows);
+  }
+  if (replicates_out != nullptr) *replicates_out = replicates;
+  if (estimate_out != nullptr) *estimate_out = estimate;
+  if (!accelerated) return bca::percentile_interval(replicates, conf_level);
+  std::vector<double> without;
+  pair_leave_one_out(pair, without);
+  if (jackknife_out != nullptr) *jackknife_out = without;
+  return bca::bca_interval(estimate, replicates, without, conf_level);
+}
+
+std::uint64_t pair_stream(const int seed, const int j, const int k) {
+  return bca::splitmix64(static_cast<std::uint64_t>(static_cast<std::uint32_t>(seed)) ^
+    (static_cast<std::uint64_t>(j + 1) << 40) ^ (static_cast<std::uint64_t>(k + 1) << 20));
 }
 
 }  // namespace
@@ -132,14 +252,7 @@ arma::mat pair_jackknife_se_cpp(Rcpp::NumericMatrix data, const bool concordance
     x.reserve(X.n_rows);
     y.reserve(X.n_rows);
     for (int k = j + 1; k < p; ++k) {
-      x.clear();
-      y.clear();
-      for (arma::uword i = 0; i < X.n_rows; ++i) {
-        if (std::isfinite(X(i, j)) && std::isfinite(X(i, k))) {
-          x.push_back(X(i, j));
-          y.push_back(X(i, k));
-        }
-      }
+      finite_pair(X, j, k, x, y);
       out(j, k) = pair_jackknife_se(x, y, concordance);
       out(k, j) = out(j, k);
     }
@@ -191,4 +304,84 @@ arma::mat partial_jackknife_se_cpp(Rcpp::NumericMatrix data) {
     }
   }
   return out;
+}
+
+// Bootstrap intervals for every pair of columns, from the rows where both are
+// finite. `accelerated` selects BCa over percentile limits.
+// [[Rcpp::export]]
+Rcpp::List pair_bootstrap_ci_cpp(Rcpp::NumericMatrix data, const bool concordance,
+                                 const bool accelerated, const int n_boot,
+                                 const double conf_level, const int seed) {
+  const int p = data.ncol();
+  const arma::mat X(data.begin(), data.nrow(), p, false, true);
+  arma::mat lower(p, p), upper(p, p), z0(p, p), acceleration(p, p);
+  lower.fill(arma::datum::nan);
+  upper.fill(arma::datum::nan);
+  z0.fill(arma::datum::nan);
+  acceleration.fill(arma::datum::nan);
+  arma::imat valid(p, p, arma::fill::zeros), status(p, p, arma::fill::zeros);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic)
+#endif
+  for (int j = 0; j < p - 1; ++j) {
+    std::vector<double> x, y;
+    x.reserve(X.n_rows);
+    y.reserve(X.n_rows);
+    for (int k = j + 1; k < p; ++k) {
+      finite_pair(X, j, k, x, y);
+      const bca::Interval fit = pair_bootstrap_interval(
+        x, y, concordance, accelerated, n_boot, conf_level, pair_stream(seed, j, k));
+      lower(j, k) = lower(k, j) = fit.lower;
+      upper(j, k) = upper(k, j) = fit.upper;
+      z0(j, k) = z0(k, j) = fit.bias_correction;
+      acceleration(j, k) = acceleration(k, j) = fit.acceleration;
+      valid(j, k) = valid(k, j) = fit.n_valid;
+      status(j, k) = status(k, j) = fit.status;
+    }
+  }
+  return Rcpp::List::create(
+    Rcpp::Named("lwr") = lower, Rcpp::Named("upr") = upper,
+    Rcpp::Named("bias_correction") = z0, Rcpp::Named("acceleration") = acceleration,
+    Rcpp::Named("n_boot_valid") = valid, Rcpp::Named("status") = status);
+}
+
+// The inputs of one pair's interval, for checks against a reference.
+// [[Rcpp::export]]
+Rcpp::List pair_bootstrap_parts_cpp(Rcpp::NumericVector x_, Rcpp::NumericVector y_,
+                                    const bool concordance, const int n_boot,
+                                    const double conf_level, const int seed,
+                                    const int j = 0, const int k = 1) {
+  std::vector<double> x(x_.begin(), x_.end()), y(y_.begin(), y_.end());
+  std::vector<double> replicates, jackknife;
+  std::vector<int> rows;
+  double estimate = NA_REAL;
+  const bca::Interval fit = pair_bootstrap_interval(
+    x, y, concordance, true, n_boot, conf_level, pair_stream(seed, j, k),
+    &replicates, &jackknife, &estimate, &rows);
+  for (int& row : rows) ++row;
+  return Rcpp::List::create(
+    Rcpp::Named("estimate") = estimate, Rcpp::Named("replicates") = replicates,
+    Rcpp::Named("jackknife") = jackknife, Rcpp::Named("lwr") = fit.lower,
+    Rcpp::Named("upr") = fit.upper, Rcpp::Named("bias_correction") = fit.bias_correction,
+    Rcpp::Named("acceleration") = fit.acceleration, Rcpp::Named("status") = fit.status,
+    Rcpp::Named("rows") = rows);
+}
+
+// The percentile and BCa calculations on given inputs, for checks of each
+// way an interval can be undefined.
+// [[Rcpp::export]]
+Rcpp::List bca_interval_cpp(const double estimate, Rcpp::NumericVector replicates_,
+                            Rcpp::NumericVector jackknife_, const double conf_level,
+                            const bool accelerated = true) {
+  std::vector<double> replicates(replicates_.begin(), replicates_.end());
+  const std::vector<double> jackknife(jackknife_.begin(), jackknife_.end());
+  const bca::Interval fit = accelerated
+    ? bca::bca_interval(estimate, replicates, jackknife, conf_level)
+    : bca::percentile_interval(replicates, conf_level);
+  return Rcpp::List::create(
+    Rcpp::Named("lwr") = fit.lower, Rcpp::Named("upr") = fit.upper,
+    Rcpp::Named("bias_correction") = fit.bias_correction,
+    Rcpp::Named("acceleration") = fit.acceleration,
+    Rcpp::Named("levels") = Rcpp::NumericVector::create(fit.level_lower, fit.level_upper),
+    Rcpp::Named("n_valid") = fit.n_valid, Rcpp::Named("status") = fit.status);
 }

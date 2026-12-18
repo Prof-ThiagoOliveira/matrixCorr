@@ -25,6 +25,8 @@
   `ci_method = "jackknife"` for confidence intervals that do not assume normal
   data. `cia()` and `cia_rm()` accept `inference = "jackknife"`, which improves
   coverage with few subjects.
+* `pearson_corr()` accepts `ci_method = "bca"` and `ci_method = "percentile"`
+  for bootstrap intervals, with `n_boot` and `seed`.
 * `plot()` supports `icc()` and `icc_rm_reml()` results.
 * Correlation results report whether the matrix is guaranteed to be positive
   semidefinite.

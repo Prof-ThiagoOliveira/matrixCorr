@@ -286,9 +286,93 @@
   )
 }
 
+# Interval labels that take their spread from the data rather than from a
+# normal theory standard error. Results with these labels report no p-value.
+.mc_resampling_ci_labels <- c("jackknife_fisher_z", "percentile_bootstrap", "bca_bootstrap")
+
+.mc_is_resampling_ci <- function(label) {
+  is.character(label) && length(label) == 1L && label %in% .mc_resampling_ci_labels
+}
+
 .mc_printed_ci_method <- function(x, default) {
   used <- attr(x, "ci_method", exact = TRUE)
-  if (identical(used, "jackknife_fisher_z")) used else default
+  if (.mc_is_resampling_ci(used)) used else default
+}
+
+# Checks `n_boot` and `seed` for the bootstrap interval methods. They have no
+# effect on the other methods, so a value supplied for one of those gives a
+# warning rather than being ignored.
+.mc_bootstrap_settings <- function(ci_method, n_boot, seed, n_boot_given, seed_given) {
+  bootstrap <- ci_method %in% c("percentile", "bca")
+  if (!bootstrap) {
+    unused <- c("n_boot", "seed")[c(n_boot_given, seed_given)]
+    if (length(unused)) {
+      cli::cli_warn(
+        "{.arg {unused}} {?has/have} no effect unless {.arg ci_method} is {.val percentile} or {.val bca}."
+      )
+    }
+    return(NULL)
+  }
+  n_boot <- check_scalar_int_pos(n_boot, arg = "n_boot")
+  if (n_boot < 2L) abort_bad_arg("n_boot", message = "must be at least 2.")
+  seed <- if (is.null(seed)) sample.int(.Machine$integer.max, 1L) else
+    check_scalar_int_pos(seed, arg = "seed")
+  list(accelerated = identical(ci_method, "bca"), n_boot = as.integer(n_boot),
+       seed = as.integer(seed),
+       label = if (identical(ci_method, "bca")) "bca_bootstrap" else "percentile_bootstrap")
+}
+
+.mc_bootstrap_status_levels <- c(
+  "ok",
+  "fewer than two finite bootstrap replicates",
+  "all bootstrap replicates are equal",
+  "no bootstrap replicate on one side of the estimate",
+  "a jackknife value is not finite",
+  "all jackknife values are equal",
+  "the acceleration makes the adjustment singular",
+  "too few bootstrap replicates for the adjusted level",
+  "the lower limit exceeds the upper limit",
+  "the estimate is not defined"
+)
+
+# Percentile or BCa limits for every pair of columns, with the bootstrap
+# diagnostics. One warning summarises the pairs without limits.
+.mc_pair_bootstrap <- function(mat, concordance, settings, conf_level) {
+  fit <- pair_bootstrap_ci_cpp(
+    mat, concordance = concordance, accelerated = settings$accelerated,
+    n_boot = settings$n_boot, conf_level = conf_level, seed = settings$seed
+  )
+  dn <- dimnames(mat)[c(2L, 2L)]
+  named <- function(m) {
+    dimnames(m) <- dn
+    m
+  }
+  # Undefined limits are NA, as for the other interval methods.
+  undefined <- function(m) {
+    m[is.nan(m)] <- NA_real_
+    m
+  }
+  status <- matrix(.mc_bootstrap_status_levels[fit$status + 1L], nrow(fit$status))
+  off <- row(status) != col(status)
+  status[!off] <- NA_character_
+  failed <- off & upper.tri(status) & status != "ok"
+  if (any(failed)) {
+    reasons <- table(status[failed])
+    cli::cli_warn(c(
+      "{if (settings$accelerated) 'BCa' else 'Percentile'} limits are NA for {sum(failed)} pair{?s}.",
+      stats::setNames(paste0(names(reasons), " (", as.integer(reasons), ")"),
+                      rep("i", length(reasons)))
+    ))
+  }
+  valid <- fit$n_boot_valid
+  valid[!off] <- NA_integer_
+  diagnostics <- list(n_boot = settings$n_boot, seed = settings$seed,
+                      n_boot_valid = named(valid), status = named(status))
+  if (settings$accelerated) {
+    diagnostics$bias_correction <- named(undefined(fit$bias_correction))
+    diagnostics$acceleration <- named(undefined(fit$acceleration))
+  }
+  list(lwr = undefined(fit$lwr), upr = undefined(fit$upr), bootstrap = diagnostics)
 }
 
 # The z transform is unbounded at one, and rounding dominates very close to it.
@@ -427,6 +511,7 @@
           if (isTRUE(ci)) {
             ci_attr <- .mc_pairwise_ci_attr(result, pairwise, input$colnames)
             ci_attr$ci.method <- ci_label
+            ci_attr$bootstrap <- pairwise$bootstrap
           }
         }
 

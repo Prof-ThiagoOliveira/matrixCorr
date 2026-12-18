@@ -41,7 +41,15 @@
 #'   \code{"sparse"} and \code{"edge_list"} outputs.
 #' @param ci_method Character; interval used when \code{ci = TRUE}. \code{"fisher"}
 #'   (default) assumes bivariate normal data. \code{"jackknife"} suits data with
-#'   heavy tails or skewness. See Details.
+#'   heavy tails or skewness. \code{"bca"} and \code{"percentile"} give bootstrap
+#'   intervals. See Details.
+#' @param n_boot Positive integer; number of bootstrap replicates when
+#'   \code{ci_method} is \code{"bca"} or \code{"percentile"}. Supplying it
+#'   with another method gives a warning.
+#' @param seed Optional positive integer seed for the bootstrap. With
+#'   \code{NULL}, the seed is drawn from R's random number generator, so
+#'   \code{set.seed()} makes the intervals reproducible. Only used with
+#'   \code{ci_method} \code{"bca"} or \code{"percentile"}.
 #'
 #' @return A symmetric numeric matrix where the \code{(i, j)}-th element is
 #' the Pearson correlation between the \code{i}-th and \code{j}-th
@@ -116,8 +124,46 @@
 #' because its test assumes bivariate normal data. Limits are \code{NA} when the correlation equals one
 #' in absolute value, or does so after one observation is removed.
 #'
+#' With \code{ci_method = "bca"}, the limits are bias corrected and accelerated
+#' bootstrap limits (Efron, 1987). Rows are resampled with replacement
+#' \code{n_boot} times, giving replicates \eqn{r^*_b}. With \eqn{r_{(k)}} the
+#' correlation without observation \eqn{k}, \eqn{\bar r} their mean and
+#' \eqn{d_k = \bar r - r_{(k)}}, the bias correction and acceleration are
+#' \deqn{
+#' \hat z_0 = \Phi^{-1}\Bigl(\frac{\#\{r^*_b < r\}}{B}\Bigr), \qquad
+#' \hat a = \frac{\sum_k d_k^3}{6 \bigl(\sum_k d_k^2\bigr)^{3/2}},
+#' }
+#' where \eqn{B} counts the finite replicates and ties with \eqn{r} are not
+#' counted. The limits are the bootstrap quantiles at levels
+#' \deqn{
+#' \Phi\Bigl(\hat z_0 + \frac{\hat z_0 + z_{\gamma}}
+#'   {1 - \hat a (\hat z_0 + z_{\gamma})}\Bigr), \qquad
+#' \gamma = \alpha/2,\ 1 - \alpha/2.
+#' }
+#' With \code{ci_method = "percentile"}, the levels are \eqn{\alpha/2} and
+#' \eqn{1 - \alpha/2}. Quantiles interpolate the ordered replicates at rank
+#' \eqn{(B + 1)\gamma} on the normal scale, as in Davison and Hinkley (1997,
+#' Section 5.3) and \code{boot::boot.ci()}. Replicates that are not finite are
+#' dropped and counted. The acceleration is computed on the correlation scale,
+#' with the jackknife values centred on their mean as in Efron and Tibshirani
+#' (1993, Section 14.3). The jackknife influence values of
+#' \code{boot::empinf()} centre on the estimate instead, which changes
+#' \eqn{\hat a} slightly.
+#' Limits are \code{NA}, with the reason in \code{ci(x)$bootstrap$status}, when
+#' no replicate lies on one side of the estimate, the jackknife values are all
+#' equal or not all finite, the adjustment is singular, or the adjusted level
+#' needs a rank outside \eqn{1, \ldots, B}, which means \code{n_boot} is too
+#' small. Another interval is never substituted. Each pair of columns draws from
+#' its own random stream, so the limits do not depend on the number of threads.
+#' The bootstrap needs finite fourth moments and independent rows. In
+#' simulations with 15 to 100 rows, both bootstrap intervals covered less often
+#' than the nominal level, most of all with heavy tails, strong correlation or
+#' few rows, and the jackknife interval came closer to it. \code{summary()}
+#' reports no p-value with either bootstrap method.
+#'
 #' \strong{Computational complexity.} The dominant cost is \eqn{O(n p^2)} flops
-#' with \eqn{O(p^2)} memory.
+#' with \eqn{O(p^2)} memory. Bootstrap intervals cost \eqn{O(B n p^2)}, with
+#' \eqn{O(B)} memory for each thread.
 #'
 #' @note `na_method = "complete"` is useful when a common analysis sample is
 #' required across all matrix entries. For covariance- or cross-product-based
@@ -137,6 +183,15 @@
 #' @references
 #' Pearson, K. (1895). "Notes on regression and inheritance in the case of
 #' two parents". Proceedings of the Royal Society of London, 58, 240-242.
+#'
+#' Efron, B. (1987). Better bootstrap confidence intervals. Journal of the
+#' American Statistical Association, 82(397), 171-185.
+#'
+#' Efron, B. and Tibshirani, R. J. (1993). An Introduction to the Bootstrap.
+#' Chapman and Hall.
+#'
+#' Davison, A. C. and Hinkley, D. V. (1997). Bootstrap Methods and Their
+#' Application. Cambridge University Press.
 #'
 #' @examples
 #' # How closely does timber volume increase with trunk diameter on the original scales?
@@ -165,6 +220,7 @@
 #' confint(pr_ci)
 #' # Intervals that do not assume normal data
 #' ci(pearson_corr(datasets::trees, ci = TRUE, ci_method = "jackknife"))
+#' ci(pearson_corr(datasets::trees, ci = TRUE, ci_method = "bca", n_boot = 999, seed = 1))
 #'
 #' ## Compare pearson_corr() with base R and the population correlations
 #' Rhat <- estimate(pr)
@@ -203,10 +259,16 @@ pearson_corr <- function(data,
                          output = c("matrix", "sparse", "edge_list"),
                          threshold = 0,
                          diag = TRUE,
-                         ci_method = c("fisher", "jackknife"),
+                         ci_method = c("fisher", "jackknife", "bca", "percentile"),
+                         n_boot = 1000L,
+                         seed = NULL,
                          ...) {
-  ci_method <- match_arg(ci_method, c("fisher", "jackknife"), arg_name = "ci_method")
+  ci_method <- match_arg(ci_method, c("fisher", "jackknife", "bca", "percentile"),
+                         arg_name = "ci_method")
   jackknife <- identical(ci_method, "jackknife")
+  bootstrap <- if (isTRUE(ci)) {
+    .mc_bootstrap_settings(ci_method, n_boot, seed, !missing(n_boot), !missing(seed))
+  }
   .mc_corr_wrapper(
     data = data,
     dots = list(...),
@@ -222,15 +284,33 @@ pearson_corr <- function(data,
     method = "pearson",
     description = "Pairwise Pearson correlation matrix",
     kernel_matrix = pearson_matrix_cpp,
-    kernel_pairwise = if (jackknife) .mc_pearson_jackknife_kernel else pearson_matrix_pairwise_cpp,
+    kernel_pairwise = if (jackknife) {
+      .mc_pearson_jackknife_kernel
+    } else if (!is.null(bootstrap)) {
+      function(data, return_ci, conf_level) {
+        .mc_pearson_bootstrap_kernel(data, return_ci, conf_level, bootstrap)
+      }
+    } else {
+      pearson_matrix_pairwise_cpp
+    },
     kernel_threshold = pearson_threshold_triplets_cpp,
     min_n = 2L,
     symmetric = TRUE,
     thresholded_output = TRUE,
     structure_matrix = .mc_structure_pearson_matrix,
     structure_matrix_fast = .mc_structure_pearson_matrix_fast,
-    ci_label = if (jackknife) "jackknife_fisher_z"
+    ci_label = if (jackknife) "jackknife_fisher_z" else bootstrap$label
   )
+}
+
+.mc_pearson_bootstrap_kernel <- function(data, return_ci, conf_level, settings) {
+  out <- pearson_matrix_pairwise_cpp(data, return_ci = FALSE)
+  if (isTRUE(return_ci)) {
+    fit <- .mc_pair_bootstrap(data, concordance = FALSE, settings, conf_level)
+    out[c("lwr", "upr", "bootstrap")] <- fit[c("lwr", "upr", "bootstrap")]
+    out$conf_level <- conf_level
+  }
+  out
 }
 
 .mc_pearson_jackknife_kernel <- function(data, return_ci, conf_level) {

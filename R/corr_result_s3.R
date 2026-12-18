@@ -722,8 +722,8 @@ plot.dgCMatrix <- function(x,
     z <- suppressWarnings(atanh(pairs$estimate))
     z[!is.finite(z)] <- NA_real_
     pairs$fisher_z <- z
-    # The normal-theory test does not match a jackknife interval.
-    normal_theory <- !identical(ci_attr$ci.method, "jackknife_fisher_z")
+    # The normal-theory test does not match a resampling interval.
+    normal_theory <- !.mc_is_resampling_ci(ci_attr$ci.method)
     if (normal_theory && "n_complete" %in% names(pairs) && nrow(pairs)) {
       n <- as.numeric(pairs$n_complete)
       eligible <- is.finite(n) & n > 3

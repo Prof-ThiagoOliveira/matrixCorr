@@ -241,6 +241,18 @@ partial_jackknife_se_cpp <- function(data) {
     .Call(`_matrixCorr_partial_jackknife_se_cpp`, data)
 }
 
+pair_bootstrap_ci_cpp <- function(data, concordance, accelerated, n_boot, conf_level, seed) {
+    .Call(`_matrixCorr_pair_bootstrap_ci_cpp`, data, concordance, accelerated, n_boot, conf_level, seed)
+}
+
+pair_bootstrap_parts_cpp <- function(x_, y_, concordance, n_boot, conf_level, seed, j = 0L, k = 1L) {
+    .Call(`_matrixCorr_pair_bootstrap_parts_cpp`, x_, y_, concordance, n_boot, conf_level, seed, j, k)
+}
+
+bca_interval_cpp <- function(estimate, replicates_, jackknife_, conf_level, accelerated = TRUE) {
+    .Call(`_matrixCorr_bca_interval_cpp`, estimate, replicates_, jackknife_, conf_level, accelerated)
+}
+
 kendall_matrix_cpp <- function(mat) {
     .Call(`_matrixCorr_kendall_matrix_cpp`, mat)
 }
