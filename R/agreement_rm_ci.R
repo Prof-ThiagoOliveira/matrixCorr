@@ -34,10 +34,20 @@
 
 .mc_rm_agreement_information <- function(panel, subjects, roots, whitened_design, residual,
                                          active, variances, fixed_vcov) {
+  # Subjects with the same visits share their covariance root, so the
+  # whitened bases are formed once per layout.
+  codes <- paste(as.integer(panel$method), as.integer(panel$time))
+  cache <- list()
   projected <- .mc_rm_restricted_information(subjects, whitened_design, function(rows, i) {
-    L <- t(roots[[i]])
-    bases <- .mc_rm_avg_bases(panel$method[rows], panel$time[rows])[active]
-    lapply(bases, function(b) forwardsolve(L, t(forwardsolve(L, b))))
+    layout <- paste(codes[rows], collapse = ";")
+    whitened <- cache[[layout]]
+    if (is.null(whitened)) {
+      L <- t(roots[[i]])
+      bases <- .mc_rm_avg_bases(panel$method[rows], panel$time[rows])[active]
+      whitened <- lapply(bases, function(b) forwardsolve(L, t(forwardsolve(L, b))))
+      cache[[layout]] <<- whitened
+    }
+    whitened
   }, residual)
   information <- projected$information
   score <- projected$score

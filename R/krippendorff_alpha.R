@@ -566,19 +566,16 @@ krippendorff_alpha <- function(data,
     )
   }
 
+  # One tabulation over item and category cells counts every item at once.
+  n_items <- nrow(X_retained)
+  observed <- !is.na(X_retained)
+  cells <- row(X_retained)[observed] + n_items * (X_retained[observed] - 1L)
   counts <- matrix(
-    0L,
-    nrow = nrow(X_retained),
+    tabulate(cells, nbins = n_items * length(categories)),
+    nrow = n_items,
     ncol = length(categories),
-    dimnames = list(paste0("item_", seq_len(nrow(X_retained))), as.character(categories))
+    dimnames = list(paste0("item_", seq_len(n_items)), as.character(categories))
   )
-  for (i in seq_len(nrow(X_retained))) {
-    xi <- X_retained[i, ]
-    xi <- xi[!is.na(xi)]
-    if (length(xi)) {
-      counts[i, ] <- tabulate(xi, nbins = ncol(counts))
-    }
-  }
 
   list(
     counts = counts,

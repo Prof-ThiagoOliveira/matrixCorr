@@ -48,6 +48,15 @@
 * `hsic()` and `robust_dcor()` permutation p-values are reproducible with
   `set.seed()`.
 
+## Speed and memory
+
+* `ccc_rm_reml()`, `icc_rm_reml()`, `agreement_rm_avg()`, and
+  `agreement_rm_visit()` are faster, most of all with AR(1) residuals.
+* `ccc_rm_ustat()` runs in time linear in the number of subjects when `delta`
+  is 0, 1, or 2 and the time weights are diagonal.
+* `hsic()` computes permutation p-values faster, and very large inputs keep
+  memory bounded. Loading the package no longer loads Matrix.
+
 ## Warnings and errors
 
 * `ccc_rm_reml()` and `icc_rm_reml()` warn when `include_subj_method = FALSE` or

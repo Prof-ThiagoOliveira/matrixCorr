@@ -491,12 +491,18 @@ cia <- function(data,
     coefficient <- "CIA_R"
   }
 
-  subject_code <- as.integer(factor(subj_chr, levels = subject_levels))
-  method_code <- as.integer(factor(meth_chr, levels = method_levels))
+  subject_code <- match(subj_chr, subject_levels)
+  method_code <- match(meth_chr, method_levels)
   replicate_levels <- unique(rep_chr)
-  replicate_code <- as.integer(factor(rep_chr, levels = replicate_levels))
+  replicate_code <- match(rep_chr, replicate_levels)
   subject_rows <- split(seq_len(nrow(dat)), subject_code)
-  by_subject_method <- lapply(subject_rows, function(idx) split(y[idx], method_code[idx]))
+  # One split over subject and method cells, then grouped by subject, gives
+  # each subject its readings by method without a split per subject.
+  n_methods <- length(method_levels)
+  cells <- split(y, (subject_code - 1L) * n_methods + method_code)
+  cell_code <- as.integer(names(cells)) - 1L
+  names(cells) <- cell_code %% n_methods + 1L
+  by_subject_method <- split(cells, cell_code %/% n_methods + 1L)
 
   list(
     data = dat,

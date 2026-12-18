@@ -476,19 +476,44 @@ inline double normalise_hsic_value(
   return clamp01_hsic(raw / std::sqrt(self_x * self_y));
 }
 
-inline arma::mat permute_kernel_rows_cols(
+// Row sums of a Gram matrix, reused by every permutation of it.
+struct GramSums {
+  arma::vec rows;
+  double total = 0.0;
+  explicit GramSums(const arma::mat& K) : rows(arma::sum(K, 1)), total(arma::accu(rows)) {}
+};
+
+// HSIC between K and L with the rows and columns of L permuted by perm. The
+// permuted matrix is read through the index, so it is never stored.
+inline double hsic_from_grams_permuted(
   const arma::mat& K,
-  const std::vector<int>& perm
+  const GramSums& sums_K,
+  const arma::mat& L,
+  const GramSums& sums_L,
+  const std::vector<int>& perm,
+  const int estimator_code
 ) {
-  const int n = static_cast<int>(K.n_rows);
-  arma::mat out(n, n);
-  for (int i = 0; i < n; ++i) {
-    const int pi = perm[static_cast<std::size_t>(i)];
-    for (int j = 0; j < n; ++j) {
-      out(i, j) = K(pi, perm[static_cast<std::size_t>(j)]);
+  const int n_int = static_cast<int>(K.n_rows);
+  const double n = static_cast<double>(n_int);
+  double inner = 0.0;
+  for (int j = 0; j < n_int; ++j) {
+    const double* k_col = K.colptr(j);
+    const double* l_col = L.colptr(perm[static_cast<std::size_t>(j)]);
+    for (int i = 0; i < n_int; ++i) {
+      inner += k_col[i] * l_col[perm[static_cast<std::size_t>(i)]];
     }
   }
-  return out;
+  if (estimator_code != 1) return inner / (n * n);
+  if (n_int < 4) return NA_REAL;
+  double rowdot = 0.0;
+  for (int i = 0; i < n_int; ++i) {
+    rowdot += sums_K.rows[i] * sums_L.rows[perm[static_cast<std::size_t>(i)]];
+  }
+  return (
+    inner +
+      (sums_K.total * sums_L.total) / ((n - 1.0) * (n - 2.0)) -
+      2.0 * rowdot / (n - 2.0)
+  ) / (n * (n - 3.0));
 }
 
 struct HsicPrepared {
@@ -530,17 +555,29 @@ inline Rcpp::List hsic_complete_impl(
   const int min_n = (estimator_code == 1) ? 4 : 2;
   if (n < min_n) Rcpp::stop("Sample size is too small for the requested HSIC estimator");
 
+  // One Gram matrix per column takes p n^2 doubles. Above this budget each
+  // column's matrix is rebuilt when needed, which keeps two per thread.
+  const double cache_bytes = static_cast<double>(p) * n * n * sizeof(double);
+  const bool cache = cache_bytes <= 1073741824.0;
+
+  auto column_values = [&](const int j) {
+    std::vector<double> x(static_cast<std::size_t>(n));
+    for (int r = 0; r < n; ++r) x[static_cast<std::size_t>(r)] = X(r, j);
+    return x;
+  };
+
   std::vector<HsicPrepared> cols(static_cast<std::size_t>(p));
+  std::vector<double> selfs(static_cast<std::size_t>(p));
 
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
   for (int j = 0; j < p; ++j) {
-    std::vector<double> x(static_cast<std::size_t>(n));
-    for (int r = 0; r < n; ++r) x[static_cast<std::size_t>(r)] = X(r, j);
-    cols[static_cast<std::size_t>(j)] = prepare_column(
-      x, kernel_code, bandwidth_code, estimator_code
+    HsicPrepared prepared = prepare_column(
+      column_values(j), kernel_code, bandwidth_code, estimator_code
     );
+    selfs[static_cast<std::size_t>(j)] = prepared.self;
+    if (cache) cols[static_cast<std::size_t>(j)] = std::move(prepared);
   }
 
   Rcpp::NumericMatrix est(p, p);
@@ -549,50 +586,70 @@ inline Rcpp::List hsic_complete_impl(
   Rcpp::NumericMatrix p_value(p, p);
 
   for (int j = 0; j < p; ++j) {
-    const double self = cols[static_cast<std::size_t>(j)].self;
+    const double self = selfs[static_cast<std::size_t>(j)];
     raw(j, j) = self;
     est(j, j) = normalise ? (std::isfinite(self) && self > 0.0 ? 1.0 : NA_REAL) : self;
     n_complete(j, j) = n;
     p_value(j, j) = NA_REAL;
   }
 
+  auto fill_pair = [&](const int i, const int j,
+                       const HsicPrepared& xi, const HsicPrepared& xj) {
+    const double raw_ij = hsic_from_grams(xi.gram, xj.gram, estimator_code);
+    const double est_ij = normalise_hsic_value(
+      raw_ij, selfs[static_cast<std::size_t>(i)], selfs[static_cast<std::size_t>(j)], normalise);
+
+    raw(i, j) = raw_ij;
+    raw(j, i) = raw_ij;
+    est(i, j) = est_ij;
+    est(j, i) = est_ij;
+    n_complete(i, j) = n;
+    n_complete(j, i) = n;
+
+    double pval = NA_REAL;
+    if (return_inference && std::isfinite(raw_ij) && B > 0) {
+      std::mt19937_64 rng(
+        static_cast<std::uint64_t>(seed_base) +
+          104729ULL * static_cast<std::uint64_t>(i + 1) +
+          1000003ULL * static_cast<std::uint64_t>(j + 1)
+      );
+      std::vector<int> perm(static_cast<std::size_t>(n));
+      std::iota(perm.begin(), perm.end(), 0);
+      const GramSums sums_i(xi.gram), sums_j(xj.gram);
+      int ge = 0;
+      for (int b = 0; b < B; ++b) {
+        std::shuffle(perm.begin(), perm.end(), rng);
+        const double stat_b = hsic_from_grams_permuted(
+          xi.gram, sums_i, xj.gram, sums_j, perm, estimator_code);
+        if (std::isfinite(stat_b) && stat_b >= raw_ij - 1e-15) ++ge;
+      }
+      pval = (static_cast<double>(ge) + 1.0) / (static_cast<double>(B) + 1.0);
+    }
+    p_value(i, j) = pval;
+    p_value(j, i) = pval;
+  };
+
+  if (cache) {
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
-  for (int j = 1; j < p; ++j) {
-    for (int i = 0; i < j; ++i) {
-      const HsicPrepared& xi = cols[static_cast<std::size_t>(i)];
-      const HsicPrepared& xj = cols[static_cast<std::size_t>(j)];
-      const double raw_ij = hsic_from_grams(xi.gram, xj.gram, estimator_code);
-      const double est_ij = normalise_hsic_value(raw_ij, xi.self, xj.self, normalise);
-
-      raw(i, j) = raw_ij;
-      raw(j, i) = raw_ij;
-      est(i, j) = est_ij;
-      est(j, i) = est_ij;
-      n_complete(i, j) = n;
-      n_complete(j, i) = n;
-
-      double pval = NA_REAL;
-      if (return_inference && std::isfinite(raw_ij) && B > 0) {
-        std::mt19937_64 rng(
-          static_cast<std::uint64_t>(seed_base) +
-            104729ULL * static_cast<std::uint64_t>(i + 1) +
-            1000003ULL * static_cast<std::uint64_t>(j + 1)
-        );
-        std::vector<int> perm(static_cast<std::size_t>(n));
-        std::iota(perm.begin(), perm.end(), 0);
-        int ge = 0;
-        for (int b = 0; b < B; ++b) {
-          std::shuffle(perm.begin(), perm.end(), rng);
-          const arma::mat permuted = permute_kernel_rows_cols(xj.gram, perm);
-          const double stat_b = hsic_from_grams(xi.gram, permuted, estimator_code);
-          if (std::isfinite(stat_b) && stat_b >= raw_ij - 1e-15) ++ge;
-        }
-        pval = (static_cast<double>(ge) + 1.0) / (static_cast<double>(B) + 1.0);
+    for (int j = 1; j < p; ++j) {
+      for (int i = 0; i < j; ++i) {
+        fill_pair(i, j, cols[static_cast<std::size_t>(i)], cols[static_cast<std::size_t>(j)]);
       }
-      p_value(i, j) = pval;
-      p_value(j, i) = pval;
+    }
+  } else {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic)
+#endif
+    for (int j = 1; j < p; ++j) {
+      const HsicPrepared xj = prepare_column(
+        column_values(j), kernel_code, bandwidth_code, estimator_code);
+      for (int i = 0; i < j; ++i) {
+        const HsicPrepared xi = prepare_column(
+          column_values(i), kernel_code, bandwidth_code, estimator_code);
+        fill_pair(i, j, xi, xj);
+      }
     }
   }
 
@@ -674,11 +731,12 @@ inline Rcpp::List hsic_pairwise_impl(
           );
           std::vector<int> perm(static_cast<std::size_t>(nij));
           std::iota(perm.begin(), perm.end(), 0);
+          const GramSums sums_x(px.gram), sums_y(py.gram);
           int ge = 0;
           for (int b = 0; b < B; ++b) {
             std::shuffle(perm.begin(), perm.end(), rng);
-            const arma::mat permuted = permute_kernel_rows_cols(py.gram, perm);
-            const double stat_b = hsic_from_grams(px.gram, permuted, estimator_code);
+            const double stat_b = hsic_from_grams_permuted(
+              px.gram, sums_x, py.gram, sums_y, perm, estimator_code);
             if (std::isfinite(stat_b) && stat_b >= raw_ij - 1e-15) ++ge;
           }
           pval = (static_cast<double>(ge) + 1.0) / (static_cast<double>(B) + 1.0);

@@ -1,7 +1,8 @@
 # Direct sums over ordered pairs, written from the definition.
-ustat_direct <- function(x, y, weights) {
+ustat_direct <- function(x, y, weights, delta = 1) {
   n <- nrow(x)
-  distance <- function(a, b) sum(weights * (a - b)^2)
+  kernel <- function(d) if (delta == 0) as.numeric(d != 0) else abs(d)^delta
+  distance <- function(a, b) sum(weights * kernel(a - b)^2)
   within <- vapply(seq_len(n), function(i) distance(x[i, ], y[i, ]), numeric(1))
   p1 <- p2 <- numeric(n)
   for (i in seq_len(n)) {
@@ -38,9 +39,9 @@ ustat_kernel <- function(x, y, D, delta = 1) {
   )
 }
 
-expect_ustat <- function(x, y, weights, tolerance = 1e-9) {
-  direct <- ustat_direct(x, y, weights)
-  fit <- ustat_kernel(x, y, diag(weights, nrow = length(weights)))
+expect_ustat <- function(x, y, weights, tolerance = 1e-9, delta = 1) {
+  direct <- ustat_direct(x, y, weights, delta)
+  fit <- ustat_kernel(x, y, diag(weights, nrow = length(weights)), delta)
   expect_equal(fit$CCC, direct$estimate, tolerance = tolerance)
   expect_equal(fit$SE_CCC, direct$se, tolerance = tolerance)
   expect_equal(as.numeric(fit$without), direct$without, tolerance = tolerance)
@@ -85,13 +86,38 @@ test_that("trajectory CCC is stable for offsets, extreme scales, and outliers", 
   expect_ustat(cbind(c(0, 1e-6, -1e-6, 0)), cbind(c(1e3, 0, 1e-6, 0)), 1)
 })
 
+test_that("trajectory CCC for delta 0 and 2 equals direct sums over pairs", {
+  set.seed(23)
+  for (n in c(3L, 8L, 40L)) {
+    for (visits in c(1L, 3L)) {
+      subject <- rnorm(n)
+      x <- subject + matrix(rnorm(n * visits), n)
+      y <- subject + 0.3 + matrix(rnorm(n * visits), n)
+      weights <- seq_len(visits) / 2
+      expect_ustat(x, y, weights, delta = 2)
+      expect_ustat(x + 1e4, y + 1e4, weights, delta = 2)
+      # Ties make the indicator kernel count equal readings.
+      expect_ustat(round(x), round(y), weights, delta = 0)
+      expect_ustat(x, y, weights, delta = 0)
+    }
+  }
+  # One subject's own distance dominates all others.
+  expect_ustat(cbind(c(0, 1, 1)), cbind(c(1, 1e-7, 0)), 1, delta = 2)
+  expect_ustat(cbind(c(0, 0, 0)), cbind(c(1, 0, 0)), 1, delta = 0)
+})
+
 test_that("diagonal, dense, and threaded trajectory CCC calculations agree", {
   set.seed(22)
   x <- matrix(rnorm(60), 20)
   y <- x + matrix(rnorm(60, sd = 0.4), 20)
   nearly <- diag(3)
   nearly[1, 2] <- nearly[2, 1] <- 1e-300
-  expect_equal(ustat_kernel(x, y, nearly), ustat_kernel(x, y, diag(3)), tolerance = 1e-12)
+  for (delta in c(0, 1, 2, 1.5)) {
+    expect_equal(ustat_kernel(x, y, nearly, delta), ustat_kernel(x, y, diag(3), delta),
+                 tolerance = 1e-12)
+    expect_equal(ustat_kernel(round(x), round(y), nearly, delta),
+                 ustat_kernel(round(x), round(y), diag(3), delta), tolerance = 1e-12)
+  }
   constant <- matrix(1, 5, 2)
   expect_true(is.nan(ustat_kernel(constant, constant, diag(2))$CCC))
 })

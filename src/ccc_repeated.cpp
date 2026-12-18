@@ -1,5 +1,6 @@
 // Thiago de Paula Oliveira
 #include <RcppArmadillo.h>
+#include <algorithm>
 #include <cmath>
 #include <vector>
 #include "matrixCorr_omp.h"
@@ -71,32 +72,68 @@ inline double qform_dense(const std::vector<double>& v,
   return acc;
 }
 
-// Adds n * sum_t w_t (a_it - mean(b_t))^2 + sum_t w_t sum_j (b_jt - mean(b_t))^2,
-// which equals sum_j sum_t w_t (a_it - b_jt)^2, to total[i]. The weights are
-// nonnegative, so every term is nonnegative and no cancellation occurs.
-void add_cross_distances(const arma::mat& A,
-                         const arma::mat& B,
-                         const std::vector<double>& weights,
-                         std::vector<double>& total) {
+// Adds sum_j sum_t w_t k(a_it - b_jt) to total[i] for the kernels of
+// delta = 0, 1 and 2, k(d) = [d != 0], d^2 and d^4, and adds to bound[i] the
+// sum of the absolute values of the terms that formed it, which bounds the
+// rounding error. The weights are nonnegative.
+//  delta = 0  n minus the number of b_jt equal to a_it, an exact count.
+//  delta = 1  n (a - mean)^2 + sum_j (b_j - mean)^2, all terms nonnegative.
+//  delta = 2  n a^4 - 4 a^3 S1 + 6 a^2 S2 - 4 a S3 + S4, with a and the power
+//             sums S_k of b centred at the mean of b.
+void add_cross_kernel(const arma::mat& A,
+                      const arma::mat& B,
+                      const std::vector<double>& weights,
+                      const int power,
+                      std::vector<double>& total,
+                      std::vector<double>& bound) {
   const arma::uword n = B.n_rows;
+  const double count = static_cast<double>(n);
+  std::vector<double> sorted;
   for (arma::uword t = 0; t < B.n_cols; ++t) {
     const double weight = weights[t];
     if (weight == 0.0) continue;
     const double* a = A.colptr(t);
     const double* b = B.colptr(t);
+    if (power == 0) {
+      sorted.assign(b, b + n);
+      std::sort(sorted.begin(), sorted.end());
+      for (arma::uword i = 0; i < n; ++i) {
+        const auto range = std::equal_range(sorted.begin(), sorted.end(), a[i]);
+        const double term = weight * (count - static_cast<double>(range.second - range.first));
+        total[i] += term;
+        bound[i] += term;
+      }
+      continue;
+    }
     // Shifting by an observed value keeps the mean accurate for large offsets.
     const double origin = b[0];
     double centre = 0.0;
     for (arma::uword j = 0; j < n; ++j) centre += b[j] - origin;
-    centre /= static_cast<double>(n);
-    double spread = 0.0;
+    centre /= count;
+    double s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0;
     for (arma::uword j = 0; j < n; ++j) {
       const double d = (b[j] - origin) - centre;
-      spread += d * d;
+      const double d2 = d * d;
+      s1 += d;
+      s2 += d2;
+      if (power == 2) {
+        s3 += d2 * d;
+        s4 += d2 * d2;
+      }
     }
     for (arma::uword i = 0; i < n; ++i) {
       const double d = (a[i] - origin) - centre;
-      total[i] += weight * (static_cast<double>(n) * d * d + spread);
+      const double d2 = d * d;
+      if (power == 1) {
+        const double term = weight * (count * d2 + s2);
+        total[i] += term;
+        bound[i] += term;
+      } else {
+        const double positive = count * d2 * d2 + 6.0 * d2 * s2 + s4;
+        const double negative = 4.0 * d * (d2 * s1 + s3);
+        total[i] += weight * (positive - negative);
+        bound[i] += weight * (positive + std::fabs(negative));
+      }
     }
   }
 }
@@ -193,17 +230,20 @@ List cccUst_rcpp(NumericVector y_vec,
     phi1_sum[i] = 0.5 * (within_quad[i] + (within_total - within_quad[i]) / (n - 1.0));
   }
 
-  // For delta = 1 and nonnegative diagonal weights, the distances from subject i
-  // to all subjects follow from visit means and sums of squares, so the work is
-  // linear in the number of subjects. Otherwise every pair is evaluated.
-  bool from_means = delta_one && D_is_diag;
+  // For delta = 0, 1 or 2 and nonnegative diagonal weights, the kernel sums
+  // from subject i to all subjects follow from counts or power sums of each
+  // visit, so the work is linear in the number of subjects up to a sort.
+  // Otherwise every pair is evaluated.
+  bool from_means = (delta_zero || delta_one || delta_two) && D_is_diag;
   for (std::size_t t = 0; from_means && t < D_diag.size(); ++t) {
     from_means = D_diag[t] >= 0.0;
   }
   std::vector<double> cross(static_cast<std::size_t>(ns), 0.0);
+  std::vector<double> bound(static_cast<std::size_t>(ns), 0.0);
   if (from_means) {
-    add_cross_distances(X, Y, D_diag, cross);
-    add_cross_distances(Y, X, D_diag, cross);
+    const int power = delta_zero ? 0 : (delta_one ? 1 : 2);
+    add_cross_kernel(X, Y, D_diag, power, cross, bound);
+    add_cross_kernel(Y, X, D_diag, power, cross, bound);
   }
 
   arma::vec phi2_sum(ns);
@@ -214,9 +254,9 @@ List cccUst_rcpp(NumericVector y_vec,
     if (from_means) {
       const double all = cross[static_cast<std::size_t>(i)];
       const double others = all - 2.0 * within_quad[i];
-      // Removing the subject's own distance loses precision when it dominates,
-      // and that row is then evaluated pair by pair.
-      if (others > 1e-4 * all) {
+      // When the result is small against the terms that formed it, rounding
+      // could dominate, and that row is then evaluated pair by pair.
+      if (others > 1e-4 * bound[static_cast<std::size_t>(i)]) {
         phi2_sum[i] = 0.5 * others / (n - 1.0);
         continue;
       }

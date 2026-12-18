@@ -348,7 +348,6 @@ export(weighted_kappa)
 export(wincor)
 export(xi_corr)
 import(ggplot2)
-importFrom(Matrix,Matrix)
 importFrom(Rcpp,evalCpp)
 importFrom(cli,
   cli_abort,

@@ -200,7 +200,6 @@
 #' Fast R Functions for Robust Correlations and Hierarchical Clustering.
 #' Journal of Statistical Software, 46(11), 1-17. \doi{10.18637/jss.v046.i11}
 #'
-#' @importFrom Matrix Matrix
 #' @examples
 #' # Do hotter stars tend to be brighter in the Cygnus OB1 star cluster?
 #' # The giant stars have a different temperature-luminosity pattern.

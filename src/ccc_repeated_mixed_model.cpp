@@ -189,6 +189,17 @@ struct RemlSubject {
   arma::vec y;
 };
 
+// Subjects that share a covariance pattern and fixed effect design. Their
+// responses enter the likelihood only through the mean and the scatter about
+// it, so each likelihood evaluation costs one term per group.
+struct RemlGroup {
+  int pattern = 0;
+  double count = 0.0;
+  arma::mat X;
+  arma::vec mean;     // average response
+  arma::mat scatter;  // sum of (y - mean)(y - mean)'
+};
+
 struct RemlState {
   bool ok = false;
   double loglik = -arma::datum::inf;
@@ -209,6 +220,7 @@ class RemlModel {
 public:
   std::vector<RemlSubject> subjects;
   std::vector<RemlPattern> patterns;
+  std::vector<RemlGroup> groups;
   std::vector<std::pair<int, int>> blocks;  // first and last column of U per component
   bool iid = true;
   int n = 0;
@@ -284,10 +296,46 @@ public:
       ++patterns[subject.pattern].count;
     }
 
+    build_groups();
+
     arma::vec coefficients;
     if (!arma::solve(coefficients, X, y)) Rcpp::stop("Cannot estimate the fixed effects for REML.");
     start_variance = arma::accu(arma::square(y - X * coefficients)) /
       static_cast<double>(std::max(1, n - p));
+  }
+
+  void build_groups() {
+    std::map<std::pair<int, std::string>, int> seen;
+    std::vector<std::vector<int>> members;
+    for (std::size_t i = 0; i < subjects.size(); ++i) {
+      const RemlSubject& subject = subjects[i];
+      const std::string design(reinterpret_cast<const char*>(subject.X.memptr()),
+                               sizeof(double) * subject.X.n_elem);
+      const auto key = std::make_pair(subject.pattern, design);
+      const auto found = seen.find(key);
+      if (found != seen.end()) {
+        members[found->second].push_back(static_cast<int>(i));
+      } else {
+        seen.emplace(key, static_cast<int>(groups.size()));
+        RemlGroup group;
+        group.pattern = subject.pattern;
+        group.X = subject.X;
+        groups.push_back(std::move(group));
+        members.push_back(std::vector<int>(1, static_cast<int>(i)));
+      }
+    }
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+      RemlGroup& group = groups[g];
+      group.count = static_cast<double>(members[g].size());
+      group.mean.zeros(group.X.n_rows);
+      for (const int i : members[g]) group.mean += subjects[i].y;
+      group.mean /= group.count;
+      group.scatter.zeros(group.X.n_rows, group.X.n_rows);
+      for (const int i : members[g]) {
+        const arma::vec centred = subjects[i].y - group.mean;
+        group.scatter += centred * centred.t();
+      }
+    }
   }
 
   // Conditional residuals when the residual correlation is the identity.
@@ -325,7 +373,7 @@ public:
       if (!pattern.ok || !std::isfinite(pattern.logdet)) return out;
     }
 
-    const int m = static_cast<int>(subjects.size());
+    const int m = static_cast<int>(groups.size());
     const int n_blocks = std::min(m, 64);
     std::vector<arma::mat> XVX(n_blocks, arma::mat(p, p, arma::fill::zeros));
     std::vector<arma::vec> XVy(n_blocks, arma::vec(p, arma::fill::zeros));
@@ -334,10 +382,10 @@ public:
 #endif
     for (int b = 0; b < n_blocks; ++b) {
       for (int i = b; i < m; i += n_blocks) {
-        const RemlSubject& subject = subjects[i];
-        const arma::mat VX = patterns[subject.pattern].Vinv * subject.X;
-        XVX[b] += subject.X.t() * VX;
-        XVy[b] += VX.t() * subject.y;
+        const RemlGroup& group = groups[i];
+        const arma::mat VX = patterns[group.pattern].Vinv * group.X;
+        XVX[b] += group.count * (group.X.t() * VX);
+        XVy[b] += VX.t() * (group.count * group.mean);
       }
     }
     for (int b = 1; b < n_blocks; ++b) { XVX[0] += XVX[b]; XVy[0] += XVy[b]; }
@@ -365,35 +413,41 @@ public:
         sum.G.assign(n_theta, arma::mat(p, p, arma::fill::zeros));
       }
       for (int i = b; i < m; i += n_blocks) {
-        const RemlSubject& subject = subjects[i];
-        const RemlPattern& pattern = patterns[subject.pattern];
-        const arma::vec residual = subject.y - subject.X * out.beta;
-        const arma::vec u = pattern.Vinv * residual;
-        sum.quadratic += arma::dot(residual, u);
+        const RemlGroup& group = groups[i];
+        const RemlPattern& pattern = patterns[group.pattern];
+        const double c = group.count;
+        // Sum of r r' over the group, with r the residual of each subject.
+        const arma::vec offset = group.mean - group.X * out.beta;
+        const arma::mat residuals = group.scatter + c * (offset * offset.t());
+        sum.quadratic += arma::accu(pattern.Vinv % residuals);
         if (!derivatives) continue;
 
-        const arma::mat XL = subject.X * fixed_root;
+        const arma::mat XL = group.X * fixed_root;
         const arma::mat A = XL.t() * pattern.T;
         const arma::mat VXL = pattern.Vinv * XL;
         const arma::mat CVXL = iid ? VXL : arma::mat(pattern.C * VXL);
         const arma::mat TCVXL = pattern.T.t() * CVXL;
-        const arma::vec Uu = pattern.U.t() * u;
+        // Sum of (U' u)(U' u)' with u = Vinv r.
+        const arma::mat UU = pattern.T.t() * residuals * pattern.T;
         for (int j = 0; j < n_random; ++j) {
           const arma::span sj(blocks[j].first, blocks[j].second);
           const auto Aj = A.cols(blocks[j].first, blocks[j].second);
-          sum.forms[j] += arma::accu(arma::square(Uu(sj)));
-          sum.G[j] += Aj * Aj.t();
+          sum.forms[j] += arma::trace(UU(sj, sj));
+          sum.G[j] += c * (Aj * Aj.t());
           for (int k = j; k < n_random; ++k) {
             const arma::span sk(blocks[k].first, blocks[k].second);
-            sum.crossed(j, k) += arma::accu(
+            sum.crossed(j, k) += c * arma::accu(
               (Aj * pattern.K(sj, sk)) % A.cols(blocks[k].first, blocks[k].second));
           }
-          sum.crossed(j, n_random) += arma::accu(
+          sum.crossed(j, n_random) += c * arma::accu(
             Aj.t() % TCVXL.rows(blocks[j].first, blocks[j].second));
         }
-        sum.forms[n_random] += iid ? arma::dot(u, u) : arma::dot(u, pattern.C * u);
-        sum.G[n_random] += VXL.t() * CVXL;
-        sum.crossed(n_random, n_random) += arma::accu(CVXL % (pattern.Vinv * CVXL));
+        // tr(Vinv C Vinv R), as the sum of Vinv R times the transpose of Vinv C.
+        const arma::mat VR = pattern.Vinv * residuals;
+        sum.forms[n_random] += iid ? arma::accu(VR % pattern.Vinv)
+                                   : arma::accu(VR % (pattern.C * pattern.Vinv));
+        sum.G[n_random] += c * (VXL.t() * CVXL);
+        sum.crossed(n_random, n_random) += c * arma::accu(CVXL % (pattern.Vinv * CVXL));
       }
     }
     for (int b = 1; b < n_blocks; ++b) {

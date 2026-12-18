@@ -344,6 +344,9 @@ agreement_rm_avg <- function(data, response, subject, method, time,
 
 .mc_rm_avg_bases <- function(method, time, elapsed = NULL, decay = NULL) {
   n <- length(method)
+  # Factor codes compare as the labels do, without the factor methods.
+  if (is.factor(method)) method <- as.integer(method)
+  if (is.factor(time)) time <- as.integer(time)
   residual <- if (is.null(elapsed)) diag(n) else .mc_car1_correlation(method, elapsed, decay)
   list(matrix(1, n, n), outer(method, method, `==`), outer(time, time, `==`), residual)
 }
@@ -367,15 +370,29 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   gram <- applied_gram <- matrix(0, n_components, n_components)
   forms <- matrix(0, p * p, n_components)
   if (ci && !car1) roots <- vector("list", length(subjects))
+  # Without continuous time, subjects with the same visits share their
+  # covariance, so each layout is factorised once.
+  layouts <- if (!car1) {
+    codes <- paste(as.integer(panel$method), as.integer(panel$time))
+    vapply(subjects, function(rows) paste(codes[rows], collapse = ";"), character(1L))
+  }
+  cache <- list()
   for (i in seq_along(subjects)) {
     rows <- subjects[[i]]
-    bases <- .mc_rm_avg_bases(panel$method[rows], panel$time[rows],
-                              panel$elapsed[rows], native$decay)[active]
-    basis <- matrix(unlist(bases, use.names = FALSE), nrow = length(rows)^2)
-    covariance <- matrix(basis %*% variances[active], length(rows))
-    root <- tryCatch(chol(covariance), error = function(e) {
-      cli::cli_abort("The final fitted covariance could not be used for GLS.", parent = e)
-    })
+    shared <- if (!car1) cache[[layouts[[i]]]]
+    if (is.null(shared)) {
+      bases <- .mc_rm_avg_bases(panel$method[rows], panel$time[rows],
+                                panel$elapsed[rows], native$decay)[active]
+      basis <- matrix(unlist(bases, use.names = FALSE), nrow = length(rows)^2)
+      covariance <- matrix(basis %*% variances[active], length(rows))
+      root <- tryCatch(chol(covariance), error = function(e) {
+        cli::cli_abort("The final fitted covariance could not be used for GLS.", parent = e)
+      })
+      shared <- list(bases = bases, basis_gram = crossprod(basis), root = root)
+      if (!car1) cache[[layouts[[i]]]] <- shared
+    }
+    bases <- shared$bases
+    root <- shared$root
     if (ci && !car1) roots[[i]] <- root
     whitened[rows, ] <- forwardsolve(t(root), cbind(design[rows, , drop = FALSE],
                                                   panel$response[rows]))
@@ -384,7 +401,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
     # its Frobenius Gram matrix without forming full-panel matrices.
     block_q <- q[rows, , drop = FALSE]
     applied <- lapply(bases, function(b) b %*% block_q)
-    gram <- gram + crossprod(basis)
+    gram <- gram + shared$basis_gram
     applied_gram <- applied_gram +
       crossprod(vapply(applied, as.numeric, numeric(length(block_q))))
     forms <- forms + vapply(applied, function(a) as.numeric(crossprod(block_q, a)),

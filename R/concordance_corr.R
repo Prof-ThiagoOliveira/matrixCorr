@@ -405,7 +405,11 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
 
 .mc_ccc_scale_input <- function(numeric_data) {
   # A common scale preserves the mean difference and both variance terms.
-  limits <- range(numeric_data, 0, na.rm = TRUE)
+  # min() and max() scan the data without the copies that range() makes.
+  limits <- suppressWarnings(c(
+    min(numeric_data, 0, na.rm = TRUE),
+    max(numeric_data, 0, na.rm = TRUE)
+  ))
   if (any(!is.finite(limits))) {
     limits <- range(numeric_data, 0, finite = TRUE)
   }
