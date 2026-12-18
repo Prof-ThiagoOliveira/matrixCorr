@@ -463,7 +463,9 @@
   } else {
     pattern <- function(values) {
       out <- x
-      own <- setdiff(names(attributes(out)), c(methods::slotNames(out), "class"))
+      # Slots of the Matrix sparse classes; any other attribute is dropped.
+      slots <- c("i", "j", "p", "x", "Dim", "Dimnames", "factors", "uplo", "diag")
+      own <- setdiff(names(attributes(out)), c(slots, "class"))
       for (name in own) attr(out, name) <- NULL
       out@x <- as.numeric(values)
       out

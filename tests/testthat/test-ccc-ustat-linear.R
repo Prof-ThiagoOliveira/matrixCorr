@@ -83,7 +83,17 @@ test_that("trajectory CCC is stable for offsets, extreme scales, and outliers", 
   expect_ustat(replace(x, 1, 1e6), y, weights, tolerance = 1e-3)
   # One subject's own distance dominates all others.
   expect_ustat(cbind(c(0, 1, 1)), cbind(c(1, 1e-7, 0)), 1)
-  expect_ustat(cbind(c(0, 1e-6, -1e-6, 0)), cbind(c(1e3, 0, 1e-6, 0)), 1)
+  # Here the variance of the estimate is 0, so its rounded value has either
+  # sign and the standard error is 0 or NaN depending on the platform. Only
+  # the estimate and the jackknife values are compared.
+  x <- cbind(c(0, 1e-6, -1e-6, 0))
+  y <- cbind(c(1e3, 0, 1e-6, 0))
+  direct <- suppressWarnings(ustat_direct(x, y, 1))
+  fit <- ustat_kernel(x, y, diag(1))
+  expect_equal(fit$CCC, direct$estimate, tolerance = 1e-9)
+  expect_true(is.nan(fit$SE_CCC) || abs(fit$SE_CCC) < 1e-6)
+  expect_equal(as.numeric(fit$without)[c(1, 4)], direct$without[c(1, 4)])
+  expect_equal(as.numeric(fit$without)[2:3], direct$without[2:3], tolerance = 1e-6)
 })
 
 test_that("trajectory CCC for delta 0 and 2 equals direct sums over pairs", {
@@ -103,7 +113,15 @@ test_that("trajectory CCC for delta 0 and 2 equals direct sums over pairs", {
   }
   # One subject's own distance dominates all others.
   expect_ustat(cbind(c(0, 1, 1)), cbind(c(1, 1e-7, 0)), 1, delta = 2)
-  expect_ustat(cbind(c(0, 0, 0)), cbind(c(1, 0, 0)), 1, delta = 0)
+  # Without subject 1 every distance is 0, so its jackknife value is 0 / 0 and
+  # rounding decides between NaN and 0. The other values are defined.
+  x <- cbind(c(0, 0, 0))
+  y <- cbind(c(1, 0, 0))
+  direct <- ustat_direct(x, y, 1, delta = 0)
+  fit <- ustat_kernel(x, y, diag(1), delta = 0)
+  expect_equal(fit$CCC, direct$estimate, tolerance = 1e-9)
+  expect_equal(fit$SE_CCC, direct$se, tolerance = 1e-9)
+  expect_equal(as.numeric(fit$without)[2:3], direct$without[2:3], tolerance = 1e-9)
 })
 
 test_that("diagonal, dense, and threaded trajectory CCC calculations agree", {

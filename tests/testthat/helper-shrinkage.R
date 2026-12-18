@@ -7,7 +7,8 @@ schafer_shrink_base <- function(X) {
   stopifnot(is.matrix(X), is.numeric(X))
   n <- nrow(X)
   p <- ncol(X)
-  R <- stats::cor(X)
+  # Constant columns are expected here and give NA, which is handled below.
+  R <- suppressWarnings(stats::cor(X))
 
   zero <- is.na(diag(R))
   if (any(zero)) {
