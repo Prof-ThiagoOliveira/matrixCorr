@@ -126,12 +126,13 @@ intervals. See Details.}
 
 \item{n_boot}{Positive integer; number of bootstrap replicates when
 \code{ci_method} is \code{"bca"} or \code{"percentile"}. Supplying it
-with another method gives a warning.}
+with another method, or with \code{ci = FALSE}, gives a warning.}
 
 \item{seed}{Optional positive integer seed for the bootstrap. With
 \code{NULL}, the seed is drawn from R's random number generator, so
 \code{set.seed()} makes the intervals reproducible. Only used with
-\code{ci_method} \code{"bca"} or \code{"percentile"}.}
+\code{ci_method} \code{"bca"} or \code{"percentile"}; supplying it
+otherwise, or with \code{ci = FALSE}, gives a warning.}
 
 \item{y}{Optional second numeric matrix or data frame with the same rows as
 \code{data}, or a \code{dgCMatrix} when \code{data} is one. The result
@@ -300,16 +301,20 @@ With \code{ci_method = "percentile"}, the levels are \eqn{\alpha/2} and
 Section 5.3) and \code{boot::boot.ci()}. Replicates that are not finite are
 dropped and counted. The acceleration is computed on the correlation scale,
 with the jackknife values centred on their mean as in Efron and Tibshirani
-(1993, Section 14.3). The jackknife influence values of
-\code{boot::empinf()} centre on the estimate instead, which changes
-\eqn{\hat a} slightly.
+(1993, Section 14.3). Limits differ from those of \code{boot::boot.ci()}
+mainly because, by default, it takes the influence values for \eqn{\hat a}
+from a regression on the bootstrap replicates rather than from the
+jackknife; its jackknife influence values, from \code{boot::empinf()} with
+\code{type = "jack"}, centre on the estimate instead of their mean, which
+changes \eqn{\hat a} slightly.
 Limits are \code{NA}, with the reason in \code{ci(x)$bootstrap$status}
 (\code{ci(x)$bootstrap$pairs$status} for thresholded output), when
 no replicate lies on one side of the estimate, the jackknife values are all
 equal or not all finite, the adjustment is singular, or the adjusted level
 needs a rank outside \eqn{1, \ldots, B}, which means \code{n_boot} is too
 small. Another interval is never substituted. Each pair of columns draws from
-its own random stream, so the limits do not depend on the number of threads.
+its own random stream, seeded from \code{seed} and the indices of the two
+columns, so the limits do not depend on the number of threads.
 The bootstrap needs finite fourth moments and independent rows. In
 simulations with 15 to 100 rows, both bootstrap intervals covered less often
 than the nominal level, most of all with heavy tails, strong correlation or
@@ -327,8 +332,12 @@ its two sided p-value falls as \eqn{|r|} grows. A p-value of at most
 values, as the attributes \code{threshold_p} and \code{threshold}. The test
 assumes bivariate normal data.
 
-\code{threshold_fdr} applies the Benjamini and Hochberg procedure to the
-\eqn{m} pairs off the diagonal whose correlation is defined. Pairs with a
+\code{threshold_fdr} applies the Benjamini and Hochberg (1995) procedure to
+the \eqn{m} pairs off the diagonal whose correlation is defined. The false
+discovery rate is controlled at \code{threshold_fdr} when the tests are
+independent or positively dependent (Benjamini and Yekutieli, 2001);
+correlations that share a column are dependent, so for other dependence the
+rate is not guaranteed. Pairs with a
 constant column have no p-value and are not counted, as in
 \code{stats::p.adjust()}. Every p-value comes from the same t distribution,
 so the selection is found without storing all coefficients, in two passes.
@@ -359,7 +368,11 @@ values of the two columns of the pair, and bootstrap limits from the pair's
 own stream of draws, so all equal the limits of matrix output. The
 bootstrap diagnostics are then in \code{ci(x)$bootstrap$pairs}, one row per
 retained pair. With \code{na_method = "pairwise"}, the matrix result is
-computed and the limits of the retained pairs are kept.
+computed and the limits of the retained pairs are kept. The limits are
+pointwise. They are not adjusted for the selection of pairs by
+\code{threshold}, \code{threshold_p} or \code{threshold_fdr}, so their
+coverage among the retained pairs can fall below \code{conf_level}
+(Benjamini and Yekutieli, 2005).
 \code{spearman_rho()} and \code{ccc()} store their intervals in the same
 way, because each of their intervals also uses only the two columns of its
 pair. \code{bicor()}, \code{pbcor()} and \code{wincor()} compute the matrix
@@ -384,7 +397,8 @@ kept, so with \code{y = data} thresholded output lists each pair twice,
 once in each order, and lists each column with itself. Positive
 semidefiniteness does not apply to a rectangular result and is not
 recorded. \code{threshold_fdr} then counts the \eqn{p_x p_y} pairs with a
-defined correlation.
+defined correlation, so with \code{y = data} the family holds each pair
+twice and the \eqn{p} pairs of a column with itself.
 
 \strong{Sparse input.} A \code{dgCMatrix} is never made dense. Column means
 come from the column sums, and the centred sums of squares from
@@ -489,6 +503,18 @@ Chapman and Hall.
 
 Davison, A. C. and Hinkley, D. V. (1997). Bootstrap Methods and Their
 Application. Cambridge University Press.
+
+Benjamini, Y. and Hochberg, Y. (1995). Controlling the false discovery
+rate: a practical and powerful approach to multiple testing. Journal of the
+Royal Statistical Society, Series B, 57(1), 289-300.
+
+Benjamini, Y. and Yekutieli, D. (2001). The control of the false discovery
+rate in multiple testing under dependency. The Annals of Statistics, 29(4),
+1165-1188.
+
+Benjamini, Y. and Yekutieli, D. (2005). False discovery rate adjusted
+multiple confidence intervals for selected parameters. Journal of the
+American Statistical Association, 100(469), 71-81.
 }
 \seealso{
 \code{\link{print.pearson_corr}}, \code{\link{plot.pearson_corr}}

@@ -288,3 +288,21 @@ test_that("weighted_kappa handles degenerate and low-information cases", {
   expect_equal(mat_low["b", "b"], 1)
   expect_equal(mat_low["c", "c"], 1)
 })
+
+test_that("weighted_kappa complete case thresholded output uses the complete data route", {
+  set.seed(3)
+  X <- as.data.frame(matrix(sample(1:4, 60 * 5, TRUE), 60, 5))
+  X[c(2, 9, 17), 1] <- NA
+  X[c(5, 30), 4] <- NA
+  keep <- stats::complete.cases(X)
+  dense <- as.matrix(weighted_kappa(X[keep, ]))
+  sp <- weighted_kappa(X, na_method = "complete", output = "sparse", threshold = 0.05)
+  diag_sp <- attr(sp, "diagnostics")
+  # The complete data route stores a single integer, not a p by p matrix.
+  expect_identical(diag_sp$n_complete, as.integer(sum(keep)))
+  expect_identical(diag_sp$n_removed, sum(!keep))
+  full <- as.matrix(sp)
+  kept <- abs(dense) >= 0.05
+  expect_equal(full[kept], dense[kept], tolerance = 1e-12)
+  expect_true(all(full[!kept] == 0))
+})

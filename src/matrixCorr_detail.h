@@ -537,8 +537,8 @@ namespace linalg {
 // temporary full matrix.
 inline void copy_upper_to_lower_inplace(arma::mat& M) {
   const arma::uword p = M.n_cols;
-  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
 #ifdef _OPENMP
+  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
 #pragma omp parallel for schedule(static) if (use_omp)
 #endif
   for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
@@ -578,8 +578,8 @@ return XtX;
 inline void subtract_n_outer_mu(arma::mat& M, const arma::rowvec& mu, double n) {
   const arma::uword p = M.n_cols;
   const double scale = -n;
-  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
 #ifdef _OPENMP
+  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
 #pragma omp parallel for schedule(static) if (use_omp)
 #endif
   for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
@@ -649,8 +649,8 @@ inline bool precision_to_pcor_inplace(arma::mat& Theta) {
   d = 1.0 / arma::sqrt(d);
 
   const arma::uword p = Theta.n_cols;
-  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
 #ifdef _OPENMP
+  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
 #pragma omp parallel for schedule(static) if (use_omp)
 #endif
   for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
@@ -804,9 +804,9 @@ inline void oas_shrink_inplace(arma::mat& cov_mle, double n, double& rho_out) {
 inline long double schafer_strimmer_row_moment(const arma::mat& Z) {
   const arma::uword n = Z.n_rows;
   const arma::uword p = Z.n_cols;
-  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
   long double S_A = 0.0L;
 #ifdef _OPENMP
+  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
 #pragma omp parallel for reduction(+:S_A) schedule(static) if (use_omp)
 #endif
   for (arma::sword ii = 0; ii < static_cast<arma::sword>(n); ++ii) {

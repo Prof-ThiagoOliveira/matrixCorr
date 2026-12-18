@@ -406,3 +406,26 @@ test_that("low-rank shrink scales to many variables", {
   ref <- colSums(B[, i, drop = FALSE] * B[, j, drop = FALSE]) / sqrt(d[i] * d[j])
   expect_equal(el$value, ref, tolerance = 1e-10)
 })
+
+test_that("zero shrinkage with p > n and few non constant columns adds no jitter", {
+  set.seed(4)
+  n <- 30
+  X <- matrix(stats::rnorm(n * 60), n)
+  X[, 21:60] <- 1
+  colnames(X) <- paste0("V", 1:60)
+  # Sample partial correlations of the non constant columns, from the inverse
+  # of their correlation matrix.
+  Theta <- solve(stats::cor(X[, 1:20]))
+  d <- 1 / sqrt(diag(Theta))
+  P <- -Theta * outer(d, d)
+  diag(P) <- 1
+  fit <- pcorr(X, method = "shrink", shrinkage = 0, return_details = TRUE,
+               return_cov_precision = TRUE)
+  expect_identical(fit$jitter, 0)
+  expect_equal(bare(fit$pcor)[1:20, 1:20], unname(P), tolerance = 1e-10)
+  expect_equal(unname(fit$precision[1:20, 1:20]), unname(Theta), tolerance = 1e-10)
+  expect_true(all(is.na(bare(fit$pcor)[21, ])))
+  el <- pcorr(X, method = "shrink", shrinkage = 0, output = "edge_list",
+              threshold = 0.1, diag = FALSE)
+  expect_equal(nrow(el), sum(upper.tri(P) & abs(P) >= 0.1))
+})

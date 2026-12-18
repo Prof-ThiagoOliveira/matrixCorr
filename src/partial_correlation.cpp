@@ -152,7 +152,9 @@ lowrank::LowRankPcorFactor factor_for(const arma::mat& X, const std::string& met
 Rcpp::NumericVector factor_spv(const lowrank::LowRankPcorFactor& f) {
   Rcpp::NumericVector spv(f.d.n_elem);
   for (arma::uword j = 0; j < f.d.n_elem; ++j) {
-    spv[j] = (f.valid[j] != 0u) ? f.c / f.d[j] : NA_REAL;
+    // With the direct inverse of zero shrinkage, d holds 1 / omega_ii itself.
+    const double value = f.P_valid.is_empty() ? f.c / f.d[j] : f.d[j];
+    spv[j] = (f.valid[j] != 0u) ? value : NA_REAL;
   }
   return spv;
 }

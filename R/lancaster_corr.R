@@ -20,7 +20,10 @@
 #' @param n_boot Number of paired bootstrap draws for each interval.
 #' @param n_perm Number of random permutations per independence test.
 #' @param seed Optional positive integer seed. When omitted, resampling draws
-#'   a seed from R's RNG, so `set.seed()` also controls reproducibility.
+#'   a seed from R's RNG, so `set.seed()` also controls reproducibility. The
+#'   permutations are drawn with the C++ standard library, so a given seed
+#'   reproduces the p-values on one platform but can give slightly different
+#'   p-values under another compiler or standard library.
 #' @param n_threads Maximum number of C++ worker threads.
 #' @param output Output representation: matrix, sparse matrix, or edge list.
 #' @param threshold Minimum absolute estimate retained in sparse or edge output.

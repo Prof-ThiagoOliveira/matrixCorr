@@ -77,8 +77,11 @@
 #'   \code{method = "shrink"}.
 #' @param n_threads Integer \eqn{\geq 1}. Number of 'OpenMP' threads for the
 #'   blocks of the low rank route, used by \code{"shrink"}, \code{"ridge"} and
-#'   \code{"oas"} when \eqn{p > n}. The result does not depend on the number of
-#'   threads. Defaults to \code{getOption("matrixCorr.threads", 1L)}.
+#'   \code{"oas"} when \eqn{p > n}. The dense route uses the default number of
+#'   threads of the process. With a single threaded 'BLAS' the result does not
+#'   depend on the number of threads; a multithreaded 'BLAS' can change the
+#'   last digits. Builds without 'OpenMP' run on one thread. Defaults to
+#'   \code{getOption("matrixCorr.threads", 1L)}.
 #'
 #' @return With the default \code{return_details = FALSE}, a standard
 #'   matrixCorr correlation result: a dense \code{corr_matrix}, sparse matrix,
@@ -100,8 +103,9 @@
 #'     \item \code{lambda}: ridge or graphical-lasso penalty
 #'     (or \code{NA_real_}).
 #'     \item \code{rho}: OAS shrinkage weight in \eqn{[0,1]} (or \code{NA_real_}).
-#'     \item \code{jitter}: diagonal jitter added (if any) to ensure positive
-#'     definiteness.
+#'     \item \code{jitter}: the last step of the diagonal jitter schedule (0 when
+#'     none was needed). The steps are \eqn{10^{-8}, 10^{-7}, \ldots}, so the
+#'     total added to the diagonal is about 1.11 times this value.
 #'     \item \code{shrinkage}, \code{shrinkage_estimated} (\code{"shrink"}
 #'     only): the intensity \eqn{\lambda} used and whether it was estimated.
 #'     \item \code{spv} (\code{"shrink"} only): the standardised partial
@@ -233,11 +237,12 @@
 #' correlation scale. Ridge, OAS and graphical lasso act on the covariance
 #' scale, so their estimates change when variables are rescaled separately.
 #'
-#' Shrinkage moves \eqn{R_\lambda} towards the identity, so \code{"shrink"}
-#' partial correlations are generally smaller in magnitude than the population
-#' values, more so when \eqn{\lambda} is larger. They are best read as a ranking of conditional associations, for
-#' example to select the strongest edges of a network, rather than as unbiased
-#' estimates of the population values.
+#' As the intensity grows, \code{"shrink"} values move from the partial
+#' correlations towards the marginal correlations scaled by \eqn{1 - \lambda},
+#' since \eqn{R_\lambda = I_p + (1-\lambda)(R - I_p)} has inverse close to
+#' \eqn{I_p - (1-\lambda)(R - I_p)} when \eqn{\lambda} is near 1. A pair that is conditionally independent can
+#' therefore receive a nonzero value, and the order of the values can differ
+#' from the order of both the partial and the marginal correlations.
 #'
 #' \strong{Degenerate data.} For \code{"shrink"}, a constant column has no
 #' correlation, so its row and column of the result are \code{NA} and it does
@@ -246,7 +251,10 @@
 #' shrinkage estimator needs \eqn{n \ge 3}. When \eqn{\lambda = 0}, whether
 #' supplied or estimated, and the number of non constant columns is at least
 #' \eqn{n}, \eqn{R} is singular and the function stops with an error rather
-#' than adding jitter. With \eqn{\lambda = 1} the result is the identity.
+#' than adding jitter. With \eqn{\lambda = 0} and fewer non constant columns
+#' than \eqn{n}, the correlation matrix of those columns is inverted directly,
+#' which gives the sample partial correlations among them. With
+#' \eqn{\lambda = 1} the result is the identity.
 #' P-values and confidence intervals are not available for \code{"shrink"},
 #' because the shrunken estimate has no exact sampling distribution.
 #'
@@ -292,10 +300,13 @@
 #' \code{"sparse"} and \code{"edge_list"} output the coefficients are computed
 #' block by block and screened against \code{threshold}, so no \eqn{p \times p}
 #' matrix is formed; their diagnostics hold \code{n_complete} and
-#' \code{n_conditioning} as single integers. When \eqn{c = 0}, as for
+#' \code{n_conditioning} as single integers. The saving needs a positive
+#' \code{threshold}: with \code{threshold = 0} every one of the
+#' \eqn{p(p+1)/2} entries is retained and stored. When \eqn{c = 0}, as for
 #' \code{"ridge"} with \code{lambda = 0}, \eqn{\Sigma} is singular and
 #' \eqn{c} is raised with the jitter schedule above, as it is when the
-#' factorisation fails. Only the \eqn{n \times n} matrix
+#' factorisation fails; the result is then the ridge estimate with that
+#' penalty, not a sample partial correlation. Only the \eqn{n \times n} matrix
 #' \eqn{c I_n + A A^\top} is factorised, so the partial correlations stay
 #' accurate when the penalty is small relative to the variances. When
 #' \eqn{p \le n}, \code{"shrink"} inverts \eqn{R_\lambda} directly.

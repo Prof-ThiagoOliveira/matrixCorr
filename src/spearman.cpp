@@ -94,6 +94,7 @@ inline bool spearman_jel_ci_core(const arma::vec& x,
                                  const arma::vec& y,
                                  const double u,
                                  const double conf_level,
+                                 const double crit,
                                  double& lwr,
                                  double& upr) {
   const arma::uword n = x.n_elem;
@@ -126,7 +127,6 @@ inline bool spearman_jel_ci_core(const arma::vec& x,
     return true;
   }
 
-  const double crit = R::qchisq(conf_level, 1.0, /*lower_tail*/ 1, /*log_p*/ 0);
   const auto g = [&](double theta) -> double {
     const arma::vec diff = pseudo - theta;
     const double s = arma::mean(arma::square(diff));
@@ -268,6 +268,8 @@ Rcpp::List spearman_matrix_pairwise_cpp(SEXP X_,
     finite_idx[j] = arma::find_finite(X.col(j));
   }
 
+  // Computed once here, because OpenMP workers must not call into R.
+  const double el_crit = R::qchisq(conf_level, 1.0, 1, 0);
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic) if (p >= 4u && omp_get_max_threads() > 1)
 #endif
@@ -327,7 +329,7 @@ Rcpp::List spearman_matrix_pairwise_cpp(SEXP X_,
       if (return_ci && std::isfinite(rho)) {
         double lo = arma::datum::nan;
         double hi = arma::datum::nan;
-        if (spearman_jel_ci_core(x_view, y_view, rho, conf_level, lo, hi)) {
+        if (spearman_jel_ci_core(x_view, y_view, rho, conf_level, el_crit, lo, hi)) {
           lwr(uj, k) = lo;
           lwr(k, uj) = lo;
           upr(uj, k) = hi;
@@ -394,6 +396,8 @@ Rcpp::List spearman_pair_ci_cpp(Rcpp::NumericMatrix data, Rcpp::IntegerVector j,
   const int* jj = j.begin();
   const int* kk = k.begin();
   std::vector<double> lwr(m, arma::datum::nan), upr(m, arma::datum::nan);
+  // Computed once here, because OpenMP workers must not call into R.
+  const double el_crit = R::qchisq(conf_level, 1.0, 1, 0);
 #ifdef _OPENMP
 #pragma omp parallel num_threads(n_threads > 0 ? n_threads : 1)
 #endif
@@ -408,7 +412,7 @@ Rcpp::List spearman_pair_ci_cpp(Rcpp::NumericMatrix data, Rcpp::IntegerVector j,
       const double rho = spearman_pair_core(x, y, rx, ry);
       if (!std::isfinite(rho)) continue;
       double lo = arma::datum::nan, hi = arma::datum::nan;
-      if (spearman_jel_ci_core(x, y, rho, conf_level, lo, hi)) {
+      if (spearman_jel_ci_core(x, y, rho, conf_level, el_crit, lo, hi)) {
         lwr[t] = lo;
         upr[t] = hi;
       }

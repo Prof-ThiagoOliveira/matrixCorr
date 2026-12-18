@@ -77,6 +77,10 @@ inline double weight_sum(const Rcpp::NumericMatrix& weights) {
   return std::accumulate(weights.begin(), weights.end(), 0.0);
 }
 
+inline double weight_sum(const arma::mat& weights) {
+  return arma::accu(weights);
+}
+
 inline InferenceStats finalize_t_inference(const double estimate,
                                            const double se,
                                            const double conf_level,
@@ -97,14 +101,14 @@ inline InferenceStats finalize_t_inference(const double estimate,
 }
 
 GwetPairStats compute_gwet_pair_from_counts(const std::vector<int>& counts,
-                                            const Rcpp::NumericMatrix& weights,
+                                            const arma::mat& weights,
                                             const bool drop_unused_levels,
                                             const bool return_inference,
                                             const double conf_level) {
   GwetPairStats out;
-  const int q = weights.nrow();
+  const int q = static_cast<int>(weights.n_rows);
   out.n_complete = std::accumulate(counts.begin(), counts.end(), 0);
-  if (q < 2 || weights.ncol() != q) {
+  if (q < 2 || static_cast<int>(weights.n_cols) != q) {
     return out;
   }
 
@@ -133,7 +137,7 @@ GwetPairStats compute_gwet_pair_from_counts(const std::vector<int>& counts,
     if (active.size() < static_cast<std::size_t>(q)) {
       const int q_active = static_cast<int>(active.size());
       std::vector<int> subcounts(static_cast<std::size_t>(q_active * q_active), 0);
-      Rcpp::NumericMatrix subweights(q_active, q_active);
+      arma::mat subweights(q_active, q_active);
       for (int a = 0; a < q_active; ++a) {
         for (int b = 0; b < q_active; ++b) {
           const int ga = active[static_cast<std::size_t>(a)];
@@ -244,11 +248,11 @@ GwetPairStats compute_gwet_pair_from_counts(const std::vector<int>& counts,
 
 GwetPairStats compute_gwet_pair(const Rcpp::IntegerVector& x,
                                 const Rcpp::IntegerVector& y,
-                                const Rcpp::NumericMatrix& weights,
+                                const arma::mat& weights,
                                 const bool drop_unused_levels,
                                 const bool return_inference,
                                 const double conf_level) {
-  const int q = weights.nrow();
+  const int q = static_cast<int>(weights.n_rows);
   std::vector<int> counts(static_cast<std::size_t>(std::max(0, q * q)), 0);
   const R_xlen_t n = std::min(x.size(), y.size());
   for (R_xlen_t i = 0; i < n; ++i) {
@@ -274,11 +278,11 @@ GwetPairStats compute_gwet_pair(const Rcpp::IntegerVector& x,
 GwetPairStats compute_gwet_pair_matrix(const Rcpp::IntegerMatrix& X,
                                        const int col_j,
                                        const int col_k,
-                                       const Rcpp::NumericMatrix& weights,
+                                       const arma::mat& weights,
                                        const bool drop_unused_levels,
                                        const bool return_inference,
                                        const double conf_level) {
-  const int q = weights.nrow();
+  const int q = static_cast<int>(weights.n_rows);
   std::vector<int> counts(static_cast<std::size_t>(std::max(0, q * q)), 0);
   const int n = X.nrow();
   for (int i = 0; i < n; ++i) {
@@ -303,12 +307,12 @@ GwetPairStats compute_gwet_pair_matrix(const Rcpp::IntegerMatrix& X,
 
 GwetPairStats compute_gwet_diag(const Rcpp::IntegerMatrix& X,
                                 const int col_j,
-                                const Rcpp::NumericMatrix& weights,
+                                const arma::mat& weights,
                                 const bool return_inference,
                                 const double conf_level) {
   GwetPairStats out;
-  const int q = weights.nrow();
-  if (q < 2 || weights.ncol() != q) {
+  const int q = static_cast<int>(weights.n_rows);
+  if (q < 2 || static_cast<int>(weights.n_cols) != q) {
     return out;
   }
 
@@ -352,11 +356,12 @@ GwetPairStats compute_gwet_diag(const Rcpp::IntegerMatrix& X,
   return out;
 }
 
-GwetCore compute_gwet_from_counts(const Rcpp::IntegerMatrix& counts,
-                                  const Rcpp::NumericMatrix& weights) {
+// Core on plain Armadillo storage. It calls no R API, so it is safe inside
+// OpenMP workers.
+GwetCore compute_gwet_core(const arma::imat& counts, const arma::mat& W) {
   GwetCore out;
-  const int n_items = counts.nrow();
-  const int q = counts.ncol();
+  const int n_items = static_cast<int>(counts.n_rows);
+  const int q = static_cast<int>(counts.n_cols);
   out.n_items = n_items;
   out.n_categories = q;
   out.category_counts.assign(static_cast<std::size_t>(std::max(0, q)), 0);
@@ -366,17 +371,16 @@ GwetCore compute_gwet_from_counts(const Rcpp::IntegerMatrix& counts,
   out.pi_vec.assign(static_cast<std::size_t>(std::max(0, q)), NA_REAL);
   out.agree = arma::mat(std::max(0, n_items), std::max(0, q), arma::fill::zeros);
 
-  if (n_items <= 0 || q < 2 || weights.nrow() != q || weights.ncol() != q) {
+  if (n_items <= 0 || q < 2 || static_cast<int>(W.n_rows) != q ||
+      static_cast<int>(W.n_cols) != q) {
     return out;
   }
 
-  const double tw = weight_sum(weights);
+  const double tw = arma::accu(W);
   bool first_row = true;
   double observed_sum = 0.0;
   std::vector<double> pi_sum(static_cast<std::size_t>(q), 0.0);
   int n2more = 0;
-
-  arma::mat W = Rcpp::as<arma::mat>(weights);
 
   for (int i = 0; i < n_items; ++i) {
     double row_sum = 0.0;
@@ -498,6 +502,11 @@ InferenceStats compute_asymptotic_se_counts(const GwetCore& full,
   );
 }
 
+GwetCore compute_gwet_from_counts(const Rcpp::IntegerMatrix& counts,
+                                  const Rcpp::NumericMatrix& weights) {
+  return compute_gwet_core(Rcpp::as<arma::imat>(counts), Rcpp::as<arma::mat>(weights));
+}
+
 InferenceStats compute_jackknife_se_counts(const Rcpp::IntegerMatrix& counts,
                                            const Rcpp::NumericMatrix& weights,
                                            const double conf_level,
@@ -513,23 +522,18 @@ InferenceStats compute_jackknife_se_counts(const Rcpp::IntegerMatrix& counts,
     return out;
   }
 
+  // Convert once, outside the parallel region, because the workers must not
+  // touch or allocate R objects.
+  const arma::imat all_counts = Rcpp::as<arma::imat>(counts);
+  const arma::mat W = Rcpp::as<arma::mat>(weights);
   std::vector<double> theta_minus(static_cast<std::size_t>(n_items), NA_REAL);
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(n_threads) if (n_items >= 32)
 #endif
   for (int i = 0; i < n_items; ++i) {
-    Rcpp::IntegerMatrix reduced(n_items - 1, counts.ncol());
-    int rr = 0;
-    for (int s = 0; s < n_items; ++s) {
-      if (s == i) {
-        continue;
-      }
-      for (int k = 0; k < counts.ncol(); ++k) {
-        reduced(rr, k) = counts(s, k);
-      }
-      rr += 1;
-    }
-    const GwetCore minus = compute_gwet_from_counts(reduced, weights);
+    arma::imat reduced = all_counts;
+    reduced.shed_row(static_cast<arma::uword>(i));
+    const GwetCore minus = compute_gwet_core(reduced, W);
     theta_minus[static_cast<std::size_t>(i)] = minus.estimate;
   }
 
@@ -710,10 +714,12 @@ Rcpp::List gwet_ac_pair_cpp(Rcpp::IntegerVector x,
                             bool drop_unused_levels = false,
                             bool return_inference = false,
                             double conf_level = 0.95) {
+  // Plain storage for the weights, read by the OpenMP workers below.
+  const arma::mat W = Rcpp::as<arma::mat>(weights);
   GwetPairStats stats = compute_gwet_pair(
     x,
     y,
-    weights,
+    W,
     drop_unused_levels,
     return_inference,
     conf_level
@@ -743,6 +749,8 @@ Rcpp::List gwet_ac_matrix_cpp(Rcpp::IntegerMatrix X,
                               bool return_inference = false,
                               double conf_level = 0.95,
                               int n_threads = 1) {
+  // Plain storage for the weights, read by the OpenMP workers below.
+  const arma::mat W = Rcpp::as<arma::mat>(weights);
   const int p = X.ncol();
   Rcpp::NumericMatrix est(p, p);
   Rcpp::IntegerMatrix n_complete(p, p);
@@ -776,7 +784,7 @@ Rcpp::List gwet_ac_matrix_cpp(Rcpp::IntegerMatrix X,
 #pragma omp parallel for schedule(static)
 #endif
   for (int j = 0; j < p; ++j) {
-    GwetPairStats diag_stats = compute_gwet_diag(X, j, weights, return_inference, conf_level);
+    GwetPairStats diag_stats = compute_gwet_diag(X, j, W, return_inference, conf_level);
     est(j, j) = diag_stats.est;
     n_complete(j, j) = diag_stats.n_complete;
     po(j, j) = diag_stats.po;
@@ -794,7 +802,7 @@ Rcpp::List gwet_ac_matrix_cpp(Rcpp::IntegerMatrix X,
         X,
         j,
         k,
-        weights,
+        W,
         drop_unused_levels,
         return_inference,
         conf_level
@@ -839,6 +847,8 @@ Rcpp::List gwet_ac_threshold_triplets_cpp(Rcpp::IntegerMatrix X,
                                           bool diag = true,
                                           int block_size = 256,
                                           int n_threads = 1) {
+  // Plain storage for the weights, read by the OpenMP workers below.
+  const arma::mat W = Rcpp::as<arma::mat>(weights);
   if (!(threshold >= 0.0) || !std::isfinite(threshold)) {
     Rcpp::stop("threshold must be finite and >= 0.");
   }
@@ -884,7 +894,7 @@ Rcpp::List gwet_ac_threshold_triplets_cpp(Rcpp::IntegerMatrix X,
 #endif
     for (int j = 0; j < p; ++j) {
       if (diag) {
-        GwetPairStats d = compute_gwet_diag(X, j, weights, false, 0.95);
+        GwetPairStats d = compute_gwet_diag(X, j, W, false, 0.95);
         if (std::isfinite(d.est) && std::fabs(d.est) >= threshold) {
           i_local.push_back(j + 1);
           j_local.push_back(j + 1);
@@ -896,7 +906,7 @@ Rcpp::List gwet_ac_threshold_triplets_cpp(Rcpp::IntegerMatrix X,
           X,
           j,
           k,
-          weights,
+          W,
           drop_unused_levels,
           false,
           0.95

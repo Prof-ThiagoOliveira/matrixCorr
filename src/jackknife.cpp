@@ -245,9 +245,13 @@ bca::Interval pair_bootstrap_interval(std::vector<double>& x, std::vector<double
   return bca::bca_interval(estimate, replicates, without, conf_level);
 }
 
+// Seed of the stream of pair (j, k). Mixing the seed and each index in turn
+// keeps the streams apart for any seed and any number of columns, up to a
+// collision of 64 bit hashes.
 std::uint64_t pair_stream(const int seed, const int j, const int k) {
-  return bca::splitmix64(static_cast<std::uint64_t>(static_cast<std::uint32_t>(seed)) ^
-    (static_cast<std::uint64_t>(j + 1) << 40) ^ (static_cast<std::uint64_t>(k + 1) << 20));
+  std::uint64_t state = bca::splitmix64(static_cast<std::uint64_t>(static_cast<std::uint32_t>(seed)));
+  state = bca::splitmix64(state ^ static_cast<std::uint64_t>(static_cast<std::uint32_t>(j)));
+  return bca::splitmix64(state ^ static_cast<std::uint64_t>(static_cast<std::uint32_t>(k)));
 }
 
 }  // namespace

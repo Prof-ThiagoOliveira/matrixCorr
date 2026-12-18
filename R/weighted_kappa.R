@@ -229,9 +229,11 @@ weighted_kappa <- function(data,
     listwise_meta <- cc$diagnostics
   }
 
+  # After listwise deletion the data are complete, so the complete-data
+  # route applies.
   direct_threshold <- .mc_supports_direct_threshold_path(
     method = "weighted_kappa",
-    na_method = na_method,
+    na_method = if (identical(na_method, "complete")) "error" else na_method,
     ci = ci,
     output = output_cfg$output,
     threshold = output_cfg$threshold,
@@ -268,11 +270,14 @@ weighted_kappa <- function(data,
       diag = output_cfg$diag,
       source_dim = as.integer(c(ncol(X), ncol(X))),
       source_dimnames = dn,
-      diagnostics = list(
-        n_complete = n_complete_mat,
-        levels = enc$levels,
-        weights = .mc_weighted_kappa_weights_for_diagnostics(W, enc$levels),
-        weight_type = attr(W, "weight_type", exact = TRUE)
+      diagnostics = .mc_merge_diagnostics(
+        list(
+          n_complete = n_complete_mat,
+          levels = enc$levels,
+          weights = .mc_weighted_kappa_weights_for_diagnostics(W, enc$levels),
+          weight_type = attr(W, "weight_type", exact = TRUE)
+        ),
+        listwise_meta
       ),
       symmetric = TRUE
     ))

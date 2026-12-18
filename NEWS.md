@@ -94,10 +94,15 @@
   `gwet_ac()` forms no p by p matrix. Its `diagnostics$n_complete` is the
   single number of complete rows.
 * Thresholded output with `na_method = "complete"` no longer forms the dense
-  matrix in `pearson_corr()`, `spearman_rho()`, and `ccc()`, and in `bicor()`,
-  `pbcor()`, and `wincor()` without intervals.
+  matrix in `pearson_corr()`, `spearman_rho()`, `ccc()`, `cohen_kappa()`, and
+  `weighted_kappa()`, and in `bicor()`, `pbcor()`, and `wincor()` without
+  intervals.
 
 ## Warnings and errors
+
+* `gwet_ac()` with `se_method = "jackknife"` and 32 or more items no longer
+  stops R on builds with OpenMP.
+* `pearson_corr()` warns when `n_boot` or `seed` is given with `ci = FALSE`.
 
 * `ccc_rm_reml()` and `icc_rm_reml()` warn when `include_subj_method = FALSE` or
   `include_subj_time = FALSE` has no effect on the fit.

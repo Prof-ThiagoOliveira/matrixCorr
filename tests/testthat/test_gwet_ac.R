@@ -554,3 +554,22 @@ test_that("gwet_ac AC2 matches fixed benchmark values for estimates and CIs", {
   expect_equal(fit_panel$lwr.ci[[1L]], 0.1044950, tolerance = benchmark_tol)
   expect_equal(fit_panel$upr.ci[[1L]], 0.9069466, tolerance = benchmark_tol)
 })
+
+test_that("gwet_ac jackknife equals leave one item out AC1 on several threads", {
+  set.seed(11)
+  n <- 40
+  r <- data.frame(r1 = sample(1:3, n, TRUE))
+  r$r2 <- ifelse(stats::runif(n) < 0.7, r$r1, sample(1:3, n, TRUE))
+  r$r3 <- ifelse(stats::runif(n) < 0.6, r$r1, sample(1:3, n, TRUE))
+  # Jackknife SE from its definition, sqrt((n - 1) / n * sum((t_i - mean)^2)),
+  # with t_i the AC1 of the items other than i.
+  loo <- vapply(seq_len(n), function(i) gwet_ac(r[-i, ], input = "ratings")$ac[[1L]], 0)
+  se_def <- sqrt((n - 1) / n * sum((loo - mean(loo))^2))
+  # At least 32 items, so the leave one out loop runs in parallel where
+  # OpenMP is available.
+  fit1 <- gwet_ac(r, input = "ratings", ci = TRUE, se_method = "jackknife", n_threads = 1)
+  fit4 <- gwet_ac(r, input = "ratings", ci = TRUE, se_method = "jackknife", n_threads = 4)
+  expect_equal(fit1$se[[1L]], se_def, tolerance = 1e-12)
+  expect_identical(fit4$se[[1L]], fit1$se[[1L]])
+  expect_identical(fit4$lwr.ci[[1L]], fit1$lwr.ci[[1L]])
+})

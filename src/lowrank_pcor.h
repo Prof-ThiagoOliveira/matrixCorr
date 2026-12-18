@@ -48,6 +48,12 @@ struct LowRankPcorFactor {
   double weight = 0.0;                // lambda (shrink, ridge) or rho (oas)
   double jitter = 0.0;
   bool identity = false;              // Sigma proportional to I_p
+  // With shrinkage intensity 0 and fewer non constant columns than
+  // observations, R restricted to those columns is inverted directly, and
+  // P_valid holds its partial correlations, indexed through position.
+  arma::mat P_valid;
+  arma::mat Omega_valid;
+  std::vector<arma::uword> position;
 };
 
 // Centred data X_c, with constant columns detected from the two pass sum of
@@ -133,6 +139,46 @@ inline LowRankPcorFactor build_lowrank_pcor_factor(const arma::mat& X,
         "The shrinkage intensity is 0 and the correlation matrix is singular "
         "because the number of non-constant variables is at least the number "
         "of observations.");
+    } else if (lambda <= 0.0) {
+      // R is the sample correlation of the non constant columns, of size
+      // p_valid < n, so it is inverted directly rather than through c I + A'A
+      // with c = 0, which is singular. It is formed as on the dense route, so
+      // both routes give the same result and the same jitter.
+      f.position.assign(p, 0u);
+      std::vector<arma::uword> cols;
+      for (arma::uword j = 0; j < p; ++j) {
+        if (f.valid[j] != 0u) {
+          f.position[j] = static_cast<arma::uword>(cols.size());
+          cols.push_back(j);
+        }
+      }
+      const arma::uvec idx(cols);
+      arma::mat Omega = cov_shrinkage::standardised_correlation(X.cols(idx)).R;
+      Omega.diag().ones();
+      for (;;) {
+        arma::mat work = Omega;
+        if (linalg::invert_spd_inplace(work)) {
+          Omega = std::move(work);
+          break;
+        }
+        f.jitter = (f.jitter == 0.0) ? 1e-8 : f.jitter * 10.0;
+        if (f.jitter > 1e-2) {
+          throw std::runtime_error("Covariance not positive definite; jitter exceeded limit.");
+        }
+        Omega.diag() += f.jitter;
+      }
+      f.Omega_valid = Omega;
+      f.P_valid = Omega;
+      if (!linalg::precision_to_pcor_inplace(f.P_valid)) {
+        throw std::runtime_error("Precision diagonal must be positive and finite.");
+      }
+      f.c = 0.0;
+      f.inv_scale.zeros(p);
+      f.d.ones(p);
+      for (arma::uword j = 0; j < p; ++j) {
+        if (f.valid[j] != 0u) f.d[j] = 1.0 / Omega(f.position[j], f.position[j]);
+      }
+      return f;
     }
     c = lambda;
     a2 = (1.0 - lambda) / (dn - 1.0);
@@ -228,6 +274,19 @@ struct LowRankPcorBlocks {
     const arma::uword rows = static_cast<arma::uword>(j1 - j0);
     const arma::uword cols = static_cast<arma::uword>(k1 - k0);
     arma::mat blk;
+    if (!f.P_valid.is_empty()) {
+      blk.set_size(rows, cols);
+      for (arma::uword c = 0; c < cols; ++c) {
+        const std::size_t gk = k0 + c;
+        for (arma::uword r = 0; r < rows; ++r) {
+          const std::size_t gj = j0 + r;
+          blk(r, c) = (f.valid[gj] == 0u || f.valid[gk] == 0u)
+            ? NA_REAL
+            : f.P_valid(f.position[gj], f.position[gk]);
+        }
+      }
+      return blk;
+    }
     if (f.B.n_rows > 0u) {
       blk = f.B.cols(j0, j1 - 1u).t() * f.B.cols(k0, k1 - 1u);
     } else {
@@ -267,6 +326,23 @@ inline void lowrank_cov_precision(const arma::mat& X, const LowRankPcorFactor& f
       if (f.valid[j] != 0u) W.col(j) *= 1.0 / std::sqrt(ss[j] / (dn - 1.0));
       else W.col(j).zeros();
     }
+  }
+  if (!f.P_valid.is_empty()) {
+    Sigma.zeros(p, p);
+    Omega.zeros(p, p);
+    const double dn = static_cast<double>(X.n_rows);
+    for (arma::uword k = 0; k < p; ++k) {
+      for (arma::uword j = 0; j < p; ++j) {
+        if (f.valid[j] == 0u || f.valid[k] == 0u) continue;
+        Sigma(j, k) = arma::dot(W.col(j), W.col(k)) / (dn - 1.0);
+        Omega(j, k) = f.Omega_valid(f.position[j], f.position[k]);
+      }
+    }
+    Sigma.diag().ones();
+    for (arma::uword j = 0; j < p; ++j) {
+      if (f.valid[j] == 0u) Omega(j, j) = 1.0;
+    }
+    return;
   }
   const double a2 = f.identity ? 0.0 : f.a * f.a;
   Sigma = a2 * (W.t() * W);

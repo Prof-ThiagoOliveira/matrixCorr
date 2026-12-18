@@ -43,7 +43,10 @@ of incomplete rows across all columns.}
 \item{n_perm}{Number of random permutations per independence test.}
 
 \item{seed}{Optional positive integer seed. When omitted, resampling draws
-a seed from R's RNG, so \code{set.seed()} also controls reproducibility.}
+a seed from R's RNG, so \code{set.seed()} also controls reproducibility. The
+permutations are drawn with the C++ standard library, so a given seed
+reproduces the p-values on one platform but can give slightly different
+p-values under another compiler or standard library.}
 
 \item{n_threads}{Maximum number of C++ worker threads.}
 

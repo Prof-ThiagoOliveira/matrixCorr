@@ -487,6 +487,7 @@ inline bool kendall_ifel_ci_core(const arma::vec& x,
                                  const arma::vec& y,
                                  const double tau_input,
                                  const double conf_level,
+                                 const double crit,
                                  double& lwr,
                                  double& upr) {
   constexpr double theta_eps = 1e-10;
@@ -506,7 +507,6 @@ inline bool kendall_ifel_ci_core(const arma::vec& x,
     return true;
   }
 
-  const double crit = R::qchisq(conf_level, 1.0, 1, 0);
   const auto f = [&](double theta) -> double {
     double stat = 0.0;
     if (!kendall_el_ratio_stat(w, theta, stat)) {
@@ -682,6 +682,8 @@ Rcpp::List kendall_matrix_pairwise_cpp(SEXP X_,
     finite_idx[j] = arma::find_finite(X.col(j));
   }
 
+  // Computed once here, because OpenMP workers must not call into R.
+  const double el_crit = R::qchisq(conf_level, 1.0, 1, 0);
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic) if(p >= 4u && omp_get_max_threads() > 1)
 #endif
@@ -751,7 +753,7 @@ Rcpp::List kendall_matrix_pairwise_cpp(SEXP X_,
             est(k, uj) = tau_bb;
           }
         } else {
-          ok = kendall_ifel_ci_core(x_view, y_view, tau, conf_level, lo, hi);
+          ok = kendall_ifel_ci_core(x_view, y_view, tau, conf_level, el_crit, lo, hi);
         }
         if (ok) {
           lwr(uj, k) = lo;

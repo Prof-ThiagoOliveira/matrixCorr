@@ -24,7 +24,10 @@
 #' \code{p_value = TRUE}. Default \code{999}.
 #' @param seed Optional positive integer seed for permutation inference. With
 #'   \code{NULL}, the seed is drawn from R's random number generator, so
-#'   \code{set.seed()} makes the p-values reproducible.
+#'   \code{set.seed()} makes the p-values reproducible. The permutations are
+#'   drawn with the C++ standard library, so a given seed reproduces the
+#'   p-values on one platform but can give slightly different p-values under
+#'   another compiler or standard library.
 #' @param c_const Positive numeric tuning constant for the biloop
 #' transformation. Default \code{4}.
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to

@@ -32,7 +32,10 @@
 #' @param seed Optional positive integer seed for permutation inference. With
 #'   \code{NULL}, the seed is drawn from R's random number generator, so
 #'   \code{set.seed()} makes the p-values reproducible. A supplied seed does not
-#'   change R's generator.
+#'   change R's generator. The permutations are drawn with the C++ standard
+#'   library, so a given seed reproduces the p-values on one platform but can
+#'   give slightly different p-values under another compiler or standard
+#'   library.
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 #'   `getOption("matrixCorr.threads", 1L)`.
 #' @param output Output representation: `"matrix"`, `"sparse"`, or

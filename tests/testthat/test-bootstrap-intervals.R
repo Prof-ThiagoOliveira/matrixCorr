@@ -192,3 +192,13 @@ test_that("fit_methods passes the bootstrap settings to each estimator", {
   expect_equal(out$lwr[out$name == "b" & out$item1 == "V1" & out$item2 == "V2"],
                ci(direct)$lwr["V1", "V2"], tolerance = 1e-12)
 })
+
+test_that("bootstrap settings without intervals give one warning", {
+  X <- as.matrix(datasets::trees)
+  expect_warning(fit <- pearson_corr(X, n_boot = 99), "no effect unless")
+  expect_equal(as.matrix(fit), as.matrix(pearson_corr(X)))
+  expect_warning(pearson_corr(X, ci_method = "bca", seed = 1), "no effect unless")
+  w <- testthat::capture_warnings(pearson_corr(X, y = X, n_boot = 99, seed = 1))
+  expect_length(w, 1L)
+  expect_no_warning(pearson_corr(X, ci = TRUE, ci_method = "percentile", n_boot = 199, seed = 1))
+})

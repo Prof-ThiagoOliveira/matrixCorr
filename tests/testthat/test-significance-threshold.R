@@ -165,3 +165,14 @@ test_that("threshold_fdr gives the same selection with several blocks and thread
     expect_identical(selected_pairs(fit, X), expected)
   }
 })
+
+test_that("threshold_p cutoff has p-value alpha for very small alpha", {
+  n <- 60
+  df <- n - 2
+  p_at <- function(r) 2 * stats::pt(-r * sqrt(df / (1 - r^2)), df)
+  for (alpha in c(0.05, 1e-8, 1e-15, 1e-30)) {
+    tau <- matrixCorr:::.mc_pearson_critical_r(alpha, n)
+    expect_true(tau > 0 && tau < 1)
+    expect_equal(p_at(tau), alpha, tolerance = 1e-10)
+  }
+})
