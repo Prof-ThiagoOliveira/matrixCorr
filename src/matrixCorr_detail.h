@@ -891,8 +891,11 @@ inline StandardisedCorrelation standardised_correlation(const arma::mat& X) {
   const arma::uword p = X.n_cols;
   const double dn = static_cast<double>(n);
   StandardisedCorrelation out;
-  arma::rowvec mu;
-  out.R = linalg::centered_crossprod_no_copy(X, mu);
+  // One set of two pass centres for R and for Z, so a large mean does not
+  // leave a rounded offset in the standardised data.
+  const centered_crossproducts::ColumnCenters centers(X);
+  out.R = centers.crossprod(X, 0, p, 0, p);
+  linalg::copy_upper_to_lower_inplace(out.R);
   out.R /= (dn - 1.0);
 
   arma::vec s = arma::sqrt(
@@ -918,14 +921,11 @@ inline StandardisedCorrelation standardised_correlation(const arma::mat& X) {
     }
   }
 
-  arma::mat Z(n, p, arma::fill::zeros);
+  arma::mat Z(n, p, arma::fill::none);
+  centers.fill_panel(X, Z, 0u, n, 0u);
   for (arma::uword j = 0; j < p; ++j) {
-    if (out.valid[j] == 0u) continue;
-    const double mj = mu[j];
-    const double inv = 1.0 / s[j];
-    const double* x = X.colptr(j);
-    double* z = Z.colptr(j);
-    for (arma::uword i = 0; i < n; ++i) z[i] = (x[i] - mj) * inv;
+    if (out.valid[j] == 0u) Z.col(j).zeros();
+    else Z.col(j) *= 1.0 / s[j];
   }
   out.S_A = schafer_strimmer_row_moment(Z);
   out.S_B = schafer_strimmer_corr_moment(out.R, out.valid, dn);

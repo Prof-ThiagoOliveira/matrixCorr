@@ -303,6 +303,19 @@ test_that("shrink is invariant to separate rescaling and shifts", {
     expect_equal(b$shrinkage, a$shrinkage, tolerance = 1e-10)
     expect_equal(bare(b$pcor), bare(a$pcor), tolerance = 1e-9)
   }
+  # A column with a large mean and a small spread; the shift back is exact.
+  for (dims in list(c(40, 8), c(20, 60))) {
+    Y <- shrink_data(dims[1], dims[2], 23)
+    Y[, 1] <- Y[, 1] * 1e-6 + 1e8
+    Ys <- Y
+    Ys[, 1] <- Ys[, 1] - 1e8
+    expect_equal(attr(shrinkage_corr(Y), "lambda"), attr(shrinkage_corr(Ys), "lambda"),
+                 tolerance = 1e-12)
+    a <- pcorr(Y, method = "shrink", return_details = TRUE)
+    b <- pcorr(Ys, method = "shrink", return_details = TRUE)
+    expect_equal(a$shrinkage, b$shrinkage, tolerance = 1e-12)
+    expect_equal(bare(a$pcor), bare(b$pcor), tolerance = 1e-12)
+  }
   X <- shrink_data(30, 120, 22)
   big <- pcorr(X + 1e8, method = "shrink")
   expect_equal(bare(big), bare(pcorr(X, method = "shrink")), tolerance = 1e-6)

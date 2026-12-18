@@ -50,6 +50,33 @@ test_that("jackknife limits do not depend on the measurement unit", {
   }
 })
 
+test_that("jackknife limits do not depend on a large common offset", {
+  # Adding 1e8 to columns with spread 1e-6 and subtracting it again is exact,
+  # so both inputs hold the same data.
+  set.seed(31)
+  n <- 40
+  Z <- matrix(rnorm(n * 4), n) %*% chol(0.6^abs(outer(1:4, 1:4, "-")))
+  Z[, 2] <- Z[, 2] + 0.3
+  X <- Z * 1e-6 + 1e8
+  Xs <- X - 1e8
+  colnames(X) <- colnames(Xs) <- paste0("V", 1:4)
+  for (fit in list(
+    function(d) pearson_corr(d, ci = TRUE, ci_method = "jackknife"),
+    function(d) pcorr(d, ci = TRUE, ci_method = "jackknife"),
+    function(d) ccc(d, ci = TRUE, ci_method = "jackknife")
+  )) {
+    a <- ci(fit(X))
+    b <- ci(fit(Xs))
+    expect_equal(a$lwr, b$lwr, tolerance = 1e-12)
+    expect_equal(a$upr, b$upr, tolerance = 1e-12)
+  }
+  el <- pearson_corr(X, ci = TRUE, ci_method = "jackknife", output = "edge_list",
+                     threshold = 0, diag = FALSE)
+  dense <- ci(pearson_corr(Xs, ci = TRUE, ci_method = "jackknife"))
+  idx <- cbind(match(el$row, colnames(X)), match(el$col, colnames(X)))
+  expect_equal(el$lwr, dense$lwr[idx], tolerance = 1e-12)
+})
+
 test_that("jackknife limits use the complete rows of each pair", {
   x <- jackknife_data()
   x[3, "a"] <- NA

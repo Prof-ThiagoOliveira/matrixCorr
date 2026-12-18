@@ -79,16 +79,31 @@ ScaledPair scale_pair(std::vector<double> x, std::vector<double> y, const bool c
   const std::size_t n = x.size();
   double centre[2] = {0.0, 0.0}, scale[2] = {0.0, 0.0};
   std::vector<double>* columns[2] = {&x, &y};
-  for (int c = 0; c < 2; ++c) {
-    for (std::size_t i = 0; i < n; ++i) {
-      centre[c] += ((*columns[c])[i] - centre[c]) / static_cast<double>(i + 1u);
-    }
-    for (double& value : *columns[c]) {
-      value -= centre[c];
-      scale[c] = std::max(scale[c], std::fabs(value));
-    }
+  // The mean difference comes from the differences of each pair of readings,
+  // which are exact when the two columns share a large offset; the difference
+  // of the two rounded means is not.
+  double gap = 0.0;
+  if (concordance) {
+    for (std::size_t i = 0; i < n; ++i) gap += ((x[i] - y[i]) - gap) / static_cast<double>(i + 1u);
+    double refine = 0.0;
+    for (std::size_t i = 0; i < n; ++i) refine += ((x[i] - y[i]) - gap - refine) / static_cast<double>(i + 1u);
+    gap += refine;
   }
-  double shift = centre[0] - centre[1];
+  // A second pass removes the rounding of the first mean, which matters when
+  // the mean is large relative to the spread. The leave-one-out downdate
+  // assumes the columns sum to zero.
+  for (int c = 0; c < 2; ++c) {
+    for (int pass = 0; pass < 2; ++pass) {
+      double mean = 0.0;
+      for (std::size_t i = 0; i < n; ++i) {
+        mean += ((*columns[c])[i] - mean) / static_cast<double>(i + 1u);
+      }
+      for (double& value : *columns[c]) value -= mean;
+      centre[c] += mean;
+    }
+    for (const double value : *columns[c]) scale[c] = std::max(scale[c], std::fabs(value));
+  }
+  const double shift = concordance ? gap : centre[0] - centre[1];
   // Concordance depends on both scales and on the mean difference.
   if (concordance) scale[0] = scale[1] = std::max(scale[0], scale[1]);
   if (!(scale[0] > 0.0) || !(scale[1] > 0.0)) return out;
@@ -270,6 +285,9 @@ arma::mat partial_jackknife_se_cpp(Rcpp::NumericMatrix data) {
   // Partial correlations do not depend on the location or scale of a column.
   arma::mat X(data.begin(), n, p);
   for (arma::uword j = 0; j < p; ++j) {
+    // Two passes, so the columns sum to zero even when a mean is large
+    // relative to the spread; the rank one downdate relies on it.
+    X.col(j) -= arma::mean(X.col(j));
     X.col(j) -= arma::mean(X.col(j));
     const double largest = arma::abs(X.col(j)).max();
     if (!(largest > 0.0)) return out;

@@ -61,6 +61,9 @@
   a column with a small spread around a large mean.
 * `ccc()` reports a concordance of exactly one for identical columns, with
   both delta method limits at one.
+* Jackknife intervals of `pearson_corr()`, `pcorr()`, and `ccc()`, and the
+  shrinkage intensity of `shrinkage_corr()`, are accurate for a column with a
+  small spread around a large mean.
 * `pcorr()` with `method = "ridge"` or `"oas"` and more variables than
   observations computes the partial correlations through a factor of rank
   below the number of observations. Results are more accurate, and differ
