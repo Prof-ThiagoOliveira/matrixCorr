@@ -100,8 +100,11 @@ large-sample approximation.}
 \item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
 \code{0.95}.}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
-\code{getOption("matrixCorr.threads", 1L)}.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads for the
+package's own loops, including the block scan of thresholded output.
+Results do not depend on it. The BLAS keeps its own thread count, so with a
+multithreaded BLAS set it to one thread when \code{n_threads > 1}. Defaults
+to \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{output}{Output representation for the computed estimates.
 \itemize{

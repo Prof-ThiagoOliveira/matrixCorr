@@ -375,12 +375,55 @@ Rcpp::List spearman_matrix_pairwise_cpp(SEXP X_,
   return out;
 }
 
+// Jackknife empirical likelihood limits for listed pairs of complete data, as
+// spearman_matrix_pairwise_cpp computes them. `j` and `k` are 0-based columns.
+// Each pair writes only its own entry, so the result does not depend on the
+// thread count.
+// [[Rcpp::export]]
+Rcpp::List spearman_pair_ci_cpp(Rcpp::NumericMatrix data, Rcpp::IntegerVector j,
+                                Rcpp::IntegerVector k, const double conf_level,
+                                const int n_threads = 1) {
+  const int p = data.ncol();
+  const arma::uword n = static_cast<arma::uword>(data.nrow());
+  const R_xlen_t m = j.size();
+  if (k.size() != m) Rcpp::stop("`j` and `k` must have the same length.");
+  for (R_xlen_t t = 0; t < m; ++t) {
+    if (j[t] < 0 || j[t] >= p || k[t] < 0 || k[t] >= p) Rcpp::stop("Pair indices out of range.");
+  }
+  const arma::mat X(data.begin(), n, p, false, true);
+  const int* jj = j.begin();
+  const int* kk = k.begin();
+  std::vector<double> lwr(m, arma::datum::nan), upr(m, arma::datum::nan);
+#ifdef _OPENMP
+#pragma omp parallel num_threads(n_threads > 0 ? n_threads : 1)
+#endif
+  {
+    arma::vec x(n), y(n), rx, ry;
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic)
+#endif
+    for (R_xlen_t t = 0; t < m; ++t) {
+      x = X.col(jj[t]);
+      y = X.col(kk[t]);
+      const double rho = spearman_pair_core(x, y, rx, ry);
+      if (!std::isfinite(rho)) continue;
+      double lo = arma::datum::nan, hi = arma::datum::nan;
+      if (spearman_jel_ci_core(x, y, rho, conf_level, lo, hi)) {
+        lwr[t] = lo;
+        upr[t] = hi;
+      }
+    }
+  }
+  return Rcpp::List::create(Rcpp::Named("lwr") = lwr, Rcpp::Named("upr") = upr);
+}
+
 // Complete-data Spearman upper-triplet kernel for thresholded outputs.
 // [[Rcpp::export]]
 Rcpp::List spearman_threshold_triplets_cpp(SEXP X_,
                                            const double threshold = 0.0,
                                            const bool diag = true,
-                                           const int block_size = 256) {
+                                           const int block_size = 256,
+                                           const int n_threads = 1) {
   if (!Rf_isReal(X_) || !Rf_isMatrix(X_))
     Rcpp::stop("Numeric double matrix required.");
   if (!(threshold >= 0.0) || !std::isfinite(threshold))
@@ -436,7 +479,8 @@ Rcpp::List spearman_threshold_triplets_cpp(SEXP X_,
         }
       }
       return blk;
-    }
+    },
+    n_threads
   );
 
   return matrixCorr_detail::threshold_triplets::as_list(trip);

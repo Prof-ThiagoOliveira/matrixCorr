@@ -46,12 +46,15 @@ test_that("edge tidy matches the dense converter for triangles and direction", {
   X <- cbind(a = rnorm(18), b = rnorm(18), c = rnorm(18))
   dense <- pearson_corr(X, ci = TRUE, conf_level = 0.9)
   edge <- pearson_corr(X, ci = TRUE, conf_level = 0.9, output = "edge_list", threshold = 0, diag = TRUE)
-  expect_identical(tidy(edge), tidy(dense))
+  # The edge list is computed blockwise, so it agrees with the dense result
+  # to rounding.
+  expect_equal(tidy(edge), tidy(dense), tolerance = 1e-12)
   for (triangle in c("upper", "lower", "full")) {
     for (include_diag in c(FALSE, TRUE)) {
-      expect_identical(
+      expect_equal(
         tidy(edge, triangle = triangle, diag = include_diag),
         tidy(dense, triangle = triangle, diag = include_diag),
+        tolerance = 1e-12,
         info = paste(triangle, include_diag)
       )
     }

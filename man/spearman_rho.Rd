@@ -86,8 +86,11 @@ Spearman correlations.}
 \item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
 \code{0.95}.}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
-\code{getOption("matrixCorr.threads", 1L)}.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads for the
+package's own loops, including the block scan of thresholded output.
+Results do not depend on it. The BLAS keeps its own thread count, so with a
+multithreaded BLAS set it to one thread when \code{n_threads > 1}. Defaults
+to \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{output}{Output representation for the computed estimates.
 \itemize{
@@ -155,9 +158,12 @@ on the heatmap tiles.}
 \value{
 A symmetric numeric matrix where the \code{(i, j)}-th element is
 the Spearman correlation between the \code{i}-th and \code{j}-th
-numeric columns of the input. When \code{ci = TRUE}, the object also
+numeric columns of the input. When \code{ci = TRUE}, matrix output also
 carries a \code{ci} attribute with elements \code{est}, \code{lwr.ci},
-\code{upr.ci}, and \code{conf.level}. When pairwise-complete evaluation is
+\code{upr.ci}, and \code{conf.level}. Thresholded output stores the
+limits of the retained entries, as sparse matrices with the pattern of a
+sparse result or as columns \code{lwr} and \code{upr} of an edge list. When
+pairwise-complete evaluation is
 used, pairwise sample sizes are stored in \code{attr(x, "diagnostics")$n_complete}.
 
 Invisibly returns the \code{spearman_rho} object.
@@ -241,6 +247,12 @@ where \eqn{U_{(-i)}} is the Spearman correlation after removing observation
 \frac{n(U-\theta)^2}{n^{-1}\sum_{i=1}^n (Z_i - \theta)^2}
 = \chi^2_{1,\;\texttt{conf\_level}}.
 }
+Each interval uses only the two columns of its pair. With thresholded
+output and complete data, listwise deletion included, the limits are
+therefore computed for the retained pairs alone and stored as described
+under \code{\link{pearson_corr}}; they equal the limits of matrix output.
+With \code{na_method = "pairwise"}, the matrix result is computed and the
+limits of the retained pairs are kept.
 
 Ranking costs
 \eqn{O\!\bigl(p\,n\log n\bigr)}; forming and normalising

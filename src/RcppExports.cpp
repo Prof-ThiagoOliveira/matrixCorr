@@ -654,8 +654,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // ccc_threshold_triplets_cpp
-Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X, const double threshold, const bool diag, const int block_size);
-RcppExport SEXP _matrixCorr_ccc_threshold_triplets_cpp(SEXP XSEXP, SEXP thresholdSEXP, SEXP diagSEXP, SEXP block_sizeSEXP) {
+Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X, const double threshold, const bool diag, const int block_size, const int n_threads);
+RcppExport SEXP _matrixCorr_ccc_threshold_triplets_cpp(SEXP XSEXP, SEXP thresholdSEXP, SEXP diagSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -663,7 +663,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const double >::type threshold(thresholdSEXP);
     Rcpp::traits::input_parameter< const bool >::type diag(diagSEXP);
     Rcpp::traits::input_parameter< const int >::type block_size(block_sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(ccc_threshold_triplets_cpp(X, threshold, diag, block_size));
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(ccc_threshold_triplets_cpp(X, threshold, diag, block_size, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -971,6 +972,25 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// pair_list_ci_cpp
+Rcpp::List pair_list_ci_cpp(Rcpp::NumericMatrix data, Rcpp::IntegerVector j, Rcpp::IntegerVector k, const bool concordance, const int type, const int n_boot, const double conf_level, const int seed, const int n_threads);
+RcppExport SEXP _matrixCorr_pair_list_ci_cpp(SEXP dataSEXP, SEXP jSEXP, SEXP kSEXP, SEXP concordanceSEXP, SEXP typeSEXP, SEXP n_bootSEXP, SEXP conf_levelSEXP, SEXP seedSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type data(dataSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type j(jSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type k(kSEXP);
+    Rcpp::traits::input_parameter< const bool >::type concordance(concordanceSEXP);
+    Rcpp::traits::input_parameter< const int >::type type(typeSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_boot(n_bootSEXP);
+    Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
+    Rcpp::traits::input_parameter< const int >::type seed(seedSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pair_list_ci_cpp(data, j, k, concordance, type, n_boot, conf_level, seed, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
 // pair_bootstrap_parts_cpp
 Rcpp::List pair_bootstrap_parts_cpp(Rcpp::NumericVector x_, Rcpp::NumericVector y_, const bool concordance, const int n_boot, const double conf_level, const int seed, const int j, const int k);
 RcppExport SEXP _matrixCorr_pair_bootstrap_parts_cpp(SEXP x_SEXP, SEXP y_SEXP, SEXP concordanceSEXP, SEXP n_bootSEXP, SEXP conf_levelSEXP, SEXP seedSEXP, SEXP jSEXP, SEXP kSEXP) {
@@ -1162,8 +1182,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // pearson_threshold_triplets_cpp
-Rcpp::List pearson_threshold_triplets_cpp(SEXP X_, const double threshold, const bool diag, const int block_size);
-RcppExport SEXP _matrixCorr_pearson_threshold_triplets_cpp(SEXP X_SEXP, SEXP thresholdSEXP, SEXP diagSEXP, SEXP block_sizeSEXP) {
+Rcpp::List pearson_threshold_triplets_cpp(SEXP X_, const double threshold, const bool diag, const int block_size, const int n_threads, const int p_cols);
+RcppExport SEXP _matrixCorr_pearson_threshold_triplets_cpp(SEXP X_SEXP, SEXP thresholdSEXP, SEXP diagSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP, SEXP p_colsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -1171,7 +1191,38 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const double >::type threshold(thresholdSEXP);
     Rcpp::traits::input_parameter< const bool >::type diag(diagSEXP);
     Rcpp::traits::input_parameter< const int >::type block_size(block_sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(pearson_threshold_triplets_cpp(X_, threshold, diag, block_size));
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    Rcpp::traits::input_parameter< const int >::type p_cols(p_colsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pearson_threshold_triplets_cpp(X_, threshold, diag, block_size, n_threads, p_cols));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pearson_cross_matrix_cpp
+arma::mat pearson_cross_matrix_cpp(SEXP X_, const int p_cols, const int block_size, const int n_threads);
+RcppExport SEXP _matrixCorr_pearson_cross_matrix_cpp(SEXP X_SEXP, SEXP p_colsSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type X_(X_SEXP);
+    Rcpp::traits::input_parameter< const int >::type p_cols(p_colsSEXP);
+    Rcpp::traits::input_parameter< const int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pearson_cross_matrix_cpp(X_, p_cols, block_size, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pearson_abs_histogram_cpp
+Rcpp::NumericVector pearson_abs_histogram_cpp(SEXP X_, const Rcpp::NumericVector& edges, const int p_cols, const int block_size, const int n_threads);
+RcppExport SEXP _matrixCorr_pearson_abs_histogram_cpp(SEXP X_SEXP, SEXP edgesSEXP, SEXP p_colsSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type X_(X_SEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type edges(edgesSEXP);
+    Rcpp::traits::input_parameter< const int >::type p_cols(p_colsSEXP);
+    Rcpp::traits::input_parameter< const int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pearson_abs_histogram_cpp(X_, edges, p_cols, block_size, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1185,6 +1236,64 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const bool >::type return_ci(return_ciSEXP);
     Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
     rcpp_result_gen = Rcpp::wrap(pearson_matrix_pairwise_cpp(X_, return_ci, conf_level));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pearson_fisher_limits_cpp
+Rcpp::List pearson_fisher_limits_cpp(Rcpp::NumericVector r, const double n, const double conf_level);
+RcppExport SEXP _matrixCorr_pearson_fisher_limits_cpp(SEXP rSEXP, SEXP nSEXP, SEXP conf_levelSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type r(rSEXP);
+    Rcpp::traits::input_parameter< const double >::type n(nSEXP);
+    Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
+    rcpp_result_gen = Rcpp::wrap(pearson_fisher_limits_cpp(r, n, conf_level));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pearson_sparse_matrix_cpp
+arma::mat pearson_sparse_matrix_cpp(const Rcpp::S4& S, const int p_cols, const int block_size, const int n_threads);
+RcppExport SEXP _matrixCorr_pearson_sparse_matrix_cpp(SEXP SSEXP, SEXP p_colsSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::S4& >::type S(SSEXP);
+    Rcpp::traits::input_parameter< const int >::type p_cols(p_colsSEXP);
+    Rcpp::traits::input_parameter< const int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pearson_sparse_matrix_cpp(S, p_cols, block_size, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pearson_sparse_triplets_cpp
+Rcpp::List pearson_sparse_triplets_cpp(const Rcpp::S4& S, const double threshold, const bool diag, const int p_cols, const int block_size, const int n_threads);
+RcppExport SEXP _matrixCorr_pearson_sparse_triplets_cpp(SEXP SSEXP, SEXP thresholdSEXP, SEXP diagSEXP, SEXP p_colsSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::S4& >::type S(SSEXP);
+    Rcpp::traits::input_parameter< const double >::type threshold(thresholdSEXP);
+    Rcpp::traits::input_parameter< const bool >::type diag(diagSEXP);
+    Rcpp::traits::input_parameter< const int >::type p_cols(p_colsSEXP);
+    Rcpp::traits::input_parameter< const int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pearson_sparse_triplets_cpp(S, threshold, diag, p_cols, block_size, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pearson_sparse_histogram_cpp
+Rcpp::NumericVector pearson_sparse_histogram_cpp(const Rcpp::S4& S, const Rcpp::NumericVector& edges, const int p_cols, const int block_size, const int n_threads);
+RcppExport SEXP _matrixCorr_pearson_sparse_histogram_cpp(SEXP SSEXP, SEXP edgesSEXP, SEXP p_colsSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::S4& >::type S(SSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type edges(edgesSEXP);
+    Rcpp::traits::input_parameter< const int >::type p_cols(p_colsSEXP);
+    Rcpp::traits::input_parameter< const int >::type block_size(block_sizeSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pearson_sparse_histogram_cpp(S, edges, p_cols, block_size, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1416,9 +1525,24 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// spearman_pair_ci_cpp
+Rcpp::List spearman_pair_ci_cpp(Rcpp::NumericMatrix data, Rcpp::IntegerVector j, Rcpp::IntegerVector k, const double conf_level, const int n_threads);
+RcppExport SEXP _matrixCorr_spearman_pair_ci_cpp(SEXP dataSEXP, SEXP jSEXP, SEXP kSEXP, SEXP conf_levelSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type data(dataSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type j(jSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type k(kSEXP);
+    Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(spearman_pair_ci_cpp(data, j, k, conf_level, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
 // spearman_threshold_triplets_cpp
-Rcpp::List spearman_threshold_triplets_cpp(SEXP X_, const double threshold, const bool diag, const int block_size);
-RcppExport SEXP _matrixCorr_spearman_threshold_triplets_cpp(SEXP X_SEXP, SEXP thresholdSEXP, SEXP diagSEXP, SEXP block_sizeSEXP) {
+Rcpp::List spearman_threshold_triplets_cpp(SEXP X_, const double threshold, const bool diag, const int block_size, const int n_threads);
+RcppExport SEXP _matrixCorr_spearman_threshold_triplets_cpp(SEXP X_SEXP, SEXP thresholdSEXP, SEXP diagSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -1426,7 +1550,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const double >::type threshold(thresholdSEXP);
     Rcpp::traits::input_parameter< const bool >::type diag(diagSEXP);
     Rcpp::traits::input_parameter< const int >::type block_size(block_sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(spearman_threshold_triplets_cpp(X_, threshold, diag, block_size));
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(spearman_threshold_triplets_cpp(X_, threshold, diag, block_size, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1615,14 +1740,15 @@ BEGIN_RCPP
 END_RCPP
 }
 // validate_corr_input_cpp
-Rcpp::NumericMatrix validate_corr_input_cpp(SEXP data, bool check_na);
-RcppExport SEXP _matrixCorr_validate_corr_input_cpp(SEXP dataSEXP, SEXP check_naSEXP) {
+Rcpp::NumericMatrix validate_corr_input_cpp(SEXP data, bool check_na, int min_cols);
+RcppExport SEXP _matrixCorr_validate_corr_input_cpp(SEXP dataSEXP, SEXP check_naSEXP, SEXP min_colsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< SEXP >::type data(dataSEXP);
     Rcpp::traits::input_parameter< bool >::type check_na(check_naSEXP);
-    rcpp_result_gen = Rcpp::wrap(validate_corr_input_cpp(data, check_na));
+    Rcpp::traits::input_parameter< int >::type min_cols(min_colsSEXP);
+    rcpp_result_gen = Rcpp::wrap(validate_corr_input_cpp(data, check_na, min_cols));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1725,7 +1851,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_ccc_cpp", (DL_FUNC) &_matrixCorr_ccc_cpp, 1},
     {"_matrixCorr_ccc_with_ci_cpp", (DL_FUNC) &_matrixCorr_ccc_with_ci_cpp, 2},
     {"_matrixCorr_openmp_threads", (DL_FUNC) &_matrixCorr_openmp_threads, 0},
-    {"_matrixCorr_ccc_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_ccc_threshold_triplets_cpp, 4},
+    {"_matrixCorr_ccc_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_ccc_threshold_triplets_cpp, 5},
     {"_matrixCorr_dcor_pair_cpp", (DL_FUNC) &_matrixCorr_dcor_pair_cpp, 3},
     {"_matrixCorr_dcor_matrix_cpp", (DL_FUNC) &_matrixCorr_dcor_matrix_cpp, 2},
     {"_matrixCorr_dcor_matrix_pairwise_cpp", (DL_FUNC) &_matrixCorr_dcor_matrix_pairwise_cpp, 2},
@@ -1747,6 +1873,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_pair_jackknife_se_cpp", (DL_FUNC) &_matrixCorr_pair_jackknife_se_cpp, 2},
     {"_matrixCorr_partial_jackknife_se_cpp", (DL_FUNC) &_matrixCorr_partial_jackknife_se_cpp, 1},
     {"_matrixCorr_pair_bootstrap_ci_cpp", (DL_FUNC) &_matrixCorr_pair_bootstrap_ci_cpp, 6},
+    {"_matrixCorr_pair_list_ci_cpp", (DL_FUNC) &_matrixCorr_pair_list_ci_cpp, 9},
     {"_matrixCorr_pair_bootstrap_parts_cpp", (DL_FUNC) &_matrixCorr_pair_bootstrap_parts_cpp, 8},
     {"_matrixCorr_bca_interval_cpp", (DL_FUNC) &_matrixCorr_bca_interval_cpp, 5},
     {"_matrixCorr_kendall_matrix_cpp", (DL_FUNC) &_matrixCorr_kendall_matrix_cpp, 1},
@@ -1760,8 +1887,14 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_multirater_kappa_ratings_cpp", (DL_FUNC) &_matrixCorr_multirater_kappa_ratings_cpp, 10},
     {"_matrixCorr_partial_correlation_cpp", (DL_FUNC) &_matrixCorr_partial_correlation_cpp, 5},
     {"_matrixCorr_pearson_matrix_cpp", (DL_FUNC) &_matrixCorr_pearson_matrix_cpp, 1},
-    {"_matrixCorr_pearson_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_pearson_threshold_triplets_cpp, 4},
+    {"_matrixCorr_pearson_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_pearson_threshold_triplets_cpp, 6},
+    {"_matrixCorr_pearson_cross_matrix_cpp", (DL_FUNC) &_matrixCorr_pearson_cross_matrix_cpp, 4},
+    {"_matrixCorr_pearson_abs_histogram_cpp", (DL_FUNC) &_matrixCorr_pearson_abs_histogram_cpp, 5},
     {"_matrixCorr_pearson_matrix_pairwise_cpp", (DL_FUNC) &_matrixCorr_pearson_matrix_pairwise_cpp, 3},
+    {"_matrixCorr_pearson_fisher_limits_cpp", (DL_FUNC) &_matrixCorr_pearson_fisher_limits_cpp, 3},
+    {"_matrixCorr_pearson_sparse_matrix_cpp", (DL_FUNC) &_matrixCorr_pearson_sparse_matrix_cpp, 4},
+    {"_matrixCorr_pearson_sparse_triplets_cpp", (DL_FUNC) &_matrixCorr_pearson_sparse_triplets_cpp, 6},
+    {"_matrixCorr_pearson_sparse_histogram_cpp", (DL_FUNC) &_matrixCorr_pearson_sparse_histogram_cpp, 5},
     {"_matrixCorr_prob_agree_fit_cpp", (DL_FUNC) &_matrixCorr_prob_agree_fit_cpp, 12},
     {"_matrixCorr_rmcorr_pair_cpp", (DL_FUNC) &_matrixCorr_rmcorr_pair_cpp, 4},
     {"_matrixCorr_rmcorr_pair_weighted_cpp", (DL_FUNC) &_matrixCorr_rmcorr_pair_weighted_cpp, 4},
@@ -1777,7 +1910,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_sss_cor_cpp", (DL_FUNC) &_matrixCorr_sss_cor_cpp, 1},
     {"_matrixCorr_spearman_matrix_cpp", (DL_FUNC) &_matrixCorr_spearman_matrix_cpp, 1},
     {"_matrixCorr_spearman_matrix_pairwise_cpp", (DL_FUNC) &_matrixCorr_spearman_matrix_pairwise_cpp, 3},
-    {"_matrixCorr_spearman_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_spearman_threshold_triplets_cpp, 4},
+    {"_matrixCorr_spearman_pair_ci_cpp", (DL_FUNC) &_matrixCorr_spearman_pair_ci_cpp, 5},
+    {"_matrixCorr_spearman_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_spearman_threshold_triplets_cpp, 5},
     {"_matrixCorr_matrixCorr_tetrachoric_mle_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_tetrachoric_mle_cpp, 2},
     {"_matrixCorr_matrixCorr_tetrachoric_fixed_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_tetrachoric_fixed_cpp, 4},
     {"_matrixCorr_matrixCorr_polychoric_mle_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_polychoric_mle_cpp, 2},
@@ -1792,7 +1926,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_matrixCorr_polychoric_inference_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_polychoric_inference_cpp, 3},
     {"_matrixCorr_matrixCorr_polyserial_inference_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_polyserial_inference_cpp, 3},
     {"_matrixCorr_matrixCorr_polydi_mle_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_polydi_mle_cpp, 2},
-    {"_matrixCorr_validate_corr_input_cpp", (DL_FUNC) &_matrixCorr_validate_corr_input_cpp, 2},
+    {"_matrixCorr_validate_corr_input_cpp", (DL_FUNC) &_matrixCorr_validate_corr_input_cpp, 3},
     {"_matrixCorr_complete_case_matrix_cpp", (DL_FUNC) &_matrixCorr_complete_case_matrix_cpp, 1},
     {"_matrixCorr_weighted_kappa_pair_cpp", (DL_FUNC) &_matrixCorr_weighted_kappa_pair_cpp, 5},
     {"_matrixCorr_weighted_kappa_matrix_cpp", (DL_FUNC) &_matrixCorr_weighted_kappa_matrix_cpp, 6},

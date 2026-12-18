@@ -47,7 +47,8 @@ inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
 }
 
 // [[Rcpp::export]]
- Rcpp::NumericMatrix validate_corr_input_cpp(SEXP data, bool check_na = true){
+ Rcpp::NumericMatrix validate_corr_input_cpp(SEXP data, bool check_na = true, int min_cols = 2){
+    const char* too_few = min_cols <= 1 ? "At least one numeric column is required." : "At least two numeric columns are required.";
     const bool is_mat = Rf_isMatrix(data);
     const bool is_df  = Rf_inherits(data, "data.frame");
     if (!is_mat && !is_df) Rcpp::stop("Input must be a matrix or a data frame.");
@@ -56,7 +57,7 @@ inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
     if (is_mat){
        const int nr = Rf_nrows(data);
        const int nc = Rf_ncols(data);
-       if (nc < 2) Rcpp::stop("At least two numeric columns are required.");
+       if (nc < min_cols) Rcpp::stop(too_few);
        if (nr < 2) Rcpp::stop("Each column must contain at least two values.");
 
        const SEXPTYPE t = TYPEOF(data);
@@ -156,7 +157,7 @@ inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
     }
 
     if (idx.empty())  Rcpp::stop("No numeric columns found in the input.");
-    if (static_cast<int>(idx.size()) < 2) Rcpp::stop("At least two numeric columns are required.");
+    if (static_cast<int>(idx.size()) < min_cols) Rcpp::stop(too_few);
 
     const int k = static_cast<int>(idx.size());
 

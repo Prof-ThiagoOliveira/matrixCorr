@@ -11,11 +11,7 @@
 #include <string>
 
 #include "matrixCorr_omp.h"
-#ifdef _OPENMP
-#if defined(__unix__) || defined(__APPLE__)
-#include <dlfcn.h>
-#endif
-#endif
+#include "blas_thread_guard.h"
 
 #include "matrixCorr_detail.h"
 
@@ -36,74 +32,8 @@ using matrixCorr_detail::timeseries::kappas::kappa_g_weighted;
 // =========================
 #ifdef _OPENMP
 namespace detail_blas_guard {
-inline bool env_flag_true(const char* key) {
-  const char* val = std::getenv(key);
-  if (!val) return false;
-  if (!*val) return true;
-  const char c0 = static_cast<char>(std::tolower(static_cast<unsigned char>(val[0])));
-  return (c0 == '1' || c0 == 't' || c0 == 'y');
-}
-
-#if defined(__unix__) || defined(__APPLE__)
-inline void* safe_dlsym(const char* symbol) {
-  dlerror();
-  void* ptr = dlsym(RTLD_DEFAULT, symbol);
-  const char* err = dlerror();
-  return (err == nullptr) ? ptr : nullptr;
-}
-#endif
-
-struct BLASThreadGuard {
-  int saved_openblas = -1;
-  int saved_mkl      = -1;
-  bool active        = false;
-  using OB_get_t = int  (*)();
-  using OB_set_t = void (*)(int);
-  using MKL_get_t = int  (*)();
-  using MKL_set_t = void (*)(int);
-  using MKL_dyn_t = void (*)(int);
-  OB_get_t  ob_get  = nullptr;
-  OB_set_t  ob_set  = nullptr;
-  OB_set_t  ob_set_local = nullptr;
-  MKL_get_t mkl_get = nullptr;
-  MKL_set_t mkl_set_local = nullptr;
-  MKL_dyn_t mkl_set_dynamic = nullptr;
-
-  explicit BLASThreadGuard(int one = 1, bool enable = true) : active(enable) {
-    if (!active) return;
-#if defined(__APPLE__)
-    setenv("VECLIB_MAXIMUM_THREADS", "1", 1);
-    setenv("ACCELERATE_MAX_THREADS", "1", 1);
-#endif
-#if defined(__unix__) || defined(__APPLE__)
-    ob_get       = reinterpret_cast<OB_get_t>( safe_dlsym("openblas_get_num_threads") );
-    ob_set       = reinterpret_cast<OB_set_t>( safe_dlsym("openblas_set_num_threads") );
-    ob_set_local = reinterpret_cast<OB_set_t>( safe_dlsym("openblas_set_num_threads_local") );
-    mkl_get = reinterpret_cast<MKL_get_t>( safe_dlsym("mkl_get_max_threads") );
-    if (!mkl_get)
-      mkl_get = reinterpret_cast<MKL_get_t>( safe_dlsym("MKL_Get_Max_Threads") );
-    mkl_set_local = reinterpret_cast<MKL_set_t>( safe_dlsym("mkl_set_num_threads_local") );
-    if (!mkl_set_local)
-      mkl_set_local = reinterpret_cast<MKL_set_t>( safe_dlsym("MKL_Set_Num_Threads_Local") );
-    mkl_set_dynamic = reinterpret_cast<MKL_dyn_t>( safe_dlsym("mkl_set_dynamic") );
-#endif
-    if (ob_get)   saved_openblas = ob_get();
-    if (mkl_get)  saved_mkl      = mkl_get();
-    if (ob_set_local)      ob_set_local(one);
-    else if (ob_set)       ob_set(one);
-    if (mkl_set_local)     mkl_set_local(one);
-    if (mkl_set_dynamic)   mkl_set_dynamic(0);
-  }
-  ~BLASThreadGuard() {
-    if (!active) return;
-    if (saved_openblas > 0) {
-      if (ob_set_local) ob_set_local(saved_openblas);
-      else if (ob_set)  ob_set(saved_openblas);
-    }
-    if (saved_mkl > 0 && mkl_set_local) mkl_set_local(saved_mkl);
-    if (mkl_set_dynamic) mkl_set_dynamic(1);
-  }
-};
+using matrixCorr_detail::blas_guard::env_flag_true;
+using matrixCorr_detail::blas_guard::BLASThreadGuard;
 
 struct OMPThreadGuard {
   int saved_threads = 1;
@@ -127,9 +57,7 @@ struct OMPThreadGuard {
   }
 };
 
-inline bool guard_disabled() {
-  return env_flag_true("MATRIXCORR_DISABLE_BLAS_GUARD");
-}
+using matrixCorr_detail::blas_guard::guard_disabled;
 
 inline bool vc_blas_guard_enabled() {
   // This engine already forces its OpenMP region to a single thread. The
@@ -416,10 +344,19 @@ public:
         const RemlGroup& group = groups[i];
         const RemlPattern& pattern = patterns[group.pattern];
         const double c = group.count;
-        // Sum of r r' over the group, with r the residual of each subject.
         const arma::vec offset = group.mean - group.X * out.beta;
-        const arma::mat residuals = group.scatter + c * (offset * offset.t());
-        sum.quadratic += arma::accu(pattern.Vinv % residuals);
+        // A group of one subject has no scatter, and its terms are quadratic
+        // forms in u = Vinv r. Larger groups use the sum of r r' over the group.
+        const bool single = c == 1.0;
+        arma::vec u;
+        arma::mat residuals;
+        if (single) {
+          u = pattern.Vinv * offset;
+          sum.quadratic += arma::dot(offset, u);
+        } else {
+          residuals = group.scatter + c * (offset * offset.t());
+          sum.quadratic += arma::accu(pattern.Vinv % residuals);
+        }
         if (!derivatives) continue;
 
         const arma::mat XL = group.X * fixed_root;
@@ -427,12 +364,13 @@ public:
         const arma::mat VXL = pattern.Vinv * XL;
         const arma::mat CVXL = iid ? VXL : arma::mat(pattern.C * VXL);
         const arma::mat TCVXL = pattern.T.t() * CVXL;
-        // Sum of (U' u)(U' u)' with u = Vinv r.
-        const arma::mat UU = pattern.T.t() * residuals * pattern.T;
+        // Sum of (U' u)(U' u)' with u = Vinv r, or U' u itself for one subject.
+        const arma::vec Uu = single ? arma::vec(pattern.U.t() * u) : arma::vec();
+        const arma::mat UU = single ? arma::mat() : arma::mat(pattern.T.t() * residuals * pattern.T);
         for (int j = 0; j < n_random; ++j) {
           const arma::span sj(blocks[j].first, blocks[j].second);
           const auto Aj = A.cols(blocks[j].first, blocks[j].second);
-          sum.forms[j] += arma::trace(UU(sj, sj));
+          sum.forms[j] += single ? arma::accu(arma::square(Uu(sj))) : arma::trace(UU(sj, sj));
           sum.G[j] += c * (Aj * Aj.t());
           for (int k = j; k < n_random; ++k) {
             const arma::span sk(blocks[k].first, blocks[k].second);
@@ -442,10 +380,14 @@ public:
           sum.crossed(j, n_random) += c * arma::accu(
             Aj.t() % TCVXL.rows(blocks[j].first, blocks[j].second));
         }
-        // tr(Vinv C Vinv R), as the sum of Vinv R times the transpose of Vinv C.
-        const arma::mat VR = pattern.Vinv * residuals;
-        sum.forms[n_random] += iid ? arma::accu(VR % pattern.Vinv)
-                                   : arma::accu(VR % (pattern.C * pattern.Vinv));
+        if (single) {
+          sum.forms[n_random] += iid ? arma::dot(u, u) : arma::dot(u, pattern.C * u);
+        } else {
+          // tr(Vinv C Vinv R), as the sum of Vinv R times the transpose of Vinv C.
+          const arma::mat VR = pattern.Vinv * residuals;
+          sum.forms[n_random] += iid ? arma::accu(VR % pattern.Vinv)
+                                     : arma::accu(VR % (pattern.C * pattern.Vinv));
+        }
         sum.G[n_random] += c * (VXL.t() * CVXL);
         sum.crossed(n_random, n_random) += c * arma::accu(CVXL % (pattern.Vinv * CVXL));
       }

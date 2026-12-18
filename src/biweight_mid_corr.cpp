@@ -264,7 +264,8 @@ Rcpp::List bicor_threshold_triplets_cpp(const arma::mat& X,
         }
       }
       return blk;
-    }
+    },
+    n_threads
   );
 
   return matrixCorr_detail::threshold_triplets::as_list(trip);

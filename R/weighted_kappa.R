@@ -63,7 +63,8 @@
 #' or classifiers. A common category map is resolved in R and the main
 #' computation is performed in C++. Missing-data handling follows the usual
 #' \pkg{matrixCorr} \code{na_method} conventions. Pairwise complete counts are
-#' stored in \code{attr(x, "diagnostics")$n_complete}.
+#' stored in \code{attr(x, "diagnostics")$n_complete}. Thresholded output
+#' without inference shares one sample, so there it is the single count.
 #'
 #' \strong{Confidence intervals and standard errors.}
 #' Confidence intervals and p-values use the exact large-sample multinomial
@@ -254,13 +255,9 @@ weighted_kappa <- function(data,
       diag = output_cfg$diag,
       n_threads = n_threads
     )
-    n_complete_mat <- matrix(
-      as.integer(nrow(X)),
-      nrow = ncol(X),
-      ncol = ncol(X),
-      dimnames = dn
-    )
-    diag(n_complete_mat) <- colSums(!is.na(X))
+    # Complete data, so every pair shares the same number of rows. A scalar
+    # avoids a dense p by p matrix on this route.
+    n_complete_mat <- as.integer(nrow(X))
     return(.mc_finalize_triplets_output(
       triplets = trip,
       output = output_cfg$output,

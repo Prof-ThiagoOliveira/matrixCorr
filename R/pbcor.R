@@ -171,9 +171,11 @@
 #'   estimator on the common complete sample.
 #'   With \code{"pairwise"}, each correlation is computed on the overlapping
 #'   complete rows for the column pair.
-#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads used for the
-#'   point-estimate matrix computation. Defaults to
-#'   \code{getOption("matrixCorr.threads", 1L)}.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads for the
+#'   package's own loops, including the block scan of thresholded output.
+#'   Results do not depend on it. The BLAS keeps its own thread count, so with a
+#'   multithreaded BLAS set it to one thread when \code{n_threads > 1}. Defaults
+#'   to \code{getOption("matrixCorr.threads", 1L)}.
 #' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach percentile
 #'   bootstrap confidence intervals for each pairwise estimate.
 #' @param p_value Logical (default \code{FALSE}). If \code{TRUE}, attach the

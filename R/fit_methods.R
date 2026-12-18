@@ -463,11 +463,15 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     supplied <- .mc_design_for_dataset(spec, design, data, entry)
     resolved_args <- .mc_merge_defaults(spec$args, defaults, entry)
     discrete <- NULL
+    second <- NULL
     if (entry$role == "mixed") {
       discrete <- .mc_validate_discrete(resolved_args$args$y, data)
       resolved_args$args$y <- NULL
+    } else if (isTRUE(entry$cross) && !is.null(resolved_args$args$y)) {
+      second <- .mc_validate_second_set(resolved_args$args$y, data)
+      resolved_args$args$y <- NULL
     }
-    point_matrix <- .mc_default_point_matrix(entry$id, resolved_args$args)
+    point_matrix <- is.null(second) && .mc_default_point_matrix(entry$id, resolved_args$args)
     schemes <- .mc_grouping_schemes(spec$group_by)
     if (is.null(schemes)) {
       schemes <- workflow_schemes
@@ -499,7 +503,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
         args = resolved_args$args,
         cache = cache,
         dataset_key = data_name,
-        discrete = discrete
+        discrete = discrete,
+        second = second
       )
       groups <- .mc_cached_groups(cache, data, data_name, cols)
       interface <- .mc_ba_interface(
@@ -526,7 +531,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
         whole = isTRUE(measurements$whole),
         layout = layout,
         point_matrix = point_matrix,
-        discrete = measurements$discrete
+        discrete = measurements$discrete,
+        second = second
       )
       tasks <- c(tasks, lapply(groups, .mc_task_group, template = template))
     }
@@ -676,7 +682,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
                                      workflow_vars, group_cols, data, args,
                                      cache = NULL, dataset_key = NA_character_,
                                      specification_groups = group_cols,
-                                     discrete = NULL) {
+                                     discrete = NULL,
+                                     second = NULL) {
   role <- entry$role
   if (role %in% c("repeated_wide", "repeated_long")) {
     chosen <- .mc_choose_response(
@@ -744,9 +751,11 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     chosen <- workflow_vars
     explicit <- TRUE
   } else {
+    # Columns of a second set are not measurements of the first.
     protected <- unique(c(
       specification_groups,
-      unlist(.mc_merge_design(method_design, workflow_design), use.names = FALSE)
+      unlist(.mc_merge_design(method_design, workflow_design), use.names = FALSE),
+      second
     ))
     chosen <- if (role %in% c("categorical", "mixed") && is.data.frame(data)) {
       categorical <- vapply(data, function(x) {
@@ -765,7 +774,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     if (length(discrete)) {
       chosen <- Filter(function(col) .mc_is_measurement_column(.mc_column(data, col)), chosen)
     }
-    if (length(union(chosen, discrete)) < 2L) {
+    if (length(union(chosen, discrete)) < (if (length(second)) 1L else 2L)) {
       abort_bad_arg(
         "vars",
         message = paste0(
@@ -793,9 +802,19 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     chosen <- c(continuous, discrete)
   }
   .mc_reject_measurement_overlap(
-    chosen, group_cols, .mc_design_without_response(method_design, workflow_design), spec$estimator
+    c(chosen, second), group_cols, .mc_design_without_response(method_design, workflow_design),
+    spec$estimator
   )
   list(vars = chosen, response = NULL, explicit = explicit, whole = FALSE, discrete = discrete)
+}
+
+# Columns named by `y` for an estimator that correlates two sets of columns.
+.mc_validate_second_set <- function(y, data) {
+  if (!is.character(y) || !length(y) || anyNA(y) || any(!nzchar(y)) || anyDuplicated(y)) {
+    abort_bad_arg("y", message = "must name each column of the second set once.")
+  }
+  .mc_check_columns_exist(data, y, "y")
+  y
 }
 
 #' @noRd
@@ -969,7 +988,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 .mc_new_task <- function(specification, entry, dataset, dataset_key, scheme,
                          vars, response, supplied, method_design, args, explicit,
                          from_defaults, defaults_ignored, ba_interface, whole = FALSE,
-                         layout = NULL, point_matrix = FALSE, discrete = NULL) {
+                         layout = NULL, point_matrix = FALSE, discrete = NULL,
+                         second = NULL) {
   if (is.null(method_design)) {
     method_design <- list()
   }
@@ -1017,7 +1037,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   for (role in names(consumed)) {
     unused[[role]] <- NULL
   }
-  if (entry$role %in% c("matrix", "ratings", "categorical", "paired") && length(vars) < 2L && !isTRUE(whole)) {
+  if (entry$role %in% c("matrix", "ratings", "categorical", "paired") &&
+      length(vars) < (if (length(second)) 1L else 2L) && !isTRUE(whole)) {
     abort_bad_arg(
       "vars",
       message = paste0(
@@ -1048,6 +1069,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     rows = NULL,
     vars = vars,
     discrete = discrete,
+    second = second,
     response = response,
     subject = structural$subject,
     method_col = structural$method,
@@ -1190,7 +1212,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     (identical(class(data), "data.frame") || identical(class(data), c("matrix", "array")))
   slice <- NULL
   if (is.null(task$layout) && !is.null(cache$slices)) {
-    columns <- if (projection) task$vars else NULL
+    columns <- if (projection) unique(c(task$vars, task$second)) else NULL
     slice <- cache$slices[[task$group_id]]
     if (!is.null(slice) && !identical(slice$columns, columns)) {
       slice <- NULL
@@ -1275,7 +1297,15 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     group_id <- .mc_cache_key(c(group_id, task$layout$type, names(design),
                                 unlist(design, use.names = FALSE)))
   }
-  if (role %in% c("matrix", "ratings", "categorical")) {
+  if (role == "matrix" && length(task$second)) {
+    frame <- .mc_shared_frame(cache, group_id, sliced, unique(c(vars, task$second)))
+    args <- c(
+      list(data = .mc_select_cols(frame, vars), y = .mc_select_cols(frame, task$second)),
+      task$args
+    )
+    label <- paste0(task$fun, "(data[, c(", paste(vars, collapse = ", "),
+                    ")], y = data[, c(", paste(task$second, collapse = ", "), ")])")
+  } else if (role %in% c("matrix", "ratings", "categorical")) {
     frame <- .mc_shared_frame(cache, group_id, sliced, vars)
     label <- if (is.null(vars)) {
       paste0(task$fun, "(data)")

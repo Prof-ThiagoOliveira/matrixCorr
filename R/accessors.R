@@ -188,6 +188,10 @@ ci.corr_result <- function(x, ...) {
   if (is.null(out)) {
     cli::cli_abort("No confidence intervals are available for this object.")
   }
+  if (inherits(x, "corr_edge_list") && is.null(out$lwr.ci)) {
+    limits <- .mc_ci_limit_matrices(x)
+    if (!is.null(limits)) out <- c(list(lwr.ci = limits$lwr, upr.ci = limits$upr), out)
+  }
   .mc_name_ci_limits(out)
 }
 
@@ -939,14 +943,12 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
 }
 
 .mc_tidy_sparse_empty <- function(out, x) {
-  ci <- attr(x, "ci", exact = TRUE)
+  limits <- .mc_ci_limit_matrices(x)
   dm <- .mc_corr_dim(x)
-  lwr <- if (is.list(ci)) ci$lwr.ci %||% ci$lwr else NULL
-  upr <- if (is.list(ci)) ci$upr.ci %||% ci$upr else NULL
-  valid_limits <- is.matrix(lwr) && is.matrix(upr) &&
+  valid_limits <- !is.null(limits) &&
     length(dm) == 2L &&
-    identical(dim(lwr), dm) &&
-    identical(dim(upr), dm)
+    identical(dim(limits$lwr), dm) &&
+    identical(dim(limits$upr), dm)
   if (isTRUE(valid_limits)) {
     out$lwr <- numeric()
     out$upr <- numeric()
@@ -958,8 +960,9 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
 .mc_tidy_attach_stored_fields <- function(out, x, idx, dm, symmetric) {
   ci <- attr(x, "ci", exact = TRUE)
   if (is.list(ci)) {
-    out$lwr <- .mc_extract_pair_matrix(ci$lwr.ci %||% ci$lwr, idx, dm, symmetric = symmetric)
-    out$upr <- .mc_extract_pair_matrix(ci$upr.ci %||% ci$upr, idx, dm, symmetric = symmetric)
+    limits <- .mc_ci_limit_matrices(x)
+    out$lwr <- .mc_extract_pair_matrix(limits$lwr, idx, dm, symmetric = symmetric)
+    out$upr <- .mc_extract_pair_matrix(limits$upr, idx, dm, symmetric = symmetric)
     conf_level <- .mc_standard_conf_level(ci$conf.level %||% attr(x, "conf.level", exact = TRUE))
     if (is.finite(conf_level)) {
       attr(out, "conf.level") <- conf_level
@@ -1187,12 +1190,12 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   } else {
     out <- rep(NA_real_, n)
   }
-  if (!is.matrix(mat) || !identical(dim(mat), dm) || !n) {
+  if (!.mc_is_limit_matrix(mat) || !identical(dim(mat), dm) || !n) {
     return(out)
   }
   ii <- idx$i[idx$ok]
   jj <- idx$j[idx$ok]
-  vals <- mat[cbind(ii, jj)]
+  vals <- as.vector(mat[cbind(ii, jj)])
   if (isTRUE(symmetric) && nrow(mat) == ncol(mat)) {
     miss <- is.na(vals)
     if (any(miss)) {

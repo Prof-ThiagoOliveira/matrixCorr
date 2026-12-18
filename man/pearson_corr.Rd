@@ -20,6 +20,9 @@ pearson_corr(
   ci_method = c("fisher", "jackknife", "bca", "percentile"),
   n_boot = 1000L,
   seed = NULL,
+  y = NULL,
+  threshold_p = NULL,
+  threshold_fdr = NULL,
   ...
 )
 
@@ -72,7 +75,8 @@ pearson_corr(
 \arguments{
 \item{data}{A numeric matrix or a data frame with at least two numeric
 columns. All non-numeric columns will be excluded. Each column must have
-at least two non-missing values.}
+at least two non-missing values. A sparse \code{dgCMatrix} from
+\pkg{Matrix} with complete data is also accepted; see Details.}
 
 \item{na_method}{Character scalar controlling missing-data handling.
 \code{"error"} rejects missing, \code{NaN}, and infinite values.
@@ -88,8 +92,11 @@ confidence intervals for the off-diagonal Pearson correlations.}
 \item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
 \code{0.95}.}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
-\code{getOption("matrixCorr.threads", 1L)}.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads for the
+package's own loops, including the block scan of thresholded output.
+Results do not depend on it. The BLAS keeps its own thread count, so with a
+multithreaded BLAS set it to one thread when \code{n_threads > 1}. Defaults
+to \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{output}{Output representation for the computed estimates.
 \itemize{
@@ -125,6 +132,22 @@ with another method gives a warning.}
 \code{NULL}, the seed is drawn from R's random number generator, so
 \code{set.seed()} makes the intervals reproducible. Only used with
 \code{ci_method} \code{"bca"} or \code{"percentile"}.}
+
+\item{y}{Optional second numeric matrix or data frame with the same rows as
+\code{data}, or a \code{dgCMatrix} when \code{data} is one. The result
+then holds the correlations between the columns of \code{data} (rows) and
+the columns of \code{y} (columns). See Details.}
+
+\item{threshold_p}{Optional significance level in \eqn{(0, 1)}. Keeps the
+pairs whose two sided t test p-value is at most \code{threshold_p}, by
+turning it into a threshold on the absolute correlation. Needs
+\code{output} \code{"sparse"} or \code{"edge_list"}, complete data, and
+\code{threshold = 0}. See Details.}
+
+\item{threshold_fdr}{Optional false discovery rate in \eqn{(0, 1)}. Keeps
+the pairs selected by the Benjamini and Hochberg procedure at this rate.
+Same requirements as \code{threshold_p}, and only one of the two may be
+given. See Details.}
 
 \item{...}{Additional arguments passed to \code{ggplot2::theme()} or other
 \code{ggplot2} layers.}
@@ -170,10 +193,15 @@ on the heatmap tiles.}
 \value{
 A symmetric numeric matrix where the \code{(i, j)}-th element is
 the Pearson correlation between the \code{i}-th and \code{j}-th
-numeric columns of the input. When \code{ci = TRUE}, the object also
+numeric columns of the input. With \code{y}, a \eqn{p_x} by \eqn{p_y}
+matrix, or sparse or edge list output whose rows index \code{data} and
+whose columns index \code{y}. When \code{ci = TRUE}, matrix output also
 carries a \code{ci} attribute with elements \code{est}, \code{lwr.ci},
-\code{upr.ci}, and \code{conf.level}. When pairwise-complete evaluation is
-used, pairwise sample sizes are stored in \code{attr(x, "diagnostics")$n_complete}.
+\code{upr.ci}, and \code{conf.level}. Sparse output keeps \code{lwr.ci} and
+\code{upr.ci} as sparse matrices with the pattern of the result, and an edge
+list carries columns \code{lwr} and \code{upr}; see Details. When
+pairwise-complete evaluation is used, pairwise sample sizes are stored in
+\code{attr(x, "diagnostics")$n_complete}.
 
 Invisibly returns the \code{pearson_corr} object.
 
@@ -275,7 +303,8 @@ with the jackknife values centred on their mean as in Efron and Tibshirani
 (1993, Section 14.3). The jackknife influence values of
 \code{boot::empinf()} centre on the estimate instead, which changes
 \eqn{\hat a} slightly.
-Limits are \code{NA}, with the reason in \code{ci(x)$bootstrap$status}, when
+Limits are \code{NA}, with the reason in \code{ci(x)$bootstrap$status}
+(\code{ci(x)$bootstrap$pairs$status} for thresholded output), when
 no replicate lies on one side of the estimate, the jackknife values are all
 equal or not all finite, the adjustment is singular, or the adjusted level
 needs a rank outside \eqn{1, \ldots, B}, which means \code{n_boot} is too
@@ -287,8 +316,95 @@ than the nominal level, most of all with heavy tails, strong correlation or
 few rows, and the jackknife interval came closer to it. \code{summary()}
 reports no p-value with either bootstrap method.
 
+\strong{Thresholds on significance.} With complete data and \eqn{n} rows,
+the test of zero correlation uses
+\eqn{t = r \sqrt{(n - 2)/(1 - r^2)}} on \eqn{n - 2} degrees of freedom, and
+its two sided p-value falls as \eqn{|r|} grows. A p-value of at most
+\eqn{\alpha} is therefore the same as \eqn{|r| \ge \tau} with
+\deqn{\tau = \frac{t_c}{\sqrt{n - 2 + t_c^2}}, \qquad
+  t_c = t_{n-2,\,1-\alpha/2}.}
+\code{threshold_p} uses this \eqn{\tau} as the threshold and stores both
+values, as the attributes \code{threshold_p} and \code{threshold}. The test
+assumes bivariate normal data.
+
+\code{threshold_fdr} applies the Benjamini and Hochberg procedure to the
+\eqn{m} pairs off the diagonal whose correlation is defined. Pairs with a
+constant column have no p-value and are not counted, as in
+\code{stats::p.adjust()}. Every p-value comes from the same t distribution,
+so the selection is found without storing all coefficients, in two passes.
+The first pass counts the absolute coefficients in 65536 cells of equal
+width on \eqn{[0, 1]} and finds the lowest cell that can hold a selected
+pair. The second pass keeps the coefficients from that cell upwards, and the
+step up rule applied to them with \eqn{m} tests gives exactly the selection
+of \code{stats::p.adjust(p, "BH") <= threshold_fdr} on all pairs. The
+smallest selected absolute correlation is stored as the attribute
+\code{threshold}, or 1 when no pair is selected; \code{threshold_fdr} and
+\code{n_tests}, which holds \eqn{m}, are also stored. The diagonal is not a
+test; \code{diag} only controls whether it is shown. Both arguments need
+complete data, because pairwise deletion gives each pair its own \eqn{n}.
+\code{spearman_rho()} does not offer them, because its t test is only an
+approximation.
+
+\strong{Intervals in thresholded output.} With \code{output} \code{"sparse"}
+or \code{"edge_list"} and \code{ci = TRUE}, limits are stored for the
+retained entries only. A sparse result keeps \code{lwr.ci} and
+\code{upr.ci} in \code{attr(x, "ci")} as sparse matrices with the same
+pattern as the result, and an edge list gains columns \code{lwr} and
+\code{upr}. \code{ci(x)} returns the limits as sparse matrices for both.
+Entries on the diagonal have no interval. With complete data, listwise
+deletion and sparse input included, the limits are computed for the
+retained pairs alone and the dense matrices are never formed. Fisher limits
+come from \eqn{r} and \eqn{n}, jackknife limits from the leave one out
+values of the two columns of the pair, and bootstrap limits from the pair's
+own stream of draws, so all equal the limits of matrix output. The
+bootstrap diagnostics are then in \code{ci(x)$bootstrap$pairs}, one row per
+retained pair. With \code{na_method = "pairwise"}, the matrix result is
+computed and the limits of the retained pairs are kept.
+\code{spearman_rho()} and \code{ccc()} store their intervals in the same
+way, because each of their intervals also uses only the two columns of its
+pair. \code{bicor()}, \code{pbcor()} and \code{wincor()} compute the matrix
+result whenever intervals are requested. Their results with intervals also
+carry matrices of test statistics and p-values, which have no stored form
+for thresholded output. Without \code{seed}, the \code{pbcor()} and
+\code{wincor()} bootstraps also draw from one random stream across all
+pairs, so the limits of a pair depend on the pairs before it.
+
+\strong{Two sets of columns.} With \code{y}, the result is the
+\eqn{p_x \times p_y} block of correlations between the columns of
+\code{data} and those of \code{y}, on the same rows. With complete data,
+it is computed block by block from the column means and scales of both
+matrices, and correlations within \code{data} or within \code{y} are never
+formed; thresholded output computes its intervals for the retained pairs
+only. Matrix output with intervals and \code{na_method = "pairwise"} use
+the square result on the columns of both matrices and keep the
+\eqn{p_x \times p_y} block, at the cost of the full square result.
+\code{na_method = "complete"} drops a row missing in either matrix. The
+result has no diagonal, so \code{diag} has no effect, and every pair is
+kept, so with \code{y = data} thresholded output lists each pair twice,
+once in each order, and lists each column with itself. Positive
+semidefiniteness does not apply to a rectangular result and is not
+recorded. \code{threshold_fdr} then counts the \eqn{p_x p_y} pairs with a
+defined correlation.
+
+\strong{Sparse input.} A \code{dgCMatrix} is never made dense. Column means
+come from the column sums, and the centred sums of squares from
+\eqn{\sum_{x \ne 0} (x - \mu)^2 + (n - n_0)\mu^2}, with \eqn{n_0} the
+number of stored entries, so a column of zeros is constant and gives
+\code{NA}. For a block of columns \eqn{a} and \eqn{b}, the cross products
+\eqn{X_a^\top X_b} are formed from the stored entries of \eqn{X_a} and a
+dense copy of the \eqn{b} columns, and the coefficients are
+\eqn{D_a (X_a^\top X_b - n \mu_a \mu_b^\top) D_b}, with \eqn{D} the inverse
+square roots of the sums of squares. A column whose mean exceeds 32 times
+its standard deviation would lose precision in that difference, so it is
+held centred and dense instead, which only happens when nearly all its
+entries are stored. Memory is the stored entries, one dense copy of
+\eqn{n} rows by one block of 256 columns for each thread, and the output.
+Sparse input needs complete data, so \code{na_method = "pairwise"} is an
+error, and its intervals are the Fisher intervals.
+
 \strong{Computational complexity.} The dominant cost is \eqn{O(n p^2)} flops
-with \eqn{O(p^2)} memory. Bootstrap intervals cost \eqn{O(B n p^2)}, with
+with \eqn{O(p^2)} memory. With sparse input it is proportional to the number
+of stored entries times \eqn{p}. Bootstrap intervals cost \eqn{O(B n p^2)}, with
 \eqn{O(B)} memory for each thread.
 }
 \note{

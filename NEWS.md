@@ -27,6 +27,18 @@
   coverage with few subjects.
 * `pearson_corr()` accepts `ci_method = "bca"` and `ci_method = "percentile"`
   for bootstrap intervals, with `n_boot` and `seed`.
+* `pearson_corr()` keeps the pairs significant at a p-value threshold with
+  `threshold_p`, or at a false discovery rate with `threshold_fdr`. With
+  complete data, neither forms the dense matrix.
+* `pearson_corr()` accepts a sparse `dgCMatrix` with complete data and never
+  makes it dense.
+* `pearson_corr()` computes the correlations between the columns of two
+  matrices with `y`. In `method_spec("pearson", y = ...)`, `y` names the
+  second set of columns.
+* Thresholded output from `pearson_corr()`, `spearman_rho()`, and `ccc()` with
+  `ci = TRUE` stores limits for the retained pairs only, as columns `lwr` and
+  `upr` of an edge list or as sparse matrices with the pattern of a sparse
+  result. With complete data, the limits are computed for those pairs alone.
 * `plot()` supports `icc()` and `icc_rm_reml()` results.
 * Correlation results report whether the matrix is guaranteed to be positive
   semidefinite.
@@ -40,6 +52,10 @@
   wider confidence intervals.
 * `ccc_glmm()` uses adaptive quadrature, which is accurate for large counts.
 * `biserial()` has corrected p-values and confidence intervals.
+* `pearson_corr()` with `ci = TRUE` or `na_method = "pairwise"` is accurate for
+  a column with a small spread around a large mean.
+* `ccc()` reports a concordance of exactly one for identical columns, with
+  both delta method limits at one.
 * `multirater_kappa()` has corrected asymptotic standard errors and tests for
   Fleiss' kappa.
 * `plot()` applies the `triangle` option and the other estimator options to
@@ -54,10 +70,20 @@
 
 * `ccc_rm_reml()`, `icc_rm_reml()`, `agreement_rm_avg()`, and
   `agreement_rm_visit()` are faster, most of all with AR(1) residuals.
-* `ccc_rm_ustat()` runs in time linear in the number of subjects when `delta`
-  is 0, 1, or 2 and the time weights are diagonal.
+* With diagonal time weights, `ccc_rm_ustat()` takes time proportional to
+  `s log s` in the number of subjects `s` for `delta = 0`, and linear in `s`
+  for `delta` 1 and 2. It rejects infinite readings.
 * `hsic()` computes permutation p-values faster, and very large inputs keep
   memory bounded. Loading the package no longer loads Matrix.
+* Thresholded output from `pearson_corr()`, `spearman_rho()`, `ccc()`,
+  `bicor()`, `pbcor()`, and `wincor()` runs on `n_threads` threads and does not
+  depend on the thread count.
+* Thresholded output from `ccc()`, `cohen_kappa()`, `weighted_kappa()`, and
+  `gwet_ac()` forms no p by p matrix. Its `diagnostics$n_complete` is the
+  single number of complete rows.
+* Thresholded output with `na_method = "complete"` no longer forms the dense
+  matrix in `pearson_corr()`, `spearman_rho()`, and `ccc()`, and in `bicor()`,
+  `pbcor()`, and `wincor()` without intervals.
 
 ## Warnings and errors
 

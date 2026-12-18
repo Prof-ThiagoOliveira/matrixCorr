@@ -82,8 +82,11 @@ Non-numeric columns will be ignored.}
 before computing all CCC estimates. \code{"pairwise"} recomputes each
 method pair on its own complete finite overlap.}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
-\code{getOption("matrixCorr.threads", 1L)}.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads for the
+package's own loops, including the block scan of thresholded output.
+Results do not depend on it. The BLAS keeps its own thread count, so with a
+multithreaded BLAS set it to one thread when \code{n_threads > 1}. Defaults
+to \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{output}{Output representation for the computed estimates.
 \itemize{
@@ -219,7 +222,17 @@ and the limits are \eqn{\tanh\{z \pm t_{n-1,\,1-\alpha/2}
 finite fourth moments and more than three observations, and it can still be
 too narrow in small samples from strongly skewed distributions. Limits are
 \code{NA} when the CCC equals one in absolute value, or does so after one
-observation is removed.
+observation is removed. A delta method interval for a CCC of one in
+absolute value has both limits equal to the estimate.
+
+Both intervals use only the two columns of their pair. With thresholded
+output and complete data, listwise deletion included, the limits are
+therefore computed for the retained pairs alone. A sparse result keeps
+\code{lwr.ci} and \code{upr.ci} in \code{attr(x, "ci")} as sparse matrices
+with its own pattern, and an edge list gains columns \code{lwr} and
+\code{upr}; they equal the limits of matrix output. With
+\code{na_method = "pairwise"}, the matrix result is computed and the limits
+of the retained pairs are kept.
 
 If either variable has zero variance, \eqn{\rho_c} is
 undefined and \code{NA} is returned for that pair (including the diagonal).
@@ -230,7 +243,9 @@ missing and non-finite values are rejected. With \code{"complete"}, rows
 incomplete in any retained numeric column are removed once before all pairwise
 CCC estimates are computed. With \code{"pairwise"}, each method pair is
 computed on its own complete finite overlap, and \code{n_complete}
-diagnostics may vary by pair. Pairwise CIs require at least three complete
+diagnostics may vary by pair. Thresholded output with a positive threshold
+and complete data shares one sample, so
+\code{attr(x, "diagnostics")$n_complete} is then the single count. Pairwise CIs require at least three complete
 observations for that pair.
 
 Negative CCC estimates are fully supported. Matrix output preserves the

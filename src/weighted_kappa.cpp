@@ -475,6 +475,7 @@ Rcpp::List weighted_kappa_threshold_triplets_cpp(Rcpp::IntegerMatrix X,
     out.j.insert(out.j.end(), buf.j.begin(), buf.j.end());
     out.x.insert(out.x.end(), buf.x.begin(), buf.x.end());
   }
+  matrixCorr_detail::threshold_triplets::sort_row_major(out.i, out.j, out.x);
 
   return matrixCorr_detail::threshold_triplets::as_list(out);
 }

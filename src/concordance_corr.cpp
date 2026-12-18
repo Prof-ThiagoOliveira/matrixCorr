@@ -1,5 +1,6 @@
 // Thiago de Paula Oliveira
 #include <RcppArmadillo.h>
+#include <algorithm>
 #include <cmath>
 #include "centered_crossproducts.h"
 #include "matrixCorr_detail.h"
@@ -23,10 +24,15 @@ using matrixCorr_detail::symm::put;
 
 namespace {
 
+// The concordance lies in [-1, 1]. Rounding can carry it just outside, for
+// example for two identical columns, so it is clamped back.
 double ccc_from_moments(double gap, double vx, double vy, double cov) {
-  return std::isnormal(vx * vy) && vx > 0.0 && vy > 0.0
+  const double value = std::isnormal(vx * vy) && vx > 0.0 && vy > 0.0
     ? ccc_from_stats_via_r(gap, 0.0, vx, vy, cov)
     : ccc_from_stats_via_cov(gap, 0.0, vx, vy, cov);
+  if (value > 1.0) return 1.0;
+  if (value < -1.0) return -1.0;
+  return value;
 }
 
 struct CccMoments {
@@ -148,7 +154,8 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
       double lci = NA_REAL, uci = NA_REAL;
       if (var_x > 0.0 && var_y > 0.0 && n > 2) {
         const double sd_product = std::sqrt(var_x * var_y);
-        const double r = cov_xy / sd_product;
+        // Rounding can carry r just outside [-1, 1], as for identical columns.
+        const double r = std::max(-1.0, std::min(1.0, cov_xy / sd_product));
         const double u2 = gap * gap / sd_product;
         double se = se_delta(r, p_val, -gap / std::pow(var_x * var_y, 0.25), n);
         if (std::isfinite(r) && std::abs(r) < 1e-12) {
@@ -159,7 +166,13 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
             2.0 * r * (1.0 - p_val) * pu2 - 0.5 * pu2 * pu2;
           se = cb * std::sqrt(variance / (static_cast<double>(n) - 2.0));
         }
-        ci_from_z(p_val, se / (1.0 - p_val * p_val), zcrit, lci, uci);
+        if (std::abs(p_val) == 1.0) {
+          // Perfect concordance or discordance has no sampling spread on
+          // the z scale, so both limits equal the estimate.
+          lci = uci = p_val;
+        } else {
+          ci_from_z(p_val, se / (1.0 - p_val * p_val), zcrit, lci, uci);
+        }
       }
 
       put(est, i, j, p_val);
@@ -189,7 +202,8 @@ int openmp_threads() {
 Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X,
                                       const double threshold = 0.0,
                                       const bool diag = true,
-                                      const int block_size = 256) {
+                                      const int block_size = 256,
+                                      const int n_threads = 1) {
   if (!(threshold >= 0.0) || !std::isfinite(threshold)) {
     Rcpp::stop("threshold must be finite and >= 0.");
   }
@@ -245,7 +259,8 @@ Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X,
         }
       }
       return blk;
-    }
+    },
+    n_threads
   );
 
   return matrixCorr_detail::threshold_triplets::as_list(trip);

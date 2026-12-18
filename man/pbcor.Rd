@@ -91,9 +91,11 @@ pairwise estimate.}
 \item{conf_level}{Confidence level used when \code{ci = TRUE}. Default
 \code{0.95}.}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads used for the
-point-estimate matrix computation. Defaults to
-\code{getOption("matrixCorr.threads", 1L)}.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads for the
+package's own loops, including the block scan of thresholded output.
+Results do not depend on it. The BLAS keeps its own thread count, so with a
+multithreaded BLAS set it to one thread when \code{n_threads > 1}. Defaults
+to \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{beta}{Bending constant in \code{[0, 0.5)} that sets the cutoff used to
 bend standardised deviations toward the interval \eqn{[-1, 1]}. Larger

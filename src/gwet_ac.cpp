@@ -7,6 +7,7 @@
 #include <numeric>
 #include <vector>
 #include "matrixCorr_omp.h"
+#include "threshold_triplets.h"
 
 // [[Rcpp::plugins(openmp)]]
 // [[Rcpp::depends(RcppArmadillo)]]
@@ -926,6 +927,7 @@ Rcpp::List gwet_ac_threshold_triplets_cpp(Rcpp::IntegerMatrix X,
     x_out.insert(x_out.end(), x_buf[static_cast<std::size_t>(t)].begin(), x_buf[static_cast<std::size_t>(t)].end());
   }
 
+  matrixCorr_detail::threshold_triplets::sort_row_major(i_out, j_out, x_out);
   return Rcpp::List::create(
     Rcpp::_["i"] = Rcpp::wrap(i_out),
     Rcpp::_["j"] = Rcpp::wrap(j_out),

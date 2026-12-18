@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <vector>
 #include "matrixCorr_omp.h"
+#include "threshold_triplets.h"
 
 // [[Rcpp::plugins(openmp)]]
 // [[Rcpp::depends(RcppArmadillo)]]
@@ -445,6 +446,7 @@ Rcpp::List cohen_kappa_threshold_triplets_cpp(Rcpp::IntegerMatrix X,
     );
   }
 
+  matrixCorr_detail::threshold_triplets::sort_row_major(i_out, j_out, x_out);
   return Rcpp::List::create(
     Rcpp::_["i"] = Rcpp::wrap(i_out),
     Rcpp::_["j"] = Rcpp::wrap(j_out),

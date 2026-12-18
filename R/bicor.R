@@ -46,8 +46,11 @@
 #'   large-sample approximation.
 #' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
 #'   \code{0.95}.
-#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
-#'   \code{getOption("matrixCorr.threads", 1L)}.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads for the
+#'   package's own loops, including the block scan of thresholded output.
+#'   Results do not depend on it. The BLAS keeps its own thread count, so with a
+#'   multithreaded BLAS set it to one thread when \code{n_threads > 1}. Defaults
+#'   to \code{getOption("matrixCorr.threads", 1L)}.
 #' @param output Output representation for the computed estimates.
 #'   \itemize{
 #'   \item \code{"matrix"} (default): full dense matrix; best when you need
@@ -376,9 +379,11 @@ bicor <- function(
     "; fallback = ", pf, "; NA mode = ", na_method, "."
   )
 
+  # Listwise deletion leaves complete data, so it takes the direct route as
+  # data without missing values do.
   if (.mc_supports_direct_threshold_path(
     method = "bicor",
-    na_method = na_method,
+    na_method = if (identical(na_method, "complete")) "error" else na_method,
     ci = ci,
     output = output_cfg$output,
     threshold = output_cfg$threshold,
@@ -412,6 +417,7 @@ bicor <- function(
       diag = output_cfg$diag,
       source_dim = as.integer(c(ncol(numeric_data), ncol(numeric_data))),
       source_dimnames = dn,
+      diagnostics = diagnostics_extra,
       symmetric = TRUE,
       extra_attrs = list(
         psd_basis_status = psd_spec$status,

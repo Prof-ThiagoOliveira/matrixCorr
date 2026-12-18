@@ -7,7 +7,8 @@
 #'
 #' @param data A numeric matrix or a data frame with at least two numeric
 #' columns. All non-numeric columns will be excluded. Each column must have
-#' at least two non-missing values.
+#' at least two non-missing values. A sparse \code{dgCMatrix} from
+#' \pkg{Matrix} with complete data is also accepted; see Details.
 #' @param na_method Character scalar controlling missing-data handling.
 #'   \code{"error"} rejects missing, \code{NaN}, and infinite values.
 #'   \code{"pairwise"} recomputes each correlation on its own pairwise
@@ -19,8 +20,11 @@
 #' confidence intervals for the off-diagonal Pearson correlations.
 #' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
 #' \code{0.95}.
-#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
-#'   \code{getOption("matrixCorr.threads", 1L)}.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads for the
+#'   package's own loops, including the block scan of thresholded output.
+#'   Results do not depend on it. The BLAS keeps its own thread count, so with a
+#'   multithreaded BLAS set it to one thread when \code{n_threads > 1}. Defaults
+#'   to \code{getOption("matrixCorr.threads", 1L)}.
 #' @param output Output representation for the computed estimates.
 #'   \itemize{
 #'   \item \code{"matrix"} (default): full dense matrix; best when you need
@@ -50,13 +54,31 @@
 #'   \code{NULL}, the seed is drawn from R's random number generator, so
 #'   \code{set.seed()} makes the intervals reproducible. Only used with
 #'   \code{ci_method} \code{"bca"} or \code{"percentile"}.
+#' @param y Optional second numeric matrix or data frame with the same rows as
+#'   \code{data}, or a \code{dgCMatrix} when \code{data} is one. The result
+#'   then holds the correlations between the columns of \code{data} (rows) and
+#'   the columns of \code{y} (columns). See Details.
+#' @param threshold_p Optional significance level in \eqn{(0, 1)}. Keeps the
+#'   pairs whose two sided t test p-value is at most \code{threshold_p}, by
+#'   turning it into a threshold on the absolute correlation. Needs
+#'   \code{output} \code{"sparse"} or \code{"edge_list"}, complete data, and
+#'   \code{threshold = 0}. See Details.
+#' @param threshold_fdr Optional false discovery rate in \eqn{(0, 1)}. Keeps
+#'   the pairs selected by the Benjamini and Hochberg procedure at this rate.
+#'   Same requirements as \code{threshold_p}, and only one of the two may be
+#'   given. See Details.
 #'
 #' @return A symmetric numeric matrix where the \code{(i, j)}-th element is
 #' the Pearson correlation between the \code{i}-th and \code{j}-th
-#' numeric columns of the input. When \code{ci = TRUE}, the object also
+#' numeric columns of the input. With \code{y}, a \eqn{p_x} by \eqn{p_y}
+#' matrix, or sparse or edge list output whose rows index \code{data} and
+#' whose columns index \code{y}. When \code{ci = TRUE}, matrix output also
 #' carries a \code{ci} attribute with elements \code{est}, \code{lwr.ci},
-#' \code{upr.ci}, and \code{conf.level}. When pairwise-complete evaluation is
-#' used, pairwise sample sizes are stored in \code{attr(x, "diagnostics")$n_complete}.
+#' \code{upr.ci}, and \code{conf.level}. Sparse output keeps \code{lwr.ci} and
+#' \code{upr.ci} as sparse matrices with the pattern of the result, and an edge
+#' list carries columns \code{lwr} and \code{upr}; see Details. When
+#' pairwise-complete evaluation is used, pairwise sample sizes are stored in
+#' \code{attr(x, "diagnostics")$n_complete}.
 #'
 #' @details
 #' Let \eqn{X \in \mathbb{R}^{n \times p}} be a
@@ -149,7 +171,8 @@
 #' (1993, Section 14.3). The jackknife influence values of
 #' \code{boot::empinf()} centre on the estimate instead, which changes
 #' \eqn{\hat a} slightly.
-#' Limits are \code{NA}, with the reason in \code{ci(x)$bootstrap$status}, when
+#' Limits are \code{NA}, with the reason in \code{ci(x)$bootstrap$status}
+#' (\code{ci(x)$bootstrap$pairs$status} for thresholded output), when
 #' no replicate lies on one side of the estimate, the jackknife values are all
 #' equal or not all finite, the adjustment is singular, or the adjusted level
 #' needs a rank outside \eqn{1, \ldots, B}, which means \code{n_boot} is too
@@ -161,8 +184,95 @@
 #' few rows, and the jackknife interval came closer to it. \code{summary()}
 #' reports no p-value with either bootstrap method.
 #'
+#' \strong{Thresholds on significance.} With complete data and \eqn{n} rows,
+#' the test of zero correlation uses
+#' \eqn{t = r \sqrt{(n - 2)/(1 - r^2)}} on \eqn{n - 2} degrees of freedom, and
+#' its two sided p-value falls as \eqn{|r|} grows. A p-value of at most
+#' \eqn{\alpha} is therefore the same as \eqn{|r| \ge \tau} with
+#' \deqn{\tau = \frac{t_c}{\sqrt{n - 2 + t_c^2}}, \qquad
+#'   t_c = t_{n-2,\,1-\alpha/2}.}
+#' \code{threshold_p} uses this \eqn{\tau} as the threshold and stores both
+#' values, as the attributes \code{threshold_p} and \code{threshold}. The test
+#' assumes bivariate normal data.
+#'
+#' \code{threshold_fdr} applies the Benjamini and Hochberg procedure to the
+#' \eqn{m} pairs off the diagonal whose correlation is defined. Pairs with a
+#' constant column have no p-value and are not counted, as in
+#' \code{stats::p.adjust()}. Every p-value comes from the same t distribution,
+#' so the selection is found without storing all coefficients, in two passes.
+#' The first pass counts the absolute coefficients in 65536 cells of equal
+#' width on \eqn{[0, 1]} and finds the lowest cell that can hold a selected
+#' pair. The second pass keeps the coefficients from that cell upwards, and the
+#' step up rule applied to them with \eqn{m} tests gives exactly the selection
+#' of \code{stats::p.adjust(p, "BH") <= threshold_fdr} on all pairs. The
+#' smallest selected absolute correlation is stored as the attribute
+#' \code{threshold}, or 1 when no pair is selected; \code{threshold_fdr} and
+#' \code{n_tests}, which holds \eqn{m}, are also stored. The diagonal is not a
+#' test; \code{diag} only controls whether it is shown. Both arguments need
+#' complete data, because pairwise deletion gives each pair its own \eqn{n}.
+#' \code{spearman_rho()} does not offer them, because its t test is only an
+#' approximation.
+#'
+#' \strong{Intervals in thresholded output.} With \code{output} \code{"sparse"}
+#' or \code{"edge_list"} and \code{ci = TRUE}, limits are stored for the
+#' retained entries only. A sparse result keeps \code{lwr.ci} and
+#' \code{upr.ci} in \code{attr(x, "ci")} as sparse matrices with the same
+#' pattern as the result, and an edge list gains columns \code{lwr} and
+#' \code{upr}. \code{ci(x)} returns the limits as sparse matrices for both.
+#' Entries on the diagonal have no interval. With complete data, listwise
+#' deletion and sparse input included, the limits are computed for the
+#' retained pairs alone and the dense matrices are never formed. Fisher limits
+#' come from \eqn{r} and \eqn{n}, jackknife limits from the leave one out
+#' values of the two columns of the pair, and bootstrap limits from the pair's
+#' own stream of draws, so all equal the limits of matrix output. The
+#' bootstrap diagnostics are then in \code{ci(x)$bootstrap$pairs}, one row per
+#' retained pair. With \code{na_method = "pairwise"}, the matrix result is
+#' computed and the limits of the retained pairs are kept.
+#' \code{spearman_rho()} and \code{ccc()} store their intervals in the same
+#' way, because each of their intervals also uses only the two columns of its
+#' pair. \code{bicor()}, \code{pbcor()} and \code{wincor()} compute the matrix
+#' result whenever intervals are requested. Their results with intervals also
+#' carry matrices of test statistics and p-values, which have no stored form
+#' for thresholded output. Without \code{seed}, the \code{pbcor()} and
+#' \code{wincor()} bootstraps also draw from one random stream across all
+#' pairs, so the limits of a pair depend on the pairs before it.
+#'
+#' \strong{Two sets of columns.} With \code{y}, the result is the
+#' \eqn{p_x \times p_y} block of correlations between the columns of
+#' \code{data} and those of \code{y}, on the same rows. With complete data,
+#' it is computed block by block from the column means and scales of both
+#' matrices, and correlations within \code{data} or within \code{y} are never
+#' formed; thresholded output computes its intervals for the retained pairs
+#' only. Matrix output with intervals and \code{na_method = "pairwise"} use
+#' the square result on the columns of both matrices and keep the
+#' \eqn{p_x \times p_y} block, at the cost of the full square result.
+#' \code{na_method = "complete"} drops a row missing in either matrix. The
+#' result has no diagonal, so \code{diag} has no effect, and every pair is
+#' kept, so with \code{y = data} thresholded output lists each pair twice,
+#' once in each order, and lists each column with itself. Positive
+#' semidefiniteness does not apply to a rectangular result and is not
+#' recorded. \code{threshold_fdr} then counts the \eqn{p_x p_y} pairs with a
+#' defined correlation.
+#'
+#' \strong{Sparse input.} A \code{dgCMatrix} is never made dense. Column means
+#' come from the column sums, and the centred sums of squares from
+#' \eqn{\sum_{x \ne 0} (x - \mu)^2 + (n - n_0)\mu^2}, with \eqn{n_0} the
+#' number of stored entries, so a column of zeros is constant and gives
+#' \code{NA}. For a block of columns \eqn{a} and \eqn{b}, the cross products
+#' \eqn{X_a^\top X_b} are formed from the stored entries of \eqn{X_a} and a
+#' dense copy of the \eqn{b} columns, and the coefficients are
+#' \eqn{D_a (X_a^\top X_b - n \mu_a \mu_b^\top) D_b}, with \eqn{D} the inverse
+#' square roots of the sums of squares. A column whose mean exceeds 32 times
+#' its standard deviation would lose precision in that difference, so it is
+#' held centred and dense instead, which only happens when nearly all its
+#' entries are stored. Memory is the stored entries, one dense copy of
+#' \eqn{n} rows by one block of 256 columns for each thread, and the output.
+#' Sparse input needs complete data, so \code{na_method = "pairwise"} is an
+#' error, and its intervals are the Fisher intervals.
+#'
 #' \strong{Computational complexity.} The dominant cost is \eqn{O(n p^2)} flops
-#' with \eqn{O(p^2)} memory. Bootstrap intervals cost \eqn{O(B n p^2)}, with
+#' with \eqn{O(p^2)} memory. With sparse input it is proportional to the number
+#' of stored entries times \eqn{p}. Bootstrap intervals cost \eqn{O(B n p^2)}, with
 #' \eqn{O(B)} memory for each thread.
 #'
 #' @note `na_method = "complete"` is useful when a common analysis sample is
@@ -262,9 +372,31 @@ pearson_corr <- function(data,
                          ci_method = c("fisher", "jackknife", "bca", "percentile"),
                          n_boot = 1000L,
                          seed = NULL,
+                         y = NULL,
+                         threshold_p = NULL,
+                         threshold_fdr = NULL,
                          ...) {
   ci_method <- match_arg(ci_method, c("fisher", "jackknife", "bca", "percentile"),
                          arg_name = "ci_method")
+  threshold_rule <- .mc_pearson_significance_rule(
+    threshold_p, threshold_fdr, threshold, output, n_threads
+  )
+  sparse <- .mc_is_sparse_input(data)
+  if (sparse && isTRUE(ci) && !identical(ci_method, "fisher")) {
+    abort_bad_arg("ci_method",
+      message = "must be {.val fisher} when {.arg data} is a sparse matrix."
+    )
+  }
+  if (!is.null(y)) {
+    return(.mc_pearson_cross(
+      x = data, y = y, na_method = na_method, na_method_missing = missing(na_method),
+      dots = list(...), ci = ci, conf_level = conf_level, n_threads = n_threads,
+      output = output, threshold = threshold, diag = diag, diag_given = !missing(diag),
+      ci_method = ci_method, n_boot = n_boot, seed = seed,
+      n_boot_given = !missing(n_boot), seed_given = !missing(seed),
+      threshold_rule = threshold_rule
+    ))
+  }
   jackknife <- identical(ci_method, "jackknife")
   bootstrap <- if (isTRUE(ci)) {
     .mc_bootstrap_settings(ci_method, n_boot, seed, !missing(n_boot), !missing(seed))
@@ -283,8 +415,16 @@ pearson_corr <- function(data,
     estimator_class = "pearson_corr",
     method = "pearson",
     description = "Pairwise Pearson correlation matrix",
-    kernel_matrix = pearson_matrix_cpp,
-    kernel_pairwise = if (jackknife) {
+    kernel_matrix = if (sparse) {
+      function(x) pearson_sparse_matrix_cpp(x, n_threads = as.integer(n_threads))
+    } else {
+      pearson_matrix_cpp
+    },
+    kernel_pairwise = if (sparse) {
+      function(data, return_ci, conf_level) {
+        .mc_pearson_sparse_fisher_kernel(data, return_ci, conf_level, n_threads)
+      }
+    } else if (jackknife) {
       .mc_pearson_jackknife_kernel
     } else if (!is.null(bootstrap)) {
       function(data, return_ci, conf_level) {
@@ -293,13 +433,334 @@ pearson_corr <- function(data,
     } else {
       pearson_matrix_pairwise_cpp
     },
-    kernel_threshold = pearson_threshold_triplets_cpp,
+    kernel_threshold = if (sparse) .mc_pearson_sparse_triplets else pearson_threshold_triplets_cpp,
     min_n = 2L,
     symmetric = TRUE,
     thresholded_output = TRUE,
     structure_matrix = .mc_structure_pearson_matrix,
     structure_matrix_fast = .mc_structure_pearson_matrix_fast,
-    ci_label = if (jackknife) "jackknife_fisher_z" else bootstrap$label
+    ci_label = if (jackknife) "jackknife_fisher_z" else bootstrap$label,
+    threshold_rule = threshold_rule,
+    allow_sparse = TRUE,
+    pair_ci = if (isTRUE(ci)) .mc_pearson_pair_ci(ci_method, conf_level, bootstrap, n_threads)
+  )
+}
+
+# Interval limits for retained pairs of complete data, as the dense route
+# computes them: Fisher limits from r and n, jackknife limits from the
+# pair's leave one out values, and bootstrap limits from the pair's own
+# stream of draws.
+.mc_pearson_pair_ci <- function(ci_method, conf_level, bootstrap, n_threads) {
+  threads <- as.integer(n_threads)
+  limits <- function(data, i, j, r) {
+    n <- nrow(data)
+    if (identical(ci_method, "fisher")) {
+      return(pearson_fisher_limits_cpp(r, n, conf_level))
+    }
+    if (identical(ci_method, "jackknife")) {
+      se <- pair_list_ci_cpp(data, i - 1L, j - 1L, concordance = FALSE, type = 0L,
+                             n_boot = 0L, conf_level = conf_level, seed = 0L,
+                             n_threads = threads)$se
+      return(.mc_jackknife_limits(r, se, rep(n, length(r)), conf_level))
+    }
+    fit <- pair_list_ci_cpp(data, i - 1L, j - 1L, concordance = FALSE,
+                            type = if (bootstrap$accelerated) 2L else 1L,
+                            n_boot = bootstrap$n_boot, conf_level = conf_level,
+                            seed = bootstrap$seed, n_threads = threads)
+    undefined <- function(v) {
+      v[is.nan(v)] <- NA_real_
+      v
+    }
+    status <- .mc_bootstrap_status_levels[fit$status + 1L]
+    .mc_warn_bootstrap_failures(status, bootstrap$accelerated)
+    pairs <- data.frame(n_boot_valid = fit$n_boot_valid, status = status,
+                        stringsAsFactors = FALSE)
+    if (bootstrap$accelerated) {
+      pairs$bias_correction <- undefined(fit$bias_correction)
+      pairs$acceleration <- undefined(fit$acceleration)
+    }
+    list(lwr = undefined(fit$lwr), upr = undefined(fit$upr), bootstrap = pairs)
+  }
+  meta <- list(conf.level = conf_level)
+  if (identical(ci_method, "jackknife")) meta$ci.method <- "jackknife_fisher_z"
+  if (!is.null(bootstrap)) {
+    meta$ci.method <- bootstrap$label
+    meta$bootstrap <- list(n_boot = bootstrap$n_boot, seed = bootstrap$seed)
+  }
+  list(limits = limits, meta = meta,
+       diag_limit = if (identical(ci_method, "fisher")) NaN else NA_real_)
+}
+
+# Coefficients between the columns of x and the columns of y. Complete data
+# without intervals use rectangular kernels on cbind(x, y) and never form the
+# coefficients within x or within y. Intervals and pairwise deletion use the
+# square result on cbind(x, y) and keep its x by y block.
+.mc_pearson_cross <- function(x, y, na_method, na_method_missing, dots, ci, conf_level,
+                              n_threads, output, threshold, diag, diag_given, ci_method,
+                              n_boot, seed, n_boot_given, seed_given, threshold_rule) {
+  output_cfg <- .mc_prepare_corr_output(output, threshold, diag, thresholded = TRUE)
+  check_bool(ci, arg = "ci")
+  n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
+  if (diag_given) {
+    cli::cli_warn("{.arg diag} has no effect when {.arg y} is given, because the result has no diagonal.")
+  }
+  na_cfg <- .mc_resolve_corr_na(na_method, dots = dots, na_method_missing = na_method_missing)
+  sparse <- c(.mc_is_sparse_input(x), .mc_is_sparse_input(y))
+  if (sparse[1L] != sparse[2L]) {
+    abort_bad_arg("y", message = "must be sparse when {.arg data} is sparse, and dense otherwise.")
+  }
+  diagnostics <- NULL
+  if (sparse[1L]) {
+    x <- .mc_check_sparse_input(x, na_cfg$na_method, arg = "data")
+    y <- .mc_check_sparse_input(y, na_cfg$na_method, arg = "y")
+  } else {
+    x <- validate_corr_input(x, check_na = na_cfg$check_na, min_cols = 1L)
+    y <- validate_corr_input(y, check_na = na_cfg$check_na, min_cols = 1L)
+  }
+  if (nrow(x) != nrow(y)) {
+    abort_bad_arg("y", message = "must have the same number of rows as {.arg data}; got {nrow(y)} and {nrow(x)}.")
+  }
+  p_x <- ncol(x)
+  p_y <- ncol(y)
+  dn <- list(colnames(x), colnames(y))
+  if (is.null(dn[[1L]]) && is.null(dn[[2L]])) dn <- NULL
+  z <- if (sparse[1L]) methods::cbind2(x, y) else cbind(x, y)
+  if (identical(na_cfg$na_method, "complete") && !sparse[1L]) {
+    cc <- .mc_complete_case_matrix(z, min_n = 2L)
+    z <- cc$data
+    diagnostics <- cc$diagnostics
+  }
+  # Columns are addressed by position, so names inside z do not matter.
+  dimnames(z) <- NULL
+
+  rule <- NULL
+  if (!is.null(threshold_rule)) {
+    rule <- threshold_rule(z, na_cfg$na_method, output_cfg$diag, p_cols = p_y)
+    output_cfg$threshold <- rule$threshold
+  }
+  thresholded <- !identical(output_cfg$output, "matrix")
+  complete <- sparse[1L] || !identical(na_cfg$na_method, "pairwise")
+  # Thresholded output stores limits for the retained pairs only, and with
+  # complete data computes them for those pairs alone.
+  stored_ci <- isTRUE(ci) && thresholded
+  direct <- complete && (!isTRUE(ci) || stored_ci)
+  pair_ci <- NULL
+  if (stored_ci) {
+    bootstrap <- .mc_bootstrap_settings(ci_method, n_boot, seed, n_boot_given, seed_given)
+    pair_ci <- .mc_pearson_pair_ci(ci_method, conf_level, bootstrap, n_threads)
+    # The settings are resolved once, so the route on cbind(data, y) draws
+    # with the same seed and does not warn again.
+    n_boot_given <- seed_given <- !is.null(bootstrap)
+    if (!is.null(bootstrap)) {
+      n_boot <- bootstrap$n_boot
+      seed <- bootstrap$seed
+    }
+  }
+  description <- "Pearson correlations between two sets of columns"
+
+  if (direct && thresholded && output_cfg$threshold > 0) {
+    trip <- rule$triplets %||% if (sparse[1L]) {
+      .mc_pearson_sparse_triplets(z, output_cfg$threshold, TRUE, n_threads, p_cols = p_y)
+    } else {
+      pearson_threshold_triplets_cpp(z, output_cfg$threshold, TRUE, n_threads = n_threads,
+                                     p_cols = p_y)
+    }
+    out <- .mc_finalize_triplets_output(
+      triplets = trip, output = output_cfg$output, estimator_class = "pearson_corr",
+      method = "pearson", description = description, threshold = output_cfg$threshold,
+      diag = TRUE, source_dim = c(p_x, p_y), source_dimnames = dn,
+      diagnostics = diagnostics, symmetric = FALSE
+    )
+    if (stored_ci) {
+      out <- .mc_attach_pair_ci(out, z, pair_ci$limits, pair_ci$meta,
+                                diag_limit = pair_ci$diag_limit, offset = c(0L, p_x))
+    }
+  } else {
+    ci_attr <- NULL
+    if (direct) {
+      est <- if (sparse[1L]) {
+        pearson_sparse_matrix_cpp(z, p_cols = p_y, n_threads = n_threads)
+      } else {
+        pearson_cross_matrix_cpp(z, p_y, n_threads = n_threads)
+      }
+    } else {
+      args <- list(z, na_method = na_cfg$na_method, ci = ci, conf_level = conf_level,
+                   n_threads = n_threads, ci_method = ci_method)
+      if (n_boot_given) args$n_boot <- n_boot
+      if (seed_given) args$seed <- seed
+      full <- do.call(pearson_corr, args)
+      xi <- seq_len(p_x)
+      yi <- p_x + seq_len(p_y)
+      block <- function(m) if (is.matrix(m) && all(dim(m) == p_x + p_y)) m[xi, yi, drop = FALSE] else m
+      est <- unclass(full)[xi, yi, drop = FALSE]
+      attributes(est) <- list(dim = c(p_x, p_y))
+      ci_attr <- attr(full, "ci", exact = TRUE)
+      if (!is.null(ci_attr)) {
+        ci_attr[] <- lapply(ci_attr, function(e) if (is.list(e)) lapply(e, block) else block(e))
+        for (nm in c("est", "lwr.ci", "upr.ci")) dimnames(ci_attr[[nm]]) <- dn
+      }
+      pair_diag <- attr(full, "diagnostics", exact = TRUE)
+      if (!is.null(pair_diag$n_complete)) {
+        n_complete <- block(pair_diag$n_complete)
+        dimnames(n_complete) <- dn
+        diagnostics <- .mc_merge_diagnostics(list(n_complete = n_complete), diagnostics)
+      }
+    }
+    dimnames(est) <- dn
+    out <- .mc_new_corr_matrix(
+      mat = est, estimator_class = "pearson_corr", method = "pearson",
+      description = description, output = "matrix", threshold = 0, diag = TRUE,
+      diagnostics = diagnostics, ci = ci_attr,
+      conf.level = if (!is.null(ci_attr)) conf_level else NULL, symmetric = FALSE
+    )
+    filter_threshold <- output_cfg$threshold
+    if (!is.null(rule$triplets) && thresholded) {
+      out <- .mc_zero_unselected(out, rule$triplets, square = FALSE)
+      filter_threshold <- .Machine$double.xmin
+    }
+    out <- .mc_finalize_corr_output_fast(out, output = output_cfg$output,
+                                         threshold = filter_threshold, diag = TRUE)
+    attr(out, "threshold") <- output_cfg$threshold
+    if (stored_ci && direct) {
+      out <- .mc_attach_pair_ci(out, z, pair_ci$limits, pair_ci$meta,
+                                diag_limit = pair_ci$diag_limit, offset = c(0L, p_x))
+    } else if (stored_ci) {
+      out <- .mc_compact_ci(out)
+    }
+  }
+  attr(out, "na_method") <- na_cfg$na_method
+  if (complete) attr(out, "n_complete") <- nrow(z)
+  for (name in names(rule$attrs)) attr(out, name) <- rule$attrs[[name]]
+  out
+}
+
+.mc_pearson_sparse_triplets <- function(x, threshold, diag, n_threads = 1L, p_cols = 0L) {
+  pearson_sparse_triplets_cpp(x, threshold = threshold, diag = diag, p_cols = p_cols,
+                              n_threads = n_threads)
+}
+
+# Fisher limits for sparse input, from the coefficients and the common number
+# of rows, laid out as pearson_matrix_pairwise_cpp() lays them out.
+.mc_pearson_sparse_fisher_kernel <- function(data, return_ci, conf_level, n_threads) {
+  r <- pearson_sparse_matrix_cpp(data, n_threads = as.integer(n_threads))
+  n <- nrow(data)
+  undefined <- function(m) {
+    m[is.na(m)] <- NaN
+    m
+  }
+  out <- list(est = undefined(r), n_complete = matrix(as.integer(n), ncol(r), ncol(r)))
+  if (isTRUE(return_ci)) {
+    lwr <- upr <- matrix(NaN, nrow(r), ncol(r))
+    if (n > 3) {
+      half <- stats::qnorm(1 - (1 - conf_level) / 2) / sqrt(n - 3)
+      z <- atanh(r)
+      lwr <- undefined(tanh(z - half))
+      upr <- undefined(tanh(z + half))
+      diag(lwr) <- NaN
+      diag(upr) <- NaN
+    }
+    out$lwr <- lwr
+    out$upr <- upr
+    out$conf_level <- conf_level
+  }
+  out
+}
+
+# Absolute correlation at which the two sided t test with n rows has p-value
+# alpha. Coefficients at or above it have p-values at or below alpha.
+.mc_pearson_critical_r <- function(alpha, n) {
+  df <- n - 2
+  t_crit <- stats::qt(1 - alpha / 2, df)
+  t_crit / sqrt(df + t_crit^2)
+}
+
+.mc_pearson_p_value <- function(r, n) {
+  df <- n - 2
+  r <- abs(r)
+  2 * stats::pt(-r * sqrt(df / (1 - r^2)), df)
+}
+
+# Builds the rule that turns threshold_p or threshold_fdr into a threshold on
+# the absolute coefficient, or returns NULL when neither is given.
+.mc_pearson_significance_rule <- function(threshold_p, threshold_fdr, threshold,
+                                          output, n_threads) {
+  if (is.null(threshold_p) && is.null(threshold_fdr)) return(NULL)
+  if (!is.null(threshold_p) && !is.null(threshold_fdr)) {
+    cli::cli_abort("Use only one of {.arg threshold_p} and {.arg threshold_fdr}.")
+  }
+  arg <- if (is.null(threshold_p)) "threshold_fdr" else "threshold_p"
+  alpha <- if (is.null(threshold_p)) threshold_fdr else threshold_p
+  check_prob_scalar(alpha, arg = arg, open_ends = TRUE)
+  if (!(is.numeric(threshold) && length(threshold) == 1L && identical(as.numeric(threshold), 0))) {
+    abort_bad_arg(arg, message = "cannot be combined with a nonzero {.arg threshold}.")
+  }
+  output <- match_arg(output, c("matrix", "sparse", "edge_list"), arg_name = "output")
+  if (identical(output, "matrix")) {
+    abort_bad_arg(arg, message = "needs {.arg output} = {.val sparse} or {.val edge_list}.")
+  }
+  n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
+  fdr <- !is.null(threshold_fdr)
+
+  function(x, na_method, diag, p_cols = 0L) {
+    if (identical(na_method, "pairwise")) {
+      abort_bad_arg(arg,
+        message = "needs complete data, because pairwise deletion gives each pair its own number of rows.",
+        .hint = "Use {.arg na_method} = {.val error} or {.val complete}."
+      )
+    }
+    n <- nrow(x)
+    if (n < 3L) abort_bad_arg(arg, message = "needs at least three complete rows.")
+    if (!fdr) {
+      return(list(
+        threshold = .mc_pearson_critical_r(alpha, n),
+        attrs = list(threshold_p = alpha)
+      ))
+    }
+    .mc_pearson_bh_rule(x, alpha, diag, n_threads, p_cols = p_cols)
+  }
+}
+
+# Benjamini and Hochberg selection over all pairs with a defined coefficient,
+# in two passes over the coefficients. The first pass counts absolute
+# coefficients in fine cells. A cell can hold a rejected pair only if the
+# smallest p-value it can hold is at most its largest possible rank times
+# alpha / m. The second pass keeps every coefficient at or above the lower edge
+# of the lowest such cell. That set holds the largest coefficients, so their
+# ranks among themselves are their ranks among all m, and the step up rule
+# applied to it with m tests gives the full selection exactly.
+.mc_pearson_bh_rule <- function(x, alpha, diag, n_threads, p_cols = 0L, cells = 65536L) {
+  n <- nrow(x)
+  edges <- seq(0, 1, length.out = cells + 1L)
+  sparse <- .mc_is_sparse_input(x)
+  counts <- if (sparse) {
+    pearson_sparse_histogram_cpp(x, edges, p_cols = p_cols, n_threads = n_threads)
+  } else {
+    pearson_abs_histogram_cpp(x, edges, p_cols = p_cols, n_threads = n_threads)
+  }
+  m <- sum(counts)
+  attrs <- list(threshold_fdr = alpha, n_tests = m)
+  # The p-value at the edge two cells up bounds the p-values in a cell from
+  # below with a margin for rounding in the p-value.
+  at_or_above <- rev(cumsum(rev(counts)))
+  p_low <- .mc_pearson_p_value(edges[pmin(seq_len(cells) + 2L, cells + 1L)], n)
+  possible <- which(at_or_above > 0 & p_low <= at_or_above * alpha / m)
+  if (!length(possible)) {
+    # No pair is rejected, and a coefficient of 1 off the diagonal always is.
+    return(list(threshold = 1, attrs = attrs))
+  }
+  screen <- if (sparse) .mc_pearson_sparse_triplets else pearson_threshold_triplets_cpp
+  trip <- screen(x, threshold = edges[min(possible)], diag = diag, n_threads = n_threads,
+                 p_cols = p_cols)
+  off <- if (p_cols > 0L) rep(TRUE, length(trip$x)) else trip$i != trip$j
+  p_values <- .mc_pearson_p_value(trip$x[off], n)
+  reject <- stats::p.adjust(p_values, method = "BH", n = m) <= alpha
+  keep <- !off
+  keep[off] <- reject
+  cutoff <- if (any(reject)) min(abs(trip$x[off][reject])) else 1
+  list(
+    threshold = cutoff,
+    triplets = list(i = trip$i[keep], j = trip$j[keep], x = trip$x[keep]),
+    attrs = attrs
   )
 }
 

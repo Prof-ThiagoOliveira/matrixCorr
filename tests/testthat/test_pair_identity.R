@@ -95,10 +95,13 @@ test_that("edge positions survive reordering and round-trip to dense", {
     attributes(m) <- attributes(m)[c("dim", "dimnames")]
     m
   }
-  expect_identical(plain(rebuilt), plain(as.matrix(dense)))
+  # The edge list is computed blockwise, so it agrees with the dense result
+  # to rounding.
+  expect_equal(plain(rebuilt), plain(as.matrix(dense)), tolerance = 1e-12)
 
   reordered <- edge[rev(seq_len(nrow(edge))), , drop = FALSE]
-  expect_identical(plain(matrixCorr:::.mc_corr_as_dense_matrix(reordered)), plain(as.matrix(dense)))
+  expect_equal(plain(matrixCorr:::.mc_corr_as_dense_matrix(reordered)), plain(as.matrix(dense)),
+               tolerance = 1e-12)
 
   keep <- c(1L, nrow(edge))
   partial <- edge[keep, , drop = FALSE]
@@ -181,7 +184,7 @@ test_that("unique-name edge views do not gain or lose the positional attribute",
   edge <- pearson_corr(x, ci = TRUE, output = "edge_list")
   expect_null(attr(edge, "corr_pair_pos", exact = TRUE))
   view <- as.data.frame(edge)
-  expect_identical(names(view), c("row", "col", "value"))
+  expect_identical(names(view), c("row", "col", "value", "lwr", "upr"))
   expect_null(attr(view, "corr_pair_pos", exact = TRUE))
   est <- estimate(edge)
   expect_identical(names(est), c("item1", "item2", "estimate"))

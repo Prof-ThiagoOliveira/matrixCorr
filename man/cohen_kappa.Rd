@@ -176,7 +176,8 @@ backend. With \code{na_method = "error"}, missing values are rejected before
 computation. With \code{na_method = "complete"}, listwise deletion is
 applied across retained columns. With \code{na_method = "pairwise"}, each
 pair uses its own complete observations. Pairwise complete counts are stored
-in \code{attr(x, "diagnostics")$n_complete}.
+in \code{attr(x, "diagnostics")$n_complete}. Thresholded output without
+inference shares one sample, so there it is the single count.
 
 \strong{Confidence intervals and standard errors.}
 The implementation uses the exact large-sample formula. Let \eqn{p_{ab}}

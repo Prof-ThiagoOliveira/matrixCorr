@@ -141,11 +141,17 @@ summary.corr_edge_list <- function(object, topn = NULL, show_ci = NULL, ...) {
 #' @param row.names Ignored.
 #' @param optional Ignored.
 #' @param ... Unused.
-#' @return A data frame with columns `row`, `col`, `value`.
+#' @return A data frame with columns `row`, `col`, `value`, and `lwr` and
+#'   `upr` when the edge list carries interval limits.
 #' @method as.data.frame corr_edge_list
 #' @export
 as.data.frame.corr_edge_list <- function(x, row.names = NULL, optional = FALSE, ...) {
-  .mc_corr_as_edge_df(x)
+  out <- .mc_corr_as_edge_df(x)
+  if (all(c("lwr", "upr") %in% names(x))) {
+    out$lwr <- as.numeric(x$lwr)
+    out$upr <- as.numeric(x$upr)
+  }
+  out
 }
 
 #' Matrix sparse fallback for correlation sparse output
@@ -668,6 +674,9 @@ plot.dgCMatrix <- function(x,
     pairs$n_complete <- as.integer(round(.mc_extract_pair_matrix(
       diag_attr$n_complete, idx, dm, symmetric = FALSE
     )))
+  } else if (is.list(diag_attr) && .mc_is_common_count(diag_attr$n_complete)) {
+    # One count shared by every pair, as thresholded output stores it.
+    pairs$n_complete <- rep(as.integer(diag_attr$n_complete), nrow(pairs))
   }
   if (identical(estimator_class, "chatterjee_xi") && is.list(diag_attr)) {
     if (is.matrix(diag_attr$ci_method)) {
@@ -691,13 +700,10 @@ plot.dgCMatrix <- function(x,
   }
 
   ci_attr <- attr(object, "ci", exact = TRUE)
-  if (is.list(ci_attr)) {
-    if (is.matrix(ci_attr$lwr.ci)) {
-      pairs$lwr <- as.numeric(.mc_extract_pair_matrix(ci_attr$lwr.ci, idx, dm, symmetric = FALSE))
-    }
-    if (is.matrix(ci_attr$upr.ci)) {
-      pairs$upr <- as.numeric(.mc_extract_pair_matrix(ci_attr$upr.ci, idx, dm, symmetric = FALSE))
-    }
+  limits <- .mc_ci_limit_matrices(object)
+  if (!is.null(limits)) {
+    pairs$lwr <- as.numeric(.mc_extract_pair_matrix(limits$lwr, idx, dm, symmetric = FALSE))
+    pairs$upr <- as.numeric(.mc_extract_pair_matrix(limits$upr, idx, dm, symmetric = FALSE))
   }
 
   inf <- attr(object, "inference", exact = TRUE)
@@ -973,8 +979,8 @@ plot.dgCMatrix <- function(x,
   cat(paste(.mc_psd_print_lines(x), collapse = "\n"), "\n", sep = "")
   cat("\n")
 
-  if ("value" %in% names(df)) {
-    df$value <- formatC(as.numeric(df$value), format = "f", digits = digits)
+  for (name in intersect(c("value", "lwr", "upr"), names(df))) {
+    df[[name]] <- formatC(as.numeric(df[[name]]), format = "f", digits = digits)
   }
   .mc_print_preview_table(
     df,
@@ -990,22 +996,20 @@ plot.dgCMatrix <- function(x,
 
 #' @keywords internal
 #' @noRd
-.mc_plot_grid_ci <- function(ci_attr, dm, ii, jj) {
+.mc_plot_grid_ci <- function(limits, dm, ii, jj) {
   n <- length(ii)
   lwr <- rep(NA_real_, n)
   upr <- rep(NA_real_, n)
-  has_ci <- is.list(ci_attr) &&
-    is.matrix(ci_attr$lwr.ci) &&
-    is.matrix(ci_attr$upr.ci) &&
-    identical(dim(ci_attr$lwr.ci), dm) &&
-    identical(dim(ci_attr$upr.ci), dm)
+  has_ci <- is.list(limits) &&
+    identical(dim(limits$lwr), dm) &&
+    identical(dim(limits$upr), dm)
   if (isTRUE(has_ci) && n) {
     ok <- is.finite(ii) & is.finite(jj) &
       ii >= 1L & ii <= dm[[1L]] &
       jj >= 1L & jj <= dm[[2L]]
     if (any(ok)) {
-      lwr[ok] <- ci_attr$lwr.ci[cbind(ii[ok], jj[ok])]
-      upr[ok] <- ci_attr$upr.ci[cbind(ii[ok], jj[ok])]
+      lwr[ok] <- as.numeric(limits$lwr[cbind(ii[ok], jj[ok])])
+      upr[ok] <- as.numeric(limits$upr[cbind(ii[ok], jj[ok])])
     }
   }
   list(lwr = as.numeric(lwr), upr = as.numeric(upr))
@@ -1055,7 +1059,7 @@ plot.dgCMatrix <- function(x,
     ii <- if (!is.null(dn[[1L]])) match(edf$row, dn[[1L]]) else suppressWarnings(as.integer(edf$row))
     jj <- if (!is.null(dn[[2L]])) match(edf$col, dn[[2L]]) else suppressWarnings(as.integer(edf$col))
   }
-  bounds <- .mc_plot_grid_ci(attr(x, "ci", exact = TRUE), dm, ii, jj)
+  bounds <- .mc_plot_grid_ci(.mc_ci_limit_matrices(x), dm, ii, jj)
   edf$lwr <- bounds$lwr
   edf$upr <- bounds$upr
 
@@ -1261,6 +1265,7 @@ plot.dgCMatrix <- function(x,
   if (is.list(diag_attr)) {
     selector <- if (symmetric && nrow(m) > 1L) upper.tri(m, diag = FALSE) else matrix(TRUE, nrow(m), ncol(m))
     pair_pick <- function(x, transform = identity, default = NA_integer_) {
+      if (.mc_is_common_count(x)) return(transform(x))
       if (!is.matrix(x) || !identical(dim(x), dim(m))) return(default)
       vals <- transform(x[selector])
       vals <- vals[!is.na(vals)]
@@ -1311,14 +1316,10 @@ plot.dgCMatrix <- function(x,
   out$ci_width_min <- NA_real_
   out$ci_width_max <- NA_real_
   out$ci_cross_zero <- NA_integer_
-  if (is.list(ci_attr) &&
-      is.matrix(ci_attr$lwr.ci) &&
-      is.matrix(ci_attr$upr.ci) &&
-      identical(dim(ci_attr$lwr.ci), dim(m)) &&
-      identical(dim(ci_attr$upr.ci), dim(m))) {
-    selector <- if (symmetric && nrow(m) > 1L) upper.tri(m, diag = FALSE) else matrix(TRUE, nrow(m), ncol(m))
-    lwr_vals <- ci_attr$lwr.ci[selector]
-    upr_vals <- ci_attr$upr.ci[selector]
+  ci_vals <- .mc_ci_pair_values(object, m, symmetric)
+  if (!is.null(ci_vals)) {
+    lwr_vals <- ci_vals$lwr
+    upr_vals <- ci_vals$upr
     keep_ci <- is.finite(lwr_vals) & is.finite(upr_vals)
     out$ci_conf_level <- suppressWarnings(as.numeric(ci_attr$conf.level %||% attr(object, "conf.level", exact = TRUE)))
     out$ci_method <- as.character(ci_attr$ci.method %||% attr(object, "ci.method", exact = TRUE) %||% NA_character_)
@@ -1527,7 +1528,7 @@ plot.dgCMatrix <- function(x,
 
   has_n_complete <- isTRUE(include_n_complete) &&
     is.list(diagnostics_attr) &&
-    is.matrix(diagnostics_attr$n_complete)
+    (is.matrix(diagnostics_attr$n_complete) || .mc_is_common_count(diagnostics_attr$n_complete))
   n_complete <- if (has_n_complete) integer(n_pairs) else NULL
 
   show_ci <- if (is.null(show_ci)) "yes" else show_ci
@@ -1562,7 +1563,11 @@ plot.dgCMatrix <- function(x,
       var2[[k]] <- cn[[j]]
       estimate[[k]] <- round(est[i, j], digits)
       if (!is.null(n_complete)) {
-        n_complete[[k]] <- as.integer(diagnostics_attr$n_complete[i, j])
+        n_complete[[k]] <- as.integer(if (is.matrix(diagnostics_attr$n_complete)) {
+          diagnostics_attr$n_complete[i, j]
+        } else {
+          diagnostics_attr$n_complete
+        })
       }
       if (has_ci) {
         lwr[[k]] <- if (!is.null(ci_attr$lwr.ci) && is.finite(ci_attr$lwr.ci[i, j])) {
@@ -1634,4 +1639,27 @@ plot.dgCMatrix <- function(x,
     }
   }
   out
+}
+
+# Interval limits of the pairs a result reports: the retained pairs off the
+# diagonal of thresholded output, or every pair of a matrix result.
+.mc_ci_pair_values <- function(object, m, symmetric) {
+  limits <- .mc_ci_limit_matrices(object)
+  if (is.null(limits) || !identical(dim(limits$lwr), dim(m)) ||
+      !identical(dim(limits$upr), dim(m))) {
+    return(NULL)
+  }
+  if (!is.matrix(limits$lwr) || inherits(object, "corr_edge_list")) {
+    pos <- .mc_stored_positions(object)
+    off <- pos$i != pos$j
+    at <- cbind(pos$i[off], pos$j[off])
+    return(list(lwr = as.numeric(limits$lwr[at]), upr = as.numeric(limits$upr[at])))
+  }
+  selector <- if (symmetric && nrow(m) > 1L) upper.tri(m, diag = FALSE) else matrix(TRUE, nrow(m), ncol(m))
+  list(lwr = limits$lwr[selector], upr = limits$upr[selector])
+}
+
+# A single count shared by every pair of columns.
+.mc_is_common_count <- function(x) {
+  is.numeric(x) && length(x) == 1L && is.null(dim(x)) && !is.na(x)
 }

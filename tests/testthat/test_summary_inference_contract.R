@@ -197,13 +197,13 @@ test_that("CI-only non-Pearson summaries keep stored intervals and do not invent
       expect_no_invented_inference(sm)
       expect_true(all(c("lwr", "upr") %in% names(sm)))
       expect_true(isTRUE(attr(sm, "has_ci", exact = TRUE)))
-      ci <- attr(fit, "ci", exact = TRUE)
-      dn <- dimnames(ci$lwr.ci)[[1L]]
+      limits <- ci(fit)
+      dn <- dimnames(limits$lwr)[[1L]]
       for (k in seq_len(nrow(sm))) {
         i <- match(sm$item1[[k]], dn)
         j <- match(sm$item2[[k]], dn)
-        expect_identical(sm$lwr[[k]], ci$lwr.ci[i, j])
-        expect_identical(sm$upr[[k]], ci$upr.ci[i, j])
+        expect_identical(sm$lwr[[k]], as.numeric(limits$lwr[i, j]))
+        expect_identical(sm$upr[[k]], as.numeric(limits$upr[i, j]))
       }
     }
   }

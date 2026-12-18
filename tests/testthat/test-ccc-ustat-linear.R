@@ -121,3 +121,20 @@ test_that("diagonal, dense, and threaded trajectory CCC calculations agree", {
   constant <- matrix(1, 5, 2)
   expect_true(is.nan(ustat_kernel(constant, constant, diag(2))$CCC))
 })
+
+test_that("infinite readings are rejected for every delta", {
+  dat <- expand.grid(id = 1:6, method = c("A", "B"), time = 1:2)
+  dat$y <- seq_len(nrow(dat)) / 3
+  dat$y[c(1, 7)] <- Inf
+  for (delta in c(0, 1, 2)) {
+    expect_error(
+      ccc_rm_ustat(dat, response = "y", subject = "id", method = "method", time = "time",
+                   delta = delta),
+      "infinite"
+    )
+  }
+  dat$y[c(1, 7)] <- NA
+  expect_no_error(
+    ccc_rm_ustat(dat, response = "y", subject = "id", method = "method", time = "time")
+  )
+})

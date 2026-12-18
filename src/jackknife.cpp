@@ -345,6 +345,69 @@ Rcpp::List pair_bootstrap_ci_cpp(Rcpp::NumericMatrix data, const bool concordanc
     Rcpp::Named("n_boot_valid") = valid, Rcpp::Named("status") = status);
 }
 
+// Intervals for listed pairs of columns, from the rows where both are finite.
+// `j` and `k` hold 0-based columns with j < k, so each pair draws from the same
+// stream as in pair_bootstrap_ci_cpp. `type` is 0 for jackknife standard
+// errors, 1 for percentile and 2 for BCa limits. Each pair writes only its own
+// entry, so the result does not depend on the thread count.
+// [[Rcpp::export]]
+Rcpp::List pair_list_ci_cpp(Rcpp::NumericMatrix data, Rcpp::IntegerVector j,
+                            Rcpp::IntegerVector k, const bool concordance, const int type,
+                            const int n_boot, const double conf_level, const int seed,
+                            const int n_threads = 1) {
+  const int p = data.ncol();
+  const R_xlen_t m = j.size();
+  if (k.size() != m) Rcpp::stop("`j` and `k` must have the same length.");
+  for (R_xlen_t t = 0; t < m; ++t) {
+    if (j[t] < 0 || k[t] <= j[t] || k[t] >= p) Rcpp::stop("Pair indices must satisfy 0 <= j < k < p.");
+  }
+  const arma::mat X(data.begin(), data.nrow(), p, false, true);
+  const int* jj = j.begin();
+  const int* kk = k.begin();
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  std::vector<double> se(type == 0 ? m : 0, nan);
+  std::vector<double> lower(type == 0 ? 0 : m, nan), upper(type == 0 ? 0 : m, nan);
+  std::vector<double> z0(type == 2 ? m : 0, nan), acceleration(type == 2 ? m : 0, nan);
+  std::vector<int> valid(type == 0 ? 0 : m, 0), status(type == 0 ? 0 : m, 0);
+#ifdef _OPENMP
+#pragma omp parallel num_threads(n_threads > 0 ? n_threads : 1)
+#endif
+  {
+    std::vector<double> x, y;
+    x.reserve(X.n_rows);
+    y.reserve(X.n_rows);
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic)
+#endif
+    for (R_xlen_t t = 0; t < m; ++t) {
+      finite_pair(X, jj[t], kk[t], x, y);
+      if (type == 0) {
+        se[t] = pair_jackknife_se(x, y, concordance);
+        continue;
+      }
+      const bca::Interval fit = pair_bootstrap_interval(
+        x, y, concordance, type == 2, n_boot, conf_level, pair_stream(seed, jj[t], kk[t]));
+      lower[t] = fit.lower;
+      upper[t] = fit.upper;
+      valid[t] = fit.n_valid;
+      status[t] = fit.status;
+      if (type == 2) {
+        z0[t] = fit.bias_correction;
+        acceleration[t] = fit.acceleration;
+      }
+    }
+  }
+  if (type == 0) return Rcpp::List::create(Rcpp::Named("se") = se);
+  Rcpp::List out = Rcpp::List::create(
+    Rcpp::Named("lwr") = lower, Rcpp::Named("upr") = upper,
+    Rcpp::Named("n_boot_valid") = valid, Rcpp::Named("status") = status);
+  if (type == 2) {
+    out["bias_correction"] = z0;
+    out["acceleration"] = acceleration;
+  }
+  return out;
+}
+
 // The inputs of one pair's interval, for checks against a reference.
 // [[Rcpp::export]]
 Rcpp::List pair_bootstrap_parts_cpp(Rcpp::NumericVector x_, Rcpp::NumericVector y_,

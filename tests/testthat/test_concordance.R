@@ -138,7 +138,7 @@ test_that("ccc pairwise CIs and negative estimates are supported across output m
   edge_ci <- ccc(X, ci = TRUE, na_method = "pairwise", output = "edge_list", threshold = 0.5)
   expect_s3_class(edge_ci, "corr_edge_list")
   ci_attr <- attr(edge_ci, "ci", exact = TRUE)
-  expect_true(is.matrix(ci_attr$lwr.ci))
+  expect_true(all(c("lwr", "upr") %in% names(edge_ci)))
   expect_identical(ci_attr$ci.method, "lin_delta_fisher_z")
   expect_true(any(edge_ci$row == "x" & edge_ci$col == "y" & edge_ci$value < 0))
 })

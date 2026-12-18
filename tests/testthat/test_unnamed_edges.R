@@ -10,7 +10,7 @@ test_that("unnamed edge accessors use source coordinates", {
   edge <- pearson_corr(X, output = "edge_list", ci = TRUE, diag = FALSE)
   raw_edge <- edge
   expect_null(attr(edge, "corr_dimnames", exact = TRUE))
-  expect_identical(names(edge), c("row", "col", "value"))
+  expect_identical(names(edge), c("row", "col", "value", "lwr", "upr"))
   expect_true(all(is.finite(edge$value)))
   expect_identical(matrixCorr:::.mc_corr_dimnames(edge), list(NULL, NULL))
 
@@ -19,26 +19,29 @@ test_that("unnamed edge accessors use source coordinates", {
   td_edge <- sort_unnamed_pairs(tidy(edge))
   expect_identical(td_edge$item1, td_dense$item1)
   expect_identical(td_edge$item2, td_dense$item2)
-  expect_identical(td_edge$estimate, td_dense$estimate)
-  expect_identical(td_edge$lwr, td_dense$lwr)
-  expect_identical(td_edge$upr, td_dense$upr)
+  # The edge list is computed blockwise, so it agrees with the dense result
+  # to rounding.
+  expect_equal(td_edge$estimate, td_dense$estimate, tolerance = 1e-12)
+  expect_equal(td_edge$lwr, td_dense$lwr, tolerance = 1e-12)
+  expect_equal(td_edge$upr, td_dense$upr, tolerance = 1e-12)
   expect_false(any(td_edge$item1 == td_edge$item2))
-  expect_identical(td_sparse$estimate, td_dense$estimate)
+  expect_equal(td_sparse$estimate, td_dense$estimate, tolerance = 1e-12)
   cols <- intersect(names(td_edge), names(td_dense))
-  expect_identical(td_edge[, cols], td_dense[, cols])
+  expect_equal(td_edge[, cols], td_dense[, cols], tolerance = 1e-12)
 
   sm_edge <- summary(edge)
   sm_dense <- summary(dense)
   sm_cols <- intersect(c("item1", "item2", "estimate", "lwr", "upr", "n_complete"), names(sm_edge))
   expect_true(length(sm_cols) >= 3L)
-  expect_identical(
+  expect_equal(
     as.data.frame(sort_unnamed_pairs(sm_edge))[, sm_cols],
-    as.data.frame(sort_unnamed_pairs(sm_dense))[, sm_cols]
+    as.data.frame(sort_unnamed_pairs(sm_dense))[, sm_cols],
+    tolerance = 1e-12
   )
   if ("p_value" %in% names(sm_edge)) {
     expect_identical(sort_unnamed_pairs(sm_edge)$p_value, sort_unnamed_pairs(sm_dense)$p_value)
   }
-  expect_identical(confint(edge), confint(dense))
+  expect_equal(confint(edge), confint(dense), tolerance = 1e-12)
   expect_identical(ci(edge)$conf.level, 0.95)
   expect_identical(ci(dense)$conf.level, ci(edge)$conf.level)
   expect_identical(edge, raw_edge)

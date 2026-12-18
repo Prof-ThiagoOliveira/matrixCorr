@@ -239,8 +239,10 @@ test_that("dense, sparse, and edge accessors retain the same statistical values"
     rownames(edge_cols) <- NULL
     expect_identical(pair_key(sparse_td), pair_key(dense_td), info = nm)
     expect_identical(pair_key(edge_td), pair_key(dense_td), info = nm)
-    expect_identical(sparse_cols, dense_cols, info = nm)
-    expect_identical(edge_cols, dense_cols, info = nm)
+    # Thresholded Pearson output is computed blockwise, so it agrees with the
+    # dense result to rounding.
+    expect_equal(sparse_cols, dense_cols, tolerance = 1e-12, info = nm)
+    expect_equal(edge_cols, dense_cols, tolerance = 1e-12, info = nm)
     if (all(c("lwr", "upr") %in% names(sparse_td))) {
       expect_identical(confint(sparse)[, c("lwr", "upr")], sparse_td[, c("lwr", "upr")], info = nm)
     }

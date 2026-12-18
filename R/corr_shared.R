@@ -38,7 +38,18 @@
 .mc_prepare_corr_input <- function(data,
                                    na_cfg,
                                    min_n = 2L,
-                                   arg = "data") {
+                                   arg = "data",
+                                   allow_sparse = FALSE) {
+  if (allow_sparse && .mc_is_sparse_input(data)) {
+    data <- .mc_check_sparse_input(data, na_cfg$na_method, arg = arg)
+    col_names <- colnames(data)
+    return(list(
+      data = data,
+      colnames = col_names,
+      dimnames = if (is.null(col_names)) NULL else .mc_square_dimnames(col_names),
+      diagnostics = NULL
+    ))
+  }
   numeric_data <- validate_corr_input(data, check_na = na_cfg$check_na)
   diagnostics <- NULL
 
@@ -55,6 +66,55 @@
     dimnames = if (is.null(col_names)) NULL else .mc_square_dimnames(col_names),
     diagnostics = diagnostics
   )
+}
+
+# Sets the entries off the diagonal that are not among the selected triplets
+# to zero, keeping the attributes.
+.mc_zero_unselected <- function(x, triplets, square = TRUE) {
+  keep <- matrix(FALSE, nrow(x), ncol(x))
+  keep[cbind(triplets$i, triplets$j)] <- TRUE
+  if (square) {
+    keep <- keep | t(keep)
+    diag(keep) <- TRUE
+  }
+  x[!keep] <- 0
+  x
+}
+
+.mc_is_sparse_input <- function(data) {
+  isS4(data) && inherits(data, "sparseMatrix")
+}
+
+# Sparse input is a dgCMatrix with complete data. It is never made dense.
+.mc_check_sparse_input <- function(data, na_method, arg = "data") {
+  if (!inherits(data, "dgCMatrix")) {
+    abort_bad_arg(arg,
+      message = "must be a {.cls dgCMatrix} when it is a sparse matrix, not a {.cls {class(data)[1]}}.",
+      .hint = "Convert it with {.code methods::as(x, \"dMatrix\") |> methods::as(\"generalMatrix\") |> methods::as(\"CsparseMatrix\")}."
+    )
+  }
+  if (nrow(data) < 2L || ncol(data) < 2L) {
+    abort_bad_arg(arg, message = "must have at least two rows and two columns.")
+  }
+  if (identical(na_method, "pairwise")) {
+    abort_bad_arg("na_method",
+      message = "cannot be {.val pairwise} for sparse {.arg {arg}}, which must have complete data."
+    )
+  }
+  if (!all(is.finite(data@x))) {
+    abort_bad_arg(arg, message = "must not contain missing or infinite values when it is sparse.")
+  }
+  data
+}
+
+# Passes n_threads to a threshold kernel that takes it.
+.mc_threaded_kernel <- function(kernel_threshold, n_threads) {
+  if (is.null(kernel_threshold) || !("n_threads" %in% names(formals(kernel_threshold)))) {
+    return(kernel_threshold)
+  }
+  function(x, threshold, diag) {
+    kernel_threshold(x, threshold = threshold, diag = diag, n_threads = as.integer(n_threads))
+  }
 }
 
 .mc_with_omp_threads <- function(n_threads,
@@ -355,15 +415,7 @@
   status <- matrix(.mc_bootstrap_status_levels[fit$status + 1L], nrow(fit$status))
   off <- row(status) != col(status)
   status[!off] <- NA_character_
-  failed <- off & upper.tri(status) & status != "ok"
-  if (any(failed)) {
-    reasons <- table(status[failed])
-    cli::cli_warn(c(
-      "{if (settings$accelerated) 'BCa' else 'Percentile'} limits are NA for {sum(failed)} pair{?s}.",
-      stats::setNames(paste0(names(reasons), " (", as.integer(reasons), ")"),
-                      rep("i", length(reasons)))
-    ))
-  }
+  .mc_warn_bootstrap_failures(status[off & upper.tri(status)], settings$accelerated)
   valid <- fit$n_boot_valid
   valid[!off] <- NA_integer_
   diagnostics <- list(n_boot = settings$n_boot, seed = settings$seed,
@@ -373,6 +425,144 @@
     diagnostics$acceleration <- named(undefined(fit$acceleration))
   }
   list(lwr = undefined(fit$lwr), upr = undefined(fit$upr), bootstrap = diagnostics)
+}
+
+# One warning summarises the pairs whose bootstrap limits are NA.
+.mc_warn_bootstrap_failures <- function(status, accelerated) {
+  failed <- status != "ok"
+  if (any(failed)) {
+    reasons <- table(status[failed])
+    cli::cli_warn(c(
+      "{if (accelerated) 'BCa' else 'Percentile'} limits are NA for {sum(failed)} pair{?s}.",
+      stats::setNames(paste0(names(reasons), " (", as.integer(reasons), ")"),
+                      rep("i", length(reasons)))
+    ))
+  }
+  invisible(NULL)
+}
+
+# Positions of the entries a thresholded result stores, in storage order: the
+# rows of an edge list, or the stored entries of a sparse matrix.
+.mc_stored_positions <- function(x) {
+  if (inherits(x, "corr_edge_list")) {
+    pairs <- .mc_edge_indexed_pairs(x)
+    return(list(i = as.integer(pairs$i), j = as.integer(pairs$j)))
+  }
+  list(i = x@i + 1L, j = rep.int(seq_len(ncol(x)), diff(x@p)))
+}
+
+# Stores interval limits for the entries of a thresholded result. `lwr` and
+# `upr` follow .mc_stored_positions(). An edge list gains columns lwr and upr;
+# a sparse result keeps sparse matrices of limits with its own pattern. `meta`
+# holds the other elements of attr(x, "ci").
+.mc_set_stored_ci <- function(x, lwr, upr, meta) {
+  if (inherits(x, "corr_edge_list")) {
+    x$lwr <- as.numeric(lwr)
+    x$upr <- as.numeric(upr)
+    ci <- meta
+  } else {
+    pattern <- function(values) {
+      out <- x
+      own <- setdiff(names(attributes(out)), c(methods::slotNames(out), "class"))
+      for (name in own) attr(out, name) <- NULL
+      out@x <- as.numeric(values)
+      out
+    }
+    ci <- c(list(lwr.ci = pattern(lwr), upr.ci = pattern(upr)), meta)
+  }
+  attr(x, "ci") <- ci
+  attr(x, "conf.level") <- meta$conf.level
+  x
+}
+
+# Interval limits of a thresholded result as matrices indexed by position:
+# the stored matrices of a sparse result or of a matrix result, or sparse
+# matrices built from the lwr and upr columns of an edge list. NULL when the
+# result carries no limits.
+.mc_ci_limit_matrices <- function(x) {
+  ci <- attr(x, "ci", exact = TRUE)
+  if (!is.list(ci)) return(NULL)
+  if (inherits(x, "corr_edge_list") && all(c("lwr", "upr") %in% names(x))) {
+    pos <- .mc_stored_positions(x)
+    dm <- .mc_corr_dim(x)
+    dn <- .mc_corr_dimnames(x)
+    # A symmetric result lists each pair once, so its limits are mirrored.
+    mirror <- if (isTRUE(attr(x, "corr_symmetric", exact = TRUE))) which(pos$i != pos$j) else integer()
+    limits <- function(values) {
+      values <- as.numeric(values)
+      Matrix::sparseMatrix(i = c(pos$i, pos$j[mirror]), j = c(pos$j, pos$i[mirror]),
+                           x = c(values, values[mirror]), dims = dm, dimnames = dn)
+    }
+    return(list(lwr = limits(x$lwr), upr = limits(x$upr)))
+  }
+  lwr <- ci$lwr.ci %||% ci$lwr
+  upr <- ci$upr.ci %||% ci$upr
+  if (!.mc_is_limit_matrix(lwr) || !.mc_is_limit_matrix(upr)) return(NULL)
+  list(lwr = lwr, upr = upr)
+}
+
+.mc_is_limit_matrix <- function(x) {
+  is.matrix(x) || (isS4(x) && inherits(x, "Matrix"))
+}
+
+# Turns the dense limits of a thresholded result into the stored form of
+# .mc_set_stored_ci(), keeping the limits of the retained entries.
+.mc_compact_ci <- function(x) {
+  ci <- attr(x, "ci", exact = TRUE)
+  if (!is.list(ci) || !is.matrix(ci$lwr.ci)) return(x)
+  pos <- .mc_stored_positions(x)
+  at <- cbind(pos$i, pos$j)
+  meta <- ci[setdiff(names(ci), c("est", "lwr.ci", "upr.ci", "bootstrap"))]
+  if (is.list(ci$bootstrap)) {
+    meta$bootstrap <- .mc_compact_bootstrap(ci$bootstrap, x, pos)
+  }
+  .mc_set_stored_ci(x, ci$lwr.ci[at], ci$upr.ci[at], meta)
+}
+
+# Bootstrap diagnostics of the retained pairs off the diagonal, one row each.
+.mc_compact_bootstrap <- function(bootstrap, x, pos) {
+  off <- pos$i != pos$j
+  at <- cbind(pos$i[off], pos$j[off])
+  dn <- .mc_corr_dimnames(x)
+  label <- function(index, names) if (is.null(names)) as.character(index) else names[index]
+  pairs <- data.frame(row = label(at[, 1L], dn[[1L]]), col = label(at[, 2L], dn[[2L]]),
+                      stringsAsFactors = FALSE)
+  for (name in c("n_boot_valid", "status", "bias_correction", "acceleration")) {
+    if (is.matrix(bootstrap[[name]])) pairs[[name]] <- bootstrap[[name]][at]
+  }
+  list(n_boot = bootstrap$n_boot, seed = bootstrap$seed, pairs = pairs)
+}
+
+# Adds interval limits to a thresholded result of complete data, computing
+# them only for the retained pairs. `pair_limits(data, i, j, r)` takes 1-based
+# columns of `data` with i < j and returns list(lwr, upr, bootstrap), where
+# bootstrap is NULL or a data frame of diagnostics for the pairs. Entries on
+# the diagonal take `diag_limit`. `offset` maps the row and column positions of
+# the result to columns of `data`.
+.mc_attach_pair_ci <- function(x, data, pair_limits, meta, diag_limit = NaN,
+                               offset = c(0L, 0L)) {
+  pos <- .mc_stored_positions(x)
+  value <- if (inherits(x, "corr_edge_list")) as.numeric(x$value) else as.numeric(x@x)
+  lwr <- upr <- rep(diag_limit, length(value))
+  off <- which(pos$i + offset[1L] != pos$j + offset[2L])
+  if (length(off)) {
+    a <- pos$i[off] + offset[1L]
+    b <- pos$j[off] + offset[2L]
+    fit <- pair_limits(data, pmin(a, b), pmax(a, b), value[off])
+    lwr[off] <- fit$lwr
+    upr[off] <- fit$upr
+    if (!is.null(fit$bootstrap)) {
+      dn <- .mc_corr_dimnames(x)
+      label <- function(index, names) if (is.null(names)) as.character(index) else names[index]
+      pairs <- data.frame(row = label(pos$i[off], dn[[1L]]), col = label(pos$j[off], dn[[2L]]),
+                          stringsAsFactors = FALSE)
+      meta$bootstrap$pairs <- cbind(pairs, fit$bootstrap)
+    }
+  } else if (!is.null(meta$bootstrap)) {
+    meta$bootstrap$pairs <- data.frame(row = character(), col = character(),
+                                       stringsAsFactors = FALSE)
+  }
+  .mc_set_stored_ci(x, lwr, upr, meta)
 }
 
 # The z transform is unbounded at one, and rounding dominates very close to it.
@@ -448,7 +638,10 @@
                              thresholded_output = TRUE,
                              structure_matrix = NULL,
                              structure_matrix_fast = NULL,
-                             ci_label = NULL) {
+                             ci_label = NULL,
+                             threshold_rule = NULL,
+                             allow_sparse = FALSE,
+                             pair_ci = NULL) {
   output_cfg <- .mc_prepare_corr_output(
     output = output,
     threshold = threshold,
@@ -470,9 +663,28 @@
     check_bool(ci, arg = "ci")
   }
 
-  input <- .mc_prepare_corr_input(data, na_cfg = na_cfg, min_n = min_n)
+  input <- .mc_prepare_corr_input(data, na_cfg = na_cfg, min_n = min_n,
+                                  allow_sparse = allow_sparse)
   diagnostics <- NULL
   ci_attr <- NULL
+
+  # A rule sets the threshold from the prepared data. It may also return the
+  # retained triplets, which the direct route then uses as they are.
+  rule <- NULL
+  if (!is.null(threshold_rule)) {
+    rule <- threshold_rule(input$data, na_cfg$na_method, output_cfg$diag)
+    output_cfg$threshold <- rule$threshold
+    output_cfg$thresholded <- !identical(output_cfg$output, "matrix")
+    if (!is.null(rule$triplets)) {
+      kernel_threshold <- function(x, threshold, diag) rule$triplets
+    }
+  }
+
+  # Thresholded output with `pair_ci` stores limits for the retained pairs
+  # only. With complete data they are computed for those pairs alone.
+  pairwise_na <- identical(na_cfg$na_method, "pairwise")
+  stored_ci <- isTRUE(ci) && !is.null(pair_ci) && !identical(output_cfg$output, "matrix")
+  direct_ci <- stored_ci && !pairwise_na
 
   out <- .mc_with_omp_threads(
     n_threads,
@@ -480,17 +692,24 @@
       direct <- .mc_try_direct_triplet_output(
         input = input,
         output_cfg = output_cfg,
-        kernel_threshold = kernel_threshold,
+        kernel_threshold = .mc_threaded_kernel(kernel_threshold, n_threads),
         estimator_class = estimator_class,
         method = method,
         description = description,
-        na_method = na_cfg$na_method,
-        ci = ci,
+        # Sparse input and listwise deletion leave complete data, so they take
+        # the direct route as data without missing values do.
+        na_method = if (pairwise_na) "pairwise" else "error",
+        ci = if (direct_ci) FALSE else ci,
         has_inference = FALSE,
-        pairwise = identical(na_cfg$na_method, "pairwise"),
-        symmetric = symmetric
+        pairwise = pairwise_na,
+        symmetric = symmetric,
+        diagnostics = input$diagnostics
       )
       if (!is.null(direct)) {
+        if (direct_ci) {
+          direct <- .mc_attach_pair_ci(direct, input$data, pair_ci$limits, pair_ci$meta,
+                                       diag_limit = pair_ci$diag_limit)
+        }
         direct
       } else {
         if (!identical(na_cfg$na_method, "pairwise") && !isTRUE(ci)) {
@@ -552,17 +771,30 @@
             )
           }
 
-          .mc_finalize_corr_output_fast(
+          filter_threshold <- output_cfg$threshold
+          if (!is.null(rule$triplets) && !identical(output_cfg$output, "matrix")) {
+            # Keep exactly the pairs the rule selected. The dense kernel can
+            # differ from the blockwise one in the last bits, so filtering by
+            # value at the cutoff could drop a selected pair.
+            out <- .mc_zero_unselected(out, rule$triplets)
+            filter_threshold <- .Machine$double.xmin
+          }
+          out <- .mc_finalize_corr_output_fast(
             out,
             output = output_cfg$output,
-            threshold = output_cfg$threshold,
+            threshold = filter_threshold,
             diag = output_cfg$diag
           )
+          attr(out, "threshold") <- output_cfg$threshold
+          if (stored_ci) out <- .mc_compact_ci(out)
+          out
         }
       }
     }
   )
-  .mc_finish_gram_fit(out, estimator_class, na_cfg$na_method, nrow(input$data), output_cfg)
+  out <- .mc_finish_gram_fit(out, estimator_class, na_cfg$na_method, nrow(input$data), output_cfg)
+  for (name in names(rule$attrs)) attr(out, name) <- rule$attrs[[name]]
+  out
 }
 
 .mc_finish_gram_fit <- function(out, estimator_class, na_method, n_complete, output_cfg) {
@@ -667,12 +899,24 @@
         estimator_class = estimator_class,
         method = direct_method,
         description = description,
-        na_method = na_method,
+        # Listwise deletion leaves complete data, so it takes the direct
+        # route as data without missing values do.
+        na_method = if (identical(na_method, "complete")) "error" else na_method,
         ci = ci,
         has_inference = needs_p_value,
         pairwise = identical(na_method, "pairwise"),
-        symmetric = symmetric
+        symmetric = symmetric,
+        diagnostics = diagnostics_extra
       )
+      if (!is.null(direct) && identical(na_method, "complete")) {
+        # Listwise deletion keeps the method label of the matrix route.
+        attr(direct, "method") <- method
+        meta <- attr(direct, "matrixCorr_meta", exact = TRUE)
+        if (is.list(meta) && !is.null(meta$method)) {
+          meta$method <- method
+          attr(direct, "matrixCorr_meta") <- meta
+        }
+      }
       if (!is.null(direct)) {
         direct
       } else {

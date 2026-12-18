@@ -85,3 +85,74 @@ test_that("repeated Bland-Altman bias, limits and variances agree with a paired 
     if (slope) expect_equal(fit$beta_slope, unname(lme4::fixef(ref)[2L]), tolerance = 2e-5)
   }
 })
+
+test_that("grouped AR(1) REML with a fixed correlation equals the likelihood maximum", {
+  # Restricted likelihood written from the definition. A missed visit ends an
+  # AR(1) run, and residuals in different runs are uncorrelated.
+  set.seed(42)
+  rho <- 0.5
+  d <- expand.grid(t = 1:5, m = c("A", "B"), id = 1:30)
+  subject <- rnorm(30)
+  by_method <- matrix(rnorm(60, sd = 0.6), 30)
+  by_time <- matrix(rnorm(150, sd = 0.4), 30)
+  noise <- sapply(1:60, function(k) as.numeric(stats::arima.sim(list(ar = rho), 5)))
+  d$y <- subject[d$id] + by_method[cbind(d$id, as.integer(d$m))] +
+    by_time[cbind(d$id, d$t)] + 0.3 * (d$m == "B") + c(noise) * sqrt(1 - rho^2)
+  # Twenty four subjects share one layout and six miss a visit.
+  d <- d[!((d$id %in% 1:4 & d$t == 3) | (d$id %in% 5:6 & d$t == 2 & d$m == "A")), ]
+  d$tf <- factor(d$t)
+
+  correlation <- function(time, method) {
+    out <- diag(length(time))
+    for (a in seq_along(time)) for (b in seq_along(time)) {
+      if (a == b || method[a] != method[b]) next
+      same <- which(method == method[a])
+      same <- same[order(time[same])]
+      run <- cumsum(c(1, diff(time[same]) != 1))
+      ra <- match(a, same)
+      rb <- match(b, same)
+      if (run[ra] == run[rb]) out[a, b] <- rho^abs(ra - rb)
+    }
+    out
+  }
+  X <- stats::model.matrix(~ m + tf, d)
+  parts <- lapply(split(seq_len(nrow(d)), d$id), function(r) {
+    list(J = matrix(1, length(r), length(r)), M = outer(d$m[r], d$m[r], "=="),
+         T = outer(d$t[r], d$t[r], "=="), C = correlation(d$t[r], d$m[r]),
+         X = X[r, , drop = FALSE], y = d$y[r])
+  })
+  loglik <- function(theta) {
+    v <- exp(theta)
+    logdet <- 0
+    XVX <- 0
+    XVy <- 0
+    inverse <- vector("list", length(parts))
+    for (i in seq_along(parts)) {
+      p <- parts[[i]]
+      root <- chol(v[1] * p$J + v[2] * p$M + v[3] * p$T + v[4] * p$C)
+      logdet <- logdet + 2 * sum(log(diag(root)))
+      inverse[[i]] <- chol2inv(root)
+      XVX <- XVX + crossprod(p$X, inverse[[i]] %*% p$X)
+      XVy <- XVy + crossprod(p$X, inverse[[i]] %*% p$y)
+    }
+    beta <- solve(XVX, XVy)
+    quadratic <- sum(vapply(seq_along(parts), function(i) {
+      r <- parts[[i]]$y - parts[[i]]$X %*% beta
+      sum(r * (inverse[[i]] %*% r))
+    }, numeric(1)))
+    -0.5 * (logdet + as.numeric(determinant(XVX)$modulus) + quadratic)
+  }
+  best <- stats::optim(rep(0, 4), function(theta) -loglik(theta), method = "BFGS",
+                       control = list(reltol = 1e-14, maxit = 1000))
+  fit <- function(threads) {
+    ccc_rm_reml(d, "y", "id", "m", "tf", ar = "ar1", ar_rho = rho, vc_select = "none",
+                include_subj_method = TRUE, include_subj_time = TRUE, ci = FALSE,
+                max_iter = 2000, tol = 1e-12, n_threads = threads)
+  }
+  one <- fit(1)
+  components <- vapply(c("sigma2_subject", "sigma2_subject_method", "sigma2_subject_time",
+                         "sigma2_error"), function(a) attr(one, a)[1, 2], numeric(1))
+  expect_equal(unname(components), exp(best$par), tolerance = 1e-6)
+  expect_equal(loglik(log(components)), -best$value, tolerance = 1e-9)
+  expect_equal(fit(2), one, tolerance = 1e-12)
+})

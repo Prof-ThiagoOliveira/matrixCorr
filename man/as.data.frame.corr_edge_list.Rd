@@ -16,7 +16,8 @@
 \item{...}{Unused.}
 }
 \value{
-A data frame with columns \code{row}, \code{col}, \code{value}.
+A data frame with columns \code{row}, \code{col}, \code{value}, and \code{lwr} and
+\code{upr} when the edge list carries interval limits.
 }
 \description{
 Edge-list data-frame view

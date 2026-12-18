@@ -99,7 +99,9 @@ listwise deletion in matrix mode, and \code{"pairwise"} uses complete
 pairs within each pair of raters. For \code{input = "ratings"},
 \code{"available"} retains items with at least \code{min_raters}
 observed ratings. For \code{input = "counts"}, missing values are not
-allowed.}
+allowed. Pairwise matrix results store complete counts in
+\code{attr(x, "diagnostics")$n_complete}; thresholded output without
+inference shares one sample, so there it is the single count.}
 
 \item{min_raters}{Minimum number of observed ratings required for an item to
 be retained in panel mode. Must be at least \code{2}.}

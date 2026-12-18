@@ -157,8 +157,8 @@ openmp_threads <- function() {
     .Call(`_matrixCorr_openmp_threads`)
 }
 
-ccc_threshold_triplets_cpp <- function(X, threshold = 0.0, diag = TRUE, block_size = 256L) {
-    .Call(`_matrixCorr_ccc_threshold_triplets_cpp`, X, threshold, diag, block_size)
+ccc_threshold_triplets_cpp <- function(X, threshold = 0.0, diag = TRUE, block_size = 256L, n_threads = 1L) {
+    .Call(`_matrixCorr_ccc_threshold_triplets_cpp`, X, threshold, diag, block_size, n_threads)
 }
 
 dcor_pair_cpp <- function(x, y, squared = FALSE) {
@@ -245,6 +245,10 @@ pair_bootstrap_ci_cpp <- function(data, concordance, accelerated, n_boot, conf_l
     .Call(`_matrixCorr_pair_bootstrap_ci_cpp`, data, concordance, accelerated, n_boot, conf_level, seed)
 }
 
+pair_list_ci_cpp <- function(data, j, k, concordance, type, n_boot, conf_level, seed, n_threads = 1L) {
+    .Call(`_matrixCorr_pair_list_ci_cpp`, data, j, k, concordance, type, n_boot, conf_level, seed, n_threads)
+}
+
 pair_bootstrap_parts_cpp <- function(x_, y_, concordance, n_boot, conf_level, seed, j = 0L, k = 1L) {
     .Call(`_matrixCorr_pair_bootstrap_parts_cpp`, x_, y_, concordance, n_boot, conf_level, seed, j, k)
 }
@@ -297,12 +301,36 @@ pearson_matrix_cpp <- function(X_) {
     .Call(`_matrixCorr_pearson_matrix_cpp`, X_)
 }
 
-pearson_threshold_triplets_cpp <- function(X_, threshold = 0.0, diag = TRUE, block_size = 256L) {
-    .Call(`_matrixCorr_pearson_threshold_triplets_cpp`, X_, threshold, diag, block_size)
+pearson_threshold_triplets_cpp <- function(X_, threshold = 0.0, diag = TRUE, block_size = 256L, n_threads = 1L, p_cols = 0L) {
+    .Call(`_matrixCorr_pearson_threshold_triplets_cpp`, X_, threshold, diag, block_size, n_threads, p_cols)
+}
+
+pearson_cross_matrix_cpp <- function(X_, p_cols, block_size = 256L, n_threads = 1L) {
+    .Call(`_matrixCorr_pearson_cross_matrix_cpp`, X_, p_cols, block_size, n_threads)
+}
+
+pearson_abs_histogram_cpp <- function(X_, edges, p_cols = 0L, block_size = 256L, n_threads = 1L) {
+    .Call(`_matrixCorr_pearson_abs_histogram_cpp`, X_, edges, p_cols, block_size, n_threads)
 }
 
 pearson_matrix_pairwise_cpp <- function(X_, return_ci = FALSE, conf_level = 0.95) {
     .Call(`_matrixCorr_pearson_matrix_pairwise_cpp`, X_, return_ci, conf_level)
+}
+
+pearson_fisher_limits_cpp <- function(r, n, conf_level) {
+    .Call(`_matrixCorr_pearson_fisher_limits_cpp`, r, n, conf_level)
+}
+
+pearson_sparse_matrix_cpp <- function(S, p_cols = 0L, block_size = 256L, n_threads = 1L) {
+    .Call(`_matrixCorr_pearson_sparse_matrix_cpp`, S, p_cols, block_size, n_threads)
+}
+
+pearson_sparse_triplets_cpp <- function(S, threshold = 0.0, diag = TRUE, p_cols = 0L, block_size = 256L, n_threads = 1L) {
+    .Call(`_matrixCorr_pearson_sparse_triplets_cpp`, S, threshold, diag, p_cols, block_size, n_threads)
+}
+
+pearson_sparse_histogram_cpp <- function(S, edges, p_cols = 0L, block_size = 256L, n_threads = 1L) {
+    .Call(`_matrixCorr_pearson_sparse_histogram_cpp`, S, edges, p_cols, block_size, n_threads)
 }
 
 prob_agree_fit_cpp <- function(response, predictor, group, eval_predictor, link_code, lower, upper, ci, ci_method, conf_level, max_iter, tol) {
@@ -365,8 +393,12 @@ spearman_matrix_pairwise_cpp <- function(X_, return_ci = FALSE, conf_level = 0.9
     .Call(`_matrixCorr_spearman_matrix_pairwise_cpp`, X_, return_ci, conf_level)
 }
 
-spearman_threshold_triplets_cpp <- function(X_, threshold = 0.0, diag = TRUE, block_size = 256L) {
-    .Call(`_matrixCorr_spearman_threshold_triplets_cpp`, X_, threshold, diag, block_size)
+spearman_pair_ci_cpp <- function(data, j, k, conf_level, n_threads = 1L) {
+    .Call(`_matrixCorr_spearman_pair_ci_cpp`, data, j, k, conf_level, n_threads)
+}
+
+spearman_threshold_triplets_cpp <- function(X_, threshold = 0.0, diag = TRUE, block_size = 256L, n_threads = 1L) {
+    .Call(`_matrixCorr_spearman_threshold_triplets_cpp`, X_, threshold, diag, block_size, n_threads)
 }
 
 matrixCorr_tetrachoric_mle_cpp <- function(tab, correct = 0.5) {
@@ -425,8 +457,8 @@ matrixCorr_polydi_mle_cpp <- function(tab, correct = 0.5) {
     .Call(`_matrixCorr_matrixCorr_polydi_mle_cpp`, tab, correct)
 }
 
-validate_corr_input_cpp <- function(data, check_na = TRUE) {
-    .Call(`_matrixCorr_validate_corr_input_cpp`, data, check_na)
+validate_corr_input_cpp <- function(data, check_na = TRUE, min_cols = 2L) {
+    .Call(`_matrixCorr_validate_corr_input_cpp`, data, check_na, min_cols)
 }
 
 complete_case_matrix_cpp <- function(x) {

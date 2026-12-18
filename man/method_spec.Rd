@@ -36,7 +36,13 @@ Names that are not formals of the estimator are an error. In particular,
 \code{ci = TRUE} is an error for \code{ba()} because \code{ba()} has no \code{ci} argument.
 \code{data}, \code{group1}, and \code{group2} are reserved for the workflow.
 For \code{biserial} and \code{polyserial}, \code{y} names the discrete columns. Without
-it, the measurement columns that are not numeric are the discrete ones.}
+it, the measurement columns that are not numeric are the discrete ones.
+For \code{pearson}, \code{y} names a second set of columns, and the result holds
+the correlations between the measurement columns and those columns, as
+\code{\link[=pearson_corr]{pearson_corr()}} gives them with its own \code{y}. The named columns are then
+left out of the automatic measurement selection, and one measurement
+column is enough. \code{defaults = list(y = ...)} in \code{\link[=fit_methods]{fit_methods()}} sets it
+for every \code{pearson} specification.}
 
 \item{name}{Optional specification name. When the specification is an
 element of a named list, that name is used and \code{name} must agree with it.}

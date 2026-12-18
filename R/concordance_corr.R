@@ -56,7 +56,17 @@
 #' finite fourth moments and more than three observations, and it can still be
 #' too narrow in small samples from strongly skewed distributions. Limits are
 #' \code{NA} when the CCC equals one in absolute value, or does so after one
-#' observation is removed.
+#' observation is removed. A delta method interval for a CCC of one in
+#' absolute value has both limits equal to the estimate.
+#'
+#' Both intervals use only the two columns of their pair. With thresholded
+#' output and complete data, listwise deletion included, the limits are
+#' therefore computed for the retained pairs alone. A sparse result keeps
+#' \code{lwr.ci} and \code{upr.ci} in \code{attr(x, "ci")} as sparse matrices
+#' with its own pattern, and an edge list gains columns \code{lwr} and
+#' \code{upr}; they equal the limits of matrix output. With
+#' \code{na_method = "pairwise"}, the matrix result is computed and the limits
+#' of the retained pairs are kept.
 #'
 #'If either variable has zero variance, \eqn{\rho_c} is
 #' undefined and \code{NA} is returned for that pair (including the diagonal).
@@ -67,7 +77,9 @@
 #' incomplete in any retained numeric column are removed once before all pairwise
 #' CCC estimates are computed. With \code{"pairwise"}, each method pair is
 #' computed on its own complete finite overlap, and \code{n_complete}
-#' diagnostics may vary by pair. Pairwise CIs require at least three complete
+#' diagnostics may vary by pair. Thresholded output with a positive threshold
+#' and complete data shares one sample, so
+#' \code{attr(x, "diagnostics")$n_complete} is then the single count. Pairwise CIs require at least three complete
 #' observations for that pair.
 #'
 #' Negative CCC estimates are fully supported. Matrix output preserves the
@@ -91,8 +103,11 @@
 #'   \code{"complete"} removes rows incomplete in any retained numeric column
 #'   before computing all CCC estimates. \code{"pairwise"} recomputes each
 #'   method pair on its own complete finite overlap.
-#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
-#'   \code{getOption("matrixCorr.threads", 1L)}.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads for the
+#'   package's own loops, including the block scan of thresholded output.
+#'   Results do not depend on it. The BLAS keeps its own thread count, so with a
+#'   multithreaded BLAS set it to one thread when \code{n_threads > 1}. Defaults
+#'   to \code{getOption("matrixCorr.threads", 1L)}.
 #' @param output Output representation for the computed estimates.
 #'   \itemize{
 #'   \item \code{"matrix"} (default): full dense matrix; best when you need
@@ -215,13 +230,10 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     diagnostics_extra$n_complete_common <- diagnostics_extra$n_complete
     diagnostics_extra$n_complete <- NULL
   }
+  # Every pair shares the same rows here. The thresholded route keeps this
+  # count as a scalar; the other routes expand it to a matrix below.
   diag_payload <- .mc_merge_diagnostics(list(
-    n_complete = matrix(
-      as.integer(nrow(mat)),
-      nrow = ncol(mat),
-      ncol = ncol(mat),
-      dimnames = dn
-    )
+    n_complete = as.integer(nrow(mat))
   ), diagnostics_extra)
 
   prev_threads <- .mc_prepare_omp_threads(
@@ -236,9 +248,19 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     .verbose = verbose
   )
 
-  if (!isTRUE(ci) && .mc_supports_direct_threshold_path(
+  if (isTRUE(ci) && !identical(na_method, "pairwise") && nrow(mat) <= 2L) {
+    abort_bad_arg("data",
+      message = "must provide at least three observations per variable when {.arg ci} = TRUE.",
+      .hint   = "Increase the sample size or set ci = FALSE to obtain point estimates only."
+    )
+  }
+  # Thresholded output stores limits for the retained pairs only. With
+  # complete data, listwise deletion included, they are computed for those
+  # pairs alone.
+  stored_ci <- isTRUE(ci) && !identical(output_cfg$output, "matrix")
+  if ((!isTRUE(ci) || stored_ci) && .mc_supports_direct_threshold_path(
     method = "ccc",
-    na_method = na_method,
+    na_method = if (identical(na_method, "complete")) "error" else na_method,
     ci = FALSE,
     output = output_cfg$output,
     threshold = output_cfg$threshold,
@@ -248,9 +270,10 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     trip <- ccc_threshold_triplets_cpp(
       mat,
       threshold = output_cfg$threshold,
-      diag = output_cfg$diag
+      diag = output_cfg$diag,
+      n_threads = as.integer(n_threads)
     )
-    return(.mc_finalize_triplets_output(
+    out <- .mc_finalize_triplets_output(
       triplets = trip,
       output = output_cfg$output,
       estimator_class = "ccc",
@@ -262,8 +285,22 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
       source_dimnames = dn,
       diagnostics = diag_payload,
       symmetric = TRUE
-    ))
+    )
+    if (stored_ci) {
+      out <- .mc_attach_pair_ci(
+        out, mat, .mc_ccc_pair_limits(ci_method, conf_level, n_threads),
+        meta = list(conf.level = conf_level, ci.method = ci_label), diag_limit = 1
+      )
+      attr(out, "ci.method") <- ci_label
+    }
+    return(out)
   }
+  diag_payload$n_complete <- matrix(
+    as.integer(nrow(mat)),
+    nrow = ncol(mat),
+    ncol = ncol(mat),
+    dimnames = dn
+  )
 
   if (identical(na_method, "pairwise")) {
     ccc_lin <- .mc_ccc_pairwise(
@@ -311,12 +348,12 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
           ci.method = ci_label
         )
       )
-      return(.mc_finalize_corr_output_fast(
+      return(.mc_compact_ci(.mc_finalize_corr_output_fast(
         dense_obj,
         output = output_cfg$output,
         threshold = output_cfg$threshold,
         diag = output_cfg$diag
-      ))
+      )))
     }
     dense_obj <- .mc_new_corr_matrix(
       mat = ccc_lin$est,
@@ -335,12 +372,6 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
   }
 
   if (ci) {
-    if (nrow(mat) <= 2L) {
-      abort_bad_arg("data",
-        message = "must provide at least three observations per variable when {.arg ci} = TRUE.",
-        .hint   = "Increase the sample size or set ci = FALSE to obtain point estimates only."
-      )
-    }
     ccc_lin <- ccc_with_ci_cpp(mat, conf_level)
     if (identical(ci_method, "jackknife")) {
       ccc_lin <- .mc_ccc_jackknife(ccc_lin, mat, nrow(mat), conf_level)
@@ -381,12 +412,12 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
         classes = c("ccc", "matrix"),
         extra_attrs = list(ci = ci_attr, conf.level = conf_level, ci.method = ci_label)
       )
-      return(.mc_finalize_corr_output_fast(
+      return(.mc_compact_ci(.mc_finalize_corr_output_fast(
         dense_obj,
         output = output_cfg$output,
         threshold = output_cfg$threshold,
         diag = output_cfg$diag
-      ))
+      )))
     }
   } else {
     ccc_lin <- .mc_ccc_point_result(mat, colnames_data, diag_payload)
@@ -426,6 +457,27 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     }
   }
   mat
+}
+
+# Limits for retained pairs of complete data, as the dense route computes
+# them: Lin's delta method interval from the pair's two columns, or jackknife
+# limits from the pair's leave one out values.
+.mc_ccc_pair_limits <- function(ci_method, conf_level, n_threads) {
+  function(data, i, j, r) {
+    if (identical(ci_method, "jackknife")) {
+      se <- pair_list_ci_cpp(data, i - 1L, j - 1L, concordance = TRUE, type = 0L,
+                             n_boot = 0L, conf_level = conf_level, seed = 0L,
+                             n_threads = as.integer(n_threads))$se
+      return(.mc_jackknife_limits(r, se, rep(nrow(data), length(r)), conf_level))
+    }
+    lwr <- upr <- numeric(length(i))
+    for (t in seq_along(i)) {
+      fit <- ccc_with_ci_cpp(data[, c(i[t], j[t]), drop = FALSE], conf_level)
+      lwr[t] <- fit$lwr.ci[1L, 2L]
+      upr[t] <- fit$upr.ci[1L, 2L]
+    }
+    list(lwr = lwr, upr = upr)
+  }
 }
 
 # Replaces the off-diagonal limits and leaves the estimates unchanged.

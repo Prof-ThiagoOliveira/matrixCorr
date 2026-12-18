@@ -20,7 +20,8 @@
         domain = "association",
         role = "matrix",
         estimand = "pooled_association",
-        independent_ci = "argument"
+        independent_ci = "argument",
+        cross = TRUE
       ),
       spearman = .mc_registry_entry(
         id = "spearman",
@@ -201,8 +202,10 @@
                                required = character(),
                                consumes = character(),
                                independent_ci = c("no", "argument", "always"),
-                               dimensionless = TRUE) {
+                               dimensionless = TRUE,
+                               cross = FALSE) {
   independent_ci <- match.arg(independent_ci)
+  # cross marks a matrix estimator whose `y` names a second set of columns.
   list(
     id = id,
     fun = fun,
@@ -212,7 +215,8 @@
     required = required,
     consumes = consumes,
     independent_ci = independent_ci,
-    dimensionless = dimensionless
+    dimensionless = dimensionless,
+    cross = cross
   )
 }
 
@@ -553,6 +557,12 @@
 #'   `data`, `group1`, and `group2` are reserved for the workflow.
 #'   For `biserial` and `polyserial`, `y` names the discrete columns. Without
 #'   it, the measurement columns that are not numeric are the discrete ones.
+#'   For `pearson`, `y` names a second set of columns, and the result holds
+#'   the correlations between the measurement columns and those columns, as
+#'   [pearson_corr()] gives them with its own `y`. The named columns are then
+#'   left out of the automatic measurement selection, and one measurement
+#'   column is enough. `defaults = list(y = ...)` in [fit_methods()] sets it
+#'   for every `pearson` specification.
 #' @param name Optional specification name. When the specification is an
 #'   element of a named list, that name is used and `name` must agree with it.
 #' @param dataset Name of one dataset when [fit_methods()] receives a named

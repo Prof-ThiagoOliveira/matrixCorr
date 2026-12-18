@@ -216,8 +216,9 @@ systems.
 \strong{Assumption:} time levels are treated as \emph{regular, equally spaced}
 visits indexed by their order within subject. The AR(1) residual model is
 in discrete time on the visit index (not calendar time). \code{NA} time codes
-break the serial run. Gaps in the factor levels are \emph{ignored} (adjacent
-observed visits are treated as lag-1).
+break the serial run, and so does a missed visit, after which a new run
+starts that is independent of the previous one. Use \code{ar = "car1"} with
+elapsed times when readings across a gap should stay correlated.
 }
 \details{
 For measurement \eqn{y_{ij}} on subject \eqn{i} under fixed
@@ -249,10 +250,10 @@ The fixed-effects design is \code{~ 1 + method + time} and, if
 Write \eqn{R_i=\sigma_E^2\,C_i(\rho)}. With \code{ar="none"}, \eqn{C_i=I}.
 With \code{ar="ar1"}, within-subject residuals follow a \emph{discrete} AR(1)
 process along the visit index after sorting by increasing time level. Ties
-retain input order, and any \code{NA} time code breaks the series so each
-contiguous block of non-\code{NA} times forms a run. The correlation
-between \emph{adjacent observed visits} in a run is \eqn{\rho}; we do not use
-calendar-time gaps. Internally we work with the \emph{precision} of the AR(1)
+retain input order. A run is a set of consecutive time levels observed for
+one subject and method, so an \code{NA} time code or a missed visit ends the
+run, and residuals in different runs are uncorrelated. Within a run the
+correlation at lag \eqn{k} is \eqn{\rho^k}. Calendar time is not used. Internally we work with the \emph{precision} of the AR(1)
 correlation: for a run of length \eqn{L\ge 2}, the tridiagonal inverse has
 \deqn{ (C^{-1})_{11}=(C^{-1})_{LL}=\frac{1}{1-\rho^2},\quad
        (C^{-1})_{tt}=\frac{1+\rho^2}{1-\rho^2}\ (2\le t\le L-1),\quad
@@ -466,9 +467,9 @@ Subjects with the same methods, times and slope values share one marginal
 covariance matrix, which is factorised once per iteration. The cost of each
 factorisation grows with the cube of the number of rows per subject. Results
 do not depend on the number of threads.
-For \code{AR(1)}, observations are ordered by time within subject; \code{NA} time codes
-break the run, and gaps between factor levels are treated as regular steps
-(elapsed time is not used).
+For \code{AR(1)}, observations are ordered by time within subject. An
+\code{NA} time code or a missed visit ends the run, and elapsed time is not
+used.
 
 \emph{Heteroscedastic slopes across \eqn{Z} columns are supported.}
 Each \eqn{Z} column has its own variance component \eqn{\sigma_{Z,j}^2}, but

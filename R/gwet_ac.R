@@ -28,7 +28,9 @@
 #'   pairs within each pair of raters. For \code{input = "ratings"},
 #'   \code{"available"} retains items with at least \code{min_raters}
 #'   observed ratings. For \code{input = "counts"}, missing values are not
-#'   allowed.
+#'   allowed. Pairwise matrix results store complete counts in
+#'   \code{attr(x, "diagnostics")$n_complete}; thresholded output without
+#'   inference shares one sample, so there it is the single count.
 #' @param min_raters Minimum number of observed ratings required for an item to
 #'   be retained in panel mode. Must be at least \code{2}.
 #' @param by_category Logical; if \code{TRUE}, attach one-vs-all category-wise
@@ -691,13 +693,9 @@ gwet_ac <- function(data,
       diag = output_cfg$diag,
       n_threads = n_threads
     )
-    n_complete_mat <- matrix(
-      as.integer(nrow(X)),
-      nrow = ncol(X),
-      ncol = ncol(X),
-      dimnames = dn
-    )
-    diag(n_complete_mat) <- colSums(!is.na(X))
+    # Complete data, so every pair shares the same number of rows. A scalar
+    # avoids a dense p by p matrix on this route.
+    n_complete_mat <- as.integer(nrow(X))
     return(.mc_finalize_triplets_output(
       triplets = trip,
       output = output_cfg$output,
