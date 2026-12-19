@@ -284,25 +284,31 @@ if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 \references{
 Kendall, M. G. (1938). A New Measure of Rank Correlation. \emph{Biometrika},
 30(1/2), 81-93.
+\doi{10.1093/biomet/30.1-2.81}
 
 Knight, W. R. (1966). A Computer Method for Calculating Kendall's Tau with
 Ungrouped Data. \emph{Journal of the American Statistical Association},
 61(314), 436-439.
+\doi{10.1080/01621459.1966.10480879}
 
 Fieller, E. C., Hartley, H. O., & Pearson, E. S. (1957). Tests for rank
 correlation coefficients. I. \emph{Biometrika}, 44(3/4), 470-481.
+\doi{10.1093/biomet/44.3-4.470}
 
 Brown, M. B., & Benedetti, J. K. (1977). Sampling behavior of tests for
 correlation in two-way contingency tables. \emph{Journal of the American
 Statistical Association}, 72(358), 309-315.
+\doi{10.1080/01621459.1977.10480995}
 
 Huang, Z., & Qin, G. (2023). Influence function-based confidence intervals
 for the Kendall rank correlation coefficient. \emph{Computational
 Statistics}, 38(2), 1041-1055.
+\doi{10.1007/s00180-022-01267-8}
 
 Croux, C., & Dehon, C. (2010). Influence functions of the Spearman and
 Kendall correlation measures. \emph{Statistical Methods & Applications},
 19, 497-515.
+\doi{10.1007/s10260-010-0142-z}
 }
 \seealso{
 \code{\link{print.kendall_matrix}}, \code{\link{plot.kendall_matrix}}

@@ -242,9 +242,10 @@ if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 
 }
 \references{
-Schafer, J. & Strimmer, K. (2005). A shrinkage approach to large-scale
+Schäfer, J. & Strimmer, K. (2005). A shrinkage approach to large-scale
 covariance matrix estimation and implications for functional genomics.
-\emph{Statistical Applications in Genetics and Molecular Biology}, 4(1).
+\emph{Statistical Applications in Genetics and Molecular Biology}, 4(1), Article 32.
+\doi{10.2202/1544-6115.1175}
 }
 \seealso{
 \code{\link{print.shrinkage_corr}},

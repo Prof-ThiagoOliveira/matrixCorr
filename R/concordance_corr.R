@@ -181,14 +181,17 @@
 #' @importFrom ggplot2 theme_minimal element_text coord_fixed labs theme
 #' @author Thiago de Paula Oliveira
 #' @references
-#' Lin L (1989). A concordance correlation coefficient to evaluate
-#' reproducibility. Biometrics 45: 255-268.
+#' Lin LI-K (1989). A concordance correlation coefficient to evaluate
+#' reproducibility. \emph{Biometrics}, 45(1), 255-268.
+#' \doi{10.2307/2532051}
 #' @references
-#' Lin L (2000). A note on the concordance correlation coefficient.
-#' Biometrics 56: 324-325.
+#' Corrections (2000). \emph{Biometrics}, 56(1), 324-325.
+#' \doi{10.1111/j.0006-341X.2000.00324.x}
 #' @references
-#' Bland J, Altman D (1986). Statistical methods for assessing agreement
-#' between two methods of clinical measurement. The Lancet 327: 307-310.
+#' Bland JM, Altman DG (1986). Statistical methods for assessing agreement
+#' between two methods of clinical measurement. \emph{The Lancet}, 327(8476),
+#' 307-310.
+#' \doi{10.1016/S0140-6736(86)90837-8}
 #' @export
 ccc <- function(data, ci = FALSE, conf_level = 0.95,
                 na_method = c("error", "complete", "pairwise"),

@@ -241,10 +241,12 @@ plot(fit)
 }
 \references{
 Fleiss, J. L. (1971). Measuring nominal scale agreement among many raters.
-\emph{Psychological Bulletin}, 76, 378-382. \doi{10.1037/h0031619}
+\emph{Psychological Bulletin}, 76(5), 378-382. \doi{10.1037/h0031619}
 
-Randolph, J. J. (2005). Free-Marginal Multirater Kappa: An Alternative to
-Fleiss' Fixed-Marginal Multirater Kappa.
+Randolph, J. J. (2005). Free-Marginal Multirater Kappa (multirater
+\code{K[free]}): An Alternative to Fleiss' Fixed-Marginal Multirater Kappa.
+Joensuu Learning and Instruction Symposium. ERIC ED490661.
+\url{https://eric.ed.gov/?id=ED490661}
 }
 \seealso{
 \code{\link[=cohen_kappa]{cohen_kappa()}} for unweighted two-rater nominal agreement;

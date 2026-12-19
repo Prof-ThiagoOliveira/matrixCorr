@@ -279,10 +279,13 @@ plot(fit)
 }
 \references{
 Bland JM, Altman DG (1986). Statistical methods for assessing agreement
-between two methods of clinical measurement. \emph{The Lancet}, 307-310.
+between two methods of clinical measurement. \emph{The Lancet}, 327(8476),
+307-310.
+\doi{10.1016/S0140-6736(86)90837-8}
 
 Bland JM, Altman DG (1999). Measuring agreement in method comparison studies.
 \emph{Statistical Methods in Medical Research}, 8(2), 135-160.
+\doi{10.1177/096228029900800204}
 }
 \seealso{
 \code{\link{print.ba}}, \code{\link{plot.ba}},

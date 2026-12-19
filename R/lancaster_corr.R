@@ -72,11 +72,16 @@
 #'   attribute contains pair counts and the signed `linear` and `quadratic`
 #'   components. For sparse results use `base::summary()` for the statistical
 #'   summary.
-#' @references Holzmann H, Klar B (2025). Lancaster correlation: A new
-#'   dependence measure linked to maximum correlation. Scandinavian Journal
-#'   of Statistics, 52, 145–169. \doi{10.1111/sjos.12733}.
-#'   Phipson B, Smyth GK (2010). Permutation P-values should never be zero.
-#'   \doi{10.2202/1544-6115.1585}.
+#' @references
+#' Holzmann H, Klar B (2025). Lancaster correlation: A new
+#' dependence measure linked to maximum correlation. Scandinavian Journal
+#' of Statistics, 52(1), 145–169. \doi{10.1111/sjos.12733}.
+#'
+#' Phipson B, Smyth GK (2010). Permutation P-values should never be zero:
+#' Calculating exact P-values when permutations are randomly drawn.
+#' \emph{Statistical Applications in Genetics and Molecular Biology}, 9(1),
+#' Article 39.
+#' \doi{10.2202/1544-6115.1585}
 #' @examples
 #' # Across 30 departments, compare favourable response rates for overall
 #' # rating and the survey item "Too critical". Are unusually large deviations

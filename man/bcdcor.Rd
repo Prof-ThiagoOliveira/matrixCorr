@@ -218,9 +218,10 @@ bcdcor(
 
 }
 \references{
-Szekely, G. J., & Rizzo, M. L. (2013).
-The distance correlation t-test of independence.
-\emph{Journal of Multivariate Analysis}, 117, 193-213.
+Székely, G. J., & Rizzo, M. L. (2013). The distance correlation t-test of
+independence in high dimension. \emph{Journal of Multivariate Analysis},
+117, 193-213.
+\doi{10.1016/j.jmva.2013.02.012}
 }
 \seealso{
 \code{\link[=dcor]{dcor()}}, \code{\link[=robust_dcor]{robust_dcor()}}

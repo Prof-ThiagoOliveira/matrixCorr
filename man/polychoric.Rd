@@ -267,6 +267,7 @@ if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 \references{
 Olsson, U. (1979). Maximum likelihood estimation of the polychoric
 correlation coefficient. \emph{Psychometrika}, 44(4), 443-460.
+\doi{10.1007/BF02296207}
 }
 \author{
 Thiago de Paula Oliveira

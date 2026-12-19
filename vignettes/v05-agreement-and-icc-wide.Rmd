@@ -218,7 +218,8 @@ components; its interpretation depends on the study design, model form, and
 whether agreement or consistency is targeted (Shrout and Fleiss, 1979; McGraw
 and Wong, 1996). CIA targets individual agreement or interchangeability by
 comparing disagreement between methods with disagreement within methods
-(Barnhart, Kosinski, and Haber, 2007; Barnhart et al., 2007).
+(Barnhart, Kosinski, and Haber, 2007, and Barnhart, Lokhnygina,
+Kosinski, and Haber, 2007).
 
 These indices should not be treated as interchangeable without considering the
 scientific question, data structure, and implemented estimator.
@@ -399,41 +400,52 @@ estimators.
 
 ## References
 
-Barnhart HX, Haber M, Lokhnygina Y, Kosinski AS. (2007). Comparison of
+Barnhart HX, Lokhnygina Y, Kosinski AS, Haber M. (2007). Comparison of
 concordance correlation coefficient and coefficient of individual agreement in
 assessing agreement. *Journal of Biopharmaceutical Statistics*, 17(4), 721-738.
+<https://doi.org/10.1080/10543400701329497>
 
-Barnhart HX, Kosinski AS, Haber M. (2007). Assessing individual agreement.
+Barnhart HX, Kosinski AS, Haber MJ. (2007). Assessing individual agreement.
 *Journal of Biopharmaceutical Statistics*, 17(4), 697-719.
+<https://doi.org/10.1080/10543400701329489>
 
 Bulut H, Zobu M, Sağlam V. (2026). A high-breakdown MCD-based robust
 concordance correlation coefficient. *Mathematics*, 14(1), 196.
+<https://doi.org/10.3390/math14010196>
 
 Hubert M, Debruyne M, Rousseeuw PJ. (2018). Minimum covariance determinant and
-extensions. *WIREs Computational Statistics*, 10, e1421.
+extensions. *WIREs Computational Statistics*, 10(3), e1421.
+<https://doi.org/10.1002/wics.1421>
 
-Carrasco JL, Jover L. (2003). Estimating the concordance correlation
-coefficient: a new approach. *Computational Statistics & Data Analysis*, 47(4),
-519-539.
+Carrasco JL, Jover L. (2003). Estimating the generalized concordance
+correlation coefficient through variance components. *Biometrics*, 59(4),
+849-858.
+<https://doi.org/10.1111/j.0006-341X.2003.00099.x>
 
 Carrasco JL, Phillips BR, Puig-Martinez J, King TS, Chinchilli VM. (2013).
 Estimation of the concordance correlation coefficient for repeated measures
 using SAS and R. *Computer Methods and Programs in Biomedicine*, 109(3),
 293-304.
+<https://doi.org/10.1016/j.cmpb.2012.09.002>
 
 Haber M, Gao J, Barnhart HX. (2010). Evaluation of agreement between
 measurement methods from data with matched repeated measurements via the
-coefficient of individual agreement. *Journal of Data Science*, 8, 457-469.
+coefficient of individual agreement. *Journal of Data Science*, 8(3), 457-469.
+<https://doi.org/10.6339/JDS.2010.08(3).619>
 
-Lin L. (1989). A concordance correlation coefficient to evaluate
-reproducibility. *Biometrics*, 45, 255-268.
+Lin LI-K. (1989). A concordance correlation coefficient to evaluate
+reproducibility. *Biometrics*, 45(1), 255-268.
+<https://doi.org/10.2307/2532051>
 
 McGraw KO, Wong SP. (1996). Forming inferences about some intraclass
 correlation coefficients. *Psychological Methods*, 1(1), 30-46.
+<https://doi.org/10.1037/1082-989X.1.1.30>
 
 Pan Y, Gao J, Haber M, Barnhart HX. (2010). Estimation of coefficients of
-individual agreement (CIA's) for quantitative and binary data using SAS and R.
-*Computer Methods and Programs in Biomedicine*.
+individual agreement (CIAs) for quantitative and binary data using SAS and R.
+*Computer Methods and Programs in Biomedicine*, 98(2), 214-219.
+<https://doi.org/10.1016/j.cmpb.2009.12.002>
 
 Shrout PE, Fleiss JL. (1979). Intraclass correlations: uses in assessing rater
 reliability. *Psychological Bulletin*, 86(2), 420-428.
+<https://doi.org/10.1037/0033-2909.86.2.420>

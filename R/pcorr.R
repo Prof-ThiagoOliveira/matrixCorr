@@ -480,9 +480,10 @@
 #' Ledoit, O., & Wolf, M. (2004).
 #' A well-conditioned estimator for large-dimensional covariance matrices.
 #' Journal of Multivariate Analysis, 88(2), 365-411.
+#' \doi{10.1016/S0047-259X(03)00096-4}
 #'
 #' @references
-#' Schafer, J., & Strimmer, K. (2005).
+#' Schäfer, J., & Strimmer, K. (2005).
 #' A shrinkage approach to large-scale covariance matrix estimation and
 #' implications for functional genomics.
 #' Statistical Applications in Genetics and Molecular Biology, 4(1), Article 32.

@@ -212,21 +212,25 @@ tidy(fit)
 
 }
 \references{
-Gretton, A., Bousquet, O., Smola, A., & Schoelkopf, B. (2005).
-Measuring statistical dependence with Hilbert-Schmidt norms.
-\emph{Algorithmic Learning Theory}.
+Gretton, A., Bousquet, O., Smola, A., & Schölkopf, B. (2005). Measuring
+statistical dependence with Hilbert-Schmidt norms. In \emph{Algorithmic
+Learning Theory}, pp. 63-77.
+\doi{10.1007/11564089_7}
 
-Gretton, A., Fukumizu, K., Teo, C. H., Song, L., Schoelkopf, B., & Smola,
-A. J. (2007). A kernel statistical test of independence.
-\emph{Advances in Neural Information Processing Systems}.
+Gretton, A., Fukumizu, K., Teo, C. H., Song, L., Schölkopf, B., & Smola, A.
+J. (2007). A kernel statistical test of independence. \emph{Advances in
+Neural Information Processing Systems}, 20.
+\url{https://proceedings.neurips.cc/paper/2007/hash/d5cfead94f5350c12c322b5b664544c1-Abstract.html}
 
-Gretton, A., Bousquet, O., Smola, A., & Schoelkopf, B. (2005).
-Kernel methods for measuring independence.
-\emph{Journal of Machine Learning Research}, 6, 2075-2129.
+Gretton, A., Herbrich, R., Smola, A., Bousquet, O., & Schölkopf, B. (2005).
+Kernel methods for measuring independence. \emph{Journal of Machine Learning
+Research}, 6(70), 2075-2129.
+\url{https://www.jmlr.org/papers/v6/gretton05a.html}
 
-Pfister, N., Buhlmann, P., Scholkopf, B., & Peters, J. (2018).
+Pfister, N., Bühlmann, P., Schölkopf, B., & Peters, J. (2018).
 Kernel-based tests for joint independence.
 \emph{Journal of the Royal Statistical Society: Series B}, 80(1), 5-31.
+\doi{10.1111/rssb.12235}
 }
 \author{
 Thiago de Paula Oliveira

@@ -174,11 +174,13 @@
 #' @references
 #' Haber M, Gao J, Barnhart HX. (2010). Evaluation of agreement between
 #' measurement methods from data with matched repeated measurements via the
-#' coefficient of individual agreement. \emph{Journal of Data Science}, 8,
+#' coefficient of individual agreement. \emph{Journal of Data Science}, 8(3),
 #' 457-469.
+#' \doi{10.6339/JDS.2010.08(3).619}
 #'
-#' Barnhart HX, Kosinski AS, Haber M. (2007). Assessing individual agreement.
+#' Barnhart HX, Kosinski AS, Haber MJ. (2007). Assessing individual agreement.
 #' \emph{Journal of Biopharmaceutical Statistics}, 17(4), 697-719.
+#' \doi{10.1080/10543400701329489}
 #'
 #' @examples
 #' # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).

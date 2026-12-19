@@ -201,8 +201,8 @@
 #'
 #' Wilcox, R. R. (2015). Inferences about the skipped correlation coefficient:
 #' Dealing with heteroscedasticity and non-normality. Journal of Modern Applied
-#' Statistical Methods, 14(1), 172-188.
-#' \doi{10.22237/jmasm/1430453580}
+#' Statistical Methods, 14(2), 2-8.
+#' \doi{10.22237/jmasm/1446350580}
 #'
 #' Wilcox, R. R., Rousselet, G. A., & Pernet, C. R. (2018). Improved methods
 #' for making inferences about multiple skipped correlations. Journal of

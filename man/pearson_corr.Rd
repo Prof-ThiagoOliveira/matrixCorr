@@ -492,29 +492,36 @@ if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 
 }
 \references{
-Pearson, K. (1895). "Notes on regression and inheritance in the case of
-two parents". Proceedings of the Royal Society of London, 58, 240-242.
+Pearson, K. (1895). VII. Note on regression and inheritance in the case of
+two parents. Proceedings of the Royal Society of London, 58, 240-242.
+\doi{10.1098/rspl.1895.0041}
 
 Efron, B. (1987). Better bootstrap confidence intervals. Journal of the
 American Statistical Association, 82(397), 171-185.
+\doi{10.1080/01621459.1987.10478410}
 
 Efron, B. and Tibshirani, R. J. (1993). An Introduction to the Bootstrap.
 Chapman and Hall.
+\doi{10.1007/978-1-4899-4541-9}
 
 Davison, A. C. and Hinkley, D. V. (1997). Bootstrap Methods and Their
 Application. Cambridge University Press.
+\doi{10.1017/CBO9780511802843}
 
 Benjamini, Y. and Hochberg, Y. (1995). Controlling the false discovery
 rate: a practical and powerful approach to multiple testing. Journal of the
 Royal Statistical Society, Series B, 57(1), 289-300.
+\doi{10.1111/j.2517-6161.1995.tb02031.x}
 
 Benjamini, Y. and Yekutieli, D. (2001). The control of the false discovery
 rate in multiple testing under dependency. The Annals of Statistics, 29(4),
 1165-1188.
+\doi{10.1214/aos/1013699998}
 
 Benjamini, Y. and Yekutieli, D. (2005). False discovery rate adjusted
 multiple confidence intervals for selected parameters. Journal of the
 American Statistical Association, 100(469), 71-81.
+\doi{10.1198/016214504000001907}
 }
 \seealso{
 \code{\link{print.pearson_corr}}, \code{\link{plot.pearson_corr}}

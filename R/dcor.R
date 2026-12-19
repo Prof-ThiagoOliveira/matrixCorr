@@ -93,16 +93,18 @@
 #' \code{NA} in their off-diagonal row/column entries.
 #'
 #' @references
-#' Szekely, G. J., Rizzo, M. L., & Bakirov, N. K. (2007).
+#' Székely, G. J., Rizzo, M. L., & Bakirov, N. K. (2007).
 #' Measuring and testing dependence by correlation of distances.
 #' \emph{Annals of Statistics}, 35(6), 2769-2794.
+#' \doi{10.1214/009053607000000505}
 #'
-#' Szekely, G. J., & Rizzo, M. L. (2013).
-#' The distance correlation t-test of independence.
-#' \emph{Journal of Multivariate Analysis}, 117, 193-213.
+#' Székely, G. J., & Rizzo, M. L. (2013). The distance correlation t-test of
+#' independence in high dimension. \emph{Journal of Multivariate Analysis},
+#' 117, 193-213.
+#' \doi{10.1016/j.jmva.2013.02.012}
 #'
 #' Monroy-Castillo, B. E., Jácome, M. A., & Cao, R. (2025). Improved distance
-#' correlation estimation. Applied Intelligence, 55, 263. \doi{10.1007/s10489-024-05940-x}.
+#' correlation estimation. Applied Intelligence, 55(4), 263. \doi{10.1007/s10489-024-05940-x}.
 #'
 #' @seealso [bcdcor()], [robust_dcor()]
 #'
@@ -440,9 +442,10 @@ dcor <- function(data,
 #' often than the nominal level. `hsic()` offers a permutation test.
 #'
 #' @references
-#' Szekely, G. J., & Rizzo, M. L. (2013).
-#' The distance correlation t-test of independence.
-#' \emph{Journal of Multivariate Analysis}, 117, 193-213.
+#' Székely, G. J., & Rizzo, M. L. (2013). The distance correlation t-test of
+#' independence in high dimension. \emph{Journal of Multivariate Analysis},
+#' 117, 193-213.
+#' \doi{10.1016/j.jmva.2013.02.012}
 #'
 #' @seealso [dcor()], [robust_dcor()]
 #'

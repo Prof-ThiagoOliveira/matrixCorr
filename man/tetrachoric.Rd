@@ -261,12 +261,16 @@ if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 
 }
 \references{
-Pearson, K. (1900). Mathematical contributions to the theory of evolution.
-VII. On the correlation of characters not quantitatively measurable.
-\emph{Philosophical Transactions of the Royal Society A}, 195, 1-47.
+Pearson, K. (1900). I. Mathematical contributions to the theory of
+evolution. VII. On the correlation of characters not quantitatively
+measurable. \emph{Philosophical Transactions of the Royal Society of London.
+Series A, Containing Papers of a Mathematical or Physical Character}, 195,
+1-47.
+\doi{10.1098/rsta.1900.0022}
 
 Olsson, U. (1979). Maximum likelihood estimation of the polychoric
 correlation coefficient. \emph{Psychometrika}, 44(4), 443-460.
+\doi{10.1007/BF02296207}
 }
 \author{
 Thiago de Paula Oliveira

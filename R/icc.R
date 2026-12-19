@@ -138,9 +138,11 @@
 #' @references
 #' Shrout PE, Fleiss JL (1979). Intraclass correlations: uses in assessing
 #' rater reliability. Psychological Bulletin, 86(2), 420-428.
+#' \doi{10.1037/0033-2909.86.2.420}
 #'
 #' McGraw KO, Wong SP (1996). Forming inferences about some intraclass
 #' correlation coefficients. Psychological Methods, 1(1), 30-46.
+#' \doi{10.1037/1082-989X.1.1.30}
 #'
 #' @examples
 #' # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).
@@ -1094,9 +1096,11 @@ print.summary.icc_overall <- function(x,
 #' @references
 #' Shrout PE, Fleiss JL (1979). Intraclass correlations: uses in assessing
 #' rater reliability. Psychological Bulletin, 86(2), 420-428.
+#' \doi{10.1037/0033-2909.86.2.420}
 #'
 #' McGraw KO, Wong SP (1996). Forming inferences about some intraclass
 #' correlation coefficients. Psychological Methods, 1(1), 30-46.
+#' \doi{10.1037/1082-989X.1.1.30}
 #'
 #' @examples
 #' # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).

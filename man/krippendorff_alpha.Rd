@@ -223,15 +223,19 @@ plot(fit)
 
 }
 \references{
-Krippendorff, K. (2011/2013). Computing Krippendorff's alpha-reliability.
+Krippendorff, K. (2011). Computing Krippendorff's alpha-reliability.
+University of Pennsylvania. Literature updated September 13, 2013.
+\url{https://repository.upenn.edu/handle/20.500.14332/2089}
 
 Hayes, A. F. and Krippendorff, K. (2007). Answering the call for a standard
 reliability measure for coding data. \emph{Communication Methods and
 Measures}, 1(1), 77-89.
+\doi{10.1080/19312450709336664}
 
 Hughes, J. (2024). Toward improved inference for Krippendorff's Alpha
 agreement coefficient. \emph{Journal of Statistical Planning and
 Inference}, 233, 106170.
+\doi{10.1016/j.jspi.2024.106170}
 }
 \seealso{
 \code{\link[=multirater_kappa]{multirater_kappa()}} for nominal multi-rater kappa;

@@ -370,11 +370,13 @@ plot(fit_days, facet_by_pair = TRUE)
 \references{
 Haber M, Gao J, Barnhart HX. (2010). Evaluation of agreement between
 measurement methods from data with matched repeated measurements via the
-coefficient of individual agreement. \emph{Journal of Data Science}, 8,
+coefficient of individual agreement. \emph{Journal of Data Science}, 8(3),
 457-469.
+\doi{10.6339/JDS.2010.08(3).619}
 
-Barnhart HX, Kosinski AS, Haber M. (2007). Assessing individual agreement.
+Barnhart HX, Kosinski AS, Haber MJ. (2007). Assessing individual agreement.
 \emph{Journal of Biopharmaceutical Statistics}, 17(4), 697-719.
+\doi{10.1080/10543400701329489}
 }
 \seealso{
 \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=icc_rm_reml]{icc_rm_reml()}}, and \code{\link[=cia]{cia()}}.

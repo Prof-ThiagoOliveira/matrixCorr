@@ -288,6 +288,7 @@ British Journal of Mathematical and Statistical Psychology, 46(2), 339-349.
 
 Wilcox, R. R. (2012). Introduction to Robust Estimation and Hypothesis
 Testing (3rd ed.). Academic Press.
+\doi{10.1016/C2010-0-67044-1}
 }
 \seealso{
 \code{\link[=pbcor]{pbcor()}}, \code{\link[=skipped_corr]{skipped_corr()}}, \code{\link[=bicor]{bicor()}}

@@ -504,7 +504,8 @@
 #' @references
 #' Carrasco JL (2010). A generalized concordance correlation coefficient based
 #' on the variance components generalized linear mixed models for overdispersed
-#' count data. \emph{Biometrics}.
+#' count data. \emph{Biometrics}, 66(3), 897-904.
+#' \doi{10.1111/j.1541-0420.2009.01335.x}
 #'
 #' @examples
 #' # At SISMEC (Ancona, 2011), raters estimated the number of dots in pictures.

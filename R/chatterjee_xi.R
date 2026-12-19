@@ -211,17 +211,21 @@
 #'
 #' @references
 #' Chatterjee, S. (2021). A New Coefficient of Correlation. \emph{Journal of
-#' the American Statistical Association}, 116, 2009-2022.
+#' the American Statistical Association}, 116(536), 2009-2022.
+#' \doi{10.1080/01621459.2020.1758115}
 #'
 #' Dette, H. and Kroll, M. (2025). A simple bootstrap for Chatterjee's rank
 #' correlation. \emph{Biometrika}, 112(1), asae045.
 #' \doi{10.1093/biomet/asae045}.
 #'
-#' Lin, Z. and Han, F. (2025). Limit theorems of Chatterjee's rank correlation.
-#' arXiv:2204.08031v4. \doi{10.48550/arXiv.2204.08031}.
+#' Lin, Z. and Han, F. (2022). Limit theorems of Chatterjee's rank correlation.
+#' arXiv:2204.08031, version 4 (2025).
+#' \doi{10.48550/arXiv.2204.08031}
 #'
-#' Dalitz, C., Arning, J. and Goebbels, S. (2024). A Simple Bias Reduction for
-#' Chatterjee's Correlation.
+#' Dalitz, C., Arning, J. and Goebbels, S. (2024). A simple bias reduction for
+#' Chatterjee's correlation. \emph{Journal of Statistical Theory and Practice},
+#' 18(4), Article 51.
+#' \doi{10.1007/s42519-024-00399-y}
 #'
 #' @examples
 #' # Does knowing eruption duration help predict waiting time to the next eruption?

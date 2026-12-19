@@ -143,9 +143,13 @@ all.equal(estimate(rank_fit), estimate(lancaster_corr(log_timber)))
 \references{
 Holzmann H, Klar B (2025). Lancaster correlation: A new
 dependence measure linked to maximum correlation. Scandinavian Journal
-of Statistics, 52, 145–169. \doi{10.1111/sjos.12733}.
-Phipson B, Smyth GK (2010). Permutation P-values should never be zero.
-\doi{10.2202/1544-6115.1585}.
+of Statistics, 52(1), 145–169. \doi{10.1111/sjos.12733}.
+
+Phipson B, Smyth GK (2010). Permutation P-values should never be zero:
+Calculating exact P-values when permutations are randomly drawn.
+\emph{Statistical Applications in Genetics and Molecular Biology}, 9(1),
+Article 39.
+\doi{10.2202/1544-6115.1585}
 }
 \author{
 Thiago de Paula Oliveira

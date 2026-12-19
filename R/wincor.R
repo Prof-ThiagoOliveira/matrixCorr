@@ -169,6 +169,7 @@
 #'
 #' Wilcox, R. R. (2012). Introduction to Robust Estimation and Hypothesis
 #' Testing (3rd ed.). Academic Press.
+#' \doi{10.1016/C2010-0-67044-1}
 #'
 #' @seealso [pbcor()], [skipped_corr()], [bicor()]
 #'

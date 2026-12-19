@@ -455,9 +455,11 @@ tidy(fit)
 \references{
 Shrout PE, Fleiss JL (1979). Intraclass correlations: uses in assessing
 rater reliability. Psychological Bulletin, 86(2), 420-428.
+\doi{10.1037/0033-2909.86.2.420}
 
 McGraw KO, Wong SP (1996). Forming inferences about some intraclass
 correlation coefficients. Psychological Methods, 1(1), 30-46.
+\doi{10.1037/1082-989X.1.1.30}
 }
 \seealso{
 \code{icc()}, \code{\link[=ccc]{ccc()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=ba]{ba()}}, \code{\link[=ba_rm]{ba_rm()}}, \code{\link[=rmcorr]{rmcorr()}}

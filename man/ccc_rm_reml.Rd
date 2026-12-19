@@ -776,20 +776,22 @@ ccc_rm_reml(dat_bothRS, "y", "id", method = "method", time = "time",
 
 }
 \references{
-Lin L (1989). A concordance correlation coefficient to evaluate reproducibility.
-\emph{Biometrics}, 45: 255-268.
+Lin LI-K (1989). A concordance correlation coefficient to evaluate
+reproducibility. \emph{Biometrics}, 45(1), 255-268.
+\doi{10.2307/2532051}
 
-Lin L (2000). A note on the concordance correlation coefficient.
-\emph{Biometrics}, 56: 324-325.
+Corrections (2000). \emph{Biometrics}, 56(1), 324-325.
+\doi{10.1111/j.0006-341X.2000.00324.x}
 
-Carrasco, J. L. et al. (2013). Estimation of the concordance
-correlation coefficient for repeated measures using SAS and R.
-\emph{Computer Methods and Programs in Biomedicine}, 109(3), 293-304.
+Carrasco JL, Phillips BR, Puig-Martinez J, King TS, Chinchilli VM (2013).
+Estimation of the concordance correlation coefficient for repeated measures
+using SAS and R. \emph{Computer Methods and Programs in Biomedicine},
+109(3), 293-304.
 \doi{10.1016/j.cmpb.2012.09.002}
 
-King et al. (2007). A Class of Repeated Measures Concordance
-Correlation Coefficients.
-\emph{Journal of Biopharmaceutical Statistics}, 17(4).
+King TS, Chinchilli VM, Wang KL, Carrasco JL (2007). A class of repeated
+measures concordance correlation coefficients. \emph{Journal of
+Biopharmaceutical Statistics}, 17(4), 653-672.
 \doi{10.1080/10543400701329455}
 }
 \seealso{

@@ -63,9 +63,10 @@
 #' or zero variance are flagged as \code{NA} (row/column).
 #'
 #' @references
-#' Schafer, J. & Strimmer, K. (2005). A shrinkage approach to large-scale
+#' Schäfer, J. & Strimmer, K. (2005). A shrinkage approach to large-scale
 #' covariance matrix estimation and implications for functional genomics.
-#' \emph{Statistical Applications in Genetics and Molecular Biology}, 4(1).
+#' \emph{Statistical Applications in Genetics and Molecular Biology}, 4(1), Article 32.
+#' \doi{10.2202/1544-6115.1175}
 #'
 #' @examples
 #' # Shrink correlations among seven survey percentages from 30 departments.

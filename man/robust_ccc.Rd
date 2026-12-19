@@ -222,24 +222,25 @@ Concordance Correlation Coefficient. Mathematics 14(1), 196.
 \doi{10.3390/math14010196}
 
 Hubert M, Debruyne M, Rousseeuw PJ (2018). Minimum covariance determinant
-and extensions. WIREs Computational Statistics 10, e1421.
+and extensions. WIREs Computational Statistics 10(3), e1421.
 \doi{10.1002/wics.1421}
 
 Rousseeuw PJ, Van Driessen K (1999). A Fast Algorithm for the Minimum
-Covariance Determinant Estimator. Technometrics 41, 212 to 223.
+Covariance Determinant Estimator. Technometrics 41(3), 212-223.
 \doi{10.1080/00401706.1999.10485670}
 
 King TS, Chinchilli VM (2001). Robust estimators of the concordance
-correlation coefficient. Journal of Biopharmaceutical Statistics 11, 83 to
-105. \doi{10.1081/BIP-100107651}
+correlation coefficient. Journal of Biopharmaceutical Statistics 11(3),
+83-105. \doi{10.1081/BIP-100107651}
 
 Feng D, Baumgartner R, Svetnik V (2015). A Robust Bayesian Estimate of the
 Concordance Correlation Coefficient. Journal of Biopharmaceutical Statistics
-25, 490 to 507. \doi{10.1080/10543406.2014.920342}
+25(3), 490-507. \doi{10.1080/10543406.2014.920342}
 
-Crawford SB and colleagues (2007). Computer programs for the concordance
-correlation coefficient. Computer Methods and Programs in Biomedicine 88,
-62 to 74. \doi{10.1016/j.cmpb.2007.07.003}
+Crawford SB, Kosinski AS, Lin HM, Williamson JM, Barnhart HX (2007).
+Computer programs for the concordance correlation coefficient. Computer
+Methods and Programs in Biomedicine 88(1), 62-74.
+\doi{10.1016/j.cmpb.2007.07.003}
 }
 \seealso{
 \code{\link[robustbase:covMcd]{robustbase::covMcd()}}, \code{\link[=ccc]{ccc()}}, \code{\link[=pbcor]{pbcor()}}, \code{\link[=wincor]{wincor()}}

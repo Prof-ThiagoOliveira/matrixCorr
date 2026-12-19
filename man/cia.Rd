@@ -318,18 +318,20 @@ tidy(fit)
 
 }
 \references{
-Barnhart HX, Kosinski AS, Haber M. (2007). Assessing individual agreement.
+Barnhart HX, Kosinski AS, Haber MJ. (2007). Assessing individual agreement.
 \emph{Journal of Biopharmaceutical Statistics}, 17(4), 697-719.
 \doi{10.1080/10543400701329489}
 
-Barnhart HX, Haber M, Lokhnygina Y, Kosinski AS. (2007). Comparison of
+Barnhart HX, Lokhnygina Y, Kosinski AS, Haber M. (2007). Comparison of
 concordance correlation coefficient and coefficient of individual agreement
 in assessing agreement. \emph{Journal of Biopharmaceutical Statistics},
 17(4), 721-738.
+\doi{10.1080/10543400701329497}
 
 Pan Y, Gao J, Haber M, Barnhart HX. (2010). Estimation of coefficients of
-individual agreement (CIA's) for quantitative and binary data using SAS and
-R. \emph{Computer Methods and Programs in Biomedicine}.
+individual agreement (CIAs) for quantitative and binary data using SAS and
+R. \emph{Computer Methods and Programs in Biomedicine}, 98(2), 214-219.
+\doi{10.1016/j.cmpb.2009.12.002}
 }
 \seealso{
 \code{\link{ccc}}, \code{\link{ba}}, and \code{\link{prob_agree}}.

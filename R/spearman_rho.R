@@ -145,11 +145,13 @@
 #'
 #' @references
 #' Spearman, C. (1904). The proof and measurement of association between
-#' two things. International Journal of Epidemiology, 39(5), 1137-1150.
+#' two things. The American Journal of Psychology, 15(1), 72-101.
+#' \doi{10.2307/1412159}
 #'
-#' de Carvalho, M., & Marques, F. (2012). Jackknife Euclidean
+#' de Carvalho, M., & Marques, F. J. (2012). Jackknife Euclidean
 #' likelihood-based inference for Spearman's rho. North American Actuarial
 #' Journal, 16(4), 487-492.
+#' \doi{10.1080/10920277.2012.10597644}
 #'
 #' @examples
 #' # Does ranking black cherry trees give the same association on a log scale?
