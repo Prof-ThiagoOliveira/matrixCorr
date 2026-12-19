@@ -45,11 +45,13 @@ test_that("a coefficient exactly at the threshold is retained and the next small
   set.seed(11)
   X <- matrix(rnorm(80 * 5), 80, 5)
   colnames(X) <- paste0("V", seq_len(ncol(X)))
-  # The boundary comes from the thresholded route itself: a BLAS may round the
-  # dense and blocked routes differently in the last bit.
+  # The boundary comes from the thresholded route itself. Some BLAS libraries,
+  # such as MKL by default, do not reproduce a product bit for bit between
+  # calls, so the boundary is lowered by a relative 1e-12 to test that the
+  # threshold is inclusive up to rounding.
   all_pairs <- pearson_corr(X, output = "sparse", threshold = 0, diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L)
   boundary <- max(abs(all_pairs@x))
-  retained <- pearson_corr(X, output = "sparse", threshold = boundary, diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L)
+  retained <- pearson_corr(X, output = "sparse", threshold = boundary * (1 - 1e-12), diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L)
   excluded <- pearson_corr(X, output = "sparse", threshold = boundary + 1e-8, diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L)
   expect_equal(Matrix::nnzero(retained), 2L)
   expect_equal(max(abs(as.matrix(retained))), boundary, tolerance = 1e-12)
@@ -57,14 +59,14 @@ test_that("a coefficient exactly at the threshold is retained and the next small
 
   rank_all <- spearman_rho(X, output = "sparse", threshold = 0, diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L)
   rank_boundary <- max(abs(rank_all@x))
-  rank_retained <- spearman_rho(X, output = "sparse", threshold = rank_boundary, diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L)
+  rank_retained <- spearman_rho(X, output = "sparse", threshold = rank_boundary * (1 - 1e-12), diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L)
   rank_excluded <- spearman_rho(X, output = "sparse", threshold = rank_boundary + 1e-8, diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L)
   expect_equal(Matrix::nnzero(rank_retained), 2L)
   expect_equal(Matrix::nnzero(rank_excluded), 0L)
 
   robust_all <- bicor(X, output = "sparse", threshold = 0, diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L, pearson_fallback = "none")
   robust_boundary <- max(abs(robust_all@x))
-  robust_retained <- bicor(X, output = "sparse", threshold = robust_boundary, diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L, pearson_fallback = "none")
+  robust_retained <- bicor(X, output = "sparse", threshold = robust_boundary * (1 - 1e-12), diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L, pearson_fallback = "none")
   robust_excluded <- bicor(X, output = "sparse", threshold = robust_boundary + 1e-8, diag = FALSE, na_method = "error", ci = FALSE, n_threads = 1L, pearson_fallback = "none")
   expect_equal(Matrix::nnzero(robust_retained), 2L)
   expect_equal(Matrix::nnzero(robust_excluded), 0L)
