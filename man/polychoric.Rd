@@ -206,8 +206,11 @@ Brent refinement.
 The argument \code{correct} adds a non-negative continuity correction to
 empty cells before marginal threshold estimation and likelihood evaluation.
 This avoids numerical failures for sparse tables with structurally zero cells.
-When \code{correct = 0} and zero cells are present, the corresponding fit can
-be boundary-driven rather than a regular interior maximum-likelihood problem.
+With \code{correct = 0}, if removing empty margins leaves a 2 by 2
+table with an empty cell, the function returns the likelihood limit
+(-1 for an empty diagonal cell or +1 for an empty off-diagonal cell)
+and reports \code{NA} for Wald inference. Larger tables with empty
+cells can still have an interior maximum.
 The returned object stores sparse-fit diagnostics so those cases can be
 inspected explicitly. For a single pair it also stores the thresholds used
 for estimation. In matrix mode the \code{thresholds} attribute holds each

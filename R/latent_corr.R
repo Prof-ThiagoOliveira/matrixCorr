@@ -345,6 +345,10 @@
   )
 }
 
+.mc_polyserial_diagnostics <- function(estimate, n_complete) {
+  list(n_complete = n_complete, boundary = abs(estimate) == 0.9999)
+}
+
 .mc_polyserial_inference_one <- function(x, y, check_na, conf_level) {
   pair <- .mc_pair_complete(x, y, check_na)
   out <- list(
@@ -699,10 +703,11 @@
 #' the estimator for sparse tables and mirrors the conventional
 #' \code{correct = 0.5} continuity-correction behaviour used in several
 #' latent-correlation implementations.
-#' When \code{correct = 0} and the observed contingency table contains zero
-#' cells, the fit is non-regular and may be boundary-driven. In those cases the
-#' returned object stores sparse-fit diagnostics, including whether the fit was
-#' classified as \code{boundary} or \code{near_boundary}.
+#' With \code{correct = 0}, nonempty margins and at least one empty cell,
+#' the likelihood reaches its limit at -1 for an empty diagonal cell or
+#' +1 for an empty off-diagonal cell. The function returns that limit,
+#' flags the boundary in \code{diagnostics} and reports \code{NA} for
+#' Wald inference.
 #'
 #' \strong{Assumptions.} The coefficient is appropriate when both observed
 #' binary variables are viewed as thresholded versions of jointly normal latent
@@ -1314,8 +1319,11 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #' The argument \code{correct} adds a non-negative continuity correction to
 #' empty cells before marginal threshold estimation and likelihood evaluation.
 #' This avoids numerical failures for sparse tables with structurally zero cells.
-#' When \code{correct = 0} and zero cells are present, the corresponding fit can
-#' be boundary-driven rather than a regular interior maximum-likelihood problem.
+#' With \code{correct = 0}, if removing empty margins leaves a 2 by 2
+#' table with an empty cell, the function returns the likelihood limit
+#' (-1 for an empty diagonal cell or +1 for an empty off-diagonal cell)
+#' and reports \code{NA} for Wald inference. Larger tables with empty
+#' cells can still have an interior maximum.
 #' The returned object stores sparse-fit diagnostics so those cases can be
 #' inspected explicitly. For a single pair it also stores the thresholds used
 #' for estimation. In matrix mode the \code{thresholds} attribute holds each
@@ -1921,6 +1929,11 @@ print.summary.polychoric_corr <- function(x, digits = NULL, n = NULL,
 #' \eqn{H_0:\rho = 0}. These inferential quantities are only computed when
 #' explicitly requested.
 #'
+#' When inference is requested, \code{attr(x, "diagnostics")$boundary}
+#' flags estimates at the optimisation limit of -0.9999 or +0.9999.
+#' The estimate is retained and the Wald statistic, p-value and confidence
+#' limits are \code{NA} at this boundary.
+#'
 #' In vector mode a single estimate is returned. In matrix/data-frame mode,
 #' every numeric column of \code{data} is paired with every ordinal column of
 #' \code{y}, producing a rectangular matrix of continuous-by-ordinal
@@ -2046,7 +2059,7 @@ polyserial <- function(data,
       fit$estimate,
       method = "polyserial",
       description = "Polyserial correlation",
-      diagnostics = list(n_complete = as.integer(fit$n_obs))
+      diagnostics = .mc_polyserial_diagnostics(fit$estimate, as.integer(fit$n_obs))
     )
     out <- .mc_attach_latent_inference(
       out,
@@ -2108,7 +2121,7 @@ polyserial <- function(data,
     class_name = "polyserial_corr",
     method = "polyserial",
     description = "Polyserial correlation matrix (continuous x ordinal)",
-    diagnostics = if (isTRUE(ci) || isTRUE(p_value)) list(n_complete = n_complete) else NULL
+    diagnostics = if (isTRUE(ci) || isTRUE(p_value)) .mc_polyserial_diagnostics(out, n_complete) else NULL
   )
   if (isTRUE(ci) || isTRUE(p_value)) {
     out <- .mc_attach_latent_inference(

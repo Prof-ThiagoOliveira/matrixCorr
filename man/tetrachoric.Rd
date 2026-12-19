@@ -204,10 +204,11 @@ cells before threshold estimation and likelihood evaluation. This stabilises
 the estimator for sparse tables and mirrors the conventional
 \code{correct = 0.5} continuity-correction behaviour used in several
 latent-correlation implementations.
-When \code{correct = 0} and the observed contingency table contains zero
-cells, the fit is non-regular and may be boundary-driven. In those cases the
-returned object stores sparse-fit diagnostics, including whether the fit was
-classified as \code{boundary} or \code{near_boundary}.
+With \code{correct = 0}, nonempty margins and at least one empty cell,
+the likelihood reaches its limit at -1 for an empty diagonal cell or
++1 for an empty off-diagonal cell. The function returns that limit,
+flags the boundary in \code{diagnostics} and reports \code{NA} for
+Wald inference.
 
 \strong{Assumptions.} The coefficient is appropriate when both observed
 binary variables are viewed as thresholded versions of jointly normal latent

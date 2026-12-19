@@ -234,6 +234,50 @@ test_that("polyserial pair and matrix modes match fixed regression values", {
   )
 })
 
+test_that("polyserial is invariant to shifts and changes of units", {
+  x <- rep(-1:1, each = 8)
+  y <- rep(c(1, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3), each = 2)
+  fit <- function(v) {
+    a <- polyserial(v, y, ci = TRUE, p_value = TRUE)
+    c(a, attr(a, "lwr"), attr(a, "upr"), attr(a, "inference")$statistic)
+  }
+  ref <- fit(x)
+  expect_true(all(is.finite(ref)))
+  for (v in list(x + 1e15, x * 1e-170, x * 1e160, x * .Machine$double.xmax)) {
+    expect_equal(fit(v), ref, tolerance = 1e-6)
+  }
+})
+
+test_that("polyserial flags capped estimates and withholds Wald inference", {
+  x <- 1:60
+  y <- rep(1:2, each = 30)
+  a <- polyserial(x, y, ci = TRUE, p_value = TRUE)
+  expect_equal(as.numeric(a), 0.9999)
+  expect_true(attr(a, "diagnostics")$boundary)
+  expect_true(is.na(attr(a, "inference")$p_value))
+  b <- polyserial(cbind(x, -x), y, ci = TRUE, p_value = TRUE)
+  expect_equal(as.numeric(b), c(0.9999, -0.9999))
+  expect_true(all(attr(b, "diagnostics")$boundary))
+  expect_true(all(is.na(attr(b, "inference")$statistic)))
+  expect_true(all(is.na(attr(b, "ci")$lwr.ci)))
+  expect_true(all(is.na(attr(b, "ci")$upr.ci)))
+})
+
+test_that("polyserial recovers an interior optimum after a capped start", {
+  for (n in c(40, 280)) {
+    x <- seq_len(n)
+    y <- rep(1:2, each = n / 2)
+    y[n / 2 + 0:1] <- 2:1
+    # Symmetry fixes the optimal cut at zero.
+    z <- as.numeric(scale(x)) * (2 * y - 3)
+    loss <- function(r) -sum(pnorm(z * r / sqrt(1 - r^2), log.p = TRUE))
+    ref <- optimize(loss, c(0, 0.9999), tol = 1e-10)$minimum
+    fit <- polyserial(cbind(x, -x), y, ci = TRUE)
+    expect_equal(as.numeric(fit), c(ref, -ref), tolerance = 1e-6)
+    expect_true(all(is.finite(attr(fit, "ci")$lwr.ci)))
+  }
+})
+
 test_that("polyserial matches the previous R optim reference path", {
   set.seed(2468)
   x <- rnorm(240)
@@ -777,6 +821,10 @@ test_that("sparse zero-cell latent fits expose diagnostics and thresholds", {
   pc0 <- polychoric(sparse_2x2, correct = 0)
   tc5 <- tetrachoric(sparse_2x2, correct = 0.5)
 
+  expect_equal(as.numeric(tc0), -1)
+  expect_equal(as.numeric(pc0), -1)
+  expect_lt(abs(as.numeric(tc5)), 1)
+
   expect_true(is.list(attr(tc0, "diagnostics")))
   expect_true(is.list(attr(pc0, "diagnostics")))
   expect_true(is.list(attr(tc0, "thresholds")))
@@ -812,6 +860,15 @@ test_that("sparse zero-cell latent fits expose diagnostics and thresholds", {
     )
   }
   sparse_df <- expand_table_pairs(sparse_2x2)
+  flipped <- transform(sparse_df, b = 3L - as.integer(b))
+  for (f in list(tetrachoric, polychoric)) {
+    fit <- f(flipped$a, flipped$b, correct = 0, ci = TRUE, p_value = TRUE)
+    expect_equal(as.numeric(fit), 1)
+    expect_true(is.na(attr(fit, "lwr")))
+    expect_true(is.na(attr(fit, "inference")$p_value))
+    expect_equal(f(flipped, correct = 0)[1, 2], 1)
+    expect_equal(f(sparse_df, correct = 0, ci = TRUE)[1, 2], -1)
+  }
   pc_mat <- polychoric(sparse_df, na_method = "error")
   pc_mat0 <- polychoric(sparse_df, correct = 0, na_method = "error")
   diag_pc <- attr(pc_mat, "diagnostics")

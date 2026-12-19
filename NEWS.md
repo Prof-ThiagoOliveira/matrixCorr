@@ -114,7 +114,14 @@
   with thresholds from the table after any continuity correction, so results
   agree with and without `ci` or `p_value` and between pair and matrix input.
   The 2 by 2 tetrachoric likelihood matches the cell probabilities to the
-  correct margins. `polyserial()` stays finite for extreme observations.
+  correct margins. With `correct = 0`, a 2 by 2 table with nonempty margins
+  and an empty cell now returns the exact boundary limit of -1 or +1 and
+  no Wald inference.
+* `polyserial()` standardises the continuous variable more accurately for
+  large offsets and extreme scales. It retries capped fits from an interior
+  starting point and keeps the better likelihood. If the estimate remains at the
+  limit of -0.9999 or +0.9999, requested inference flags the boundary and
+  returns `NA` for the Wald statistic, p-value and confidence limits.
 * `krippendorff_alpha(level = "ordinal")` recomputes the category margins in
   each bootstrap and jackknife sample, so its intervals agree with full refits.
 * `pcorr(method = "glasso")` returns a positive definite precision matrix that

@@ -42,6 +42,7 @@ struct PolyserialOptimData {
   const std::vector<double>* z;
   const std::vector<int>* y;
   double maxcor;
+  bool interior;
 };
 
 inline double polyserial_penalty() {
@@ -128,6 +129,7 @@ double polyserial_negloglik_core(const std::vector<double>& z,
 
 double polyserial_optim_fn(int n, double* par, void* ex) {
   PolyserialOptimData* data = static_cast<PolyserialOptimData*>(ex);
+  if (data->interior && std::abs(par[0]) >= data->maxcor) return polyserial_penalty();
   return polyserial_negloglik_core(*data->z, *data->y, par, n, data->maxcor);
 }
 
@@ -143,10 +145,18 @@ bool polyserial_fit_full_details(const std::vector<double>& x,
   fit = PolyserialFitDetails{};
   if (n != static_cast<int>(y.size()) || n < 2) return false;
 
-  double mx = 0.0;
+  // Scale by a power of two before subtraction, then sum offsets to retain
+  // variation around a large common location.
+  const auto range = std::minmax_element(x.begin(), x.end());
+  if (*range.first == *range.second) return false;
+  const int exponent = std::ilogb(std::max(std::abs(*range.first), std::abs(*range.second)));
+  const double origin = std::scalbn(x.front(), -exponent);
+  std::vector<double> z(n);
+  long double mx = 0.0;
   double my = 0.0;
   for (int i = 0; i < n; ++i) {
-    mx += x[i];
+    z[i] = std::scalbn(x[i], -exponent) - origin;
+    mx += z[i];
     my += y[i];
   }
   mx /= n;
@@ -155,9 +165,8 @@ bool polyserial_fit_full_details(const std::vector<double>& x,
   double sxx = 0.0;
   double syy = 0.0;
   double sxy = 0.0;
-  std::vector<double> z(n);
   for (int i = 0; i < n; ++i) {
-    const double dx = x[i] - mx;
+    const double dx = static_cast<double>(z[i] - mx);
     const double dy = y[i] - my;
     sxx += dx * dx;
     syy += dy * dy;
@@ -195,32 +204,33 @@ bool polyserial_fit_full_details(const std::vector<double>& x,
 
   double rho = std::sqrt(static_cast<double>(n - 1) / n) * sy * (sxy / std::sqrt(sxx * syy)) / denom;
   if (std::abs(rho) > maxcor) rho = (rho > 0.0 ? maxcor : -maxcor);
-  par[0] = rho;
+  auto minimize = [&](std::vector<double>& result, double& value, bool interior) {
+    std::vector<double> start = par;
+    start[0] = rho;
+    PolyserialOptimData data{&z, &y, maxcor, interior};
+    int fail = 0, fncount = 0;
+    const double tol = interior ? 1e-11 : std::sqrt(std::numeric_limits<double>::epsilon());
+    nmmin(ncat, start.data(), result.data(), &value, polyserial_optim_fn,
+          &fail, R_NegInf, tol, &data, 1.0, 0.5, 2.0, 0, &fncount, 500);
+    return fail == 0 && std::isfinite(value) && std::isfinite(result[0]);
+  };
 
-  std::vector<double> opt_par = par;
+  std::vector<double> opt_par(ncat);
   double fmin = polyserial_penalty();
-  int fail = 0;
-  int fncount = 0;
-  PolyserialOptimData opt_data{&z, &y, maxcor};
-  nmmin(
-    ncat,
-    par.data(),
-    opt_par.data(),
-    &fmin,
-    polyserial_optim_fn,
-    &fail,
-    R_NegInf,
-    std::sqrt(std::numeric_limits<double>::epsilon()),
-    &opt_data,
-    1.0,
-    0.5,
-    2.0,
-    0,
-    &fncount,
-    500
-  );
+  if (!minimize(opt_par, fmin, false)) return false;
 
-  if (fail != 0 || !std::isfinite(opt_par[0])) return false;
+  // A simplex on the clipped plateau can miss a better interior maximum.
+  if (std::abs(rho) >= maxcor || std::abs(opt_par[0]) >= maxcor) {
+    rho = std::copysign(0.9, opt_par[0]);
+    std::vector<double> retry(ncat);
+    double loss = polyserial_penalty();
+    // A retry that merely approaches the cap is still a boundary fit.
+    if (minimize(retry, loss, true) && loss < fmin &&
+        maxcor - std::abs(retry[0]) > std::sqrt(std::numeric_limits<double>::epsilon())) {
+      opt_par.swap(retry);
+      fmin = loss;
+    }
+  }
 
   fit.z = std::move(z);
   fit.y = y;
@@ -446,9 +456,19 @@ static inline double poly_nll_fixed_thresholds(double rho,
   return out;
 }
 
+// With fixed nondegenerate margins, an empty cell attains a Frechet bound.
+// The diagonal indices are the same in row-major and column-major storage.
+static inline int binary_limit(const double* tab, double correct) {
+  if (correct != 0.0) return 0;
+  if ((tab[0] == 0 || tab[3] == 0) && tab[1] > 0 && tab[2] > 0) return -1;
+  if ((tab[1] == 0 || tab[2] == 0) && tab[0] > 0 && tab[3] > 0) return 1;
+  return 0;
+}
+
 // [[Rcpp::export]]
 double matrixCorr_tetrachoric_mle_cpp(Rcpp::NumericMatrix tab, double correct = 0.5) {
   if (tab.nrow() != 2 || tab.ncol() != 2) return NA_REAL;
+  if (const int limit = binary_limit(tab.begin(), correct)) return limit;
 
   double a = tab(0, 0), b = tab(1, 0), c = tab(0, 1), d = tab(1, 1);
   if (a + b == 0 || c + d == 0 || a + c == 0 || b + d == 0) return NA_REAL;
@@ -519,6 +539,9 @@ double matrixCorr_polychoric_mle_cpp(NumericMatrix tab, double correct = 0.5) {
 
   N = drop_zero_margins(N);
   if (N.nrow() < 2 || N.ncol() < 2) return NA_REAL;
+  if (N.nrow() == 2 && N.ncol() == 2) {
+    if (const int limit = binary_limit(N.begin(), correct)) return limit;
+  }
   normalize_counts(N, correct);
 
   std::vector<double> rc, cc;
@@ -581,6 +604,7 @@ double matrixCorr_polychoric_fixed_cpp(NumericMatrix tab, NumericVector rc_in, N
 
 // Thresholds come from the pair's own table after any correction.
 static inline double tetra_from_counts(const double* tab, double correct) {
+  if (const int limit = binary_limit(tab, correct)) return limit;
   double a = tab[0], b = tab[2], c = tab[1], d = tab[3];
   if (a + b == 0 || c + d == 0 || a + c == 0 || b + d == 0) return NA_REAL;
 
@@ -644,6 +668,9 @@ static inline double poly_from_counts_local(const double* raw, int nr, int nc,
     }
   }
 
+  if (nr2 == 2 && nc2 == 2) {
+    if (const int limit = binary_limit(buf.tab.data(), correct)) return limit;
+  }
   normalize_counts(buf.tab, correct);
   cutpoints_from_rowmajor(buf.tab, nr2, nc2, buf.rc, buf.cc);
   if (buf.rc.empty() || buf.cc.empty()) return NA_REAL;
@@ -1083,6 +1110,10 @@ List tetrachoric_inference_impl(const NumericMatrix& tab,
                               NA_REAL);
   }
 
+  if (const int limit = binary_limit(tab.begin(), correct)) {
+    return latent_wald_result(limit, NA_REAL, arma::mat(), static_cast<int>(n_obs), conf_level,
+                              "wald_information_tetrachoric", "wald_z_tetrachoric", NA_REAL);
+  }
   const double pa = a / tot;
   const double pb = b / tot;
   const double pc = c / tot;
@@ -1145,6 +1176,12 @@ List polychoric_inference_impl(const NumericMatrix& tab,
                               NA_REAL);
   }
 
+  if (N.nrow() == 2 && N.ncol() == 2) {
+    if (const int limit = binary_limit(N.begin(), correct)) {
+      return latent_wald_result(limit, NA_REAL, arma::mat(), static_cast<int>(n_obs), conf_level,
+                                "wald_information_polychoric", "wald_z_polychoric", NA_REAL);
+    }
+  }
   const double total = normalize_counts(N, correct);
 
   const int nr = N.nrow();
@@ -1216,9 +1253,12 @@ List polyserial_inference_impl(const NumericVector& x,
   }
 
   auto fn = [&](const std::vector<double>& par) {
+    // Reject steps across the cap so latent_safe_step can shrink the stencil.
+    if (std::abs(par[0]) >= kLatentMaxcor) return R_PosInf;
     return polyserial_negloglik_core(fit.z, fit.y, par.data(), fit.ncat, kLatentMaxcor);
   };
-  const arma::mat H = latent_numeric_hessian(fit.par, fn);
+  arma::mat H;
+  if (std::abs(fit.estimate) < kLatentMaxcor) H = latent_numeric_hessian(fit.par, fn);
   return latent_wald_result(fit.estimate, 1.0, H, fit.n_obs, conf_level,
                             "wald_information_polyserial",
                             "wald_z_polyserial",

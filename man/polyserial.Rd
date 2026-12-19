@@ -176,6 +176,11 @@ reported p-value is from the large-sample Wald \eqn{z}-test for
 \eqn{H_0:\rho = 0}. These inferential quantities are only computed when
 explicitly requested.
 
+When inference is requested, \code{attr(x, "diagnostics")$boundary}
+flags estimates at the optimisation limit of -0.9999 or +0.9999.
+The estimate is retained and the Wald statistic, p-value and confidence
+limits are \code{NA} at this boundary.
+
 In vector mode a single estimate is returned. In matrix/data-frame mode,
 every numeric column of \code{data} is paired with every ordinal column of
 \code{y}, producing a rectangular matrix of continuous-by-ordinal
