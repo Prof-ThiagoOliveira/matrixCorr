@@ -22,31 +22,54 @@ effect of launching a Shiny gadget.
 \description{
 Launches an interactive Shiny gadget that displays correlation heatmaps with
 filtering, clustering, and hover inspection. The viewer accepts any
-matrixCorr correlation result (for example the outputs from
+matrixCorr result held as a square matrix (for example the outputs from
 \code{\link[=pearson_corr]{pearson_corr()}}, \code{\link[=spearman_rho]{spearman_rho()}}, \code{\link[=kendall_tau]{kendall_tau()}}, \code{\link[=bicor]{bicor()}},
-\code{\link[=pbcor]{pbcor()}}, \code{\link[=wincor]{wincor()}}, \code{\link[=skipped_corr]{skipped_corr()}}, \code{\link[=pcorr]{pcorr()}}, \code{\link[=dcor]{dcor()}}, \code{\link[=bcdcor]{bcdcor()}}, or
+\code{\link[=pbcor]{pbcor()}}, \code{\link[=wincor]{wincor()}}, \code{\link[=skipped_corr]{skipped_corr()}}, \code{\link[=pcorr]{pcorr()}}, \code{\link[=dcor]{dcor()}}, \code{\link[=bcdcor]{bcdcor()}},
+\code{\link[=hsic]{hsic()}}, \code{\link[=xi_corr]{xi_corr()}}, \code{\link[=ccc]{ccc()}}, \code{\link[=cohen_kappa]{cohen_kappa()}}, \code{\link[=gwet_ac]{gwet_ac()}} or
 \code{\link[=shrinkage_corr]{shrinkage_corr()}}), a plain
 matrix, or a named list of such objects. When a list is supplied the gadget
-offers a picker to switch between results.
+offers a picker to switch between results, and elements it cannot display
+are named in a warning.
 }
 \details{
 This helper lives in \code{Suggests}; it requires the \code{shiny} and
 \code{shinyWidgets} packages at runtime and will optionally convert the plot to
-an interactive widget when \code{plotly} is installed. Variable selection uses
-a searchable picker, and clustering controls let you reorder variables via
-hierarchical clustering on either absolute or signed correlations with a
-choice of linkage methods. The existing status area reports the structural
-positive semidefiniteness classification stored on the selected result.
-Objects without that metadata are described as unknown. Symmetry and a
-unit diagonal are not treated as evidence. Display thresholds and diagonal
-masking hide entries for viewing. They are not estimator-level hard
-thresholding, and the masked display is not described as a verified
-positive semidefinite matrix. Complete, average, and single linkage stay
-available when positive semidefiniteness is not guaranteed. Ward, centroid,
-and median linkage add a notice that the signed dissimilarity
-\eqn{(1 - r)/2} is proportional to squared Euclidean distance for a valid
-correlation matrix, not Euclidean distance itself, so those geometry
-requirements are not established by the structural classification.
+an interactive widget when \code{plotly} is installed.
+
+\strong{Scale of each estimand.} The colour scale, legend, hover text,
+sliders and summaries follow the estimand recorded on the result, not the
+signs of the values. Signed coefficients (Pearson, Spearman, Kendall,
+robust and partial correlations, CCC, kappa, AC1, ICC, latent
+correlations) use a diverging scale on \eqn{[-1, 1]}. Dependence measures
+without a direction (distance correlation, normalised HSIC, Lancaster,
+Chatterjee's xi) use a one sided scale; their estimates can fall slightly
+below 0 through sampling variation around independence, and the scale
+then starts at the smallest value. Estimands without a fixed range, such as
+\code{\link[=hsic]{hsic()}} with \code{normalise = FALSE}, take the colour scale and the slider
+ranges from the observed values, and clustering is not offered for them. A
+plain matrix is read as a correlation when its values lie in
+\eqn{[-1, 1]}, and otherwise on the scale of its values.
+
+\strong{Asymmetric results.} When the result records that it is not
+symmetric, as for \code{\link[=xi_corr]{xi_corr()}}, the summaries and the pairs table use every
+directed pair, the hover text gives the direction, and clustering uses the
+larger of the two directed values for each pair.
+
+\strong{Uncertainty.} When the result stores confidence intervals,
+p-values or pairwise sample sizes, the interactive heatmap shows them on
+hover and the pairs table download includes them. They are pointwise and
+are not adjusted for the selection made by the display filters.
+
+\strong{Display filters.} The threshold slider and diagonal masking hide
+entries for viewing. They are not estimator level hard thresholding.
+When a threshold applies, either stored on a sparse or edge list result or
+set in the viewer, the summaries describe only the pairs at or above it,
+so their centre and spread are pushed away from zero. Clustering treats a
+pair without a value as no association (0). Complete, average and single
+linkage are offered. The structural positive semidefiniteness
+classification stored on the result is shown under Matrix properties;
+objects without that metadata are described as unknown, and the masked
+display is not described as a verified positive semidefinite matrix.
 }
 \examples{
 if (interactive()) {

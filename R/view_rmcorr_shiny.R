@@ -20,7 +20,12 @@
 #' \code{plot.rmcorr()} method, so the Shiny scatterplot matches the standard
 #' pairwise repeated-measures correlation plot. To rebuild pairwise fits from a
 #' returned \code{"rmcorr_matrix"} object, the matrix must have been created
-#' with \code{keep_data = TRUE}.
+#' with \code{keep_data = TRUE}. The pair summary reports the estimate,
+#' confidence interval and p-value stored on the matrix; the rebuilt fit uses
+#' the stored estimator, interval method and bootstrap seed, so it reproduces
+#' them. The heatmap, display filters, summaries and downloads behave as in
+#' [view_corr_shiny()], including the treatment of the directed associations
+#' given by \code{estimator = "weighted"}.
 #'
 #' @examples
 #' if (interactive()) {
@@ -50,6 +55,8 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   use_plotly <- .mc_has_namespace("plotly")
   app_title <- title %||% "matrixCorr repeated-measures correlation viewer"
   logo_src <- .mc_register_logo_resource(.mc_logo_path())
+  plotly_source <- "matrixcorr-rmcorr-heatmap"
+  first <- prepared[[1L]]
 
   heatmap_widget <- if (use_plotly) {
     .mc_plotly_fn("plotlyOutput")("heatmap", height = "650px")
@@ -89,81 +96,32 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
             shinyWidgets::pickerInput(
               inputId = "var_choice",
               label = "Heatmap variables",
-              choices = colnames(prepared[[1L]]$matrix),
-              selected = .mc_default_vars(prepared[[1L]]$matrix, default_max_vars),
+              choices = colnames(first$matrix),
+              selected = .mc_default_vars(first$matrix, default_max_vars),
               multiple = TRUE,
               options = list(`live-search` = TRUE, `actions-box` = TRUE)
             )
           ),
-          .mc_control_section(
-            title = "Heatmap",
-            shiny::sliderInput(
-              inputId = "threshold",
-              label = "Hide cells with |value| below",
-              min = 0,
-              max = 1,
-              step = 0.05,
-              value = 0
-            ),
-            shiny::sliderInput(
-              inputId = "corr_range",
-              label = "Keep variables with correlation in range",
-              min = -1,
-              max = 1,
-              step = 0.05,
-              value = c(-1, 1)
-            ),
-            shiny::checkboxInput("use_abs", "Colour by absolute value", value = FALSE),
-            shiny::checkboxInput("mask_diag", "Hide diagonal", value = FALSE),
-            shiny::selectInput(
-              inputId = "cluster_mode",
-              label = "Cluster variables",
-              choices = c(
-                "None" = "none",
-                "Absolute correlation (|r|)" = "abs",
-                "Signed correlation (r)" = "signed"
-              ),
-              selected = "none"
-            ),
-            shiny::conditionalPanel(
-              condition = "input.cluster_mode !== 'none'",
-              shiny::selectInput(
-                inputId = "cluster_method",
-                label = "Linkage method",
-                choices = c(
-                  "Complete" = "complete",
-                  "Average" = "average",
-                  "Single" = "single",
-                  "Ward (D2)" = "ward.D2"
-                ),
-                selected = "complete"
-              )
-            ),
-            shiny::checkboxInput("show_values", "Show heatmap cell labels", value = TRUE)
-          ),
+          .mc_display_controls(first, cell_label = "Show heatmap cell labels"),
           .mc_control_section(
             title = "Pair Plot",
             shiny::selectInput(
               inputId = "pair_x",
               label = "Pair plot X variable",
-              choices = colnames(prepared[[1L]]$matrix),
-              selected = colnames(prepared[[1L]]$matrix)[[1L]]
+              choices = colnames(first$matrix),
+              selected = colnames(first$matrix)[[1L]]
             ),
             shiny::selectInput(
               inputId = "pair_y",
               label = "Pair plot Y variable",
-              choices = colnames(prepared[[1L]]$matrix),
-              selected = colnames(prepared[[1L]]$matrix)[[2L]]
+              choices = colnames(first$matrix),
+              selected = colnames(first$matrix)[[2L]]
             ),
             shiny::checkboxInput("pair_show_legend", "Show subject legend", value = FALSE)
           ),
           .mc_control_section(
             title = "Actions",
-            shiny::div(
-              class = "mc-viewer-controls",
-              shiny::actionButton("reset_controls", "Reset controls"),
-              shiny::downloadButton("download_matrix", "Download displayed matrix")
-            )
+            .mc_action_buttons()
           )
         ),
         shiny::mainPanel(
@@ -189,36 +147,11 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
                     title = "Summary",
                     subtitle = "Current repeated-measures matrix and display state."
                   ),
-                  shiny::uiOutput("heatmap_meta")
+                  shiny::uiOutput("heatmap_meta"),
+                  shiny::uiOutput("matrix_properties")
                 )
               ),
-              shiny::tabPanel(
-                title = "Distribution",
-                shiny::fluidRow(
-                  shiny::column(
-                    width = 7,
-                    shiny::div(
-                      class = "mc-card mc-main-card",
-                      .mc_card_header(
-                        title = "Correlation Distribution",
-                        subtitle = "Boxplot of displayed off-diagonal values using unique variable pairs."
-                      ),
-                      shiny::plotOutput("dist_plot", height = "430px")
-                    )
-                  ),
-                  shiny::column(
-                    width = 5,
-                    shiny::div(
-                      class = "mc-card mc-meta-card",
-                      .mc_card_header(
-                        title = "Summary Table",
-                        subtitle = "Computed from the currently displayed upper triangle."
-                      ),
-                      shiny::tableOutput("dist_summary")
-                    )
-                  )
-                )
-              ),
+              .mc_distribution_tab(),
               shiny::tabPanel(
                 title = "Pair Plot",
                 shiny::div(
@@ -233,7 +166,7 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
                   class = "mc-card mc-meta-card",
                   .mc_card_header(
                     title = "Pair Summary",
-                    subtitle = "Model estimates for the selected repeated-measures pair."
+                    subtitle = "Estimate, interval and p-value stored on the matrix, with the rebuilt fit's slope and counts."
                   ),
                   shiny::uiOutput("pair_meta")
                 )
@@ -246,133 +179,38 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   )
 
   server <- function(input, output, session) {
-    shiny::observe({
-      .mc_update_corr_range_slider(
-        session = session,
-        input_id = "corr_range",
-        use_abs = isTRUE(input$use_abs),
-        value = input$corr_range
-      )
-    })
-
-    shiny::observeEvent(input$matrix_choice, {
-      info <- prepared[[input$matrix_choice]]
-      vars <- colnames(info$matrix)
-      pair_default <- .mc_rmcorr_default_pair(vars)
-      shinyWidgets::updatePickerInput(
-        session,
-        inputId = "var_choice",
-        choices = vars,
-        selected = .mc_default_vars(info$matrix, default_max_vars)
-      )
-      shiny::updateSelectInput(session, "pair_x", choices = vars, selected = pair_default[[1L]])
-      shiny::updateSelectInput(session, "pair_y", choices = vars, selected = pair_default[[2L]])
-      shiny::updateSliderInput(
-        session,
-        "threshold",
-        min = 0,
-        max = 1,
-        value = min(input$threshold %||% 0, 1)
-      )
-    }, ignoreNULL = FALSE)
-
-    shiny::observeEvent(input$reset_controls, {
-      info <- current_info()
-      vars <- colnames(info$matrix)
-      pair_default <- .mc_rmcorr_default_pair(vars)
-      shinyWidgets::updatePickerInput(
-        session,
-        inputId = "var_choice",
-        choices = vars,
-        selected = .mc_default_vars(info$matrix, default_max_vars)
-      )
-      shiny::updateSliderInput(session, "threshold", value = 0)
-      shiny::updateCheckboxInput(session, "use_abs", value = FALSE)
-      shiny::updateCheckboxInput(session, "mask_diag", value = FALSE)
-      shiny::updateSelectInput(session, "cluster_mode", selected = "none")
-      shiny::updateSelectInput(session, "cluster_method", selected = "complete")
-      shiny::updateCheckboxInput(session, "show_values", value = TRUE)
-      shiny::updateSelectInput(session, "pair_x", choices = vars, selected = pair_default[[1L]])
-      shiny::updateSelectInput(session, "pair_y", choices = vars, selected = pair_default[[2L]])
-      shiny::updateCheckboxInput(session, "pair_show_legend", value = FALSE)
-      .mc_update_corr_range_slider(
-        session = session,
-        input_id = "corr_range",
-        use_abs = FALSE,
-        value = c(-1, 1)
-      )
-    })
-
     current_info <- shiny::reactive({
       prepared[[input$matrix_choice]]
     })
 
-    filtered_heatmap <- shiny::reactive({
+    reset_pair <- function(info) {
+      vars <- colnames(info$matrix)
+      pair_default <- .mc_rmcorr_default_pair(vars)
+      shiny::updateSelectInput(session, "pair_x", choices = vars, selected = pair_default[[1L]])
+      shiny::updateSelectInput(session, "pair_y", choices = vars, selected = pair_default[[2L]])
+    }
+
+    shiny::observeEvent(input$matrix_choice, {
       info <- current_info()
-      vars <- input$var_choice
-      if (is.null(vars) || !length(vars)) {
-        vars <- colnames(info$matrix)
-      }
-      vars <- intersect(vars, colnames(info$matrix))
-      shiny::validate(shiny::need(length(vars) >= 2L, "Select at least two variables."))
-      M <- info$matrix[vars, vars, drop = FALSE]
-      range_filter <- .mc_filter_matrix_by_range(
-        mat = M,
-        corr_range = input$corr_range,
-        use_abs = isTRUE(input$use_abs)
-      )
-      M <- range_filter$matrix
-      shiny::validate(shiny::need(
-        ncol(M) >= 2L,
-        "Correlation range filter left fewer than two variables. Widen the range or select more variables."
-      ))
-      diag_map <- diag(M)
-      if (!is.null(colnames(M))) names(diag_map) <- colnames(M)
-      cluster_mode <- input$cluster_mode %||% "none"
-      cluster_method <- input$cluster_method %||% "complete"
-      status_messages <- range_filter$message
-      if (!identical(cluster_mode, "none")) {
-        if (nrow(M) < 3L) {
-          status_messages <- c(status_messages, "Clustering requires at least three variables.")
-        } else {
-          res <- .mc_reorder_matrix(M, mode = cluster_mode, method = cluster_method)
-          M <- res$matrix
-          if (length(diag_map)) {
-            if (!is.null(res$order)) {
-              diag_map <- diag_map[res$order]
-            }
-            if (!is.null(colnames(M))) {
-              names(diag_map) <- colnames(M)
-            }
-          }
-          status_messages <- c(status_messages, res$message)
-        }
-      }
-      thr <- input$threshold %||% 0
-      if (thr > 0) {
-        suppress <- abs(M) < thr
-        M[suppress] <- NA_real_
-      }
-      if (isTRUE(input$mask_diag)) {
-        diag(M) <- NA_real_
-      } else if (length(diag_map)) {
-        if (!is.null(colnames(M))) {
-          diag(M) <- diag_map[colnames(M)]
-        } else {
-          diag(M) <- diag_map
-        }
-      }
-      if (isTRUE(input$show_values) && prod(dim(M)) > .mc_heatmap_label_limit(use_plotly = use_plotly)) {
-        status_messages <- c(
-          status_messages,
-          "Cell labels are hidden automatically for larger heatmaps to keep the viewer responsive."
-        )
-      }
-      list(
-        matrix = M,
-        meta = info,
-        status_messages = status_messages[!is.na(status_messages) & nzchar(status_messages)]
-      )
+      .mc_viewer_reset_controls(session, info, default_max_vars, use_plotly)
+      reset_pair(info)
+    }, ignoreNULL = FALSE)
+
+    shiny::observeEvent(input$reset_controls, {
+      info <- current_info()
+      .mc_viewer_reset_controls(session, info, default_max_vars, use_plotly)
+      reset_pair(info)
+      shiny::updateCheckboxInput(session, "pair_show_legend", value = FALSE)
+    })
+
+    shiny::observeEvent(input$use_abs, {
+      .mc_viewer_update_sliders(session, current_info(), isTRUE(input$use_abs),
+                                range_value = input$corr_range,
+                                threshold_value = input$threshold)
+    }, ignoreInit = TRUE)
+
+    filtered_heatmap <- shiny::reactive({
+      .mc_viewer_filter(current_info(), input, use_plotly = use_plotly)
     })
 
     pair_fit <- shiny::reactive({
@@ -387,125 +225,59 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     })
 
     heatmap_click_pair <- shiny::reactive({
+      res <- filtered_heatmap()
       if (use_plotly) {
         .mc_plotly_click_pair(
-          .mc_plotly_fn("event_data")("plotly_click", source = "matrixcorr-rmcorr-heatmap"),
-          vars = colnames(filtered_heatmap()$matrix)
+          .mc_plotly_fn("event_data")("plotly_click", source = plotly_source),
+          vars = colnames(res$matrix)
         )
       } else {
         .mc_static_click_pair(
-          .mc_heatmap_df(if (isTRUE(input$use_abs)) abs(filtered_heatmap()$matrix) else filtered_heatmap()$matrix),
+          .mc_heatmap_df(if (res$use_abs) abs(res$matrix) else res$matrix),
           input$heatmap_click
         )
       }
     })
 
+    # A click on cell [row, column] selects X = row and Y = column, the
+    # orientation of the stored estimate.
     shiny::observeEvent(heatmap_click_pair(), {
       pair <- heatmap_click_pair()
       if (is.null(pair) || length(pair) != 2L) {
         return()
       }
-      shiny::updateSelectInput(session, "pair_x", selected = pair[[1L]])
-      shiny::updateSelectInput(session, "pair_y", selected = pair[[2L]])
+      shiny::updateSelectInput(session, "pair_x", selected = pair[[2L]])
+      shiny::updateSelectInput(session, "pair_y", selected = pair[[1L]])
       shiny::updateTabsetPanel(session, "rmcorr_view", selected = "Pair Plot")
     }, ignoreInit = TRUE)
 
     output$heatmap_meta <- shiny::renderUI({
       res <- filtered_heatmap()
-      info <- res$meta
-      dims <- dim(res$matrix)
-      total_vars <- ncol(info$matrix)
-      diag_attr <- attr(info$matrix, "diagnostics", exact = TRUE)
-      conf_level <- diag_attr$conf_level %||% info$conf_level
-      .mc_meta_grid(c(
-        "Result" = info$label,
-        "Object class" = info$class,
-        "Displayed variables" = sprintf("%d of %d", dims[[1L]], total_vars),
-        "Subjects" = as.character(info$n_subjects),
-        "Confidence level" = format(signif(conf_level, digits = 3))
+      .mc_meta_grid(.mc_viewer_meta_items(
+        res,
+        extra = c("Subjects" = as.character(res$meta$n_subjects))
       ))
+    })
+
+    output$matrix_properties <- shiny::renderUI({
+      .mc_matrix_properties(current_info())
     })
 
     output$status_alerts <- shiny::renderUI({
       .mc_status_notices(filtered_heatmap()$status_messages)
     })
 
-    output$download_matrix <- shiny::downloadHandler(
-      filename = function() {
-        sprintf(
-          "%s-displayed-matrix.csv",
-          .mc_sanitize_filename(input$matrix_choice %||% "matrixCorr-rmcorr")
-        )
-      },
-      content = function(file) {
-        utils::write.csv(filtered_heatmap()$matrix, file = file, row.names = TRUE)
-      }
-    )
+    .mc_viewer_downloads(output, input, filtered_heatmap, default_name = "matrixCorr-rmcorr")
 
-    heatmap_plot <- shiny::reactive({
-      res <- filtered_heatmap()
-      .mc_build_heatmap(
-        mat = res$matrix,
-        signed = TRUE,
-        show_values = isTRUE(input$show_values),
-        use_abs = isTRUE(input$use_abs),
-        use_plotly = use_plotly,
-        plotly_source = "matrixcorr-rmcorr-heatmap"
-      )
-    })
-
-    distribution_values <- shiny::reactive({
-      .mc_corr_distribution_values(
-        mat = filtered_heatmap()$matrix,
-        use_abs = isTRUE(input$use_abs)
-      )
-    })
-
-    if (use_plotly) {
-      output$heatmap <- .mc_plotly_fn("renderPlotly")({
-        heatmap_plot()
-      })
-    } else {
-      output$heatmap <- shiny::renderPlot({
-        heatmap_plot()
-      })
-    }
-
-    output$dist_plot <- shiny::renderPlot({
-      values <- distribution_values()
-      shiny::validate(shiny::need(
-        length(values) > 0L,
-        "No off-diagonal correlations are visible after filtering."
-      ))
-      .mc_build_corr_boxplot(values = values, use_abs = isTRUE(input$use_abs))
-    })
-
-    output$dist_summary <- shiny::renderTable(
-      {
-        .mc_corr_summary_table(distribution_values())
-      },
-      striped = TRUE,
-      bordered = FALSE,
-      spacing = "s",
-      width = "100%",
-      rownames = FALSE
-    )
+    output$heatmap <- .mc_viewer_render_heatmap(filtered_heatmap, input, use_plotly, plotly_source)
+    .mc_viewer_distribution_outputs(output, input, filtered_heatmap)
 
     output$pair_plot <- shiny::renderPlot({
       print(plot(pair_fit(), show_legend = isTRUE(input$pair_show_legend)))
     })
 
     output$pair_meta <- shiny::renderUI({
-      fit <- pair_fit()
-      .mc_meta_grid(c(
-        "Pair" = sprintf("%s vs %s", fit$responses[[1L]], fit$responses[[2L]]),
-        "Correlation" = format(signif(fit$r, digits = 4)),
-        "Slope" = format(signif(fit$slope, digits = 4)),
-        "P-value" = format(signif(fit$p_value, digits = 4)),
-        "Degrees of freedom" = format(signif(fit$df, digits = 4)),
-        "Subjects" = as.character(fit$n_subjects),
-        "Observations" = as.character(fit$n_obs)
-      ))
+      .mc_meta_grid(.mc_rmcorr_pair_summary(current_info(), input$pair_x, input$pair_y, pair_fit()))
     })
   }
 
@@ -526,12 +298,19 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     }
 
   out <- list()
+  skipped <- character()
   for (nm in names(objects)) {
-    obj <- objects[[nm]]
-    parsed <- try(.mc_parse_rmcorr_object(obj, label = nm), silent = TRUE)
-    if (!inherits(parsed, "try-error")) {
+    parsed <- try(.mc_parse_rmcorr_object(objects[[nm]], label = nm), silent = TRUE)
+    if (inherits(parsed, "try-error")) {
+      skipped <- c(skipped, nm)
+    } else {
       out[[parsed$name]] <- parsed
     }
+  }
+  if (length(out) && length(skipped)) {
+    cli::cli_warn(
+      "The viewer skipped {length(skipped)} element{?s} that {?is/are} not an {.cls rmcorr_matrix} with retained data: {.val {skipped}}."
+    )
   }
   out
 }
@@ -571,14 +350,18 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     cli::cli_abort("{.field source_data} subject length does not match the stored responses.")
   }
 
-  list(
-    name = label,
-    matrix = mat,
-    label = attr(obj, "description", exact = TRUE) %||% label,
-    class = paste(class(obj), collapse = ", "),
-    source_data = source_data,
-    conf_level = attr(obj, "diagnostics", exact = TRUE)$conf_level %||% NA_real_,
-    n_subjects = length(source_data$subject_levels)
+  c(
+    list(
+      name = label,
+      matrix = mat,
+      label = attr(obj, "description", exact = TRUE) %||% label,
+      class = paste(class(obj), collapse = ", "),
+      source_data = source_data,
+      conf_level = attr(obj, "diagnostics", exact = TRUE)$conf_level %||% NA_real_,
+      n_subjects = length(source_data$subject_levels),
+      ci_method = attr(obj, "ci", exact = TRUE)$ci.method %||% source_data$ci_method %||% NA_character_
+    ),
+    .mc_viewer_metadata(obj, mat)
   )
 }
 
@@ -600,6 +383,7 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   estimator <- source_data$estimator %||% "ancova"
   ci_method <- source_data$ci_method %||% "auto"
   n_boot <- source_data$n_boot %||% 999L
+  seed <- .mc_rmcorr_pair_seed(source_data, x_var, y_var)
 
   dat <- data.frame(
     .x = response[, x_var],
@@ -617,8 +401,60 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     estimator = estimator,
     ci_method = ci_method,
     n_boot = n_boot,
+    seed = seed,
     keep_data = TRUE
   )
   fit$responses <- c(x_var, y_var)
   fit
+}
+
+# The seed the matrix bootstrap used for this pair. Directed estimates use the
+# stored seed, and the others offset it by the position of the pair among the
+# upper triangle pairs.
+.mc_rmcorr_pair_seed <- function(source_data, x_var, y_var) {
+  seed <- source_data$seed
+  if (is.null(seed) || identical(source_data$estimator %||% "ancova", "weighted")) {
+    return(seed)
+  }
+  vars <- source_data$response_names
+  pos <- sort(match(c(x_var, y_var), vars))
+  p <- length(vars)
+  pairs <- which(t(upper.tri(matrix(0, p, p))), arr.ind = TRUE)
+  i <- which(pairs[, 2L] == pos[[1L]] & pairs[, 1L] == pos[[2L]])
+  .mc_seed_offset(seed, i - 1L)
+}
+
+# The estimate, interval and p-value stored on the matrix for cell [x, y], with
+# the slope, degrees of freedom and counts of the rebuilt fit.
+.mc_rmcorr_pair_summary <- function(info, x_var, y_var, fit) {
+  M <- info$matrix
+  inf <- info$inference
+  pick <- function(m) if (is.null(m)) NA_real_ else m[x_var, y_var]
+  fmt <- function(v) format(signif(v, digits = 4))
+  lo <- pick(inf$lwr)
+  hi <- pick(inf$upr)
+  ci_text <- if (is.finite(lo) && is.finite(hi)) {
+    sprintf(
+      "[%s, %s] (%s%%%s)",
+      fmt(lo), fmt(hi), format(100 * inf$conf_level),
+      if (is.character(info$ci_method) && !is.na(info$ci_method)) paste(",", info$ci_method) else ""
+    )
+  } else {
+    "Not stored"
+  }
+  out <- c(
+    "Pair" = if (isTRUE(info$symmetric)) {
+      sprintf("%s and %s", x_var, y_var)
+    } else {
+      sprintf("Row %s, column %s", x_var, y_var)
+    },
+    "Correlation" = fmt(M[x_var, y_var]),
+    "Confidence interval" = ci_text,
+    "P-value" = fmt(if (is.null(inf$p)) fit$p_value else pick(inf$p)),
+    "Slope" = fmt(fit$slope),
+    "Degrees of freedom" = fmt(fit$df),
+    "Subjects" = as.character(fit$n_subjects),
+    "Observations" = as.character(fit$n_obs)
+  )
+  out
 }

@@ -527,7 +527,8 @@ rmcorr <- function(data = NULL, response, subject,
       conf_level = conf_level,
       estimator = estimator,
       ci_method = ci_method_resolved,
-      n_boot = if (identical(ci_method_resolved, "bootstrap")) n_boot else NULL
+      n_boot = if (identical(ci_method_resolved, "bootstrap")) n_boot else NULL,
+      seed = if (identical(ci_method_resolved, "bootstrap")) seed else NULL
     )
   }
   out_obj
@@ -973,7 +974,8 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
       conf_level = conf_level,
       estimator = estimator,
       ci_method = ci_method,
-      n_boot = n_boot
+      n_boot = n_boot,
+      seed = seed
     )
   }
   out
@@ -1002,7 +1004,8 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
                                            conf_level,
                                            estimator = NULL,
                                            ci_method = NULL,
-                                           n_boot = NULL) {
+                                           n_boot = NULL,
+                                           seed = NULL) {
   f <- factor(subject)
   out <- list(
     response = unname(response_mat),
@@ -1015,6 +1018,7 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
   if (!is.null(estimator)) out$estimator <- estimator
   if (!is.null(ci_method)) out$ci_method <- ci_method
   if (!is.null(n_boot)) out$n_boot <- as.integer(n_boot)
+  if (!is.null(seed)) out$seed <- as.integer(seed)
   out
 }
 

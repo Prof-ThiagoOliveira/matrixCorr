@@ -2,12 +2,14 @@
 #'
 #' Launches an interactive Shiny gadget that displays correlation heatmaps with
 #' filtering, clustering, and hover inspection. The viewer accepts any
-#' matrixCorr correlation result (for example the outputs from
+#' matrixCorr result held as a square matrix (for example the outputs from
 #' [pearson_corr()], [spearman_rho()], [kendall_tau()], [bicor()],
-#' [pbcor()], [wincor()], [skipped_corr()], [pcorr()], [dcor()], [bcdcor()], or
+#' [pbcor()], [wincor()], [skipped_corr()], [pcorr()], [dcor()], [bcdcor()],
+#' [hsic()], [xi_corr()], [ccc()], [cohen_kappa()], [gwet_ac()] or
 #' [shrinkage_corr()]), a plain
 #' matrix, or a named list of such objects. When a list is supplied the gadget
-#' offers a picker to switch between results.
+#' offers a picker to switch between results, and elements it cannot display
+#' are named in a warning.
 #' @param x A correlation result, a numeric matrix, or a named list of those
 #'   objects. Each element must be square with matching row/column names.
 #' @param title Optional character title shown at the top of the gadget.
@@ -17,21 +19,42 @@
 #'   effect of launching a Shiny gadget.
 #' @details This helper lives in `Suggests`; it requires the `shiny` and
 #'   `shinyWidgets` packages at runtime and will optionally convert the plot to
-#'   an interactive widget when `plotly` is installed. Variable selection uses
-#'   a searchable picker, and clustering controls let you reorder variables via
-#'   hierarchical clustering on either absolute or signed correlations with a
-#'   choice of linkage methods. The existing status area reports the structural
-#'   positive semidefiniteness classification stored on the selected result.
-#'   Objects without that metadata are described as unknown. Symmetry and a
-#'   unit diagonal are not treated as evidence. Display thresholds and diagonal
-#'   masking hide entries for viewing. They are not estimator-level hard
-#'   thresholding, and the masked display is not described as a verified
-#'   positive semidefinite matrix. Complete, average, and single linkage stay
-#'   available when positive semidefiniteness is not guaranteed. Ward, centroid,
-#'   and median linkage add a notice that the signed dissimilarity
-#'   \eqn{(1 - r)/2} is proportional to squared Euclidean distance for a valid
-#'   correlation matrix, not Euclidean distance itself, so those geometry
-#'   requirements are not established by the structural classification.
+#'   an interactive widget when `plotly` is installed.
+#'
+#'   \strong{Scale of each estimand.} The colour scale, legend, hover text,
+#'   sliders and summaries follow the estimand recorded on the result, not the
+#'   signs of the values. Signed coefficients (Pearson, Spearman, Kendall,
+#'   robust and partial correlations, CCC, kappa, AC1, ICC, latent
+#'   correlations) use a diverging scale on \eqn{[-1, 1]}. Dependence measures
+#'   without a direction (distance correlation, normalised HSIC, Lancaster,
+#'   Chatterjee's xi) use a one sided scale; their estimates can fall slightly
+#'   below 0 through sampling variation around independence, and the scale
+#'   then starts at the smallest value. Estimands without a fixed range, such as
+#'   [hsic()] with `normalise = FALSE`, take the colour scale and the slider
+#'   ranges from the observed values, and clustering is not offered for them. A
+#'   plain matrix is read as a correlation when its values lie in
+#'   \eqn{[-1, 1]}, and otherwise on the scale of its values.
+#'
+#'   \strong{Asymmetric results.} When the result records that it is not
+#'   symmetric, as for [xi_corr()], the summaries and the pairs table use every
+#'   directed pair, the hover text gives the direction, and clustering uses the
+#'   larger of the two directed values for each pair.
+#'
+#'   \strong{Uncertainty.} When the result stores confidence intervals,
+#'   p-values or pairwise sample sizes, the interactive heatmap shows them on
+#'   hover and the pairs table download includes them. They are pointwise and
+#'   are not adjusted for the selection made by the display filters.
+#'
+#'   \strong{Display filters.} The threshold slider and diagonal masking hide
+#'   entries for viewing. They are not estimator level hard thresholding.
+#'   When a threshold applies, either stored on a sparse or edge list result or
+#'   set in the viewer, the summaries describe only the pairs at or above it,
+#'   so their centre and spread are pushed away from zero. Clustering treats a
+#'   pair without a value as no association (0). Complete, average and single
+#'   linkage are offered. The structural positive semidefiniteness
+#'   classification stored on the result is shown under Matrix properties;
+#'   objects without that metadata are described as unknown, and the masked
+#'   display is not described as a verified positive semidefinite matrix.
 #'
 #' @importFrom rlang .data
 #' @examples
@@ -72,6 +95,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   } else {
     shiny::plotOutput("heatmap", height = "650px")
   }
+  first <- prepared[[1L]]
 
   ui <- shiny::fluidPage(
     .mc_viewer_head(),
@@ -105,65 +129,16 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
             shinyWidgets::pickerInput(
               inputId = "var_choice",
               label = "Variables (select to subset)",
-              choices = colnames(prepared[[1L]]$matrix),
-              selected = .mc_default_vars(prepared[[1L]]$matrix, default_max_vars),
+              choices = colnames(first$matrix),
+              selected = .mc_default_vars(first$matrix, default_max_vars),
               multiple = TRUE,
               options = list(`live-search` = TRUE, `actions-box` = TRUE)
             )
           ),
-          .mc_control_section(
-            title = "Display",
-            shiny::sliderInput(
-              inputId = "threshold",
-              label = "Hide cells with |value| below",
-              min = 0,
-              max = 1,
-              step = 0.05,
-              value = 0
-            ),
-            shiny::sliderInput(
-              inputId = "corr_range",
-              label = "Keep variables with correlation in range",
-              min = -1,
-              max = 1,
-              step = 0.05,
-              value = c(-1, 1)
-            ),
-            shiny::checkboxInput("use_abs", "Colour by absolute value", value = FALSE),
-            shiny::checkboxInput("mask_diag", "Hide diagonal", value = FALSE),
-            shiny::selectInput(
-              inputId = "cluster_mode",
-              label = "Cluster variables",
-              choices = c(
-                "None" = "none",
-                "Absolute correlation (|r|)" = "abs",
-                "Signed correlation (r)" = "signed"
-              ),
-              selected = "none"
-            ),
-            shiny::conditionalPanel(
-              condition = "input.cluster_mode !== 'none'",
-              shiny::selectInput(
-                inputId = "cluster_method",
-                label = "Linkage method",
-                choices = c(
-                  "Complete" = "complete",
-                  "Average" = "average",
-                  "Single" = "single",
-                  "Ward (D2)" = "ward.D2"
-                ),
-                selected = "complete"
-              )
-            ),
-            shiny::checkboxInput("show_values", "Show cell labels", value = TRUE)
-          ),
+          .mc_display_controls(first),
           .mc_control_section(
             title = "Actions",
-            shiny::div(
-              class = "mc-viewer-controls",
-              shiny::actionButton("reset_controls", "Reset controls"),
-              shiny::downloadButton("download_matrix", "Download displayed matrix")
-            )
+            .mc_action_buttons()
           )
         ),
         shiny::mainPanel(
@@ -189,36 +164,11 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
                     title = "Summary",
                     subtitle = "Current object and display state."
                   ),
-                  shiny::uiOutput("meta")
+                  shiny::uiOutput("meta"),
+                  shiny::uiOutput("matrix_properties")
                 )
               ),
-              shiny::tabPanel(
-                title = "Distribution",
-                shiny::fluidRow(
-                  shiny::column(
-                    width = 7,
-                    shiny::div(
-                      class = "mc-card mc-main-card",
-                      .mc_card_header(
-                        title = "Correlation Distribution",
-                        subtitle = "Boxplot of displayed off-diagonal values using unique variable pairs."
-                      ),
-                      shiny::plotOutput("dist_plot", height = "430px")
-                    )
-                  ),
-                  shiny::column(
-                    width = 5,
-                    shiny::div(
-                      class = "mc-card mc-meta-card",
-                      .mc_card_header(
-                        title = "Summary Table",
-                        subtitle = "Computed from the currently displayed upper triangle."
-                      ),
-                      shiny::tableOutput("dist_summary")
-                    )
-                  )
-                )
-              )
+              .mc_distribution_tab()
             )
           )
         )
@@ -227,224 +177,428 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   )
 
   server <- function(input, output, session) {
-    shiny::observe({
-      .mc_update_corr_range_slider(
-        session = session,
-        input_id = "corr_range",
-        use_abs = isTRUE(input$use_abs),
-        value = input$corr_range
-      )
-    })
-
-    shiny::observeEvent(input$matrix_choice, {
-      info <- prepared[[input$matrix_choice]]
-      vars <- colnames(info$matrix)
-      shinyWidgets::updatePickerInput(
-        session,
-        inputId = "var_choice",
-        choices = vars,
-        selected = .mc_default_vars(info$matrix, default_max_vars)
-      )
-      shiny::updateSliderInput(session, "threshold", min = 0, max = 1, value = min(input$threshold %||% 0, 1))
-    }, ignoreNULL = FALSE)
-
-    shiny::observeEvent(input$reset_controls, {
-      info <- current_matrix()
-      shinyWidgets::updatePickerInput(
-        session,
-        inputId = "var_choice",
-        choices = colnames(info$matrix),
-        selected = .mc_default_vars(info$matrix, default_max_vars)
-      )
-      shiny::updateSliderInput(session, "threshold", value = 0)
-      shiny::updateCheckboxInput(session, "use_abs", value = FALSE)
-      shiny::updateCheckboxInput(session, "mask_diag", value = FALSE)
-      shiny::updateSelectInput(session, "cluster_mode", selected = "none")
-      shiny::updateSelectInput(session, "cluster_method", selected = "complete")
-      shiny::updateCheckboxInput(session, "show_values", value = TRUE)
-      .mc_update_corr_range_slider(
-        session = session,
-        input_id = "corr_range",
-        use_abs = FALSE,
-        value = c(-1, 1)
-      )
-    })
-
     current_matrix <- shiny::reactive({
       prepared[[input$matrix_choice]]
     })
 
+    shiny::observeEvent(input$matrix_choice, {
+      .mc_viewer_reset_controls(session, current_matrix(), default_max_vars, use_plotly)
+    }, ignoreNULL = FALSE)
+
+    shiny::observeEvent(input$reset_controls, {
+      .mc_viewer_reset_controls(session, current_matrix(), default_max_vars, use_plotly)
+    })
+
+    shiny::observeEvent(input$use_abs, {
+      .mc_viewer_update_sliders(session, current_matrix(), isTRUE(input$use_abs),
+                                range_value = input$corr_range,
+                                threshold_value = input$threshold)
+    }, ignoreInit = TRUE)
+
     filtered_matrix <- shiny::reactive({
-      info <- current_matrix()
-      vars <- input$var_choice
-      if (is.null(vars) || !length(vars)) {
-        vars <- colnames(info$matrix)
-      }
-      vars <- intersect(vars, colnames(info$matrix))
-      shiny::validate(shiny::need(length(vars) >= 2L, "Select at least two variables."))
-      M <- info$matrix[vars, vars, drop = FALSE]
-      range_filter <- .mc_filter_matrix_by_range(
-        mat = M,
-        corr_range = input$corr_range,
-        use_abs = isTRUE(input$use_abs)
-      )
-      M <- range_filter$matrix
-      shiny::validate(shiny::need(
-        ncol(M) >= 2L,
-        "Correlation range filter left fewer than two variables. Widen the range or select more variables."
-      ))
-      diag_map <- diag(M)
-      if (!is.null(colnames(M))) names(diag_map) <- colnames(M)
-      cluster_mode <- input$cluster_mode %||% "none"
-      cluster_method <- input$cluster_method %||% "complete"
-      status_messages <- range_filter$message
-      status_messages <- c(
-        status_messages,
-        .mc_psd_viewer_notice(info$psd_status, info$psd_reason)
-      )
-      if (!identical(cluster_mode, "none")) {
-        if (nrow(M) < 3L) {
-          status_messages <- c(status_messages, "Clustering requires at least three variables.")
-        } else {
-          res <- .mc_reorder_matrix(
-            M,
-            mode = cluster_mode,
-            method = cluster_method
-          )
-          M <- res$matrix
-          if (length(diag_map)) {
-            if (!is.null(res$order)) {
-              diag_map <- diag_map[res$order]
-            }
-            if (!is.null(colnames(M))) {
-              names(diag_map) <- colnames(M)
-            }
-          }
-          status_messages <- c(status_messages, res$message)
-        }
-      }
-      thr <- input$threshold %||% 0
-      if (thr > 0) {
-        suppress <- abs(M) < thr
-        M[suppress] <- NA_real_
-      }
-      if (isTRUE(input$mask_diag)) {
-        diag(M) <- NA_real_
-      } else if (length(diag_map)) {
-        if (!is.null(colnames(M))) {
-          diag(M) <- diag_map[colnames(M)]
-        } else {
-          diag(M) <- diag_map
-        }
-      }
-      if (isTRUE(thr > 0) || isTRUE(input$mask_diag)) {
-        status_messages <- c(
-          status_messages,
-          paste(
-            "The displayed matrix has masked entries and is not the complete joint",
-            "correlation matrix. This view is not a verified positive semidefinite matrix."
-          )
-        )
-      }
-      if (isTRUE(input$show_values) && prod(dim(M)) > .mc_heatmap_label_limit(use_plotly = use_plotly)) {
-        status_messages <- c(
-          status_messages,
-          "Cell labels are hidden automatically for larger heatmaps to keep the viewer responsive."
-        )
-      }
-      list(
-        matrix = M,
-        meta = info,
-        status_messages = status_messages[!is.na(status_messages) & nzchar(status_messages)]
-      )
+      .mc_viewer_filter(current_matrix(), input, use_plotly = use_plotly)
     })
 
     output$meta <- shiny::renderUI({
-      res <- filtered_matrix()
-      info <- res$meta
-      dims <- dim(res$matrix)
-      total_vars <- ncol(info$matrix)
-      .mc_meta_grid(c(
-        "Result" = info$label,
-        "Object class" = info$class,
-        "Displayed variables" = sprintf("%d of %d", dims[[1L]], total_vars),
-        "Signed values" = if (info$signed) "Yes" else "No"
-      ))
+      .mc_meta_grid(.mc_viewer_meta_items(filtered_matrix()))
+    })
+
+    output$matrix_properties <- shiny::renderUI({
+      .mc_matrix_properties(current_matrix())
     })
 
     output$status_alerts <- shiny::renderUI({
       .mc_status_notices(filtered_matrix()$status_messages)
     })
 
-    output$download_matrix <- shiny::downloadHandler(
-      filename = function() {
-        sprintf(
-          "%s-displayed-matrix.csv",
-          .mc_sanitize_filename(input$matrix_choice %||% "matrixCorr")
-        )
-      },
-      content = function(file) {
-        utils::write.csv(filtered_matrix()$matrix, file = file, row.names = TRUE)
-      }
-    )
+    .mc_viewer_downloads(output, input, filtered_matrix, default_name = "matrixCorr")
 
-    plot_data <- shiny::reactive({
-      res <- filtered_matrix()
-      mat <- res$matrix
-      signed <- res$meta$signed
-      list(
-        plot = .mc_build_heatmap(
-          mat = mat,
-          signed = signed,
-          show_values = isTRUE(input$show_values),
-          use_abs = isTRUE(input$use_abs),
-          use_plotly = use_plotly
-        ),
-        signed = signed
-      )
-    })
-
-    distribution_values <- shiny::reactive({
-      .mc_corr_distribution_values(
-        mat = filtered_matrix()$matrix,
-        use_abs = isTRUE(input$use_abs)
-      )
-    })
-
-    if (use_plotly) {
-      output$heatmap <- .mc_plotly_fn("renderPlotly")({
-        plot_data()$plot
-      })
-    } else {
-      output$heatmap <- shiny::renderPlot({
-        plot_data()$plot
-      })
-    }
-
-    output$dist_plot <- shiny::renderPlot({
-      values <- distribution_values()
-      shiny::validate(shiny::need(
-        length(values) > 0L,
-        "No off-diagonal correlations are visible after filtering."
-      ))
-      .mc_build_corr_boxplot(values = values, use_abs = isTRUE(input$use_abs))
-    })
-
-    output$dist_summary <- shiny::renderTable(
-      {
-        .mc_corr_summary_table(distribution_values())
-      },
-      striped = TRUE,
-      bordered = FALSE,
-      spacing = "s",
-      width = "100%",
-      rownames = FALSE
-    )
+    output$heatmap <- .mc_viewer_render_heatmap(filtered_matrix, input, use_plotly)
+    .mc_viewer_distribution_outputs(output, input, filtered_matrix)
   }
 
   shiny::runApp(shiny::shinyApp(ui = ui, server = server))
   invisible(NULL)
 }
+
+# ---- Shared viewer building blocks -------------------------------------------
+
+.mc_display_controls <- function(info, cell_label = "Show cell labels") {
+  scale <- info$scale
+  .mc_control_section(
+    title = "Display",
+    shiny::sliderInput(
+      inputId = "threshold",
+      label = .mc_threshold_label(scale, FALSE),
+      min = 0,
+      max = .mc_threshold_max(scale, FALSE),
+      step = .mc_slider_step(scale, FALSE),
+      value = 0
+    ),
+    shiny::sliderInput(
+      inputId = "corr_range",
+      label = .mc_range_label(scale, FALSE),
+      min = scale$bounds[[1L]],
+      max = scale$bounds[[2L]],
+      step = .mc_slider_step(scale, FALSE),
+      value = scale$bounds
+    ),
+    shiny::checkboxInput("use_abs", "Use absolute values", value = FALSE),
+    shiny::checkboxInput("mask_diag", "Hide diagonal", value = !isTRUE(info$unit_diag)),
+    shiny::selectInput(
+      inputId = "cluster_mode",
+      label = "Cluster variables",
+      choices = .mc_cluster_choices(scale),
+      selected = "none"
+    ),
+    shiny::conditionalPanel(
+      condition = "input.cluster_mode !== 'none'",
+      shiny::selectInput(
+        inputId = "cluster_method",
+        label = "Linkage method",
+        choices = c("Complete" = "complete", "Average" = "average", "Single" = "single"),
+        selected = "complete"
+      )
+    ),
+    shiny::checkboxInput("show_values", cell_label, value = TRUE)
+  )
+}
+
+.mc_action_buttons <- function() {
+  shiny::div(
+    class = "mc-viewer-controls",
+    shiny::actionButton("reset_controls", "Reset controls"),
+    shiny::downloadButton("download_matrix", "Displayed matrix (CSV)"),
+    shiny::downloadButton("download_pairs", "Pairs table (CSV)"),
+    shiny::downloadButton("download_plot", "Heatmap (PNG)")
+  )
+}
+
+.mc_distribution_tab <- function() {
+  shiny::tabPanel(
+    title = "Distribution",
+    shiny::fluidRow(
+      shiny::column(
+        width = 7,
+        shiny::div(
+          class = "mc-card mc-main-card",
+          .mc_card_header(
+            title = "Coefficient distribution",
+            subtitle = "Displayed off-diagonal values: unique pairs, or every directed pair for an asymmetric result."
+          ),
+          shiny::plotOutput("dist_plot", height = "430px"),
+          shiny::uiOutput("dist_note")
+        )
+      ),
+      shiny::column(
+        width = 5,
+        shiny::div(
+          class = "mc-card mc-meta-card",
+          .mc_card_header(
+            title = "Summary table",
+            subtitle = "Computed from the displayed values. The SD is the spread across pairs, not a standard error."
+          ),
+          shiny::tableOutput("dist_summary")
+        )
+      )
+    )
+  )
+}
+
+.mc_cluster_choices <- function(scale) {
+  switch(scale$type,
+    signed = c(
+      "None" = "none",
+      "Absolute value (1 - |v|)" = "abs",
+      "Signed value ((1 - v) / 2)" = "signed"
+    ),
+    unsigned = c("None" = "none", "Dependence (1 - v)" = "abs"),
+    c("None" = "none")
+  )
+}
+
+.mc_scale_bounds <- function(scale, use_abs = FALSE) {
+  b <- scale$bounds
+  if (isTRUE(use_abs)) c(0, max(abs(b))) else b
+}
+
+.mc_threshold_max <- function(scale, use_abs = FALSE) {
+  max(abs(.mc_scale_bounds(scale, use_abs)))
+}
+
+.mc_slider_step <- function(scale, use_abs = FALSE) {
+  span <- diff(.mc_scale_bounds(scale, use_abs))
+  if (identical(scale$type, "unbounded") && is.finite(span) && span > 0) {
+    signif(span / 50, 2)
+  } else {
+    0.05
+  }
+}
+
+.mc_threshold_label <- function(scale, use_abs = FALSE) {
+  sprintf("Hide cells with |%s| below", scale$symbol)
+}
+
+.mc_range_label <- function(scale, use_abs = FALSE) {
+  sym <- if (isTRUE(use_abs)) sprintf("|%s|", scale$symbol) else scale$symbol
+  sprintf("Keep variables with at least one %s in range", sym)
+}
+
+.mc_viewer_update_sliders <- function(session, info, use_abs,
+                                      range_value = NULL, threshold_value = 0) {
+  scale <- info$scale
+  bounds <- .mc_scale_bounds(scale, use_abs)
+  thr_max <- .mc_threshold_max(scale, use_abs)
+  shiny::updateSliderInput(
+    session, "threshold",
+    label = .mc_threshold_label(scale, use_abs),
+    min = 0, max = thr_max, step = .mc_slider_step(scale, use_abs),
+    value = min(threshold_value %||% 0, thr_max)
+  )
+  .mc_update_corr_range_slider(
+    session = session, input_id = "corr_range", use_abs = use_abs,
+    value = range_value %||% bounds, bounds = bounds,
+    label = .mc_range_label(scale, use_abs), step = .mc_slider_step(scale, use_abs)
+  )
+}
+
+.mc_viewer_reset_controls <- function(session, info, default_max_vars, use_plotly) {
+  selected <- .mc_default_vars(info$matrix, default_max_vars)
+  shinyWidgets::updatePickerInput(
+    session,
+    inputId = "var_choice",
+    choices = colnames(info$matrix),
+    selected = selected
+  )
+  shiny::updateCheckboxInput(session, "use_abs", value = FALSE)
+  .mc_viewer_update_sliders(session, info, FALSE,
+                            range_value = .mc_scale_bounds(info$scale), threshold_value = 0)
+  shiny::updateCheckboxInput(session, "mask_diag", value = !isTRUE(info$unit_diag))
+  shiny::updateSelectInput(session, "cluster_mode",
+                           choices = .mc_cluster_choices(info$scale), selected = "none")
+  shiny::updateSelectInput(session, "cluster_method", selected = "complete")
+  shiny::updateCheckboxInput(
+    session, "show_values",
+    value = length(selected)^2 <= .mc_heatmap_label_limit(use_plotly = use_plotly)
+  )
+}
+
+# Filters, clusters and masks the selected matrix for display. `input` is the
+# Shiny input object or a list with the same fields.
+.mc_viewer_filter <- function(info, input, use_plotly = FALSE) {
+  scale <- info$scale
+  use_abs <- isTRUE(input$use_abs)
+  vars <- input$var_choice
+  if (is.null(vars) || !length(vars)) {
+    vars <- colnames(info$matrix)
+  }
+  vars <- intersect(vars, colnames(info$matrix))
+  shiny::validate(shiny::need(length(vars) >= 2L, "Select at least two variables."))
+  M <- info$matrix[vars, vars, drop = FALSE]
+  range_filter <- .mc_filter_matrix_by_range(
+    mat = M,
+    corr_range = input$corr_range,
+    use_abs = use_abs,
+    bounds = .mc_scale_bounds(scale, use_abs),
+    symmetric = isTRUE(info$symmetric)
+  )
+  M <- range_filter$matrix
+  shiny::validate(shiny::need(
+    ncol(M) >= 2L,
+    "The range filter left fewer than two variables. Widen the range or select more variables."
+  ))
+  diag_map <- diag(M)
+  names(diag_map) <- colnames(M)
+  status_messages <- range_filter$message
+  cluster_mode <- input$cluster_mode %||% "none"
+  if (!identical(cluster_mode, "none")) {
+    if (identical(scale$type, "unbounded")) {
+      status_messages <- c(
+        status_messages,
+        "Clustering is not available for an estimand without a fixed range, because 1 - value is not a dissimilarity on its scale."
+      )
+    } else if (nrow(M) < 3L) {
+      status_messages <- c(status_messages, "Clustering requires at least three variables.")
+    } else {
+      res <- .mc_reorder_matrix(
+        M,
+        mode = if (identical(scale$type, "unsigned")) "abs" else cluster_mode,
+        method = input$cluster_method %||% "complete",
+        symmetric = isTRUE(info$symmetric)
+      )
+      M <- res$matrix
+      diag_map <- diag_map[colnames(M)]
+      status_messages <- c(status_messages, res$message)
+    }
+  }
+  thr <- input$threshold %||% 0
+  if (thr > 0) {
+    M[abs(M) < thr] <- NA_real_
+  }
+  if (isTRUE(input$mask_diag)) {
+    diag(M) <- NA_real_
+  } else {
+    diag(M) <- diag_map[colnames(M)]
+  }
+  off <- M[row(M) != col(M)]
+  if (identical(scale$type, "unsigned") && !use_abs && any(off < 0, na.rm = TRUE)) {
+    status_messages <- c(
+      status_messages,
+      sprintf(
+        "Values of %s below 0 are sampling variation around independence. This estimand has no direction.",
+        scale$symbol
+      )
+    )
+  }
+  if (isTRUE(thr > 0) || (isTRUE(input$mask_diag) && isTRUE(info$unit_diag))) {
+    status_messages <- c(
+      status_messages,
+      paste(
+        "The displayed matrix has masked entries and is not the complete joint",
+        "correlation matrix. This view is not a verified positive semidefinite matrix."
+      )
+    )
+  }
+  if (isTRUE(input$show_values) && prod(dim(M)) > .mc_heatmap_label_limit(use_plotly = use_plotly)) {
+    status_messages <- c(
+      status_messages,
+      "Cell labels are hidden automatically for larger heatmaps to keep the viewer responsive."
+    )
+  }
+  list(
+    matrix = M,
+    meta = info,
+    use_abs = use_abs,
+    selection_threshold = max(thr, info$stored_threshold %||% 0),
+    status_messages = status_messages[!is.na(status_messages) & nzchar(status_messages)]
+  )
+}
+
+.mc_viewer_meta_items <- function(res, extra = NULL) {
+  info <- res$meta
+  dims <- dim(res$matrix)
+  items <- c(
+    "Result" = info$label,
+    "Estimand" = sprintf("%s (%s)", info$scale$name, info$scale$symbol),
+    "Scale" = .mc_scale_description(info$scale),
+    "Displayed variables" = sprintf("%d of %d", dims[[1L]], ncol(info$matrix))
+  )
+  if (!isTRUE(info$symmetric)) {
+    items <- c(items, "Symmetry" = "Asymmetric, cell [row, column] is directed row \u2192 column")
+  }
+  if (isTRUE((info$stored_threshold %||% 0) > 0)) {
+    items <- c(items, "Stored threshold" = format(signif(info$stored_threshold, 3)))
+  }
+  if (!is.null(info$inference$lwr)) {
+    items <- c(items, "Confidence level" = format(signif(info$inference$conf_level, 3)))
+  }
+  c(items, extra)
+}
+
+.mc_scale_description <- function(scale) {
+  b <- format(signif(scale$bounds, 3), trim = TRUE)
+  switch(scale$type,
+    signed = sprintf("[%s, %s], signed", b[[1L]], b[[2L]]),
+    unsigned = sprintf("[%s, %s], no direction", b[[1L]], b[[2L]]),
+    sprintf("No fixed range; observed [%s, %s]", b[[1L]], b[[2L]])
+  )
+}
+
+.mc_matrix_properties <- function(info) {
+  shiny::tags$details(
+    class = "mc-details",
+    shiny::tags$summary("Matrix properties"),
+    shiny::tags$p(.mc_psd_viewer_notice(info$psd_status, info$psd_reason))
+  )
+}
+
+.mc_viewer_heatmap_plot <- function(res, input, use_plotly, plotly_source = NULL) {
+  hover <- if (use_plotly) .mc_hover_text(res$matrix, res$meta, use_abs = res$use_abs) else NULL
+  .mc_build_heatmap(
+    mat = res$matrix,
+    signed = identical(res$meta$scale$type, "signed"),
+    show_values = isTRUE(input$show_values),
+    use_abs = res$use_abs,
+    use_plotly = use_plotly,
+    plotly_source = plotly_source,
+    scale = res$meta$scale,
+    hover = hover
+  )
+}
+
+.mc_viewer_render_heatmap <- function(filtered, input, use_plotly, plotly_source = NULL) {
+  if (use_plotly) {
+    .mc_plotly_fn("renderPlotly")({
+      .mc_viewer_heatmap_plot(filtered(), input, TRUE, plotly_source)
+    })
+  } else {
+    shiny::renderPlot({
+      .mc_viewer_heatmap_plot(filtered(), input, FALSE)
+    })
+  }
+}
+
+.mc_viewer_downloads <- function(output, input, filtered, default_name) {
+  stem <- function(suffix, ext) {
+    sprintf("%s-%s.%s", .mc_sanitize_filename(input$matrix_choice %||% default_name), suffix, ext)
+  }
+  output$download_matrix <- shiny::downloadHandler(
+    filename = function() stem("displayed-matrix", "csv"),
+    content = function(file) {
+      utils::write.csv(filtered()$matrix, file = file, row.names = TRUE)
+    }
+  )
+  output$download_pairs <- shiny::downloadHandler(
+    filename = function() stem("pairs", "csv"),
+    content = function(file) {
+      res <- filtered()
+      utils::write.csv(.mc_viewer_pair_table(res$matrix, res$meta), file = file, row.names = FALSE)
+    }
+  )
+  output$download_plot <- shiny::downloadHandler(
+    filename = function() stem("heatmap", "png"),
+    content = function(file) {
+      res <- filtered()
+      p <- .mc_viewer_heatmap_plot(res, input, use_plotly = FALSE)
+      ggplot2::ggsave(file, plot = p, device = "png", width = 8, height = 7, dpi = 300, bg = "white")
+    }
+  )
+}
+
+.mc_viewer_distribution_outputs <- function(output, input, filtered) {
+  values <- shiny::reactive({
+    res <- filtered()
+    .mc_corr_distribution_values(res$matrix, use_abs = res$use_abs,
+                                 symmetric = isTRUE(res$meta$symmetric))
+  })
+  output$dist_plot <- shiny::renderPlot({
+    res <- filtered()
+    vals <- values()
+    shiny::validate(shiny::need(length(vals) > 0L, "No off-diagonal values are visible after filtering."))
+    .mc_build_corr_boxplot(vals, use_abs = res$use_abs, scale = res$meta$scale)
+  })
+  output$dist_note <- shiny::renderUI({
+    res <- filtered()
+    thr <- res$selection_threshold %||% 0
+    if (!isTRUE(thr > 0)) return(NULL)
+    .mc_status_notices(sprintf(
+      "These summaries cover only pairs with |%s| of at least %s, so they describe a selected subset and are pushed away from zero.",
+      res$meta$scale$symbol, format(signif(thr, 3))
+    ))
+  })
+  output$dist_summary <- shiny::renderTable(
+    {
+      .mc_corr_summary_table(values(), directed = !isTRUE(filtered()$meta$symmetric))
+    },
+    striped = TRUE,
+    bordered = FALSE,
+    spacing = "s",
+    width = "100%",
+    rownames = FALSE
+  )
+}
+
+# ---- Parsing and metadata ----------------------------------------------------
 
 .mc_default_vars <- function(mat, max_vars) {
   vars <- colnames(mat)
@@ -470,12 +624,19 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   }
 
   out <- list()
+  skipped <- character()
   for (nm in names(objects)) {
-    obj <- objects[[nm]]
-    parsed <- try(.mc_parse_corr_object(obj, label = nm), silent = TRUE)
-    if (!inherits(parsed, "try-error")) {
+    parsed <- try(.mc_parse_corr_object(objects[[nm]], label = nm), silent = TRUE)
+    if (inherits(parsed, "try-error")) {
+      skipped <- c(skipped, nm)
+    } else {
       out[[parsed$name]] <- parsed
     }
+  }
+  if (length(out) && length(skipped)) {
+    cli::cli_warn(
+      "The viewer skipped {length(skipped)} element{?s} that {?is/are} not a square coefficient matrix: {.val {skipped}}."
+    )
   }
   out
 }
@@ -498,7 +659,6 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
 
 .mc_parse_corr_object <- function(obj, label) {
   mat <- NULL
-  signed <- TRUE
   desc <- NULL
   cls <- class(obj)
   if (inherits(obj, "partial_corr")) {
@@ -525,30 +685,246 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     cli::cli_abort("Unsupported object class.")
   }
   mat <- as.matrix(mat)
-  if (is.null(colnames(mat))) {
-    colnames(mat) <- rownames(mat) <- paste0("V", seq_len(ncol(mat)))
-  }
   if (nrow(mat) != ncol(mat)) {
     cli::cli_abort("Correlation matrices must be square.")
+  }
+  if (is.null(colnames(mat))) {
+    colnames(mat) <- rownames(mat) <- paste0("V", seq_len(ncol(mat)))
   }
   if (is.null(desc)) {
     desc <- attr(obj, "description", exact = TRUE) %||%
       attr(obj, "method", exact = TRUE) %||% label
   }
-  signed <- any(mat < 0, na.rm = TRUE)
+  c(
+    list(
+      name = label,
+      matrix = mat,
+      label = desc,
+      class = paste(cls, collapse = ", ")
+    ),
+    .mc_viewer_metadata(obj, mat)
+  )
+}
+
+# Scale, symmetry, uncertainty and structural properties of a parsed result.
+.mc_viewer_metadata <- function(obj, mat) {
+  scale <- .mc_estimand_scale(obj, mat)
+  sym_attr <- attr(obj, "corr_symmetric", exact = TRUE)
+  symmetric <- if (is.logical(sym_attr) && length(sym_attr) == 1L && !is.na(sym_attr)) {
+    sym_attr
+  } else {
+    isTRUE(isSymmetric(unname(mat), tol = 1e-12))
+  }
+  d <- diag(mat)
+  d <- d[is.finite(d)]
+  stored <- attr(obj, "threshold", exact = TRUE)
+  output <- attr(obj, "output", exact = TRUE)
   list(
-    name = label,
-    matrix = mat,
-    signed = signed,
-    label = desc,
-    class = paste(cls, collapse = ", "),
+    signed = identical(scale$type, "signed"),
+    scale = scale,
+    symmetric = symmetric,
+    unit_diag = length(d) > 0L && all(abs(d - 1) <= 1e-12),
+    stored_threshold = if (is.numeric(stored) && length(stored) == 1L &&
+                           is.character(output) && !identical(output, "matrix")) stored else 0,
+    inference = .mc_viewer_inference(obj, mat),
     psd_status = .mc_psd_one(attr(obj, "psd_status", exact = TRUE)) %||% "unknown",
     psd_reason = .mc_psd_one(attr(obj, "psd_reason", exact = TRUE)) %||%
       "No structural positive semidefiniteness classification is recorded for this object."
   )
 }
 
-.mc_reorder_matrix <- function(mat, mode = c("abs", "signed"), method = "complete") {
+# Symbol, name and kind of scale for each estimand. "signed" coefficients lie
+# in [-1, 1], "unsigned" ones measure dependence without a direction on
+# [0, 1], and "unbounded" ones have no fixed range.
+.mc_estimand_registry <- function() {
+  list(
+    pearson_corr = c("r", "Pearson correlation", "signed"),
+    spearman_rho = c("\u03c1", "Spearman correlation", "signed"),
+    kendall_matrix = c("\u03c4", "Kendall correlation", "signed"),
+    bicor = c("r_bw", "Biweight midcorrelation", "signed"),
+    pbcor = c("r_pb", "Percentage bend correlation", "signed"),
+    wincor = c("r_w", "Winsorised correlation", "signed"),
+    skipped_corr = c("r_skip", "Skipped correlation", "signed"),
+    partial_corr_matrix = c("partial r", "Partial correlation", "signed"),
+    partial_corr = c("partial r", "Partial correlation", "signed"),
+    shrinkage_corr = c("r_shrink", "Shrinkage correlation", "signed"),
+    tetrachoric_corr = c("r_tet", "Tetrachoric correlation", "signed"),
+    polychoric_corr = c("r_poly", "Polychoric correlation", "signed"),
+    ccc = c("\u03c1c", "Concordance correlation", "signed"),
+    robust_ccc = c("\u03c1c", "Robust concordance correlation", "signed"),
+    matrixCorr_ccc = c("\u03c1c", "Concordance correlation", "signed"),
+    cohen_kappa = c("\u03ba", "Cohen's kappa", "signed"),
+    weighted_kappa = c("\u03ba_w", "Weighted kappa", "signed"),
+    gwet_ac = c("AC1", "Gwet's agreement coefficient", "signed"),
+    icc = c("ICC", "Intraclass correlation", "signed"),
+    rmcorr_matrix = c("r_rm", "Repeated-measures correlation", "signed"),
+    dcor = c("dCor", "Distance correlation", "unsigned"),
+    bcdcor = c("bcdCor", "Bias-corrected distance correlation", "unsigned"),
+    robust_dcor = c("dCor_rob", "Robust distance correlation", "unsigned"),
+    hsic = c("nHSIC", "Normalised HSIC", "unsigned"),
+    lancaster_corr = c("\u03c1_L", "Lancaster correlation", "unsigned"),
+    chatterjee_xi = c("\u03be", "Chatterjee's xi", "unsigned")
+  )
+}
+
+.mc_estimand_scale <- function(obj, mat) {
+  registry <- .mc_estimand_registry()
+  key <- attr(obj, "corr_estimator_class", exact = TRUE)
+  if (!(is.character(key) && length(key) == 1L && key %in% names(registry))) {
+    key <- intersect(class(obj), names(registry))[1L]
+  }
+  entry <- if (!is.na(key %||% NA_character_)) registry[[key]] else NULL
+  if (identical(key, "hsic") && isFALSE(attr(obj, "normalise", exact = TRUE))) {
+    entry <- c("HSIC", "Hilbert-Schmidt independence criterion", "unbounded")
+  }
+  if (identical(key, "dcor") && isTRUE(attr(obj, "squared", exact = TRUE))) {
+    entry <- c("dCor\u00b2", "Squared distance correlation", "unsigned")
+  }
+  off <- mat[row(mat) != col(mat)]
+  off <- off[is.finite(off)]
+  if (is.null(entry)) {
+    finite <- mat[is.finite(mat)]
+    in_unit <- !length(finite) || all(abs(finite) <= 1 + 1e-12)
+    entry <- c("v", "Value", if (in_unit) "signed" else "unbounded")
+  }
+  type <- entry[[3L]]
+  bounds <- switch(type,
+    signed = c(-1, 1),
+    unsigned = c(min(c(0, off)), 1),
+    {
+      upper <- if (length(off)) max(abs(off)) else 1
+      if (!(upper > 0)) upper <- 1
+      c(min(c(0, off)), upper)
+    }
+  )
+  list(symbol = entry[[1L]], name = entry[[2L]], type = type, bounds = bounds)
+}
+
+# Confidence limits, p-values and pairwise counts stored on a result, each as a
+# matrix with the dimnames of `mat`, or NULL when the result has none.
+.mc_viewer_inference <- function(obj, mat) {
+  align <- function(x, mask = TRUE) {
+    if (is.null(x)) return(NULL)
+    if (is.numeric(x) && length(x) == 1L && is.null(dim(x))) {
+      return(matrix(x, nrow(mat), ncol(mat), dimnames = dimnames(mat)))
+    }
+    x <- tryCatch(as.matrix(x), error = function(e) NULL)
+    if (is.null(x) || !is.numeric(x)) return(NULL)
+    if (!is.null(rownames(x)) && all(rownames(mat) %in% rownames(x)) &&
+        all(colnames(mat) %in% colnames(x))) {
+      x <- x[rownames(mat), colnames(mat), drop = FALSE]
+    } else if (identical(dim(x), dim(mat))) {
+      dimnames(x) <- dimnames(mat)
+    } else {
+      return(NULL)
+    }
+    if (mask) x[is.na(mat)] <- NA_real_
+    storage.mode(x) <- "double"
+    x
+  }
+  ci <- attr(obj, "ci", exact = TRUE)
+  lwr <- upr <- NULL
+  if (is.data.frame(obj) && all(c("row", "col", "lwr", "upr") %in% names(obj))) {
+    lwr <- upr <- matrix(NA_real_, nrow(mat), ncol(mat), dimnames = dimnames(mat))
+    idx <- cbind(as.character(obj$row), as.character(obj$col))
+    lwr[idx] <- obj$lwr
+    upr[idx] <- obj$upr
+    if (!isFALSE(attr(obj, "corr_symmetric", exact = TRUE))) {
+      lwr[idx[, 2:1, drop = FALSE]] <- obj$lwr
+      upr[idx[, 2:1, drop = FALSE]] <- obj$upr
+    }
+  } else if (is.list(ci) && !is.null(ci$lwr.ci)) {
+    lwr <- align(ci$lwr.ci)
+    upr <- align(ci$upr.ci)
+  } else if (is.list(obj) && !is.data.frame(obj) && !is.null(obj$lwr.ci)) {
+    lwr <- align(obj$lwr.ci)
+    upr <- align(obj$upr.ci)
+  }
+  diagnostics <- attr(obj, "diagnostics", exact = TRUE)
+  inference <- attr(obj, "inference", exact = TRUE)
+  p <- align(inference$p_value %||% diagnostics$p_value)
+  n <- align(diagnostics$n_complete %||% attr(obj, "n_complete", exact = TRUE), mask = FALSE)
+  conf_level <- (if (is.list(ci)) ci$conf.level) %||%
+    attr(obj, "conf.level", exact = TRUE) %||%
+    (if (is.list(obj) && !is.data.frame(obj)) obj$conf.level) %||%
+    diagnostics$conf_level
+  list(
+    lwr = lwr,
+    upr = upr,
+    p = p,
+    n = n,
+    conf_level = if (is.numeric(conf_level) && length(conf_level) >= 1L) conf_level[[1L]] else NA_real_
+  )
+}
+
+# Hover text for each cell, giving the pair, the estimate and any stored
+# uncertainty.
+.mc_hover_text <- function(mat, info, use_abs = FALSE) {
+  rows <- rownames(mat)
+  cols <- colnames(mat)
+  sym <- info$scale$symbol
+  if (isTRUE(use_abs)) sym <- sprintf("|%s|", sym)
+  sep <- if (isTRUE(info$symmetric)) " and " else " \u2192 "
+  inf <- info$inference
+  pick <- function(m, r, c) if (is.null(m)) NA_real_ else m[r, c]
+  out <- matrix("", nrow(mat), ncol(mat), dimnames = dimnames(mat))
+  level <- inf$conf_level
+  ci_label <- if (is.finite(level %||% NA_real_)) sprintf("%s%% CI", format(100 * level)) else "CI"
+  for (i in seq_len(nrow(mat))) {
+    for (j in seq_len(ncol(mat))) {
+      v <- mat[i, j]
+      if (!is.finite(v)) next
+      r <- rows[[i]]
+      c <- cols[[j]]
+      text <- sprintf("%s%s%s<br>%s = %s", r, sep, c, sym, format(round(v, 3), nsmall = 3))
+      lo <- pick(inf$lwr, r, c)
+      hi <- pick(inf$upr, r, c)
+      if (is.finite(lo) && is.finite(hi) && i != j) {
+        text <- sprintf("%s<br>%s [%s, %s]", text, ci_label,
+                        format(round(lo, 3), nsmall = 3), format(round(hi, 3), nsmall = 3))
+      }
+      pv <- pick(inf$p, r, c)
+      if (is.finite(pv) && i != j) text <- sprintf("%s<br>p = %s", text, format.pval(pv, digits = 3))
+      nn <- pick(inf$n, r, c)
+      if (is.finite(nn)) text <- sprintf("%s<br>n = %s", text, format(nn))
+      out[i, j] <- text
+    }
+  }
+  out
+}
+
+# One row per displayed pair, with any stored uncertainty. A symmetric result
+# gives each unordered pair once and an asymmetric one every directed pair.
+.mc_viewer_pair_table <- function(mat, info) {
+  keep <- is.finite(mat) & row(mat) != col(mat)
+  if (isTRUE(info$symmetric)) keep <- keep & upper.tri(mat)
+  idx <- which(keep, arr.ind = TRUE)
+  idx <- idx[order(idx[, 1L], idx[, 2L]), , drop = FALSE]
+  item1 <- rownames(mat)[idx[, 1L]]
+  item2 <- colnames(mat)[idx[, 2L]]
+  cells <- cbind(item1, item2)
+  out <- data.frame(
+    estimand = rep(info$scale$name, length(item1)),
+    item1 = item1,
+    item2 = item2,
+    estimate = info$matrix[cells],
+    stringsAsFactors = FALSE
+  )
+  inf <- info$inference
+  if (!is.null(inf$lwr) && !is.null(inf$upr)) {
+    out$lwr <- inf$lwr[cells]
+    out$upr <- inf$upr[cells]
+    out$conf_level <- rep(inf$conf_level, nrow(out))
+  }
+  if (!is.null(inf$p)) out$p_value <- inf$p[cells]
+  if (!is.null(inf$n)) out$n_complete <- inf$n[cells]
+  out
+}
+
+# ---- Matrix helpers ----------------------------------------------------------
+
+.mc_reorder_matrix <- function(mat, mode = c("abs", "signed"), method = "complete",
+                               symmetric = TRUE) {
   mode <- match.arg(mode, c("abs", "signed"))
   allowed_methods <- c(
     complete = "complete",
@@ -562,17 +938,24 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   )
   method_key <- match.arg(tolower(method), names(allowed_methods))
   method <- allowed_methods[[method_key]]
-  geometry_message <- if (method %in% c("ward.D", "ward.D2", "centroid", "median")) {
+  messages <- if (method %in% c("ward.D", "ward.D2", "centroid", "median")) {
     paste(
       "This linkage method has Euclidean geometry requirements that are not",
       "established by the current correlation-derived dissimilarity.",
       "Interpret the resulting ordering with caution."
     )
-  } else {
-    NULL
   }
 
   base_mat <- pmax(pmin(mat, 1), -1)
+  if (!isTRUE(symmetric)) {
+    base_mat <- pmax(base_mat, t(base_mat), na.rm = TRUE)
+    messages <- c(messages, "Clustering uses the larger of the two directed values for each pair (the maximum).")
+  }
+  off_na <- is.na(base_mat) & row(base_mat) != col(base_mat)
+  if (any(off_na)) {
+    base_mat[off_na] <- 0
+    messages <- c(messages, "Pairs without a value are treated as no association (0) for clustering.")
+  }
   dist_mat <- switch(
     mode,
     abs = 1 - abs(base_mat),
@@ -582,84 +965,61 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   dist_mat[dist_mat < 0] <- 0
   dist_mat[dist_mat > 1] <- 1
   diag(dist_mat) <- 0
-  dist_mat[!is.finite(dist_mat)] <- 1
 
-  dist_obj <- try(suppressWarnings(stats::as.dist(dist_mat)), silent = TRUE)
-  if (inherits(dist_obj, "try-error") || is.null(dist_obj)) {
-    return(list(
-      matrix = mat,
-      message = c(
-        "Unable to compute a distance matrix for clustering.",
-        geometry_message
-      ),
-      order = seq_len(nrow(mat))
-    ))
-  }
-
-  hc <- try(stats::hclust(dist_obj, method = method), silent = TRUE)
+  hc <- try(stats::hclust(stats::as.dist(dist_mat), method = method), silent = TRUE)
   if (inherits(hc, "try-error")) {
     cond <- attr(hc, "condition")
-    msg <- if (inherits(cond, "condition")) {
-      conditionMessage(cond)
-    } else {
-      as.character(hc)
-    }
+    msg <- if (inherits(cond, "condition")) conditionMessage(cond) else as.character(hc)
     return(list(
       matrix = mat,
-      message = c(paste("Clustering failed:", msg), geometry_message),
+      message = c(paste("Clustering failed:", msg), messages),
       order = seq_len(nrow(mat))
     ))
   }
 
   ord <- hc$order
-  list(matrix = mat[ord, ord, drop = FALSE], message = geometry_message, order = ord)
+  list(matrix = mat[ord, ord, drop = FALSE], message = messages, order = ord)
 }
 
-.mc_filter_matrix_by_range <- function(mat, corr_range = NULL, use_abs = FALSE) {
-  corr_range <- .mc_clamp_corr_range(corr_range, use_abs = use_abs)
+.mc_filter_matrix_by_range <- function(mat, corr_range = NULL, use_abs = FALSE,
+                                       bounds = NULL, symmetric = TRUE) {
+  corr_range <- .mc_clamp_corr_range(corr_range, use_abs = use_abs, bounds = bounds)
   values <- if (isTRUE(use_abs)) abs(mat) else mat
   diag(values) <- NA_real_
-
-  keep <- apply(
-    values,
-    2,
-    function(x) any(!is.na(x) & x >= corr_range[[1L]] & x <= corr_range[[2L]])
+  inside <- !is.na(values) & values >= corr_range[[1L]] & values <= corr_range[[2L]]
+  keep <- colSums(inside) > 0
+  if (!isTRUE(symmetric)) keep <- keep | rowSums(inside) > 0
+  what <- if (isTRUE(use_abs)) "|value|" else "value"
+  range_text <- sprintf(
+    "[%s, %s]",
+    format(signif(corr_range[[1L]], digits = 3)),
+    format(signif(corr_range[[2L]], digits = 3))
   )
   if (!any(keep)) {
     return(list(
       matrix = mat[FALSE, FALSE, drop = FALSE],
       kept = character(),
-      message = sprintf(
-        "No variables have %s within [%s, %s].",
-        if (isTRUE(use_abs)) "|correlation|" else "correlation",
-        format(signif(corr_range[[1L]], digits = 3)),
-        format(signif(corr_range[[2L]], digits = 3))
-      )
+      message = sprintf("No variables have a %s within %s.", what, range_text)
     ))
   }
 
-  kept <- colnames(mat)[keep]
   message <- NULL
   if (sum(!keep) > 0L) {
     message <- sprintf(
-      "Correlation range filter kept %d of %d variables using %s within [%s, %s].",
-      sum(keep),
-      length(keep),
-      if (isTRUE(use_abs)) "|correlation|" else "correlation",
-      format(signif(corr_range[[1L]], digits = 3)),
-      format(signif(corr_range[[2L]], digits = 3))
+      "Range filter kept %d of %d variables with at least one %s within %s.",
+      sum(keep), length(keep), what, range_text
     )
   }
 
   list(
     matrix = mat[keep, keep, drop = FALSE],
-    kept = kept,
+    kept = colnames(mat)[keep],
     message = message
   )
 }
 
-.mc_clamp_corr_range <- function(value, use_abs = FALSE) {
-  bounds <- if (isTRUE(use_abs)) c(0, 1) else c(-1, 1)
+.mc_clamp_corr_range <- function(value, use_abs = FALSE, bounds = NULL) {
+  bounds <- bounds %||% (if (isTRUE(use_abs)) c(0, 1) else c(-1, 1))
   if (is.null(value) || length(value) != 2L || any(!is.finite(value))) {
     return(bounds)
   }
@@ -670,61 +1030,74 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   )
 }
 
-.mc_update_corr_range_slider <- function(session, input_id, use_abs = FALSE, value = NULL) {
-  bounds <- if (isTRUE(use_abs)) c(0, 1) else c(-1, 1)
-  label <- if (isTRUE(use_abs)) {
-    "Keep variables with |correlation| in range"
+.mc_update_corr_range_slider <- function(session, input_id, use_abs = FALSE, value = NULL,
+                                         bounds = NULL, label = NULL, step = 0.05) {
+  bounds <- bounds %||% (if (isTRUE(use_abs)) c(0, 1) else c(-1, 1))
+  label <- label %||% (if (isTRUE(use_abs)) {
+    "Keep variables with at least one |value| in range"
   } else {
-    "Keep variables with correlation in range"
-  }
+    "Keep variables with at least one value in range"
+  })
   shiny::updateSliderInput(
     session = session,
     inputId = input_id,
     label = label,
     min = bounds[[1L]],
     max = bounds[[2L]],
-    value = .mc_clamp_corr_range(value, use_abs = use_abs),
-    step = 0.05
+    value = .mc_clamp_corr_range(value, use_abs = use_abs, bounds = bounds),
+    step = step
   )
 }
 
-.mc_build_heatmap <- function(mat, signed, show_values, use_abs, use_plotly,
-                              plotly_source = NULL) {
-  if (use_abs) {
-    plot_mat <- abs(mat)
-    signed <- FALSE
+# Fallback scale for callers that pass only `signed`.
+.mc_default_scale <- function(signed) {
+  if (isTRUE(signed)) {
+    list(symbol = "r", name = "Correlation", type = "signed", bounds = c(-1, 1))
   } else {
-    plot_mat <- mat
+    list(symbol = "r", name = "Correlation", type = "unsigned", bounds = c(0, 1))
   }
+}
+
+.mc_build_heatmap <- function(mat, signed, show_values, use_abs, use_plotly,
+                              plotly_source = NULL, scale = NULL, hover = NULL) {
+  scale <- scale %||% .mc_default_scale(signed)
+  diverging <- identical(scale$type, "signed") && !isTRUE(use_abs)
+  plot_mat <- if (isTRUE(use_abs)) abs(mat) else mat
+  limits <- .mc_scale_bounds(scale, use_abs)
+  legend <- if (isTRUE(use_abs)) sprintf("|%s|", scale$symbol) else scale$symbol
   show_values <- isTRUE(show_values) && prod(dim(plot_mat)) <= .mc_heatmap_label_limit(use_plotly = use_plotly)
   if (use_plotly) {
     return(.mc_build_heatmap_plotly(
       mat = plot_mat,
-      signed = signed,
+      signed = diverging,
       show_values = show_values,
-      plotly_source = plotly_source
+      plotly_source = plotly_source,
+      limits = limits,
+      legend = legend,
+      hover = hover
     ))
   }
   df <- .mc_heatmap_df(plot_mat)
-  fill_scale <- if (signed) {
+  fill_scale <- if (diverging) {
     ggplot2::scale_fill_gradient2(
       low = "#FF6A6A",
       mid = "white",
       high = "#63B8FF",
-      limits = c(-1, 1),
+      limits = limits,
       midpoint = 0,
       na.value = "grey90",
-      name = "r"
+      name = legend
     )
   } else {
     ggplot2::scale_fill_gradient(
       low = "white",
       high = "steelblue1",
-      limits = c(0, 1),
+      limits = limits,
       na.value = "grey90",
-      name = "|r|"
+      name = legend
     )
   }
+  digits <- if (identical(scale$type, "unbounded")) "%.3g" else "%.2f"
   p <- ggplot2::ggplot(
     df,
     ggplot2::aes(x = .data$Var2, y = .data$Var1, fill = .data$Value)
@@ -741,7 +1114,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   if (show_values) {
     p <- p + ggplot2::geom_text(
       ggplot2::aes(
-        label = ifelse(is.na(.data$Value), "", sprintf("%.2f", .data$Value))
+        label = ifelse(is.na(.data$Value), "", sprintf(digits, .data$Value))
       ),
       size = 3,
       colour = "black"
@@ -768,27 +1141,32 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   df
 }
 
-.mc_corr_distribution_values <- function(mat, use_abs = FALSE) {
+.mc_corr_distribution_values <- function(mat, use_abs = FALSE, symmetric = TRUE) {
   if (!is.matrix(mat) || nrow(mat) < 2L || ncol(mat) < 2L) {
     return(numeric())
   }
   values <- if (isTRUE(use_abs)) abs(mat) else mat
-  values <- values[upper.tri(values, diag = FALSE)]
+  values <- if (isTRUE(symmetric)) {
+    values[upper.tri(values, diag = FALSE)]
+  } else {
+    values[row(values) != col(values)]
+  }
   values[is.finite(values)]
 }
 
-.mc_corr_summary_table <- function(values) {
+.mc_corr_summary_table <- function(values, directed = FALSE) {
+  count_label <- if (isTRUE(directed)) "Directed pairs shown" else "Pairs shown"
   if (!length(values)) {
     return(data.frame(
-      Metric = c("Pairs shown", "Status"),
-      Value = c("0", "No off-diagonal correlations visible"),
+      Metric = c(count_label, "Status"),
+      Value = c("0", "No off-diagonal values visible"),
       stringsAsFactors = FALSE
     ))
   }
 
   quants <- stats::quantile(values, probs = c(0.25, 0.5, 0.75), names = FALSE, na.rm = TRUE)
   data.frame(
-    Metric = c("Pairs shown", "Min", "Q1", "Median", "Mean", "Q3", "Max", "SD"),
+    Metric = c(count_label, "Min", "Q1", "Median", "Mean", "Q3", "Max", "SD"),
     Value = c(
       as.character(length(values)),
       .mc_format_metric(min(values)),
@@ -810,26 +1188,27 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   format(signif(x, digits = digits), trim = TRUE)
 }
 
-.mc_corr_axis_limits <- function(values, use_abs = FALSE) {
-  bounds <- if (isTRUE(use_abs)) c(0, 1) else c(-1, 1)
+.mc_corr_axis_limits <- function(values, use_abs = FALSE, bounds = NULL) {
+  bounds <- bounds %||% (if (isTRUE(use_abs)) c(0, 1) else c(-1, 1))
   if (!length(values) || all(!is.finite(values))) {
     return(bounds)
   }
 
   rng <- range(values, na.rm = TRUE, finite = TRUE)
   span <- diff(rng)
+  width <- diff(bounds)
   pad <- if (span <= 0) {
-    max(0.04, abs(rng[[1L]]) * 0.12)
+    max(0.02 * width, abs(rng[[1L]]) * 0.12)
   } else {
-    max(0.03, span * 0.12)
+    max(0.015 * width, span * 0.12)
   }
   limits <- c(rng[[1L]] - pad, rng[[2L]] + pad)
   limits[[1L]] <- max(bounds[[1L]], limits[[1L]])
   limits[[2L]] <- min(bounds[[2L]], limits[[2L]])
 
-  if (diff(limits) < 0.08) {
+  if (diff(limits) < 0.04 * width) {
     centre <- mean(limits)
-    limits <- c(centre - 0.04, centre + 0.04)
+    limits <- centre + c(-0.02, 0.02) * width
     limits[[1L]] <- max(bounds[[1L]], limits[[1L]])
     limits[[2L]] <- min(bounds[[2L]], limits[[2L]])
   }
@@ -837,11 +1216,13 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   limits
 }
 
-.mc_build_corr_boxplot <- function(values, use_abs = FALSE) {
+.mc_build_corr_boxplot <- function(values, use_abs = FALSE, scale = NULL) {
+  scale <- scale %||% .mc_default_scale(TRUE)
+  bounds <- .mc_scale_bounds(scale, use_abs)
   df <- data.frame(Group = "Displayed pairs", Value = values)
-  limits <- .mc_corr_axis_limits(values = values, use_abs = use_abs)
+  limits <- .mc_corr_axis_limits(values = values, use_abs = use_abs, bounds = bounds)
   p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$Group, y = .data$Value))
-  if (!isTRUE(use_abs)) {
+  if (identical(scale$type, "signed") && !isTRUE(use_abs)) {
     p <- p + ggplot2::geom_hline(
       yintercept = 0,
       colour = "#C8D2DD",
@@ -867,7 +1248,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     ggplot2::coord_cartesian(ylim = limits) +
     ggplot2::labs(
       x = NULL,
-      y = if (isTRUE(use_abs)) "|r|" else "r"
+      y = if (isTRUE(use_abs)) sprintf("|%s|", scale$symbol) else scale$symbol
     ) +
     ggplot2::theme_minimal(base_size = 13) +
     ggplot2::theme(
@@ -928,7 +1309,10 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   if (isTRUE(use_plotly)) 196L else 400L
 }
 
-.mc_build_heatmap_plotly <- function(mat, signed, show_values, plotly_source = NULL) {
+.mc_build_heatmap_plotly <- function(mat, signed, show_values, plotly_source = NULL,
+                                     limits = NULL, legend = NULL, hover = NULL) {
+  limits <- limits %||% (if (signed) c(-1, 1) else c(0, 1))
+  legend <- legend %||% (if (signed) "r" else "|r|")
   cols <- colnames(mat)
   if (is.null(cols)) {
     cols <- sprintf("V%02d", seq_len(ncol(mat)))
@@ -937,7 +1321,8 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   if (is.null(rows)) {
     rows <- sprintf("V%02d", seq_len(nrow(mat)))
   }
-  z <- mat[nrow(mat):1L, , drop = FALSE]
+  flip <- nrow(mat):1L
+  z <- mat[flip, , drop = FALSE]
   y <- rev(rows)
   text_mat <- if (isTRUE(show_values)) {
     matrix(ifelse(is.na(z), "", sprintf("%.2f", z)), nrow = nrow(z), ncol = ncol(z))
@@ -946,7 +1331,12 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   }
   plot_ly <- .mc_plotly_fn("plot_ly")
   layout_fn <- .mc_plotly_fn("layout")
-  p <- plot_ly(
+  hover_args <- if (!is.null(hover)) {
+    list(hovertext = unname(hover[flip, , drop = FALSE]), hoverinfo = "text")
+  } else {
+    list(hovertemplate = sprintf("x: %%{x}<br>y: %%{y}<br>%s: %%{z:.3f}<extra></extra>", legend))
+  }
+  p <- do.call(plot_ly, c(list(
     x = cols,
     y = y,
     z = z,
@@ -954,19 +1344,14 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     source = plotly_source,
     colorscale = .mc_plotly_colorscale(signed),
     reversescale = FALSE,
-    zmin = if (signed) -1 else 0,
-    zmax = 1,
+    zmin = limits[[1L]],
+    zmax = limits[[2L]],
     hoverongaps = FALSE,
     text = text_mat,
     texttemplate = if (isTRUE(show_values)) "%{text}" else NULL,
     textfont = if (isTRUE(show_values)) list(color = "black", size = 11) else NULL,
-    hovertemplate = if (signed) {
-      paste("x: %{x}<br>y: %{y}<br>r: %{z:.3f}<extra></extra>")
-    } else {
-      paste("x: %{x}<br>y: %{y}<br>|r|: %{z:.3f}<extra></extra>")
-    },
-    colorbar = list(title = if (signed) "r" else "|r|")
-  )
+    colorbar = list(title = legend)
+  ), hover_args))
   layout_fn(
     p,
     margin = list(l = 70, r = 30, b = 90, t = 20),
@@ -1105,6 +1490,8 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
         ".mc-status-note { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: #FFF8E8; border: 1px solid #F2DEAE; color: #6F5515; }",
         ".mc-status-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; flex: 0 0 auto; background: #D9A321; }",
         ".mc-viewer-controls { display: flex; flex-wrap: wrap; gap: 10px; }",
+        ".mc-details { margin-top: 14px; color: #3B5368; font-size: 13px; line-height: 1.5; }",
+        ".mc-details > summary { cursor: pointer; font-weight: 700; color: #274055; }",
         ".mc-viewer-controls .btn, .mc-viewer-controls .btn-default { margin: 0; border-radius: 12px; border: 0; padding: 10px 14px; font-weight: 700; box-shadow: none; }",
         ".mc-viewer-controls .btn-default { background: #153A5B; color: #FFFFFF; }",
         ".mc-viewer-controls .btn-default:hover, .mc-viewer-controls .btn-default:focus { background: #1D4C77; color: #FFFFFF; }",
@@ -1150,7 +1537,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   if (is.null(path) || !nzchar(path) || !file.exists(path)) {
     return(NULL)
   }
-  prefix <- paste0("matrixcorr-assets-", as.integer(stats::runif(1L, min = 1, max = 1e9)))
+  prefix <- paste0("matrixcorr-assets-", Sys.getpid())
   shiny::addResourcePath(prefix, dirname(path))
   sprintf("%s/%s", prefix, basename(path))
 }

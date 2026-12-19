@@ -32,7 +32,12 @@ when available. The pairwise panel reuses the package's regular
 \code{plot.rmcorr()} method, so the Shiny scatterplot matches the standard
 pairwise repeated-measures correlation plot. To rebuild pairwise fits from a
 returned \code{"rmcorr_matrix"} object, the matrix must have been created
-with \code{keep_data = TRUE}.
+with \code{keep_data = TRUE}. The pair summary reports the estimate,
+confidence interval and p-value stored on the matrix; the rebuilt fit uses
+the stored estimator, interval method and bootstrap seed, so it reproduces
+them. The heatmap, display filters, summaries and downloads behave as in
+\code{\link[=view_corr_shiny]{view_corr_shiny()}}, including the treatment of the directed associations
+given by \code{estimator = "weighted"}.
 }
 \examples{
 if (interactive()) {

@@ -45,6 +45,14 @@
   observations, `"sparse"` and `"edge_list"` output for `"shrink"`, `"ridge"`,
   and `"oas"` never forms the full matrix, and `n_threads` sets the threads.
 * `plot()` supports `icc()` and `icc_rm_reml()` results.
+* `view_corr_shiny()` and `view_rmcorr_shiny()` show each estimand on its own
+  scale, with its symbol in the legend, hover text, sliders, and summaries.
+  Measures of dependence without a direction use a one sided scale, and
+  estimands without a fixed range, such as `hsic(normalise = FALSE)`, take the
+  scale from the data. Asymmetric results such as `xi_corr()` are summarised
+  over directed pairs. The hover text shows stored confidence limits,
+  p-values, and pair counts, and the pairs table and the heatmap can be
+  downloaded. `view_corr_shiny()` warns when it skips elements of a list.
 * Correlation results report whether the matrix is guaranteed to be positive
   semidefinite.
 
