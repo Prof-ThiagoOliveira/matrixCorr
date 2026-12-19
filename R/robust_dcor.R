@@ -238,11 +238,7 @@ robust_dcor <- function(data,
   diagnostics <- NULL
   inference_attr <- NULL
   if (!identical(na_cfg$na_method, "pairwise") && !isTRUE(p_value)) {
-    est <- robust_dcor_matrix_cpp(
-      numeric_data,
-      c_const = c_const,
-      n_threads = n_threads
-    )
+    est <- .mc_robust_dcor_blocks(numeric_data, c_const, n_threads)
   } else {
     res <- robust_dcor_matrix_pairwise_cpp(
       numeric_data,
@@ -387,4 +383,22 @@ plot.robust_dcor <- function(x,
     show_value = show_value,
     ...
   )
+}
+
+# Cache at most two blocks of packed distance triangles. A single pair
+# still needs two triangles even when those alone exceed the budget.
+.mc_robust_dcor_blocks <- function(x, c_const, n_threads, budget = 512 * 1024^2) {
+  p <- ncol(x)
+  bytes <- 4 * nrow(x) * (nrow(x) - 1)
+  if (p * bytes <= budget) return(robust_dcor_matrix_cpp(x, c_const, n_threads))
+  width <- max(1, floor(budget / (2 * bytes)))
+  blocks <- split(seq_len(p), ceiling(seq_len(p) / width))
+  out <- matrix(NA_real_, p, p)
+  for (j in seq_along(blocks)) {
+    for (i in seq_len(j - 1L)) {
+      cols <- c(blocks[[i]], blocks[[j]])
+      out[cols, cols] <- robust_dcor_matrix_cpp(x[, cols, drop = FALSE], c_const, n_threads)
+    }
+  }
+  out
 }

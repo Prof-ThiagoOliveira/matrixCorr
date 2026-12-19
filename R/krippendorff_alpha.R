@@ -230,11 +230,15 @@ krippendorff_alpha <- function(data,
     )
   }
 
-  delta2 <- .mc_krippendorff_delta2(
-    categories = prep$categories,
-    level = level,
-    coincidence_margins = colSums(prep$counts)
-  )
+  # Squared distances need only one score per category unless requested.
+  ordinal <- identical(level, "ordinal")
+  delta2 <- if (!return_matrices && ordinal) {
+    .mc_ordinal_scores(prep$counts)
+  } else if (!return_matrices && identical(level, "interval")) {
+    matrix(as.numeric(as.character(prep$categories)), ncol = 1L)
+  } else {
+    .mc_krippendorff_delta2(prep$categories, level, colSums(prep$counts))
+  }
 
   prev_threads <- .mc_prepare_omp_threads(
     n_threads
@@ -265,7 +269,7 @@ krippendorff_alpha <- function(data,
   if (identical(resolved_se_method, "bootstrap")) {
     boot_vals <- .mc_krippendorff_bootstrap_customary(
       counts = prep$counts,
-      delta2 = delta2,
+      delta2 = delta2, ordinal = ordinal,
       n_boot = n_boot,
       seed = seed,
       n_threads = n_threads
@@ -283,7 +287,7 @@ krippendorff_alpha <- function(data,
   } else if (identical(resolved_se_method, "jackknife")) {
     jackknife <- .mc_krippendorff_analytical_jackknife(
       counts = prep$counts,
-      delta2 = delta2,
+      delta2 = delta2, ordinal = ordinal,
       full_raw = raw,
       conf_level = conf_level,
       ci = ci,
@@ -625,6 +629,7 @@ krippendorff_alpha <- function(data,
     abort_bad_arg("data", message = "must contain integer-like count values.")
   }
 
+  if (sum(X) > .Machine$integer.max) abort_bad_arg("data", message = "has too many ratings.")
   x_names <- colnames(X)
   if (!is.null(x_names) && anyDuplicated(x_names)) {
     abort_bad_arg("data", message = "must not contain duplicate category column names.")
@@ -758,6 +763,7 @@ krippendorff_alpha <- function(data,
                                     coincidence_margins = NULL) {
   level <- match.arg(level)
   K <- length(categories)
+  if (K > 46340L) abort_bad_arg("levels", message = "has too many categories for a disagreement matrix.")
   out <- matrix(0, nrow = K, ncol = K, dimnames = list(as.character(categories), as.character(categories)))
   if (K <= 1L) {
     return(out)
@@ -880,18 +886,25 @@ krippendorff_alpha <- function(data,
   "jackknife"
 }
 
+.mc_ordinal_scores <- function(counts) {
+  margin <- colSums(counts)
+  matrix(cumsum(margin) - margin / 2, ncol = 1L)
+}
+
 .mc_krippendorff_bootstrap_customary <- function(counts,
                                                  delta2,
                                                  n_boot,
                                                  seed = NULL,
-                                                 n_threads = 1L) {
+                                                 n_threads = 1L,
+                                                 ordinal = FALSE) {
   n_items <- nrow(counts)
   .mc_eval_with_seed(seed, {
     replicate(n_boot, {
       idx <- sample.int(n_items, size = n_items, replace = TRUE)
+      resampled <- counts[idx, , drop = FALSE]
       raw_b <- krippendorff_alpha_core_cpp(
-        counts = counts[idx, , drop = FALSE],
-        delta2 = delta2,
+        counts = resampled,
+        delta2 = if (ordinal) .mc_ordinal_scores(resampled) else delta2,
         method_code = 1L,
         return_matrices = FALSE,
         n_threads = n_threads
@@ -911,7 +924,8 @@ krippendorff_alpha <- function(data,
                                                   full_raw,
                                                   conf_level = 0.95,
                                                   ci = FALSE,
-                                                  p_value = FALSE) {
+                                                  p_value = FALSE,
+                                                  ordinal = FALSE) {
   out <- list(
     se = NA_real_,
     statistic = NA_real_,
@@ -929,7 +943,14 @@ krippendorff_alpha <- function(data,
     return(out)
   }
 
-  eta_minus <- krippendorff_eta_without_cpp(counts, delta2)
+  eta_minus <- if (ordinal) {
+    vapply(seq_len(a), function(i) {
+      sub <- counts[-i, , drop = FALSE]
+      krippendorff_alpha_core_cpp(sub, .mc_ordinal_scores(sub), 2L)$eta
+    }, numeric(1))
+  } else {
+    krippendorff_eta_without_cpp(counts, delta2)
+  }
 
   if (any(!is.finite(eta_minus))) {
     out$eta_minus <- eta_minus

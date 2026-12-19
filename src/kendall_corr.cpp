@@ -685,7 +685,7 @@ Rcpp::List kendall_matrix_pairwise_cpp(SEXP X_,
   // Computed once here, because OpenMP workers must not call into R.
   const double el_crit = R::qchisq(conf_level, 1.0, 1, 0);
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic) if(p >= 4u && omp_get_max_threads() > 1)
+#pragma omp parallel for schedule(dynamic) if((!return_ci || ci_method == "empirical_likelihood") && p >= 4u && omp_get_max_threads() > 1)
 #endif
   for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
     const arma::uword uj = static_cast<arma::uword>(j);

@@ -218,24 +218,16 @@ prob_agree <- function(data,
   pair_outputs <- vector("list", ncol(pair_mat))
   pair_models <- vector("list", ncol(pair_mat))
 
+  curves <- prob_agree_fit_cpp(
+    response = y, predictor = x, group = as.integer(g),
+    eval_predictor = eval_x, link_code = link_code,
+    lower = tol_obj$lower, upper = tol_obj$upper,
+    ci = ci, ci_method = as.integer(ci), conf_level = conf_level,
+    max_iter = max_iter, tol = tol
+  )
   for (j in seq_len(ncol(pair_mat))) {
     pair <- pair_mat[, j]
-    idx <- g %in% pair
-    pair_g <- droplevels(g[idx])
-    raw <- prob_agree_fit_cpp(
-      response = y[idx],
-      predictor = x[idx],
-      group = as.integer(pair_g),
-      eval_predictor = eval_x,
-      link_code = link_code,
-      lower = tol_obj$lower,
-      upper = tol_obj$upper,
-      ci = ci,
-      ci_method = if (ci) 1L else 0L,
-      conf_level = conf_level,
-      max_iter = max_iter,
-      tol = tol
-    )
+    raw <- curves[[j]]
     if (!all(raw$converged)) {
       cli::cli_warn(
         "The reliability curve for {.val {pair[!raw$converged]}} did not converge in {max_iter} iteration{?s}."

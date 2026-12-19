@@ -81,8 +81,8 @@ List bland_altman_cpp(NumericVector group1,
   const double upper_prob = (conf_level + 1.0) / 2.0;
   const double t2 = upper_prob < 1.0 ? R::qt(upper_prob, n - 1, 1, 0) : -t1;
 
-  // SEs per Bland & Altman 1986
-  const double se_limit = sd_diffs * std::sqrt(3.0 / n);
+  // Delta approximation using Var(s) ~ sigma^2 / (2(n - 1)).
+  const double se_limit = sd_diffs * std::hypot(1.0 / std::sqrt(n), loa_multiplier / std::sqrt(2.0 * (n - 1)));
   const double se_mean  = sd_diffs / std::sqrt(static_cast<double>(n));
 
   NumericVector lines = NumericVector::create(

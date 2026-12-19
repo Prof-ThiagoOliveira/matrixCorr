@@ -208,8 +208,12 @@ empty cells before marginal threshold estimation and likelihood evaluation.
 This avoids numerical failures for sparse tables with structurally zero cells.
 When \code{correct = 0} and zero cells are present, the corresponding fit can
 be boundary-driven rather than a regular interior maximum-likelihood problem.
-The returned object stores sparse-fit diagnostics and the thresholds used for
-estimation so those cases can be inspected explicitly.
+The returned object stores sparse-fit diagnostics so those cases can be
+inspected explicitly. For a single pair it also stores the thresholds used
+for estimation. In matrix mode the \code{thresholds} attribute holds each
+variable's thresholds from its observed margin, and each pairwise estimate
+uses the thresholds of its own two-way table after any continuity
+correction.
 
 \strong{Assumptions.} The coefficient is appropriate when both observed
 ordinal variables are viewed as discretisations of jointly normal latent

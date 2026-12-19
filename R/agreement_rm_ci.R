@@ -61,7 +61,7 @@
                   sqrt(eig$values[identifiable]), "/") / scale
   score_norm <- sqrt(sum(crossprod(factor, score)^2))
   boundary <- any(variances[active] <=
-                    max(1e-10, sqrt(.Machine$double.eps) * max(variances[active])))
+                    sqrt(.Machine$double.eps) * max(variances[active]))
   if (boundary) {
     cli::cli_warn("A fitted variance component is near zero. Delta confidence intervals may be unreliable.")
   } else if (score_norm > 0.1) {

@@ -228,9 +228,10 @@ explicitly requested.
 In matrix/data-frame mode, all pairwise tetrachoric correlations are computed
 between binary columns. Diagonal entries are \code{1} for non-degenerate
 columns and \code{NA} for columns with fewer than two observed levels.
-Variable-specific latent thresholds are stored in the \code{thresholds}
-attribute, and pairwise sparse-fit diagnostics are stored in
-\code{diagnostics}.
+The \code{thresholds} attribute holds each variable's thresholds from its
+observed margin. Each pairwise estimate uses the thresholds of its own
+two-way table after any continuity correction. Pairwise sparse-fit
+diagnostics are stored in \code{diagnostics}.
 
 \strong{Computational complexity.} For \eqn{p} binary variables, the matrix
 path evaluates \eqn{p(p-1)/2} pairwise likelihoods. Each pair uses a

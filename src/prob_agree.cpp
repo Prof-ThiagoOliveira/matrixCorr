@@ -76,7 +76,7 @@ inline double variance_quad(const arma::vec& g1,
     2.0 * arma::as_scalar(g1.t() * cov12 * g2);
 }
 
-inline double theta_from_betas(const arma::rowvec& xi,
+inline double theta_from_betas(const arma::rowvec& x1, const arma::rowvec& x2,
                                const arma::vec& beta1,
                                const arma::vec& beta2,
                                const arma::mat& vcov1,
@@ -85,12 +85,12 @@ inline double theta_from_betas(const arma::rowvec& xi,
                                int link_code,
                                double lower,
                                double upper) {
-  const double eta1 = arma::as_scalar(xi * beta1);
-  const double eta2 = arma::as_scalar(xi * beta2);
+  const double eta1 = arma::as_scalar(x1 * beta1);
+  const double eta2 = arma::as_scalar(x2 * beta2);
   const double est1 = inv_link(eta1, link_code);
   const double est2 = inv_link(eta2, link_code);
-  arma::vec g1 = (deriv_link(eta1, link_code) * xi).t();
-  arma::vec g2 = (deriv_link(eta2, link_code) * xi).t();
+  arma::vec g1 = (deriv_link(eta1, link_code) * x1).t();
+  arma::vec g2 = (deriv_link(eta2, link_code) * x2).t();
   const double se = se_from_var(variance_quad(g1, g2, vcov1, vcov2, cov12));
   return theta_from_diff(est1 - est2, se, lower, upper);
 }
@@ -101,6 +101,7 @@ struct GlmFit {
   int n_obs;
   bool converged;
   int iterations;
+  double center, scale;
 };
 
 inline GlmFit fit_binomial_curve(const arma::vec& y,
@@ -111,7 +112,10 @@ inline GlmFit fit_binomial_curve(const arma::vec& y,
   const int n = y.n_elem;
   arma::mat X(n, 2);
   X.col(0).ones();
-  X.col(1) = x;
+  const double center = arma::mean(x);
+  const double scale = arma::stddev(x);
+  if (!(scale > 0.0)) stop("The predictor must vary within each group.");
+  X.col(1) = (x - center) / scale;
   arma::vec beta(2, arma::fill::zeros);
   const double ybar = std::min(1.0 - 1e-6, std::max(1e-6, arma::mean(y)));
   beta[0] = link_code == 1 ? std::log(ybar / (1.0 - ybar)) : R::qnorm(ybar, 0.0, 1.0, 1, 0);
@@ -130,14 +134,10 @@ inline GlmFit fit_binomial_curve(const arma::vec& y,
       w[i] = (deta * deta) / (mu * (1.0 - mu));
       z[i] = eta[i] + (y[i] - mu) / deta;
     }
-    arma::mat Xw = X.each_col() % w;
-    xtwx = X.t() * Xw;
-    arma::vec xtwz = X.t() * (w % z);
+    const arma::vec root = arma::sqrt(w);
     arma::vec beta_new;
-    bool ok = arma::solve(beta_new, xtwx, xtwz, arma::solve_opts::likely_sympd);
-    if (!ok || !beta_new.is_finite()) {
-      ok = arma::solve(beta_new, xtwx, xtwz);
-    }
+    const bool ok = arma::solve(beta_new, X.each_col() % root, z % root,
+                                arma::solve_opts::no_approx);
     if (!ok || !beta_new.is_finite()) {
       stop("Binomial reliability model fit failed because the information matrix is singular.");
     }
@@ -164,10 +164,10 @@ inline GlmFit fit_binomial_curve(const arma::vec& y,
   arma::mat vcov;
   bool ok = arma::inv_sympd(vcov, xtwx);
   if (!ok || !vcov.is_finite()) {
-    vcov = arma::pinv(xtwx);
+    stop("Binomial reliability model fit failed because the information matrix is singular.");
   }
 
-  return GlmFit{beta, vcov, n, converged, iter};
+  return GlmFit{beta, vcov, n, converged, iter, center, scale};
 }
 
 } // namespace
@@ -189,29 +189,24 @@ Rcpp::List prob_agree_fit_cpp(const Rcpp::NumericVector& response,
   if (predictor.size() != n || group.size() != n) {
     stop("response, predictor, and group must have the same length.");
   }
-  std::vector<double> y1, y2, x1, x2;
-  y1.reserve(n); y2.reserve(n); x1.reserve(n); x2.reserve(n);
+  const int groups = Rcpp::max(group);
+  if (groups < 2 || groups > n) stop("Invalid group count.");
+  std::vector<std::vector<double>> xs(groups), ys(groups);
   for (int i = 0; i < n; ++i) {
-    if (!std::isfinite(response[i]) || !std::isfinite(predictor[i])) continue;
-    if (response[i] != 0.0 && response[i] != 1.0) {
-      stop("response must contain only 0/1 values after removing missing values.");
-    }
-    if (group[i] == 1) {
-      y1.push_back(response[i]); x1.push_back(predictor[i]);
-    } else if (group[i] == 2) {
-      y2.push_back(response[i]); x2.push_back(predictor[i]);
-    }
+    const int k = group[i];
+    if (k < 1 || k > groups || !std::isfinite(predictor[i]) ||
+        (response[i] != 0 && response[i] != 1)) stop("Invalid curve input.");
+    xs[k-1].push_back(predictor[i]);
+    ys[k-1].push_back(response[i]);
   }
-  if (y1.size() < 3 || y2.size() < 3) {
-    stop("Each group must contain at least three complete observations.");
+  std::vector<GlmFit> fits;
+  for (int k = 0; k < groups; ++k) {
+    if (xs[k].size() < 3) stop("Each group must contain at least three complete observations.");
+    arma::vec y(ys[k]);
+    if (y.min() == y.max()) stop("Each group must contain both response outcomes (0 and 1) to fit a reliability curve.");
+    fits.push_back(fit_binomial_curve(y, arma::vec(xs[k]), link_code, max_iter, tol));
   }
-  arma::vec ay1(y1), ay2(y2), ax1(x1), ax2(x2);
-  if (arma::min(ay1) == arma::max(ay1) || arma::min(ay2) == arma::max(ay2)) {
-    stop("Each group must contain both response outcomes (0 and 1) to fit a reliability curve.");
-  }
-  GlmFit fit1 = fit_binomial_curve(ay1, ax1, link_code, max_iter, tol);
-  GlmFit fit2 = fit_binomial_curve(ay2, ax2, link_code, max_iter, tol);
-
+  auto compare = [&](const GlmFit& fit1, const GlmFit& fit2) {
   const int m = eval_predictor.size();
   if (lower.size() != m || upper.size() != m) {
     stop("Tolerance vectors must have length equal to eval_predictor.");
@@ -223,16 +218,15 @@ Rcpp::List prob_agree_fit_cpp(const Rcpp::NumericVector& response,
   arma::mat cov12(2, 2, arma::fill::zeros);
 
   for (int i = 0; i < m; ++i) {
-    arma::rowvec xi(2);
-    xi[0] = 1.0;
-    xi[1] = eval_predictor[i];
-    const double eta1 = arma::as_scalar(xi * fit1.beta);
-    const double eta2 = arma::as_scalar(xi * fit2.beta);
+    const arma::rowvec x1 = {1.0, (eval_predictor[i] - fit1.center) / fit1.scale};
+    const arma::rowvec x2 = {1.0, (eval_predictor[i] - fit2.center) / fit2.scale};
+    const double eta1 = arma::as_scalar(x1 * fit1.beta);
+    const double eta2 = arma::as_scalar(x2 * fit2.beta);
     est1[i] = inv_link(eta1, link_code);
     est2[i] = inv_link(eta2, link_code);
     diff[i] = est1[i] - est2[i];
-    arma::vec g1 = (deriv_link(eta1, link_code) * xi).t();
-    arma::vec g2 = (deriv_link(eta2, link_code) * xi).t();
+    arma::vec g1 = (deriv_link(eta1, link_code) * x1).t();
+    arma::vec g2 = (deriv_link(eta2, link_code) * x2).t();
     se_diff[i] = se_from_var(variance_quad(g1, g2, fit1.vcov, fit2.vcov, cov12));
     theta[i] = theta_from_diff(diff[i], se_diff[i], lower[i], upper[i]);
 
@@ -244,8 +238,8 @@ Rcpp::List prob_agree_fit_cpp(const Rcpp::NumericVector& response,
         arma::vec bm = fit1.beta;
         bp[j] += step1;
         bm[j] -= step1;
-        const double tp = theta_from_betas(xi, bp, fit2.beta, fit1.vcov, fit2.vcov, cov12, link_code, lower[i], upper[i]);
-        const double tm = theta_from_betas(xi, bm, fit2.beta, fit1.vcov, fit2.vcov, cov12, link_code, lower[i], upper[i]);
+        const double tp = theta_from_betas(x1, x2, bp, fit2.beta, fit1.vcov, fit2.vcov, cov12, link_code, lower[i], upper[i]);
+        const double tm = theta_from_betas(x1, x2, bm, fit2.beta, fit1.vcov, fit2.vcov, cov12, link_code, lower[i], upper[i]);
         grad[j] = (tp - tm) / (2.0 * step1);
 
         const double step2 = std::max(1e-6, std::abs(fit2.beta[j]) * 1e-5);
@@ -253,8 +247,8 @@ Rcpp::List prob_agree_fit_cpp(const Rcpp::NumericVector& response,
         bm = fit2.beta;
         bp[j] += step2;
         bm[j] -= step2;
-        const double tp2 = theta_from_betas(xi, fit1.beta, bp, fit1.vcov, fit2.vcov, cov12, link_code, lower[i], upper[i]);
-        const double tm2 = theta_from_betas(xi, fit1.beta, bm, fit1.vcov, fit2.vcov, cov12, link_code, lower[i], upper[i]);
+        const double tp2 = theta_from_betas(x1, x2, fit1.beta, bp, fit1.vcov, fit2.vcov, cov12, link_code, lower[i], upper[i]);
+        const double tm2 = theta_from_betas(x1, x2, fit1.beta, bm, fit1.vcov, fit2.vcov, cov12, link_code, lower[i], upper[i]);
         grad[2 + j] = (tp2 - tm2) / (2.0 * step2);
       }
       arma::mat sigma(4, 4, arma::fill::zeros);
@@ -276,13 +270,23 @@ Rcpp::List prob_agree_fit_cpp(const Rcpp::NumericVector& response,
     out["lwr.ci"] = lwr;
     out["upr.ci"] = upr;
   }
-  out["beta1"] = wrap(fit1.beta);
-  out["beta2"] = wrap(fit2.beta);
-  out["vcov1"] = wrap(fit1.vcov);
-  out["vcov2"] = wrap(fit2.vcov);
+  // Only reported coefficients and their covariance need original units.
+  auto report = [&](const GlmFit& f, const char* beta, const char* vcov) {
+    arma::mat A = {{1.0, -f.center / f.scale}, {0.0, 1.0 / f.scale}};
+    out[beta] = wrap(arma::vec(A * f.beta));
+    out[vcov] = wrap(arma::mat(A * f.vcov * A.t()));
+  };
+  report(fit1, "beta1", "vcov1");
+  report(fit2, "beta2", "vcov2");
   out["n1"] = fit1.n_obs;
   out["n2"] = fit2.n_obs;
   out["converged"] = LogicalVector::create(fit1.converged, fit2.converged);
   out["iterations"] = IntegerVector::create(fit1.iterations, fit2.iterations);
   return out;
+  };
+  List pairs(static_cast<R_xlen_t>(groups) * (groups - 1) / 2);
+  R_xlen_t pos = 0;
+  for (int i = 0; i < groups; ++i)
+    for (int j = i + 1; j < groups; ++j) pairs[pos++] = compare(fits[i], fits[j]);
+  return pairs;
 }

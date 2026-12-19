@@ -375,7 +375,9 @@ struct PairMomentPayload {
 inline void apply_bounds_scalar(double& lwr,
                                 double& upr,
                                 const bool constrain_vc) {
-  if (constrain_vc) {
+  if (!R_finite(lwr) || !R_finite(upr)) {
+    lwr = upr = NA_REAL;
+  } else if (constrain_vc) {
     lwr = std::max(0.0, lwr);
     upr = std::min(1.0, upr);
   }
@@ -1048,8 +1050,16 @@ Rcpp::List cia_rm_delta_cpp(Rcpp::NumericVector y,
     Rcpp::stop(kCiaRmBalancedError);
   }
 
-  const std::vector<double> cube =
+  std::vector<double> cube =
     build_cube(y, subject, method, time, n_subjects, n_methods, n_times);
+  // Delta inference uses dimensionless ratios. Keep finite differences
+  // on a common scale for the first and second moments.
+  const auto range = std::minmax_element(cube.begin(), cube.end());
+  const double origin = *range.first;
+  const double span = *range.second - origin;
+  if (span > 0 && std::isfinite(span)) {
+    for (double& value : cube) value = (value - origin) / span;
+  }
   const double zcrit =
     R::qnorm5(1.0 - (1.0 - conf_level) / 2.0, 0.0, 1.0, true, false);
 

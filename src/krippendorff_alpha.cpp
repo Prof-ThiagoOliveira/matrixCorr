@@ -1,6 +1,7 @@
 #include <RcppArmadillo.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
 #include <vector>
 #include "matrixCorr_omp.h"
@@ -62,7 +63,11 @@ AlphaCore compute_alpha_core(const Rcpp::IntegerMatrix& counts,
   out.category_proportions.assign(static_cast<std::size_t>(std::max(0, n_categories)), NA_REAL);
   out.n_raters_by_item.assign(static_cast<std::size_t>(std::max(0, n_items)), 0);
   out.item_disagreement.assign(static_cast<std::size_t>(std::max(0, n_items)), NA_REAL);
-  out.coincidence.assign(static_cast<std::size_t>(std::max(0, n_categories * n_categories)), 0.0);
+  const bool scores = delta2.ncol() == 1 && !need_matrices;
+  if (delta2.nrow() != n_categories || (!scores && delta2.ncol() != n_categories))
+    Rcpp::stop("Invalid disagreement dimensions.");
+  const std::size_t cells = need_matrices ? static_cast<std::size_t>(n_categories) * n_categories : 0;
+  out.coincidence.assign(cells, 0.0);
 
   if (n_items <= 0 || n_categories <= 0) {
     return out;
@@ -73,11 +78,13 @@ AlphaCore compute_alpha_core(const Rcpp::IntegerMatrix& counts,
     int m_i = 0;
     for (int j = 0; j < n_categories; ++j) {
       const int nij = counts(i, j);
+      if (nij < 0 || nij > std::numeric_limits<int>::max() - out.n_ratings_total)
+        Rcpp::stop("Invalid or excessive number of ratings.");
+      out.n_ratings_total += nij;
       m_i += nij;
       out.category_counts[static_cast<std::size_t>(j)] += nij;
     }
     out.n_raters_by_item[static_cast<std::size_t>(i)] = m_i;
-    out.n_ratings_total += m_i;
     if (first_row) {
       out.n_raters_min = m_i;
       out.n_raters_max = m_i;
@@ -101,79 +108,52 @@ AlphaCore compute_alpha_core(const Rcpp::IntegerMatrix& counts,
 
   std::vector<double> within_sum(static_cast<std::size_t>(n_items), 0.0);
 
+  // Sum of unordered squared differences equals count times centered SS.
+  auto squared_sum = [&](int row) {
+    double mass = 0, mean = 0, ss = 0, origin = 0;
+    for (int c = 0; c < n_categories; ++c) {
+      const double w = row < 0 ? out.category_counts[c] : counts(row, c);
+      if (!w) continue;
+      if (mass == 0) origin = delta2(c, 0);
+      const double d = (delta2(c, 0) - origin) - mean;
+      mass += w;
+      ss += d * d * (mass - w) * w / mass;
+      mean += d * w / mass;
+    }
+    return mass * ss;
+  };
+
+  const int workers = n_items >= 32 ? std::max(1, n_threads) : 1;
 #ifdef _OPENMP
-  const int nthreads_use = std::max(1, n_threads);
-  std::vector< std::vector<double> > coincidence_tls(
-    static_cast<std::size_t>(nthreads_use),
-    std::vector<double>(static_cast<std::size_t>(n_categories * n_categories), 0.0)
-  );
-#pragma omp parallel for num_threads(nthreads_use) if(n_items >= 32)
-  for (int i = 0; i < n_items; ++i) {
-    const int tid = omp_get_thread_num();
-    std::vector<double>& coinc_local = coincidence_tls[static_cast<std::size_t>(tid)];
-    const int m_i = out.n_raters_by_item[static_cast<std::size_t>(i)];
-    if (m_i <= 1) {
-      continue;
-    }
-
-    double item_within = 0.0;
-    const double denom = static_cast<double>(m_i - 1);
-    for (int c = 0; c < n_categories; ++c) {
-      const int n_ic = counts(i, c);
-      if (n_ic <= 0) {
-        continue;
-      }
-      for (int k = 0; k < n_categories; ++k) {
-        const int n_ik = counts(i, k);
-        if (n_ik <= 0) {
-          continue;
-        }
-        coinc_local[static_cast<std::size_t>(c * n_categories + k)] +=
-          static_cast<double>(n_ic) *
-          (static_cast<double>(n_ik) - (c == k ? 1.0 : 0.0)) / denom;
-      }
-      for (int k = c + 1; k < n_categories; ++k) {
-        const int n_ik = counts(i, k);
-        if (n_ik <= 0) {
-          continue;
-        }
-        item_within += static_cast<double>(n_ic) *
-          static_cast<double>(n_ik) * delta2(c, k);
-      }
-    }
-    within_sum[static_cast<std::size_t>(i)] = item_within;
-    out.item_disagreement[static_cast<std::size_t>(i)] =
-      (2.0 * item_within) /
-      (static_cast<double>(m_i) * static_cast<double>(m_i - 1));
-  }
-
-  for (int t = 0; t < nthreads_use; ++t) {
-    const std::vector<double>& src = coincidence_tls[static_cast<std::size_t>(t)];
-    for (int idx = 0; idx < n_categories * n_categories; ++idx) {
-      out.coincidence[static_cast<std::size_t>(idx)] += src[static_cast<std::size_t>(idx)];
-    }
-  }
+  std::vector<std::vector<double>> local(workers, std::vector<double>(cells, 0.0));
+#pragma omp parallel for num_threads(workers) if(workers > 1)
 #else
-  (void)n_threads;
+  (void)workers;
+#endif
   for (int i = 0; i < n_items; ++i) {
+#ifdef _OPENMP
+    auto& coinc_local = local[omp_get_thread_num()];
+#else
+    auto& coinc_local = out.coincidence;
+#endif
     const int m_i = out.n_raters_by_item[static_cast<std::size_t>(i)];
     if (m_i <= 1) {
       continue;
     }
 
-    double item_within = 0.0;
+    double item_within = scores ? squared_sum(i) : 0.0;
     const double denom = static_cast<double>(m_i - 1);
-    for (int c = 0; c < n_categories; ++c) {
+    if (!scores) for (int c = 0; c < n_categories; ++c) {
       const int n_ic = counts(i, c);
       if (n_ic <= 0) {
         continue;
       }
-      for (int k = 0; k < n_categories; ++k) {
+      if (need_matrices) for (int k = 0; k < n_categories; ++k) {
         const int n_ik = counts(i, k);
         if (n_ik <= 0) {
           continue;
         }
-        out.coincidence[static_cast<std::size_t>(c * n_categories + k)] +=
+        coinc_local[static_cast<std::size_t>(c) * n_categories + k] +=
           static_cast<double>(n_ic) *
           (static_cast<double>(n_ik) - (c == k ? 1.0 : 0.0)) / denom;
       }
@@ -191,31 +171,24 @@ AlphaCore compute_alpha_core(const Rcpp::IntegerMatrix& counts,
       (2.0 * item_within) /
       (static_cast<double>(m_i) * static_cast<double>(m_i - 1));
   }
+
+#ifdef _OPENMP
+  for (const auto& worker : local)
+    for (std::size_t idx = 0; idx < cells; ++idx) out.coincidence[idx] += worker[idx];
 #endif
 
   double observed_num = 0.0;
-  for (int c = 0; c < n_categories; ++c) {
-    for (int k = 0; k < n_categories; ++k) {
-      observed_num += out.coincidence[static_cast<std::size_t>(c * n_categories + k)] * delta2(c, k);
-    }
+  for (int i = 0; i < n_items; ++i) {
+    const int m = out.n_raters_by_item[i];
+    if (m > 1) observed_num += 2.0 * within_sum[i] / (m - 1);
   }
-  if (out.n_ratings_total > 0) {
-    out.observed_disagreement = observed_num / static_cast<double>(out.n_ratings_total);
+  if (out.n_ratings_total > 0) out.observed_disagreement = observed_num / out.n_ratings_total;
+  double total_unordered = scores ? squared_sum(-1) : 0.0;
+  if (!scores) for (int c = 0; c < n_categories; ++c) {
+    for (int k = c + 1; k < n_categories; ++k)
+      total_unordered += static_cast<double>(out.category_counts[c]) * out.category_counts[k] * delta2(c, k);
   }
-
-  double expected_num = 0.0;
-  double total_unordered = 0.0;
-  for (int c = 0; c < n_categories; ++c) {
-    const double n_c = static_cast<double>(out.category_counts[static_cast<std::size_t>(c)]);
-    for (int k = 0; k < n_categories; ++k) {
-      const double n_k = static_cast<double>(out.category_counts[static_cast<std::size_t>(k)]);
-      expected_num += n_c * n_k * delta2(c, k);
-    }
-    for (int k = c + 1; k < n_categories; ++k) {
-      total_unordered += n_c *
-        static_cast<double>(out.category_counts[static_cast<std::size_t>(k)]) * delta2(c, k);
-    }
-  }
+  const double expected_num = 2.0 * total_unordered;
 
   if (out.n_ratings_total > 1) {
     out.expected_disagreement =
@@ -270,7 +243,7 @@ AlphaCore compute_alpha_core(const Rcpp::IntegerMatrix& counts,
 
   if (need_matrices && out.n_ratings_total > 1) {
     out.expected_coincidence.assign(
-      static_cast<std::size_t>(std::max(0, n_categories * n_categories)),
+      cells,
       0.0
     );
     const double denom = static_cast<double>(out.n_ratings_total - 1);
@@ -278,7 +251,7 @@ AlphaCore compute_alpha_core(const Rcpp::IntegerMatrix& counts,
       const double n_c = static_cast<double>(out.category_counts[static_cast<std::size_t>(c)]);
       for (int k = 0; k < n_categories; ++k) {
         const double n_k = static_cast<double>(out.category_counts[static_cast<std::size_t>(k)]);
-        out.expected_coincidence[static_cast<std::size_t>(c * n_categories + k)] =
+        out.expected_coincidence[static_cast<std::size_t>(c) * n_categories + k] =
           n_c * (n_k - (c == k ? 1.0 : 0.0)) / denom;
       }
     }
@@ -353,6 +326,10 @@ Rcpp::NumericVector krippendorff_eta_without_cpp(Rcpp::IntegerMatrix counts,
   const int n_items = counts.nrow();
   const int n_categories = counts.ncol();
   const auto distance = [&](const int c, const int k) {
+    if (delta2.ncol() == 1) {
+      const double d = delta2(c, 0) - delta2(k, 0);
+      return d * d;
+    }
     return c == k ? 0.0 : delta2(std::min(c, k), std::max(c, k));
   };
 

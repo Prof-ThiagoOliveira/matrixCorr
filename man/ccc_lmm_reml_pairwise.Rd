@@ -34,7 +34,7 @@ ccc_lmm_reml_pairwise(
   vc_select = c("auto", "none"),
   include_subj_method = NULL,
   include_subj_time = NULL,
-  sb_zero_tol = 1e-10,
+  sb_zero_tol = 0,
   metric_mode = 0L,
   estimate_key = "ccc",
   se_key = "se_ccc",

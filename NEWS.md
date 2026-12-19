@@ -18,6 +18,10 @@
   interval method in `ci_method` only.
 * `y` is the second argument of `pearson_corr()`. Give the later arguments by
   name.
+* `ccc_rm_reml()` and `icc_rm_reml()` have `sb_zero_tol = 0` by default, so
+  the fixed-effect dispersion is set to zero only when it is not positive and
+  results do not depend on the response units. Give `sb_zero_tol` to use a
+  tolerance.
 
 ## New features
 
@@ -103,6 +107,26 @@
   explanatory variables and columns as responses.
 * `hsic()` and `robust_dcor()` permutation p-values are reproducible with
   `set.seed()`.
+* `ba()` confidence intervals for the limits of agreement use the standard
+  error `sd * sqrt(1 / n + z^2 / (2 * (n - 1)))`, where `z` is
+  `loa_multiplier`.
+* `tetrachoric()` and `polychoric()` estimate each pair from its own table,
+  with thresholds from the table after any continuity correction, so results
+  agree with and without `ci` or `p_value` and between pair and matrix input.
+  The 2 by 2 tetrachoric likelihood matches the cell probabilities to the
+  correct margins. `polyserial()` stays finite for extreme observations.
+* `krippendorff_alpha(level = "ordinal")` recomputes the category margins in
+  each bootstrap and jackknife sample, so its intervals agree with full refits.
+* `pcorr(method = "glasso")` returns a positive definite precision matrix that
+  inverts the returned covariance, also when there are more variables than
+  observations.
+* Average-measure `icc()` is `NA` where the average-measure transformation is
+  undefined.
+* `ccc_rm_reml()`, `icc_rm_reml()`, and `cia_rm()` estimates and intervals do
+  not depend on the response units.
+* `dcor()`, `bcdcor()`, `skipped_corr()`, and linear-kernel `hsic()` give the
+  same estimates and p-values for very large or very small data values.
+  `prob_agree()` does not depend on the origin of the predictor.
 
 ## Speed and memory
 
@@ -123,6 +147,12 @@
   matrix in `pearson_corr()`, `spearman_rho()`, `ccc()`, `cohen_kappa()`, and
   `weighted_kappa()`, and in `bicor()`, `pbcor()`, and `wincor()` without
   intervals.
+* Linear-kernel `hsic()` takes time and memory linear in the number of
+  observations.
+* `krippendorff_alpha()` with ordinal or interval data and `prob_agree()` with
+  several groups are faster.
+* `robust_dcor()` computes large inputs in column blocks, which keeps memory
+  bounded.
 
 ## Warnings and errors
 
@@ -137,3 +167,5 @@
 * `prob_agree()` stops when the predictor separates the two outcomes, because
   the reliability curve has no finite estimate.
 * `pcorr()` rejects classical p-values for rank-deficient samples.
+* `prob_agree()` stops when the predictor is constant within a group or the
+  information matrix of a reliability curve is singular.

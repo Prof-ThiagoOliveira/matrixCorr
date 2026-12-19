@@ -101,6 +101,12 @@ inline PairMoments compute_overlap_moments(const arma::uvec& idx_j,
   return out;
 }
 
+// The average-measure transformation has a pole at -1/(k-1).
+inline double average_icc(double single, double k) {
+  const double denom = 1.0 + (k - 1.0) * single;
+  return is_positive_finite(denom) ? k * single / denom : NA_REAL;
+}
+
 inline bool icc_pair_from_anova(const int n,
                                 const double ssr,
                                 const double sse,
@@ -143,11 +149,11 @@ inline bool icc_pair_from_anova(const int n,
   }
 
   estimate = average_unit
-    ? (k * single_est) / (1.0 + (k - 1.0) * single_est)
+    ? average_icc(single_est, k)
     : single_est;
 
   if (!std::isfinite(estimate)) estimate = NA_REAL;
-  if (!return_ci) return true;
+  if (!return_ci || !std::isfinite(estimate)) return true;
 
   const double alpha = 1.0 - conf_level;
   if (!(alpha > 0.0 && alpha < 1.0)) return true;
@@ -191,8 +197,9 @@ inline bool icc_pair_from_anova(const int n,
   }
 
   if (average_unit && std::isfinite(lwr) && std::isfinite(upr)) {
-    lwr = (k * lwr) / (1.0 + (k - 1.0) * lwr);
-    upr = (k * upr) / (1.0 + (k - 1.0) * upr);
+    lwr = average_icc(lwr, k);
+    upr = average_icc(upr, k);
+    if (!std::isfinite(lwr) || !std::isfinite(upr)) lwr = upr = NA_REAL;
   }
 
   if (std::isfinite(lwr) && std::isfinite(upr) && lwr > upr) std::swap(lwr, upr);
@@ -256,7 +263,7 @@ Rcpp::List icc_matrix_cpp(const arma::mat& input,
     const arma::mat cross = centres.crossprod(X, 0, p, 0, p);
 
 #ifdef _OPENMP
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for if(!return_ci) schedule(static)
 #endif
     for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
       const arma::uword uj = static_cast<arma::uword>(j);
@@ -309,7 +316,7 @@ Rcpp::List icc_matrix_cpp(const arma::mat& input,
     }
 
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic)
+#pragma omp parallel for if(!return_ci) schedule(dynamic)
 #endif
     for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
       const arma::uword uj = static_cast<arma::uword>(j);
@@ -485,8 +492,8 @@ Rcpp::List icc_overall_cpp(const arma::mat& input,
       if (std::isfinite(f1l) && std::isfinite(f1u)) {
         lwr[0] = (f1l - 1.0) / (f1l + (k_d - 1.0));
         upr[0] = (f1u - 1.0) / (f1u + (k_d - 1.0));
-        lwr[3] = 1.0 - 1.0 / f1l;
-        upr[3] = 1.0 - 1.0 / f1u;
+        lwr[3] = average_icc(lwr[0], k_d);
+        upr[3] = average_icc(upr[0], k_d);
       }
     }
 
@@ -496,8 +503,8 @@ Rcpp::List icc_overall_cpp(const arma::mat& input,
       if (std::isfinite(f3l) && std::isfinite(f3u)) {
         lwr[2] = (f3l - 1.0) / (f3l + (k_d - 1.0));
         upr[2] = (f3u - 1.0) / (f3u + (k_d - 1.0));
-        lwr[5] = 1.0 - 1.0 / f3l;
-        upr[5] = 1.0 - 1.0 / f3u;
+        lwr[5] = average_icc(lwr[2], k_d);
+        upr[5] = average_icc(upr[2], k_d);
       }
     }
 
@@ -514,8 +521,10 @@ Rcpp::List icc_overall_cpp(const arma::mat& input,
           if (is_positive_finite(den_l) && is_positive_finite(den_u)) {
             lwr[1] = num_l / den_l;
             upr[1] = num_u / den_u;
-            lwr[4] = lwr[1] * k_d / (1.0 + lwr[1] * (k_d - 1.0));
-            upr[4] = upr[1] * k_d / (1.0 + upr[1] * (k_d - 1.0));
+            if (std::isfinite(icc2k) && std::isfinite(average_icc(lwr[1], k_d))) {
+              lwr[4] = average_icc(lwr[1], k_d);
+              upr[4] = average_icc(upr[1], k_d);
+            }
           }
         }
       }

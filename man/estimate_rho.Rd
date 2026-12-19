@@ -20,7 +20,7 @@ estimate_rho(
   ci_mode_int,
   include_subj_method = TRUE,
   include_subj_time = TRUE,
-  sb_zero_tol = 1e-10,
+  sb_zero_tol = 0,
   eval_single_visit = FALSE,
   time_weights = NULL,
   metric_mode = 0L

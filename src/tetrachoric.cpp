@@ -114,13 +114,13 @@ double polyserial_negloglik_core(const std::vector<double>& z,
 
     const double upper = (upper_cut - rho * z[i]) / denom;
     const double lower = (lower_cut - rho * z[i]) / denom;
-    const double p = Phi(upper) - Phi(lower);
-    if (!(p > 0.0) || !std::isfinite(p)) return polyserial_penalty();
-
-    const double dens = phi(z[i]);
-    if (!(dens > 0.0) || !std::isfinite(dens)) return polyserial_penalty();
-
-    out -= std::log(dens * p);
+    // Subtract on the smaller tail and retain finite log probabilities
+    // even when the density or the interval probability underflows.
+    const bool left = lower < 0.0;
+    const double hi = R::pnorm(left ? upper : lower, 0, 1, left, true);
+    const double lo = R::pnorm(left ? lower : upper, 0, 1, left, true);
+    if (!(hi > lo)) return polyserial_penalty();
+    out -= R::dnorm(z[i], 0, 1, true) + hi + std::log(-std::expm1(lo - hi));
   }
 
   return out;
@@ -373,8 +373,8 @@ static inline double tetra_nll_fixed_thresholds(double rho,
     return R_PosInf;
   }
 
-  return -(a * std::log(p11) + b * std::log(p21) +
-    c * std::log(p12) + d * std::log(p22));
+  return -((a ? a * std::log(p11) : 0) + (b ? b * std::log(p21) : 0) +
+           (c ? c * std::log(p12) : 0) + (d ? d * std::log(p22) : 0));
 }
 
 static inline void poly_prob_from_thresholds(double rho, PolyWorkspace& ws) {
@@ -440,7 +440,7 @@ static inline double poly_nll_fixed_thresholds(double rho,
     const double nij = tab[idx];
     if (nij <= 0.0) continue;
     const double pij = ws.prob[idx];
-    if (!(pij > 0.0) || !std::isfinite(pij)) continue;
+    if (!(pij > 0.0) || !std::isfinite(pij)) return R_PosInf;
     out -= nij * std::log(pij);
   }
   return out;
@@ -451,7 +451,7 @@ double matrixCorr_tetrachoric_mle_cpp(Rcpp::NumericMatrix tab, double correct = 
   if (tab.nrow() != 2 || tab.ncol() != 2) return NA_REAL;
 
   double a = tab(0, 0), b = tab(1, 0), c = tab(0, 1), d = tab(1, 1);
-  if (a + b + c + d <= 0.0) return NA_REAL;
+  if (a + b == 0 || c + d == 0 || a + c == 0 || b + d == 0) return NA_REAL;
 
   const bool any_zero = (a <= 0.0) || (b <= 0.0) || (c <= 0.0) || (d <= 0.0);
   if (correct > 0.0 && any_zero) {
@@ -463,8 +463,8 @@ double matrixCorr_tetrachoric_mle_cpp(Rcpp::NumericMatrix tab, double correct = 
 
   const double tot = a + b + c + d;
   a /= tot; b /= tot; c /= tot; d /= tot;
-  const double rc = qnorm01(nan_preserve(a + c, 1e-12, 1.0 - 1e-12));
-  const double cc = qnorm01(nan_preserve(a + b, 1e-12, 1.0 - 1e-12));
+  const double rc = qnorm01(nan_preserve(a + b, 1e-12, 1.0 - 1e-12));
+  const double cc = qnorm01(nan_preserve(a + c, 1e-12, 1.0 - 1e-12));
 
   auto nll = [&](double rho) { return tetra_nll_fixed_thresholds(rho, a, b, c, d, rc, cc); };
   const double est = optimize(nll, -1.0, 1.0, 1e-8, 250);
@@ -476,7 +476,7 @@ double matrixCorr_tetrachoric_fixed_cpp(Rcpp::NumericMatrix tab, double rc, doub
   if (tab.nrow() != 2 || tab.ncol() != 2) return NA_REAL;
 
   double a = tab(0, 0), b = tab(1, 0), c = tab(0, 1), d = tab(1, 1);
-  if (a + b + c + d <= 0.0) return NA_REAL;
+  if (a + b == 0 || c + d == 0 || a + c == 0 || b + d == 0) return NA_REAL;
 
   const bool any_zero = (a <= 0.0) || (b <= 0.0) || (c <= 0.0) || (d <= 0.0);
   if (correct > 0.0 && any_zero) {
@@ -489,6 +489,19 @@ double matrixCorr_tetrachoric_fixed_cpp(Rcpp::NumericMatrix tab, double rc, doub
   auto nll = [&](double rho) { return tetra_nll_fixed_thresholds(rho, a, b, c, d, rc, cc); };
   const double est = optimize(nll, -1.0, 1.0, 1e-8, 250);
   return nan_preserve(est, -1.0, 1.0);
+}
+
+// Correct counts before estimating marginal probabilities. Keep the
+// corrected total for the information matrix, separate from observed n.
+template <class Table>
+double normalize_counts(Table& counts, double correct) {
+  double total = 0.0;
+  for (double& v : counts) {
+    if (v == 0.0) v = correct;
+    total += v;
+  }
+  for (double& v : counts) v /= total;
+  return total;
 }
 
 // [[Rcpp::export]]
@@ -504,22 +517,9 @@ double matrixCorr_polychoric_mle_cpp(NumericMatrix tab, double correct = 0.5) {
   }
   if (tot <= 0.0) return NA_REAL;
 
-  for (int i = 0; i < N.nrow(); ++i) {
-    for (int j = 0; j < N.ncol(); ++j) {
-      N(i, j) /= tot;
-    }
-  }
   N = drop_zero_margins(N);
   if (N.nrow() < 2 || N.ncol() < 2) return NA_REAL;
-
-  if (correct > 0.0) {
-    const double add = correct / tot;
-    for (int i = 0; i < N.nrow(); ++i) {
-      for (int j = 0; j < N.ncol(); ++j) {
-        if (N(i, j) <= 0.0) N(i, j) = add;
-      }
-    }
-  }
+  normalize_counts(N, correct);
 
   std::vector<double> rc, cc;
   cutpoints_from_table(N, rc, cc);
@@ -579,11 +579,10 @@ double matrixCorr_polychoric_fixed_cpp(NumericMatrix tab, NumericVector rc_in, N
   return nan_preserve(est, -1.0, 1.0);
 }
 
-static inline double tetra_from_counts_fixed(const double* tab,
-                                             double rc, double cc,
-                                             double correct) {
+// Thresholds come from the pair's own table after any correction.
+static inline double tetra_from_counts(const double* tab, double correct) {
   double a = tab[0], b = tab[2], c = tab[1], d = tab[3];
-  if (a + b + c + d <= 0.0) return NA_REAL;
+  if (a + b == 0 || c + d == 0 || a + c == 0 || b + d == 0) return NA_REAL;
 
   const bool any_zero = (a <= 0.0) || (b <= 0.0) || (c <= 0.0) || (d <= 0.0);
   if (correct > 0.0 && any_zero) {
@@ -593,6 +592,9 @@ static inline double tetra_from_counts_fixed(const double* tab,
     if (d <= 0.0) d += correct;
   }
 
+  const double total = a + b + c + d;
+  const double rc = qnorm01((a + b) / total);
+  const double cc = qnorm01((a + c) / total);
   auto nll = [&](double rho) { return tetra_nll_fixed_thresholds(rho, a, b, c, d, rc, cc); };
   const double est = optimize(nll, -1.0, 1.0, 1e-8, 250);
   return nan_preserve(est, -1.0, 1.0);
@@ -638,17 +640,11 @@ static inline double poly_from_counts_local(const double* raw, int nr, int nc,
     const int src_off = buf.keep_r[i] * nc;
     const int dst_off = i * nc2;
     for (int j = 0; j < nc2; ++j) {
-      buf.tab[dst_off + j] = raw[src_off + buf.keep_c[j]] / tot;
+      buf.tab[dst_off + j] = raw[src_off + buf.keep_c[j]];
     }
   }
 
-  if (correct > 0.0) {
-    const double add = correct / tot;
-    for (double& v : buf.tab) {
-      if (v <= 0.0) v = add;
-    }
-  }
-
+  normalize_counts(buf.tab, correct);
   cutpoints_from_rowmajor(buf.tab, nr2, nc2, buf.rc, buf.cc);
   if (buf.rc.empty() || buf.cc.empty()) return NA_REAL;
 
@@ -676,7 +672,7 @@ static inline double poly_from_counts_fixed(const double* raw, int nr, int nc,
 }
 
 // [[Rcpp::export]]
-NumericMatrix matrixCorr_tetrachoric_matrix_cpp(IntegerMatrix x, NumericVector tau,
+NumericMatrix matrixCorr_tetrachoric_matrix_cpp(IntegerMatrix x,
                                                 double correct = 0.5,
                                                 bool pairwise_complete = true) {
   const int n = x.nrow();
@@ -718,7 +714,7 @@ NumericMatrix matrixCorr_tetrachoric_matrix_cpp(IntegerMatrix x, NumericVector t
         seen_y1 = seen_y1 || (yi == 1);
       }
       if (!(seen_x0 && seen_x1 && seen_y0 && seen_y1)) continue;
-      const double est = tetra_from_counts_fixed(tab, tau[k], tau[j], correct);
+      const double est = tetra_from_counts(tab, correct);
       out(j, k) = est;
       out(k, j) = est;
     }
@@ -739,7 +735,8 @@ NumericMatrix matrixCorr_polychoric_matrix_cpp(IntegerMatrix x, IntegerVector n_
 
   int max_levels = 0;
   for (int j = 0; j < p; ++j) max_levels = std::max(max_levels, n_levels[j]);
-  std::vector<double> raw(static_cast<std::size_t>(max_levels * max_levels), 0.0);
+  if (max_levels > 46340) Rcpp::stop("Too many categories for a contingency table.");
+  std::vector<double> raw(static_cast<std::size_t>(max_levels) * max_levels, 0.0);
   PolyPairBuffers buf;
 
   for (int j = 0; j < p; ++j) {
@@ -789,7 +786,7 @@ NumericMatrix matrixCorr_polychoric_matrix_cpp(IntegerMatrix x, IntegerVector n_
       if (nr_seen < 2 || nc_seen < 2) continue;
 
       double est = NA_REAL;
-      if (global_all) {
+      if (global_all && !pairwise_complete && std::find(raw.begin(), raw.begin() + m, 0.0) == raw.begin() + m) {
         est = poly_from_counts_fixed(
           raw.data(), nr, nc,
           &tau_mat(0, j), &tau_mat(0, k)
@@ -1139,10 +1136,6 @@ List polychoric_inference_impl(const NumericMatrix& tab,
                               NA_REAL);
   }
 
-  for (int i = 0; i < N.nrow(); ++i) {
-    for (int j = 0; j < N.ncol(); ++j) N(i, j) /= n_obs;
-  }
-
   N = drop_zero_margins(N);
   if (N.nrow() < 2 || N.ncol() < 2) {
     return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
@@ -1152,13 +1145,7 @@ List polychoric_inference_impl(const NumericMatrix& tab,
                               NA_REAL);
   }
 
-  if (correct > 0.0) {
-    for (int i = 0; i < N.nrow(); ++i) {
-      for (int j = 0; j < N.ncol(); ++j) {
-        if (N(i, j) <= 0.0) N(i, j) = correct / n_obs;
-      }
-    }
-  }
+  const double total = normalize_counts(N, correct);
 
   const int nr = N.nrow();
   const int nc = N.ncol();
@@ -1192,7 +1179,7 @@ List polychoric_inference_impl(const NumericMatrix& tab,
                               NA_REAL);
   }
 
-  for (double& v : probs) v *= n_obs;
+  for (double& v : probs) v *= total;
   std::vector<double> theta0(1);
   theta0[0] = std::atanh(est_clamped / kLatentMaxcor);
   PolyWorkspace ws;

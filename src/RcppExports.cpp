@@ -1627,16 +1627,15 @@ BEGIN_RCPP
 END_RCPP
 }
 // matrixCorr_tetrachoric_matrix_cpp
-NumericMatrix matrixCorr_tetrachoric_matrix_cpp(IntegerMatrix x, NumericVector tau, double correct, bool pairwise_complete);
-RcppExport SEXP _matrixCorr_matrixCorr_tetrachoric_matrix_cpp(SEXP xSEXP, SEXP tauSEXP, SEXP correctSEXP, SEXP pairwise_completeSEXP) {
+NumericMatrix matrixCorr_tetrachoric_matrix_cpp(IntegerMatrix x, double correct, bool pairwise_complete);
+RcppExport SEXP _matrixCorr_matrixCorr_tetrachoric_matrix_cpp(SEXP xSEXP, SEXP correctSEXP, SEXP pairwise_completeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< IntegerMatrix >::type x(xSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type tau(tauSEXP);
     Rcpp::traits::input_parameter< double >::type correct(correctSEXP);
     Rcpp::traits::input_parameter< bool >::type pairwise_complete(pairwise_completeSEXP);
-    rcpp_result_gen = Rcpp::wrap(matrixCorr_tetrachoric_matrix_cpp(x, tau, correct, pairwise_complete));
+    rcpp_result_gen = Rcpp::wrap(matrixCorr_tetrachoric_matrix_cpp(x, correct, pairwise_complete));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1937,7 +1936,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_matrixCorr_tetrachoric_fixed_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_tetrachoric_fixed_cpp, 4},
     {"_matrixCorr_matrixCorr_polychoric_mle_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_polychoric_mle_cpp, 2},
     {"_matrixCorr_matrixCorr_polychoric_fixed_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_polychoric_fixed_cpp, 3},
-    {"_matrixCorr_matrixCorr_tetrachoric_matrix_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_tetrachoric_matrix_cpp, 4},
+    {"_matrixCorr_matrixCorr_tetrachoric_matrix_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_tetrachoric_matrix_cpp, 3},
     {"_matrixCorr_matrixCorr_polychoric_matrix_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_polychoric_matrix_cpp, 6},
     {"_matrixCorr_matrixCorr_biserial_latent_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_biserial_latent_cpp, 2},
     {"_matrixCorr_matrixCorr_biserial_limits_cpp", (DL_FUNC) &_matrixCorr_matrixCorr_biserial_limits_cpp, 4},

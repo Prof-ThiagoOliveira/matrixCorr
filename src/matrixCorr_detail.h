@@ -948,23 +948,23 @@ inline double soft_threshold(double z, double rho) noexcept {
 // Graphical lasso for a single penalty value on complete Gaussian data.
 // Input S is the MLE covariance (1/n scaling). On success, W is the estimated
 // covariance dual variable and Theta the sparse precision estimate.
-inline bool graphical_lasso(const arma::mat& S,
+inline bool graphical_lasso(const arma::mat& input,
                             double rho,
                             arma::mat& W,
                             arma::mat& Theta,
-                            arma::uword max_outer = 100,
-                            arma::uword max_inner = 1000,
-                            double tol = 1e-4)
+                            arma::uword max_outer = 200,
+                            arma::uword max_inner = 5000,
+                            double tol = 1e-12)
 {
-  const arma::uword p = S.n_cols;
-  if (S.n_rows != p) return false;
+  const arma::uword p = input.n_cols;
+  if (input.n_rows != p) return false;
   if (p == 0) {
     W.reset();
     Theta.reset();
     return true;
   }
   if (p == 1) {
-    const double d = S(0, 0);
+    const double d = input(0, 0);
     if (!(d > 0.0) || !std::isfinite(d)) return false;
     W.set_size(1, 1);
     Theta.set_size(1, 1);
@@ -973,7 +973,14 @@ inline bool graphical_lasso(const arma::mat& S,
     return true;
   }
 
-  W = S;
+  // Keep the dual tolerance in relative covariance units. Start strictly
+  // inside the positive definite cone even when the sample is rank deficient.
+  const double scale = input.diag().max();
+  if (!(scale > 0.0) || !std::isfinite(scale)) return false;
+  const arma::mat S = input / scale;
+  rho /= scale;
+  W = S * std::max(0.0, 1.0 - rho);
+  W.diag() = S.diag();
   Theta.zeros(p, p);
   arma::mat Beta(p, p, arma::fill::zeros);
 
@@ -982,8 +989,8 @@ inline bool graphical_lasso(const arma::mat& S,
   arma::vec w12(p - 1);
   arma::vec old_w12(p - 1);
 
-  bool converged = false;
   for (arma::uword outer = 0; outer < max_outer; ++outer) {
+    bool solved = true;
     double max_change = 0.0;
 
     for (arma::uword j = 0; j < p; ++j) {
@@ -1009,6 +1016,7 @@ inline bool graphical_lasso(const arma::mat& S,
         ++k;
       }
 
+      bool inner_ok = false;
       for (arma::uword inner = 0; inner < max_inner; ++inner) {
         double max_delta = 0.0;
         k = 0;
@@ -1032,12 +1040,43 @@ inline bool graphical_lasso(const arma::mat& S,
           }
           ++k;
         }
-        if (max_delta < tol) break;
+        // Once a support is identified, solve on that support directly.
+        // Resume descent if any sign or inactive constraint is wrong.
+        if (max_delta < tol * 0.01) {
+          inner_ok = true;
+          break;
+        }
+        if (inner % 32 == 15) {
+          const arma::uvec active = arma::find(beta);
+          arma::uvec idx = active;
+          idx.elem(arma::find(idx >= j)) += 1;
+          arma::vec candidate;
+          if (!active.is_empty() && arma::solve(candidate, W.submat(idx, idx),
+              arma::vec(S.col(j)).elem(idx) - rho * arma::sign(beta.elem(active)),
+              arma::solve_opts::likely_sympd + arma::solve_opts::no_approx) &&
+              arma::all(candidate % beta.elem(active) > 0.0)) {
+            beta.elem(active) = candidate;
+            arma::vec r = S.col(j) - W.cols(idx) * candidate;
+            r.shed_row(j);
+            resid = r;
+            if (arma::abs(r).max() <= rho + tol) {
+              inner_ok = true;
+              break;
+            }
+          }
+        }
       }
 
-      w12 = S.col(j);
-      w12.shed_row(j);
-      w12 -= resid;
+      // An unfinished regression may take W outside the positive definite cone.
+      // Retain the warm start, but only update W after convergence.
+      if (inner_ok) {
+        w12 = S.col(j);
+        w12.shed_row(j);
+        w12 -= resid;
+      } else {
+        solved = false;
+        w12 = old_w12;
+      }
 
       k = 0;
       for (arma::uword i = 0; i < p; ++i) {
@@ -1050,32 +1089,35 @@ inline bool graphical_lasso(const arma::mat& S,
       }
     }
 
-    if (max_change < tol) {
-      converged = true;
-      break;
+    if (!W.is_finite()) return false;
+    if (!solved || max_change > tol) continue;
+    // Recover all columns from the same iterate. Earlier regression
+    // coefficients refer to earlier versions of W.
+    if (!arma::inv_sympd(Theta, W)) return false;
+    for (arma::uword j = 0; j < p; ++j) {
+      for (arma::uword i = 0; i < j; ++i) {
+        if (Beta(i,j) == 0.0 && Beta(j,i) == 0.0) Theta(i,j) = Theta(j,i) = 0.0;
+      }
+    }
+    const double error = arma::abs(W * Theta - arma::eye(p, p)).max();
+    if (!(error <= 1e-6)) continue;
+    // KKT fixed point for the off-diagonal L1 penalty.
+    for (arma::uword j = 0; j < p && solved; ++j) {
+      for (arma::uword i = 0; i < j; ++i) {
+        const double x = Theta(i, j);
+        if (std::abs(x - soft_threshold(x + W(i, j) - S(i, j), rho)) > 1e-5) {
+          solved = false;
+          break;
+        }
+      }
+    }
+    if (solved && Theta.is_sympd()) {
+      W *= scale;
+      Theta /= scale;
+      return Theta.is_finite() && W.is_finite();
     }
   }
-
-  if (!converged) return false;
-
-  Theta.zeros(p, p);
-  for (arma::uword j = 0; j < p; ++j) {
-    double quad = 0.0;
-    for (arma::uword i = 0; i < p; ++i) {
-      if (i == j) continue;
-      quad += W(i, j) * Beta(i, j);
-    }
-    const double denom = W(j, j) - quad;
-    if (!(denom > 0.0) || !std::isfinite(denom)) return false;
-    const double theta_jj = 1.0 / denom;
-    Theta(j, j) = theta_jj;
-    for (arma::uword i = 0; i < j; ++i) {
-      Theta(i, j) = -Beta(i, j) * theta_jj;
-      Theta(j, i) = Theta(i, j);
-    }
-  }
-
-  return Theta.is_finite() && W.is_finite();
+  return false;
 }
 
 } // namespace sparse_precision

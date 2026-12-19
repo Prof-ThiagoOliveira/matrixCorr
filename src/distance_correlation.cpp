@@ -34,7 +34,7 @@ inline double bcdcor_ratio(const double xy, const double x2, const double y2) {
   if (!std::isfinite(x2) || !std::isfinite(y2) || x2 <= 0.0 || y2 <= 0.0) {
     return NA_REAL;
   }
-  const double denom = std::sqrt(x2 * y2);
+  const double denom = (std::sqrt(x2) * std::sqrt(y2));
   const double dcor = xy / denom;
   if (!std::isfinite(dcor)) return NA_REAL;
   return dcor;
@@ -48,7 +48,7 @@ inline double conventional_dcor_r2_ratio(
   if (!std::isfinite(x2) || !std::isfinite(y2) || x2 <= 0.0 || y2 <= 0.0) {
     return NA_REAL;
   }
-  double r2 = xy / std::sqrt(x2 * y2);
+  double r2 = xy / (std::sqrt(x2) * std::sqrt(y2));
   if (!std::isfinite(r2)) return NA_REAL;
 
   const double tol = 64.0 * std::numeric_limits<double>::epsilon();
@@ -126,7 +126,7 @@ inline void dcor_t_test_from_signed(
     p_value = NA_REAL;
     return;
   }
-  p_value = R::pt(tstat, df, /*lower_tail*/ 0, /*log_p*/ 0);
+  // The caller evaluates the R distribution tail after the parallel loop.
 }
 
 inline void compute_row_sums_and_total_quadratic_ptr(
@@ -540,8 +540,8 @@ inline double bcdcor_from_precomputed_quadratic_ptr(
   const int n
 ) {
   const double inv_nm2 = 1.0 / static_cast<double>(n - 2);
-  const double add_x = total_sum_x / static_cast<double>((n - 1) * (n - 2));
-  const double add_y = total_sum_y / static_cast<double>((n - 1) * (n - 2));
+  const double add_x = total_sum_x / (static_cast<double>(n - 1) * (n - 2));
+  const double add_y = total_sum_y / (static_cast<double>(n - 1) * (n - 2));
 
   double XY = 0.0;
   double X2 = 0.0;
@@ -580,8 +580,8 @@ inline double bcdcor_signed_from_precomputed_quadratic_ptr(
   const int n
 ) {
   const double inv_nm2 = 1.0 / static_cast<double>(n - 2);
-  const double add_x = total_sum_x / static_cast<double>((n - 1) * (n - 2));
-  const double add_y = total_sum_y / static_cast<double>((n - 1) * (n - 2));
+  const double add_x = total_sum_x / (static_cast<double>(n - 1) * (n - 2));
+  const double add_y = total_sum_y / (static_cast<double>(n - 1) * (n - 2));
 
   double XY = 0.0;
   double X2 = 0.0;
@@ -865,6 +865,22 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
   arma::mat parameter(p, p, arma::fill::value(NA_REAL));
   arma::mat p_value(p, p, arma::fill::value(NA_REAL));
 
+  auto finish = [&]() {
+    for (int j = 1; j < p; ++j) {
+      for (int i = 0; i < j; ++i) {
+        if (std::isfinite(statistic(i, j)))
+          p_value(i, j) = p_value(j, i) = R::pt(statistic(i, j), parameter(i, j), 0, 0);
+      }
+    }
+    return Rcpp::List::create(
+      Rcpp::Named("est") = est,
+      Rcpp::Named("n_complete") = n_complete,
+      Rcpp::Named("estimate") = estimate,
+      Rcpp::Named("statistic") = statistic,
+      Rcpp::Named("parameter") = parameter,
+      Rcpp::Named("p_value") = p_value
+    );
+  };
   const double df_value =
     static_cast<double>(n) * static_cast<double>(n - 3) / 2.0 - 1.0;
   for (int j = 0; j < p; ++j) {
@@ -917,14 +933,7 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
       }
     }
 
-    return Rcpp::List::create(
-      Rcpp::Named("est") = est,
-      Rcpp::Named("n_complete") = n_complete,
-      Rcpp::Named("estimate") = estimate,
-      Rcpp::Named("statistic") = statistic,
-      Rcpp::Named("parameter") = parameter,
-      Rcpp::Named("p_value") = p_value
-    );
+    return finish();
   }
 
   for (int j = 1; j < p; ++j) {
@@ -961,14 +970,7 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
       }
     }
 
-    return Rcpp::List::create(
-      Rcpp::Named("est") = est,
-      Rcpp::Named("n_complete") = n_complete,
-      Rcpp::Named("estimate") = estimate,
-      Rcpp::Named("statistic") = statistic,
-      Rcpp::Named("parameter") = parameter,
-      Rcpp::Named("p_value") = p_value
-    );
+    return finish();
   }
 
   arma::mat row_sums(n, p, arma::fill::zeros);
@@ -1060,14 +1062,7 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
     }
   }
 
-  return Rcpp::List::create(
-    Rcpp::Named("est") = est,
-    Rcpp::Named("n_complete") = n_complete,
-    Rcpp::Named("estimate") = estimate,
-    Rcpp::Named("statistic") = statistic,
-    Rcpp::Named("parameter") = parameter,
-    Rcpp::Named("p_value") = p_value
-  );
+  return finish();
 }
 
 struct BiloopColumn {
@@ -1214,7 +1209,7 @@ inline std::vector<double> ucentered_biloop_upper(
   }
 
   const double inv_nm2 = 1.0 / static_cast<double>(n - 2);
-  const double add = total / static_cast<double>((n - 1) * (n - 2));
+  const double add = total / (static_cast<double>(n - 1) * (n - 2));
   double ss = 0.0;
   idx = 0U;
   for (int a = 0; a < n; ++a) {

@@ -246,7 +246,7 @@ degrees of freedom, with
 \item Mean-difference CI given by \eqn{\bar d \pm t_{n-1,\,1-\alpha/2}\,
   s_d/\sqrt{n}}; and
 \item LoA CI given by \eqn{(\bar d \pm z\, s_d) \;\pm\;
-  t_{n-1,\,1-\alpha/2}\, s_d\,\sqrt{3/n}}.
+  t_{n-1,\,1-\alpha/2}\, s_d\,\sqrt{1/n + z^2/[2(n-1)]}}.
 }
 
 Assumptions include approximately normal differences and roughly constant

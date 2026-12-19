@@ -509,7 +509,7 @@ ccc_rm_ustat <- function(data,
 #'   When \code{vc_select = "auto"}, these arguments cannot exclude a
 #'   component, and \code{FALSE} gives a warning.
 #'
-#' @param sb_zero_tol Non-negative numeric scalar; default \code{1e-10}.
+#' @param sb_zero_tol Non-negative tolerance in squared response units, default \code{0}.
 #'   Numerical threshold for the fixed-effect dispersion term \eqn{S_B}.
 #'   After computing \eqn{\widehat{S_B}} and its delta-method variance, if
 #'   \eqn{\widehat{S_B} \le} \code{sb_zero_tol} or non-finite, the procedure
@@ -1198,7 +1198,7 @@ ccc_rm_reml <- function(data, response, subject,
                          vc_select = c("auto","none"),
                          include_subj_method = NULL,
                          include_subj_time = NULL,
-                         sb_zero_tol = 1e-10, elapsed = NULL, decay = NA_real_, ...) {
+                         sb_zero_tol = 0, elapsed = NULL, decay = NA_real_, ...) {
   renamed_args <- .mc_take_renamed_args("ccc_rm_reml", list(...), given = c(if (!missing(ci_method)) "ci_method"))
   if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
 
@@ -1722,7 +1722,7 @@ NULL
 run_cpp <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
                     use_ar1, ar1_rho, max_iter, tol, conf_level, ci_mode_int,
                     include_subj_method = TRUE, include_subj_time = TRUE,
-                    sb_zero_tol = 1e-10, eval_single_visit = FALSE,
+                    sb_zero_tol = 0, eval_single_visit = FALSE,
                     time_weights = NULL,
                     metric_mode = 0L,
                     loglik_only = FALSE,
@@ -1801,7 +1801,7 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
                          max_iter = 100, tol = 1e-6, conf_level = 0.95,
                          ci_mode_int,
                          include_subj_method = TRUE, include_subj_time = TRUE,
-                         sb_zero_tol = 1e-10, eval_single_visit = FALSE,
+                         sb_zero_tol = 0, eval_single_visit = FALSE,
                          time_weights = NULL,
                          metric_mode = 0L) {
   evaluations <- list()
@@ -1959,7 +1959,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
                                   vc_select = c("auto","none"),
                                   include_subj_method = NULL,
                                   include_subj_time = NULL,
-                                  sb_zero_tol = 1e-10,
+                                  sb_zero_tol = 0,
                                   metric_mode = 0L,
                                   estimate_key = "ccc",
                                   se_key = "se_ccc",

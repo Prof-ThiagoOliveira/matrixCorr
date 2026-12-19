@@ -569,7 +569,7 @@ Rcpp::List ccc_vc_cpp(
     double ar1_rho = 0.0,
     bool include_subj_method = true,
     bool include_subj_time = true,
-    double sb_zero_tol = 1e-10,
+    double sb_zero_tol = 0.0,
     bool eval_single_visit = false,
     Rcpp::Nullable<Rcpp::NumericVector> time_weights = R_NilValue,
     int metric_mode = 0,
@@ -969,9 +969,9 @@ Rcpp::List ccc_vc_cpp(
   // Delta method. The variance components use the inverse expected REML
   // information. Their estimates are asymptotically independent of the fixed
   // effects, so the contribution of S_B is added.
-  const double Dden = std::max(denominator, 1e-14);
-  const double N_over_D2 = Nnum / (Dden * Dden);
-  const double d_sa = (Dden - Nnum) / (Dden * Dden);
+  const double Dden = denominator > 0.0 ? denominator : NA_REAL;
+  const double N_over_D2 = ccc / Dden;
+  const double d_sa = (1.0 - ccc) / Dden;
   arma::vec gradient(model.n_theta, arma::fill::zeros);
   gradient[0] = d_sa;
   if (index_sab > 0) gradient[index_sab] = -N_over_D2;
@@ -1110,13 +1110,13 @@ Rcpp::List ccc_vc_cpp(
 
   if (metric_mode == 1 || metric_mode == 2) {
     const double denom_metric = sa + sab_eff + sag_bar + se_bar + (metric_mode == 2 ? SB : 0.0);
-    const double denom_safe = std::max(denom_metric, 1e-14);
+    const double denom_safe = denom_metric > 0.0 ? denom_metric : NA_REAL;
     metric = sa / denom_safe;
     metric_label = (metric_mode == 1 ? "icc_consistency" : "icc_agreement");
 
-    const double sa_over_D2 = sa / (denom_safe * denom_safe);
+    const double sa_over_D2 = metric / denom_safe;
     arma::vec g_metric(model.n_theta, arma::fill::zeros);
-    g_metric[0] = (denom_safe - sa) / (denom_safe * denom_safe);
+    g_metric[0] = (1.0 - metric) / denom_safe;
     if (index_sab > 0) g_metric[index_sab] = -sa_over_D2;
     if (index_sag > 0) g_metric[index_sag] = -kappa_g_bar * sa_over_D2;
     g_metric[index_se] = -kappa_e_bar * sa_over_D2;
@@ -1196,7 +1196,7 @@ Rcpp::List ccc_vc_cpp(
       const double rho_pool = num_pool / std::sqrt(den1_pool * den2_pool);
       const double zt = rho_pool * std::sqrt((double)pairs_pool);
       const double pval = 2.0 * R::pnorm(-std::fabs(zt), 0.0, 1.0, 1, 0);
-      const double sag_share = (include_subj_time ? sag / std::max(1e-12, sag + se) : 0.0);
+      const double sag_share = (include_subj_time ? sag / (sag + se) : 0.0);
       const double thr   = (sag_share > 0.25 ? 0.20 : 0.10);
       const double p_thr = (sag_share > 0.25 ? 0.01 : 0.05);
       ar1_rho_mom  = rho_pool;

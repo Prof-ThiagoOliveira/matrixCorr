@@ -147,7 +147,7 @@ inline double pearson_vec_core(const arma::vec& x, const arma::vec& y) {
   const double dx = arma::dot(xc, xc);
   const double dy = arma::dot(yc, yc);
   if (!(dx > 0.0) || !(dy > 0.0)) return arma::datum::nan;
-  return clamp_corr_nan(arma::dot(xc, yc) / std::sqrt(dx * dy));
+  return clamp_corr_nan(arma::dot(xc, yc) / (std::sqrt(dx) * std::sqrt(dy)));
 }
 
 inline double spearman_vec_core(const arma::vec& x, const arma::vec& y) {
@@ -242,7 +242,7 @@ inline double pbcor_pair_complete_core(const arma::vec& x,
   const double da = arma::dot(a, a);
   const double db = arma::dot(b, b);
   if (!(da > 0.0) || !(db > 0.0)) return arma::datum::nan;
-  return clamp_corr_nan(arma::dot(a, b) / std::sqrt(da * db));
+  return clamp_corr_nan(arma::dot(a, b) / (std::sqrt(da) * std::sqrt(db)));
 }
 
 inline void standardise_win_column(const arma::vec& x,
@@ -561,7 +561,7 @@ inline double skipcor_pair_core_ptr(const double* x_orig,
     syy += dy * dy;
   }
   if (!(sxx > 0.0) || !(syy > 0.0)) return arma::datum::nan;
-  return clamp_corr_nan(sxy / std::sqrt(sxx * syy));
+  return clamp_corr_nan(sxy / (std::sqrt(sxx) * std::sqrt(syy)));
 }
 
 template <class RNG>

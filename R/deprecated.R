@@ -288,7 +288,7 @@ ccc_lmm_reml <- function(data, response, rind,
                          vc_select = c("auto", "none"),
                          include_subj_method = NULL,
                          include_subj_time = NULL,
-                         sb_zero_tol = 1e-10, ...) {
+                         sb_zero_tol = 0, ...) {
   .mc_deprecate("ccc_lmm_reml")
   ci_mode <- match.arg(ci_mode)
 

@@ -38,11 +38,6 @@ arma::mat partial_correlation_p_values(const arma::mat& pcor,
 
   const double df = static_cast<double>(n - p);
   arma::mat p_value(p, p, arma::fill::zeros);
-  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
-
- #ifdef _OPENMP
- #pragma omp parallel for schedule(static) if (use_omp)
- #endif
   for (arma::sword j = 1; j < static_cast<arma::sword>(p); ++j) {
     const arma::uword uj = static_cast<arma::uword>(j);
     for (arma::uword i = 0; i < uj; ++i) {

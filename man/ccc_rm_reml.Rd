@@ -33,7 +33,7 @@ ccc_rm_reml(
   vc_select = c("auto", "none"),
   include_subj_method = NULL,
   include_subj_time = NULL,
-  sb_zero_tol = 1e-10,
+  sb_zero_tol = 0,
   elapsed = NULL,
   decay = NA_real_,
   ...
@@ -188,7 +188,7 @@ corresponding factor in the data (i.e., at least two method/time levels).
 When \code{vc_select = "auto"}, these arguments cannot exclude a
 component, and \code{FALSE} gives a warning.}
 
-\item{sb_zero_tol}{Non-negative numeric scalar; default \code{1e-10}.
+\item{sb_zero_tol}{Non-negative tolerance in squared response units, default \code{0}.
 Numerical threshold for the fixed-effect dispersion term \eqn{S_B}.
 After computing \eqn{\widehat{S_B}} and its delta-method variance, if
 \eqn{\widehat{S_B} \le} \code{sb_zero_tol} or non-finite, the procedure

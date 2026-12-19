@@ -234,6 +234,14 @@ dcor <- function(data,
     check_bool(p_value, arg = "p_value")
   }
   input <- .mc_prepare_corr_input(data, na_cfg = na_cfg, min_n = 4L)
+  if (estimator == "improved" && !is.null(bandwidth)) {
+    # Keep explicit bandwidths in the original observation units.
+    if (is.numeric(bandwidth) && length(bandwidth) %in% c(1L, ncol(input$data))) {
+      magnitudes <- apply(abs(input$data), 2L, function(v) max(v[is.finite(v)], 0))
+      adjust <- magnitudes > 0 & (magnitudes < 1e-140 | magnitudes > 1e140)
+      if (any(adjust)) bandwidth <- bandwidth / ifelse(adjust, magnitudes, 1)
+    }
+  }
   input$data <- .mc_dcor_centre(input$data)
   diagnostics <- NULL
   inference_attr <- NULL
@@ -333,7 +341,12 @@ dcor <- function(data,
 .mc_dcor_centre <- function(x) {
   for (j in seq_len(ncol(x))) {
     v <- x[, j]
-    centre <- mean(v[is.finite(v)])
+    ok <- is.finite(v)
+    magnitude <- max(abs(v[ok]), 0)
+    if (magnitude > 0 && (magnitude < 1e-140 || magnitude > 1e140)) {
+      v <- v / magnitude
+    }
+    centre <- mean(v[ok])
     if (is.finite(centre)) x[, j] <- v - centre
   }
   x

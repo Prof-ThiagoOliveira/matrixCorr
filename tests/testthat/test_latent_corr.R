@@ -733,8 +733,10 @@ test_that("regular table-input latent fits match known regression values", {
   tab_2x2 <- as.table(matrix(c(61661, 1610, 85, 20), 2, 2))
   tab_3x3 <- as.table(matrix(c(13, 69, 41, 6, 113, 132, 0, 22, 104), 3, 3))
 
-  expect_equal_abs(as.numeric(tetrachoric(tab_2x2, correct = 0.5)), 0.348073131513184)
-  expect_equal_abs(as.numeric(polychoric(tab_2x2, correct = 0.5)), 0.348073131513616)
+  # Root of the bivariate normal CDF at the marginal thresholds and observed p11.
+  for (fit in list(tetrachoric, polychoric)) {
+    expect_equal_abs(fit(tab_2x2), 0.34807990501581)
+  }
 
   pc_3x3 <- polychoric(tab_3x3, correct = 0)
   expect_equal_abs(as.numeric(pc_3x3), 0.491371943011718)

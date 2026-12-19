@@ -163,3 +163,90 @@ test_that("count tables give the same Krippendorff alpha as the ratings", {
   expect_error(krippendorff_alpha(-counts, input = "counts"), class = "matrixCorr_error")
   expect_error(krippendorff_alpha(counts + 0.5, input = "counts"), class = "matrixCorr_error")
 })
+
+test_that("graphical lasso returns a positive definite inverse when p exceeds n", {
+  set.seed(288)
+  fit <- pcorr(matrix(rnorm(800), 20), method = "glasso",
+               return_cov_precision = TRUE, return_details = TRUE)
+  expect_gt(min(eigen(fit$precision, symmetric = TRUE, only.values = TRUE)$values), 0)
+  expect_lt(max(abs(fit$cov %*% fit$precision - diag(40))), 1e-6)
+})
+
+test_that("sparse ordinal tables are corrected once in count units", {
+  z <- matrix(c(6, 0, 1, 0, 4, 0), 3)
+  a <- rep(row(z), z)
+  b <- rep(col(z), z)
+  z[z == 0] <- 0.5
+  ref <- as.numeric(polychoric(as.table(z), correct = 0))
+  expect_equal(as.numeric(polychoric(a, b)), ref)
+  for (ci in c(FALSE, TRUE)) {
+    expect_equal(estimate(polychoric(cbind(a, b), ci = ci))[1, 2], ref)
+  }
+})
+
+test_that("binary polyserial correlation remains finite in the normal tail", {
+  set.seed(20)
+  x <- rnorm(2000)
+  y <- as.integer(x + rnorm(2000) > 0)
+  x[1] <- 100
+  y[1] <- 1
+  z <- as.numeric(scale(x))
+  ref <- suppressWarnings(glm(y ~ z, family = binomial("probit")))
+  b <- coef(ref)[[2]]
+  expect_equal(as.numeric(polyserial(x, y)), b / sqrt(1 + b^2), tolerance = 2e-4)
+})
+
+test_that("dependence estimates and linear permutations preserve scale", {
+  set.seed(42)
+  x <- matrix(sample(-10:10, 120, TRUE), 40)
+  x[, 2] <- x[, 1] + x[, 2]
+  for (f in list(dcor, bcdcor, skipped_corr)) {
+    for (s in c(1e90, 1e-90)) expect_equal(estimate(f(x * s)), estimate(f(x)))
+  }
+  linear <- function(z) tidy(hsic(z, kernel = "linear", p_value = TRUE, n_perm = 99, seed = 1))
+  reference <- linear(x)$p_value
+  for (s in c(1e-5, 1e90, 1e-90)) {
+    fit <- linear(x * s)
+    expect_equal(fit$p_value, reference)
+    expect_equal(fit$estimate[1], cor(x)[1, 2]^2)
+  }
+  raw <- hsic(x + 1e8, kernel = "linear", normalise = FALSE)
+  expect_equal(estimate(raw)[1, 2], (cov(x)[1, 2] * 39 / 40)^2)
+  expect_equal(.mc_robust_dcor_blocks(x, 4, 1L, budget = 1), robust_dcor_matrix_cpp(x))
+})
+
+test_that("average agreement ICC is undefined across the transformation pole", {
+  x <- 1:10
+  a <- cbind(x, y = 11 - x + rep(c(-1, 1), 5))
+  for (scope in c("pairwise", "overall")) {
+    fit <- tidy(icc(a, "twoway_random", "agreement", "average", scope = scope, ci = TRUE))
+    if (scope == "overall") fit <- fit[fit$selected, ]
+    expect_true(all(is.na(fit[c("estimate", "lwr", "upr")])))
+  }
+})
+
+test_that("repeated agreement and its intervals are invariant to response units", {
+  d <- accuracy_panel(seed = 11L)
+  for (f in list(cia_rm, ccc_rm_reml, icc_rm_reml)) {
+    fit <- function(x) tidy(f(x, "y", "id", "method", "time", ci = TRUE))[c("estimate", "lwr", "upr")]
+    expect_equal(fit(transform(d, y = y * 1e-8)), fit(d), tolerance = 1e-5)
+  }
+})
+
+test_that("ordinal bootstrap uncertainty agrees with full item refits", {
+  set.seed(213)
+  x <- matrix(sample(1:4, 45, TRUE, prob = c(.5, .2, .2, .1)), 15)
+  x[1:6, 2:3] <- x[1:6, 1]
+  fit <- function(z, ...) tidy(krippendorff_alpha(z, levels = 1:4, level = "ordinal", ...))
+  set.seed(81)
+  ref <- replicate(49, fit(x[sample.int(15, 15, TRUE), ], return_matrices = TRUE)$estimate)
+  expect_equal(fit(x, ci = TRUE, n_boot = 49, seed = 81)$se, sd(ref))
+})
+
+test_that("agreement probabilities are invariant to the predictor origin", {
+  set.seed(101)
+  d <- data.frame(g = rep(1:2, each = 100), x = rep(1:100, 2))
+  d$y <- rbinom(200, 1, plogis(-2 + d$x * .04 + .2 * d$g))
+  fit <- function(z) prob_agree(z, "y", "x", "g", delta = .1, grid_size = 10)$prob_agree
+  expect_equal(fit(transform(d, x = x + 1e6)), fit(d))
+})

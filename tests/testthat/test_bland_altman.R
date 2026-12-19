@@ -49,25 +49,21 @@ test_that("matches known output on the 12-row example (exact numbers)", {
   )
   ba <- ba(example.data$m1, example.data$m2)
 
-  # reference values supplied in prompt (tolerance 1e-6)
   expect_equal(as.numeric(ba$based.on), 12L)
   expect_equal(as.numeric(ba$mean.diffs),  -2/3,      tolerance = 1e-6)
   expect_equal(as.numeric(ba$lower.limit), -3.353217, tolerance = 1e-6)
   expect_equal(as.numeric(ba$upper.limit),  2.019883, tolerance = 1e-6)
   expect_equal(as.numeric(ba$critical.diff), 2.68655, tolerance = 1e-5)
 
-  # CI lines
-  exp_CI <- c(
-    "lower.limit.ci.lower" = -4.8616497,
-    "lower.limit.ci.upper" = -1.8447839,
-    "mean.diff.ci.lower"   = -1.5375608,
-    "mean.diff.ci.upper"   =  0.2042275,
-    "upper.limit.ci.lower" =  0.5114506,
-    "upper.limit.ci.upper" =  3.5283163
-  )
-  # compare by name, same tolerance
-  for (nm in names(exp_CI)) {
-    expect_equal(as.numeric(ba$CI.lines[[nm]]), exp_CI[[nm]], tolerance = 1e-6)
+  d <- example.data$m1 - example.data$m2
+  for (z in c(0.5, 1.96, 3)) {
+    fit <- matrixCorr::ba(example.data$m1, example.data$m2, loa_multiplier = z)
+    se <- sd(d) * sqrt(1 / 12 + z^2 / 22)
+    half <- qt(0.975, 11) * c(se, sd(d) / sqrt(12), se)
+    limits <- mean(d) + c(-z, 0, z) * sd(d)
+    expect_equal(as.numeric(fit$lines), limits)
+    expect_equal(as.numeric(fit$critical.diff), z * sd(d))
+    expect_equal(unname(fit$CI.lines), as.vector(rbind(limits - half, limits + half)))
   }
 })
 
@@ -142,25 +138,6 @@ test_that("wide ba skips contrasts with fewer than two complete pairs", {
   expect_equal(fit$n["A", "C"], 0L)
   expect_true(is.na(fit$bias["A", "C"]))
   expect_true(is.na(fit$sd_loa["A", "C"]))
-})
-
-test_that("'loa_multiplier' scales the LoA correctly", {
-  set.seed(2)
-  x <- rnorm(50, 100, 10)
-  y <- x + rnorm(50, 0, 8)
-
-  a <- ba(x, y, loa_multiplier = 1.96)
-  b <- ba(x, y, loa_multiplier = 2.00)
-
-  # the LoA width is 2 * loa_multiplier * sd_diffs -> so proportional to 'loa_multiplier'
-  width_a <- as.numeric(a$upper.limit - a$lower.limit)
-  width_b <- as.numeric(b$upper.limit - b$lower.limit)
-  expect_equal(width_b / width_a, 2.00 / 1.96, tolerance = 1e-12)
-
-  # 'critical.diff' equals loa_multiplier * sd_diffs
-  sd_a <- as.numeric(a$critical.diff) / 1.96
-  sd_b <- as.numeric(b$critical.diff) / 2.00
-  expect_equal(sd_a, sd_b, tolerance = 1e-12)
 })
 
 test_that("mode=2 flips the sign as expected", {

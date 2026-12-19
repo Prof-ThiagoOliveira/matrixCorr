@@ -321,7 +321,7 @@ Rcpp::List weighted_kappa_matrix_cpp(Rcpp::IntegerMatrix X,
 
 #ifdef _OPENMP
   omp_set_num_threads(std::max(1, n_threads));
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) if(!return_inference)
 #endif
   for (int j = 0; j < p; ++j) {
     WeightedKappaStats diag_stats = compute_weighted_kappa_diag(

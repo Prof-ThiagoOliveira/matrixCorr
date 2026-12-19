@@ -1063,7 +1063,7 @@ print.summary.icc_overall <- function(x,
 #'   When \code{vc_select = "auto"}, these arguments cannot exclude a
 #'   component, and \code{FALSE} gives a warning.
 #'
-#' @param sb_zero_tol Non-negative numeric scalar; default \code{1e-10}.
+#' @param sb_zero_tol Non-negative tolerance in squared response units, default \code{0}.
 #'   Numerical threshold for the fixed-effect dispersion term \eqn{S_B}.
 #'   After computing \eqn{\widehat{S_B}} and its delta-method variance, if
 #'   \eqn{\widehat{S_B} \le} \code{sb_zero_tol} or non-finite, the procedure
@@ -1130,7 +1130,7 @@ icc_rm_reml <- function(data, response, subject,
                         vc_select = c("auto","none"),
                         include_subj_method = NULL,
                         include_subj_time = NULL,
-                        sb_zero_tol = 1e-10, ...) {
+                        sb_zero_tol = 0, ...) {
   renamed_args <- .mc_take_renamed_args("icc_rm_reml", list(...), given = c(if (!missing(ci_method)) "ci_method"))
   if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
   type <- match.arg(type)

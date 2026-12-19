@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numeric>
 #include <random>
 #include <vector>
@@ -43,7 +44,7 @@ inline double vec_sd(const std::vector<double>& x) {
 inline double upper_median_pairwise_distance(const std::vector<double>& x) {
   const int n = static_cast<int>(x.size());
   std::vector<double> d;
-  d.reserve(static_cast<std::size_t>(n * (n - 1) / 2));
+  d.reserve(static_cast<std::size_t>(n) * (n - 1) / 2);
   for (int i = 0; i < n; ++i) {
     for (int j = i + 1; j < n; ++j) {
       const double dij = std::abs(x[i] - x[j]);
@@ -79,7 +80,7 @@ inline arma::mat compute_kernel_univariate(
 ) {
   const int n = static_cast<int>(x.size());
   arma::mat K(n, n, arma::fill::zeros);
-  const double bw = bandwidth_univariate(x, bandwidth_code);
+  const double bw = (kernel_code == 0 || kernel_code == 2) ? bandwidth_univariate(x, bandwidth_code) : 1.0;
   const double bw2 = bw * bw;
 
   for (int i = 0; i < n; ++i) {
@@ -216,8 +217,8 @@ inline arma::mat hsic_raw_biased_two_column_gaussian_median_impl(const arma::mat
 
   std::vector<double> dx;
   std::vector<double> dy;
-  dx.reserve(static_cast<std::size_t>(n * (n - 1) / 2));
-  dy.reserve(static_cast<std::size_t>(n * (n - 1) / 2));
+  dx.reserve(static_cast<std::size_t>(n) * (n - 1) / 2);
+  dy.reserve(static_cast<std::size_t>(n) * (n - 1) / 2);
 
   for (int i = 0; i < n; ++i) {
     const double xi = xv[i];
@@ -459,6 +460,10 @@ inline double hsic_unbiased_from_grams(const arma::mat& K0, const arma::mat& L0)
 
 inline double hsic_from_grams(const arma::mat& K, const arma::mat& L, const int estimator_code) {
   if (estimator_code == 1) return hsic_unbiased_from_grams(K, L);
+  if (K.n_cols == 1) {
+    const double cov = arma::dot(K, L) / K.n_rows;
+    return cov * cov;
+  }
   return hsic_biased_from_grams(K, L);
 }
 
@@ -473,7 +478,7 @@ inline double normalise_hsic_value(
         self_x > 0.0 && self_y > 0.0)) {
     return NA_REAL;
   }
-  return clamp01_hsic(raw / std::sqrt(self_x * self_y));
+  return clamp01_hsic(raw / (std::sqrt(self_x) * std::sqrt(self_y)));
 }
 
 // Row sums of a Gram matrix, reused by every permutation of it.
@@ -496,6 +501,10 @@ inline double hsic_from_grams_permuted(
   const int n_int = static_cast<int>(K.n_rows);
   const double n = static_cast<double>(n_int);
   double inner = 0.0;
+  if (K.n_cols == 1) {
+    for (int i = 0; i < n_int; ++i) inner += K[i] * L[perm[i]];
+    return (inner / n) * (inner / n);
+  }
   for (int j = 0; j < n_int; ++j) {
     const double* k_col = K.colptr(j);
     const double* l_col = L.colptr(perm[static_cast<std::size_t>(j)]);
@@ -519,7 +528,7 @@ inline double hsic_from_grams_permuted(
 struct HsicPrepared {
   arma::mat gram;
   double self = NA_REAL;
-  int n_complete = 0;
+  int exponent = 0;
 };
 
 inline HsicPrepared prepare_column(
@@ -529,7 +538,20 @@ inline HsicPrepared prepare_column(
   const int estimator_code
 ) {
   HsicPrepared out;
-  out.n_complete = static_cast<int>(x.size());
+  // For biased linear HSIC store just the centered rank-one factor.
+  if (kernel_code == 1 && estimator_code == 0) {
+    out.gram = arma::vec(x);
+    const double magnitude = arma::abs(out.gram).max();
+    if (magnitude > 0 && (magnitude < 1e-70 || magnitude > 1e70)) {
+      out.exponent = std::ilogb(magnitude);
+      for (double& v : out.gram) v = std::scalbn(v, -out.exponent);
+    }
+    const double origin = out.gram[0];
+    out.gram -= origin;
+    out.gram -= arma::mean(out.gram.col(0));
+    out.self = hsic_from_grams(out.gram, out.gram, estimator_code);
+    return out;
+  }
   out.gram = compute_kernel_univariate(x, kernel_code, bandwidth_code);
   if (estimator_code == 1) {
     zero_diag_inplace(out.gram);
@@ -557,7 +579,7 @@ inline Rcpp::List hsic_complete_impl(
 
   // One Gram matrix per column takes p n^2 doubles. Above this budget each
   // column's matrix is rebuilt when needed, which keeps two per thread.
-  const double cache_bytes = static_cast<double>(p) * n * n * sizeof(double);
+  const double cache_bytes = static_cast<double>(p) * n * ((kernel_code == 1 && estimator_code == 0) ? 1 : n) * sizeof(double);
   const bool cache = cache_bytes <= 1073741824.0;
 
   auto column_values = [&](const int j) {
@@ -578,6 +600,7 @@ inline Rcpp::List hsic_complete_impl(
     );
     selfs[static_cast<std::size_t>(j)] = prepared.self;
     if (cache) cols[static_cast<std::size_t>(j)] = std::move(prepared);
+    else cols[j].exponent = prepared.exponent;
   }
 
   Rcpp::NumericMatrix est(p, p);
@@ -587,8 +610,8 @@ inline Rcpp::List hsic_complete_impl(
 
   for (int j = 0; j < p; ++j) {
     const double self = selfs[static_cast<std::size_t>(j)];
-    raw(j, j) = self;
-    est(j, j) = normalise ? (std::isfinite(self) && self > 0.0 ? 1.0 : NA_REAL) : self;
+    raw(j, j) = std::scalbn(self, 4 * cols[j].exponent);
+    est(j, j) = normalise ? (std::isfinite(self) && self > 0.0 ? 1.0 : NA_REAL) : raw(j, j);
     n_complete(j, j) = n;
     p_value(j, j) = NA_REAL;
   }
@@ -599,10 +622,8 @@ inline Rcpp::List hsic_complete_impl(
     const double est_ij = normalise_hsic_value(
       raw_ij, selfs[static_cast<std::size_t>(i)], selfs[static_cast<std::size_t>(j)], normalise);
 
-    raw(i, j) = raw_ij;
-    raw(j, i) = raw_ij;
-    est(i, j) = est_ij;
-    est(j, i) = est_ij;
+    raw(i, j) = raw(j, i) = std::scalbn(raw_ij, 2 * (xi.exponent + xj.exponent));
+    est(i, j) = est(j, i) = normalise ? est_ij : raw(i, j);
     n_complete(i, j) = n;
     n_complete(j, i) = n;
 
@@ -621,7 +642,7 @@ inline Rcpp::List hsic_complete_impl(
         std::shuffle(perm.begin(), perm.end(), rng);
         const double stat_b = hsic_from_grams_permuted(
           xi.gram, sums_i, xj.gram, sums_j, perm, estimator_code);
-        if (std::isfinite(stat_b) && stat_b >= raw_ij - 1e-15) ++ge;
+        if (std::isfinite(stat_b) && stat_b >= raw_ij - 64 * std::numeric_limits<double>::epsilon() * std::abs(raw_ij)) ++ge;
       }
       pval = (static_cast<double>(ge) + 1.0) / (static_cast<double>(B) + 1.0);
     }
@@ -737,10 +758,12 @@ inline Rcpp::List hsic_pairwise_impl(
             std::shuffle(perm.begin(), perm.end(), rng);
             const double stat_b = hsic_from_grams_permuted(
               px.gram, sums_x, py.gram, sums_y, perm, estimator_code);
-            if (std::isfinite(stat_b) && stat_b >= raw_ij - 1e-15) ++ge;
+            if (std::isfinite(stat_b) && stat_b >= raw_ij - 64 * std::numeric_limits<double>::epsilon() * std::abs(raw_ij)) ++ge;
           }
           pval = (static_cast<double>(ge) + 1.0) / (static_cast<double>(B) + 1.0);
         }
+        raw_ij = std::scalbn(raw_ij, 2 * (px.exponent + py.exponent));
+        if (!normalise) est_ij = raw_ij;
       }
 
       raw(i, j) = raw_ij;
@@ -761,8 +784,8 @@ inline Rcpp::List hsic_pairwise_impl(
         if (std::isfinite(v)) xj.push_back(v);
       }
       HsicPrepared pj = prepare_column(xj, kernel_code, bandwidth_code, estimator_code);
-      raw(j, j) = pj.self;
-      est(j, j) = normalise ? (std::isfinite(pj.self) && pj.self > 0.0 ? 1.0 : NA_REAL) : pj.self;
+      raw(j, j) = std::scalbn(pj.self, 4 * pj.exponent);
+      est(j, j) = normalise ? (std::isfinite(pj.self) && pj.self > 0.0 ? 1.0 : NA_REAL) : raw(j, j);
     }
   }
 
@@ -837,7 +860,7 @@ arma::mat hsic_matrix_cpp(
   if (!X.is_finite()) {
     Rcpp::stop("data contains missing, NaN, or infinite values");
   }
-  if (!normalise && estimator_code == 0) {
+  if (!normalise && estimator_code == 0 && kernel_code != 1) {
     if (X.n_cols == 2) {
       return hsic_raw_biased_two_column_impl(X, kernel_code, bandwidth_code);
     }
@@ -867,7 +890,9 @@ Rcpp::NumericMatrix hsic_raw_biased_matrix_object_cpp(
   }
 
   arma::mat out;
-  if (X.n_cols == 2) {
+  if (kernel_code == 1) {
+    out = hsic_matrix_cpp(X, kernel_code, bandwidth_code, false, 0);
+  } else if (X.n_cols == 2) {
     out = hsic_raw_biased_two_column_impl(X, kernel_code, bandwidth_code);
   } else {
     out = hsic_raw_biased_complete_impl(X, kernel_code, bandwidth_code);

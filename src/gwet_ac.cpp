@@ -781,7 +781,7 @@ Rcpp::List gwet_ac_matrix_cpp(Rcpp::IntegerMatrix X,
 
 #ifdef _OPENMP
   omp_set_num_threads(std::max(1, n_threads));
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) if(!return_inference)
 #endif
   for (int j = 0; j < p; ++j) {
     GwetPairStats diag_stats = compute_gwet_diag(X, j, W, return_inference, conf_level);

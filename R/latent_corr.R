@@ -327,7 +327,7 @@
   )
   .mc_recenter_wald_fit(
     fit,
-    estimate = .mc_tetrachoric_table_estimate(tab, correct = correct),
+    estimate = matrixCorr_tetrachoric_mle_cpp(unclass(tab), correct),
     conf_level = conf_level
   )
 }
@@ -340,7 +340,7 @@
   )
   .mc_recenter_wald_fit(
     fit,
-    estimate = .mc_polychoric_table_estimate(tab, correct = correct),
+    estimate = matrixCorr_polychoric_mle_cpp(unclass(tab), correct),
     conf_level = conf_level
   )
 }
@@ -392,6 +392,9 @@
 }
 
 .mc_fast_ordinal_table <- function(x, y, n_x, n_y) {
+  if (as.double(n_x) * n_y > .Machine$integer.max) {
+    cli::cli_abort("Too many categories for a contingency table.")
+  }
   matrix(
     tabulate(as.integer(x) + (as.integer(y) - 1L) * as.integer(n_x),
              nbins = as.integer(n_x) * as.integer(n_y)),
@@ -416,54 +419,6 @@
   stats::qnorm(cumsum(probs)[-n_levels])
 }
 
-.mc_phi2_exact <- function(a, b, rho) {
-  stats::integrate(
-    function(z) stats::dnorm(z) * stats::pnorm((b - rho * z) / sqrt(1 - rho^2)),
-    lower = -Inf,
-    upper = a,
-    rel.tol = 1e-12,
-    abs.tol = 0
-  )$value
-}
-
-.mc_binary_prob_exact <- function(rc, cc, rho) {
-  p11 <- .mc_phi2_exact(rc, cc, rho)
-  p21 <- stats::pnorm(rc) - p11
-  p12 <- stats::pnorm(cc) - p11
-  p22 <- 1 - stats::pnorm(rc) - p12
-  matrix(c(p11, p21, p12, p22), 2L, 2L)
-}
-
-.mc_binary_prob_exact_poly <- function(rc, cc, rho) {
-  p11 <- .mc_phi2_exact(rc, cc, rho)
-  p12 <- stats::pnorm(rc) - p11
-  p21 <- stats::pnorm(cc) - p11
-  p22 <- 1 - stats::pnorm(rc) - p21
-  matrix(c(p11, p21, p12, p22), 2L, 2L)
-}
-
-.mc_tetra_opt_exact <- function(tab, rc, cc) {
-  fn <- function(rho) {
-    P <- .mc_binary_prob_exact(rc, cc, rho)
-    if (any(tab > 0 & (!is.finite(P) | P <= 0))) {
-      return(Inf)
-    }
-    -sum(tab * log(P))
-  }
-  suppressWarnings(stats::optimize(fn, c(-1, 1))$minimum)
-}
-
-.mc_poly_opt_exact_binary <- function(tab, rc, cc) {
-  fn <- function(rho) {
-    P <- .mc_binary_prob_exact_poly(rc, cc, rho)
-    P[P <= 0] <- NA_real_
-    lP <- log(P)
-    lP[!is.finite(lP)] <- NA_real_
-    -sum(tab * lP, na.rm = TRUE)
-  }
-  suppressWarnings(stats::optimize(fn, c(-1, 1))$minimum)
-}
-
 .mc_tetra_table_thresholds <- function(tab, correct) {
   tab <- as.matrix(tab)
   if (correct > 0) {
@@ -477,143 +432,12 @@
 }
 
 .mc_poly_table_thresholds <- function(tab, correct) {
-  tab <- as.matrix(tab)
-  tot <- sum(tab)
-  tab <- tab / tot
-  if (correct > 0) {
-    tab[tab == 0] <- correct / tot
-  }
-  list(
-    row = stats::qnorm(cumsum(rowSums(tab))[-nrow(tab)]),
-    col = stats::qnorm(cumsum(colSums(tab))[-ncol(tab)])
-  )
+  tab <- tab[rowSums(tab) > 0, colSums(tab) > 0, drop = FALSE]
+  .mc_tetra_table_thresholds(tab, correct)
 }
 
-.mc_tetrachoric_table_estimate <- function(tab, correct) {
-  tab <- as.matrix(tab)
-  if (all(dim(tab) == c(2L, 2L))) {
-    if (correct > 0) {
-      tab[tab == 0] <- correct
-    }
-    tab <- tab / sum(tab)
-    rc <- stats::qnorm(colSums(tab))[1L]
-    cc <- stats::qnorm(rowSums(tab))[1L]
-    return(.mc_tetra_opt_exact(tab, rc = rc, cc = cc))
-  }
-  matrixCorr_tetrachoric_mle_cpp(unclass(tab), correct = correct)
-}
-
-.mc_polychoric_table_estimate <- function(tab, correct) {
-  tab <- as.matrix(tab)
-  if (all(dim(tab) == c(2L, 2L))) {
-    tot <- sum(tab)
-    tab <- tab / tot
-    if (correct > 0) {
-      tab[tab == 0] <- correct / tot
-    }
-    cc <- stats::qnorm(cumsum(colSums(tab))[-ncol(tab)])
-    rc <- stats::qnorm(cumsum(rowSums(tab))[-nrow(tab)])
-    return(.mc_poly_opt_exact_binary(tab, rc = rc, cc = cc))
-  }
-  matrixCorr_polychoric_mle_cpp(unclass(tab), correct = correct)
-}
-
-.mc_tetrachoric_estimate_internal <- function(x, y, correct,
-                                              tau_x = NULL, tau_y = NULL,
-                                              global = FALSE) {
-  x01 <- as.integer(x) - min(as.integer(x), na.rm = TRUE)
-  y01 <- as.integer(y) - min(as.integer(y), na.rm = TRUE)
-  tab <- .mc_fast_binary_table01(x01, y01)
-
-  if ((sum(tab) > 1L) && (min(tab) == 0L) && (correct > 0)) {
-    tab[tab == 0L] <- correct
-  }
-
-  if (any(tab == correct) || any(tab == 0L)) {
-    if (global) {
-      cc <- if (is.null(tau_x)) .mc_binary_tau(x01) else tau_x
-      rc <- if (is.null(tau_y)) .mc_binary_tau(y01) else tau_y
-      return(.mc_tetra_opt_exact(tab, rc = rc, cc = cc))
-    }
-    tab_local <- tab / sum(tab)
-    rc <- stats::qnorm(colSums(tab_local))[1L]
-    cc <- stats::qnorm(rowSums(tab_local))[1L]
-    return(.mc_tetra_opt_exact(tab_local, rc = rc, cc = cc))
-  }
-
-  if (global) {
-    cc <- if (is.null(tau_x)) .mc_binary_tau(x01) else tau_x
-    rc <- if (is.null(tau_y)) .mc_binary_tau(y01) else tau_y
-    return(matrixCorr_tetrachoric_fixed_cpp(unclass(tab), rc = rc, cc = cc, correct = correct))
-  } else {
-    return(matrixCorr_tetrachoric_mle_cpp(unclass(tab), correct = correct))
-  }
-}
-
-.mc_polychoric_estimate_internal <- function(x, y, n_x, n_y, correct,
-                                             tau_x = NULL, tau_y = NULL,
-                                             global = FALSE) {
-  tab <- .mc_fast_ordinal_table(x, y, n_x = n_x, n_y = n_y)
-  tot <- sum(tab)
-  if (tot <= 0) {
-    return(NA_real_)
-  }
-  tab <- tab / tot
-
-  if (n_x == 2L && n_y == 2L && any(tab == 0)) {
-    if (global) {
-      return(.mc_poly_opt_exact_binary(tab, rc = tau_x, cc = tau_y))
-    }
-    tab_local <- tab
-    if (correct > 0 && any(tab_local == 0)) {
-      tab_local[tab_local == 0] <- correct / tot
-    }
-    cc <- stats::qnorm(cumsum(colSums(tab_local))[-ncol(tab_local)])
-    rc <- stats::qnorm(cumsum(rowSums(tab_local))[-nrow(tab_local)])
-    return(.mc_poly_opt_exact_binary(tab_local, rc = rc, cc = cc))
-  }
-
-  if (global) {
-    return(matrixCorr_polychoric_fixed_cpp(unclass(tab), rc_in = tau_x, cc_in = tau_y))
-  } else {
-    return(matrixCorr_polychoric_mle_cpp(unclass(tab), correct = correct))
-  }
-}
-
-.mc_tetrachoric_from_pair <- function(x_pair, y_pair, correct,
-                                      tau_x = NULL, tau_y = NULL,
-                                      global = TRUE) {
-  ux <- unique(x_pair)
-  uy <- unique(y_pair)
-  ux <- ux[!is.na(ux)]
-  uy <- uy[!is.na(uy)]
-  if (length(ux) < 2L || length(uy) < 2L) {
-    return(NA_real_)
-  }
-  .mc_tetrachoric_estimate_internal(
-    x_pair, y_pair, correct = correct,
-    tau_x = tau_x, tau_y = tau_y, global = global
-  )
-}
-
-
-.mc_polychoric_from_pair <- function(x_pair, y_pair, n_x, n_y, correct,
-                                     tau_x = NULL, tau_y = NULL,
-                                     global = identical(n_x, n_y)) {
-  ux <- unique(x_pair)
-  uy <- unique(y_pair)
-  ux <- ux[!is.na(ux)]
-  uy <- uy[!is.na(uy)]
-  if (length(ux) < 2L || length(uy) < 2L) {
-    return(NA_real_)
-  }
-  .mc_polychoric_estimate_internal(
-    x_pair, y_pair,
-    n_x = n_x, n_y = n_y,
-    correct = correct,
-    tau_x = tau_x, tau_y = tau_y,
-    global = global
-  )
+.mc_pair_thresholds <- function(tab, correct) {
+  stats::setNames(.mc_poly_table_thresholds(tab, correct), c("data", "y"))
 }
 
 .mc_pair_polyserial <- function(x, y, check_na) {
@@ -899,9 +723,10 @@
 #' In matrix/data-frame mode, all pairwise tetrachoric correlations are computed
 #' between binary columns. Diagonal entries are \code{1} for non-degenerate
 #' columns and \code{NA} for columns with fewer than two observed levels.
-#' Variable-specific latent thresholds are stored in the \code{thresholds}
-#' attribute, and pairwise sparse-fit diagnostics are stored in
-#' \code{diagnostics}.
+#' The \code{thresholds} attribute holds each variable's thresholds from its
+#' observed margin. Each pairwise estimate uses the thresholds of its own
+#' two-way table after any continuity correction. Pairwise sparse-fit
+#' diagnostics are stored in \code{diagnostics}.
 #'
 #' \strong{Computational complexity.} For \eqn{p} binary variables, the matrix
 #' path evaluates \eqn{p(p-1)/2} pairwise likelihoods. Each pair uses a
@@ -966,7 +791,7 @@ tetrachoric <- function(data,
         )
       }
       tab <- as.matrix(data)
-      est <- .mc_tetrachoric_table_estimate(tab, correct = correct)
+      est <- matrixCorr_tetrachoric_mle_cpp(unclass(tab), correct)
       thresholds <- .mc_tetra_table_thresholds(tab, correct = correct)
       diagnostics <- .mc_latent_pair_metadata(
         est = est,
@@ -1004,15 +829,11 @@ tetrachoric <- function(data,
       }
 
       pair <- .mc_pair_complete(enc_x$code, enc_y$code, TRUE)
-      est <- .mc_tetrachoric_from_pair(
-        pair$x, pair$y,
-        correct = correct,
-        global = TRUE
-      )
       x01 <- as.integer(pair$x) - min(as.integer(pair$x), na.rm = TRUE)
       y01 <- as.integer(pair$y) - min(as.integer(pair$y), na.rm = TRUE)
       tab <- .mc_fast_binary_table01(x01, y01)
-      thresholds <- list(data = .mc_binary_tau(x01), y = .mc_binary_tau(y01))
+      est <- matrixCorr_tetrachoric_mle_cpp(tab, correct)
+      thresholds <- .mc_pair_thresholds(tab, correct)
       diagnostics <- .mc_latent_pair_metadata(
         est = est,
         tab = tab,
@@ -1039,7 +860,6 @@ tetrachoric <- function(data,
     }, numeric(1))
     out <- matrixCorr_tetrachoric_matrix_cpp(
       x = x_mat,
-      tau = tau,
       correct = correct,
       pairwise_complete = FALSE
     )
@@ -1109,7 +929,7 @@ tetrachoric <- function(data,
     } else {
       NULL
     }
-    est <- if (is.null(fit)) .mc_tetrachoric_table_estimate(tab, correct = correct) else as.numeric(fit$estimate)
+    est <- if (is.null(fit)) matrixCorr_tetrachoric_mle_cpp(unclass(tab), correct) else as.numeric(fit$estimate)
     thresholds <- .mc_tetra_table_thresholds(tab, correct = correct)
     diagnostics <- .mc_latent_pair_metadata(
       est = est,
@@ -1162,18 +982,8 @@ tetrachoric <- function(data,
     } else {
       NULL
     }
-    est <- .mc_tetrachoric_from_pair(
-      pair$x, pair$y,
-      correct = correct,
-      global = TRUE
-    )
-    if (!is.null(fit)) {
-      fit <- .mc_recenter_wald_fit(fit, estimate = est, conf_level = conf_level)
-    }
-    thresholds <- list(
-      data = .mc_binary_tau(x01),
-      y = .mc_binary_tau(y01)
-    )
+    est <- if (is.null(fit)) matrixCorr_tetrachoric_mle_cpp(tab, correct) else as.numeric(fit$estimate)
+    thresholds <- .mc_pair_thresholds(tab, correct)
     diagnostics <- .mc_latent_pair_metadata(
       est = est,
       tab = tab,
@@ -1214,7 +1024,6 @@ tetrachoric <- function(data,
   out <- if (!isTRUE(ci) && !isTRUE(p_value)) {
     matrixCorr_tetrachoric_matrix_cpp(
       x = x_mat,
-      tau = tau,
       correct = correct,
       pairwise_complete = !check_na
     )
@@ -1245,16 +1054,8 @@ tetrachoric <- function(data,
       y01 <- as.integer(pair$y) - min(as.integer(pair$y), na.rm = TRUE)
       tab <- .mc_fast_binary_table01(x01, y01)
       if (isTRUE(ci) || isTRUE(p_value)) {
-        est_jk <- .mc_tetrachoric_from_pair(
-          pair$x, pair$y,
-          correct = correct,
-          tau_x = tau[j],
-          tau_y = tau[k],
-          global = TRUE
-        )
         fit <- .mc_tetrachoric_inference_one(tab, correct = correct, conf_level = conf_level)
-        fit <- .mc_recenter_wald_fit(fit, estimate = est_jk, conf_level = conf_level)
-        out[j, k] <- est_jk
+        out[j, k] <- as.numeric(fit$estimate)
         out[k, j] <- out[j, k]
         if (isTRUE(p_value)) {
           statistic[j, k] <- as.numeric(fit$statistic)
@@ -1511,8 +1312,12 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #' This avoids numerical failures for sparse tables with structurally zero cells.
 #' When \code{correct = 0} and zero cells are present, the corresponding fit can
 #' be boundary-driven rather than a regular interior maximum-likelihood problem.
-#' The returned object stores sparse-fit diagnostics and the thresholds used for
-#' estimation so those cases can be inspected explicitly.
+#' The returned object stores sparse-fit diagnostics so those cases can be
+#' inspected explicitly. For a single pair it also stores the thresholds used
+#' for estimation. In matrix mode the \code{thresholds} attribute holds each
+#' variable's thresholds from its observed margin, and each pairwise estimate
+#' uses the thresholds of its own two-way table after any continuity
+#' correction.
 #'
 #' \strong{Assumptions.} The coefficient is appropriate when both observed
 #' ordinal variables are viewed as discretisations of jointly normal latent
@@ -1595,7 +1400,7 @@ polychoric <- function(data,
         )
       }
       tab <- as.matrix(data)
-      est <- .mc_polychoric_table_estimate(tab, correct = correct)
+      est <- matrixCorr_polychoric_mle_cpp(unclass(tab), correct)
       thresholds <- .mc_poly_table_thresholds(tab, correct = correct)
       diagnostics <- .mc_latent_pair_metadata(
         est = est,
@@ -1630,22 +1435,10 @@ polychoric <- function(data,
       }
       n_x <- length(enc_x$levels)
       n_y <- length(enc_y$levels)
-      global <- identical(n_x, n_y)
       pair <- .mc_pair_complete(enc_x$code, enc_y$code, TRUE)
-      est <- .mc_polychoric_from_pair(
-        pair$x, pair$y,
-        n_x = n_x,
-        n_y = n_y,
-        correct = correct,
-        tau_x = if (global) .mc_global_cutpoints(pair$x, n_x) else NULL,
-        tau_y = if (global) .mc_global_cutpoints(pair$y, n_y) else NULL,
-        global = global
-      )
       tab <- .mc_fast_ordinal_table(pair$x, pair$y, n_x = n_x, n_y = n_y)
-      thresholds <- list(
-        data = .mc_global_cutpoints(pair$x, n_x),
-        y = .mc_global_cutpoints(pair$y, n_y)
-      )
+      est <- matrixCorr_polychoric_mle_cpp(tab, correct)
+      thresholds <- .mc_pair_thresholds(tab, correct)
       diagnostics <- .mc_latent_pair_metadata(
         est = est,
         tab = tab,
@@ -1745,7 +1538,7 @@ polychoric <- function(data,
     } else {
       NULL
     }
-    est <- if (is.null(fit)) .mc_polychoric_table_estimate(tab, correct = correct) else as.numeric(fit$estimate)
+    est <- if (is.null(fit)) matrixCorr_polychoric_mle_cpp(unclass(tab), correct) else as.numeric(fit$estimate)
     thresholds <- .mc_poly_table_thresholds(tab, correct = correct)
     diagnostics <- .mc_latent_pair_metadata(
       est = est,
@@ -1791,7 +1584,6 @@ polychoric <- function(data,
     }
     n_x <- length(enc_x$levels)
     n_y <- length(enc_y$levels)
-    global <- identical(n_x, n_y)
     pair <- .mc_pair_complete(enc_x$code, enc_y$code, check_na)
     tab <- .mc_fast_ordinal_table(pair$x, pair$y, n_x = n_x, n_y = n_y)
     fit <- if (isTRUE(ci) || isTRUE(p_value)) {
@@ -1799,21 +1591,8 @@ polychoric <- function(data,
     } else {
       NULL
     }
-    est <- .mc_polychoric_from_pair(
-      pair$x, pair$y,
-      n_x = n_x, n_y = n_y,
-      correct = correct,
-      tau_x = if (global) .mc_global_cutpoints(pair$x, n_x) else NULL,
-      tau_y = if (global) .mc_global_cutpoints(pair$y, n_y) else NULL,
-      global = global
-    )
-    if (!is.null(fit)) {
-      fit <- .mc_recenter_wald_fit(fit, estimate = est, conf_level = conf_level)
-    }
-    thresholds <- list(
-      data = .mc_global_cutpoints(pair$x, n_x),
-      y = .mc_global_cutpoints(pair$y, n_y)
-    )
+    est <- if (is.null(fit)) matrixCorr_polychoric_mle_cpp(tab, correct) else as.numeric(fit$estimate)
+    thresholds <- .mc_pair_thresholds(tab, correct)
     diagnostics <- .mc_latent_pair_metadata(
       est = est,
       tab = tab,
@@ -1893,20 +1672,9 @@ polychoric <- function(data,
         n_x = length(enc[[j]]$levels),
         n_y = length(enc[[k]]$levels)
       )
-      global <- if (global_all) TRUE else identical(n_levels[j], n_levels[k])
       if (isTRUE(ci) || isTRUE(p_value)) {
-        est_jk <- .mc_polychoric_from_pair(
-          pair$x, pair$y,
-          n_x = n_levels[j],
-          n_y = n_levels[k],
-          correct = correct,
-          tau_x = if (global) global_thresholds[[j]] else NULL,
-          tau_y = if (global) global_thresholds[[k]] else NULL,
-          global = global
-        )
         fit <- .mc_polychoric_inference_one(tab, correct = correct, conf_level = conf_level)
-        fit <- .mc_recenter_wald_fit(fit, estimate = est_jk, conf_level = conf_level)
-        out[j, k] <- est_jk
+        out[j, k] <- as.numeric(fit$estimate)
         out[k, j] <- out[j, k]
         if (isTRUE(p_value)) {
           statistic[j, k] <- as.numeric(fit$statistic)
