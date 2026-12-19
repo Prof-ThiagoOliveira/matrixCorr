@@ -1201,9 +1201,12 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
   // The fit runs on differences with unit standard deviation, which makes every
   // numerical floor relative to the data. Results are returned in input units.
   PairData standardised = P;
+  // Center before forming block cross-products so a large method offset
+  // cannot dominate the residual quadratic or its numerical derivatives.
+  const double location = arma::mean(arma::vec(P.d));
   double unit = arma::stddev(arma::vec(P.d));
   if (!std::isfinite(unit) || unit <= 0.0) unit = 1.0;
-  for (double& value : standardised.d) value /= unit;
+  for (double& value : standardised.d) value = (value - location) / unit;
 
   std::vector<BlockData> blocks =
     build_subject_blocks(standardised, subj_idx, m, include_slope, x2_mean, x2_scale);
@@ -1384,7 +1387,7 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
   if (rho_free) {
     const double jacobian = static_cast<double>(P.d.size() - p) * std::log(unit);
     for (double& value : ar1_profile.logliks) value -= jacobian;
-    for (double& value : ar1_profile.biases) value *= unit;
+    for (double& value : ar1_profile.biases) value = location + unit * value;
     for (double& value : ar1_profile.dispersions) value *= unit;
     for (double& value : ar1_profile.subject_vars) value *= unit * unit;
     for (double& value : ar1_profile.residual_vars) value *= unit * unit;
@@ -1408,24 +1411,24 @@ Rcpp::List bland_altman_repeated_em_ext_cpp(
     _["n_subjects"] = m,
     _["pairs_mean"] = Rcpp::NumericVector(P.mean.begin(), P.mean.end()),
     _["pairs_diff"] = Rcpp::NumericVector(P.d.begin(), P.d.end()),
-    _["bias_mu0"] = unit * mu0,
+    _["bias_mu0"] = location + unit * mu0,
     _["bias_se"] = unit * se_bias,
-    _["bias_lwr"] = unit * bias_lwr,
-    _["bias_upr"] = unit * bias_upr,
-    _["beta_intercept"] = unit * beta0_orig,
+    _["bias_lwr"] = location + unit * bias_lwr,
+    _["bias_upr"] = location + unit * bias_upr,
+    _["beta_intercept"] = location + unit * beta0_orig,
     _["beta_slope"] = (include_slope ? unit * beta1_orig : NA_REAL),
-    _["beta_center"] = unit * beta_center,
+    _["beta_center"] = location + unit * beta_center,
     _["beta_center_reference_mean"] = (include_slope ? x2_mean : NA_REAL),
     _["sigma2_subject"] = unit * unit * su2,
     _["sigma2_resid"] = unit * unit * se2,
     _["sd_loa"] = unit * sd_loa,
     _["loa_var_model"] = unit * unit * V_loa_model,
-    _["loa_lower"] = unit * loa_lower,
-    _["loa_upper"] = unit * loa_upper,
-    _["loa_lower_lwr"] = unit * loa_lower_lwr,
-    _["loa_lower_upr"] = unit * loa_lower_upr,
-    _["loa_upper_lwr"] = unit * loa_upper_lwr,
-    _["loa_upper_upr"] = unit * loa_upper_upr,
+    _["loa_lower"] = location + unit * loa_lower,
+    _["loa_upper"] = location + unit * loa_upper,
+    _["loa_lower_lwr"] = location + unit * loa_lower_lwr,
+    _["loa_lower_upr"] = location + unit * loa_lower_upr,
+    _["loa_upper_lwr"] = location + unit * loa_upper_lwr,
+    _["loa_upper_upr"] = location + unit * loa_upper_upr,
     _["loa_var_empirical"] = unit * unit * V_loa_empirical,
     _["sd_loa_empirical"] = unit * sd_loa_empirical,
     _["use_ar1"] = use_ar1,

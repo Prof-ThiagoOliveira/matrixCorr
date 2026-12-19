@@ -77,6 +77,21 @@
 
 ## Changes to results
 
+* Repeated-measures REML and Poisson agreement fits warn and return missing
+  coefficients for non-identifiable comparisons. `ccc_glmm()` also flags
+  all-zero methods and reports the correct intercept for reversed pairs.
+* `ba_rm()` centres paired differences to stabilise limits of agreement
+  and their confidence intervals with large method offsets.
+* `agreement_rm_avg()`, `agreement_rm_visit()`, `ccc_rm_reml()` and
+  `icc_rm_reml()` reject factor responses before conversion to level codes.
+* `ccc_rm_ustat()` retains generalised agreement ratios outside the Fisher
+  transformation domain and returns two missing confidence limits.
+
+* `tetrachoric()` and `polychoric()` resolve interior binary correlations
+  close to either endpoint and include estimated marginal thresholds in
+  Wald standard errors. `polyserial()` includes uncertainty in the observed
+  predictor scale. These changes affect confidence intervals and p-values.
+
 * `ccc_rm_reml()`, `icc_rm_reml()`, `agreement_rm_avg()`,
   `agreement_rm_visit()`, and `ba_rm()` estimate variance components by REML.
   Estimates and standard errors can differ from earlier versions.

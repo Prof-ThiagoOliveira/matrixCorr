@@ -80,8 +80,7 @@ a single polychoric correlation estimate.}
 complete cases.}
 
 \item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach
-model-based large-sample Wald confidence intervals derived from the observed
-information matrix of the latent-variable likelihood.}
+model-based large-sample Wald confidence intervals.}
 
 \item{p_value}{Logical (default \code{FALSE}). If \code{TRUE}, attach
 model-based large-sample Wald p-values and test statistics for each
@@ -200,8 +199,8 @@ n_{rc} \log \Pr\!\big(
 \mid \rho \big),
 }
 and the estimator returned is the maximiser over \eqn{\rho \in (-1,1)}.
-The C++ implementation performs a dense one-dimensional search followed by
-Brent refinement.
+The implementation uses Brent optimisation for larger tables and the
+tetrachoric probability equation for two-by-two tables.
 
 The argument \code{correct} adds a non-negative continuity correction to
 empty cells before marginal threshold estimation and likelihood evaluation.
@@ -226,8 +225,9 @@ polychoric estimate. These inferential quantities are therefore model-based
 and should not be interpreted as distribution-free summaries.
 
 \strong{Inference.} When \code{ci = TRUE} or \code{p_value = TRUE}, the
-function refits the pairwise polychoric model by maximum likelihood and
-obtains the observed information matrix numerically in C++. The reported
+model-based standard error uses the two-stage influence function, including
+uncertainty in the estimated marginal thresholds. It uses the observed
+pair count even when a continuity correction is applied. The reported
 confidence interval is a Wald interval
 \eqn{\hat\rho \pm z_{1-\alpha/2}\operatorname{SE}(\hat\rho)}, and the
 reported p-value is from the large-sample Wald \eqn{z}-test for

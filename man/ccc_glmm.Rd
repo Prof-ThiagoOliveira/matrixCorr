@@ -102,6 +102,13 @@ between-subject heterogeneity. When \code{include_subj_method = TRUE},
 is fixed at zero. The fixed method difference contributes to disagreement
 through \code{sigma2_method}.
 
+A method with only zero counts has no finite log mean. With subject-method
+effects, the two methods must also share subjects to separate the variance
+components. Affected pairs return \code{NA} with \code{fit_status} set to
+\code{"zero_method_total"} or \code{"not_identifiable"}, respectively.
+In the coefficient matrices, \code{beta0[i, j]} is the log intercept for
+method i and \code{beta_method[i, j]} is the contrast of j against i.
+
 The model is fitted by marginal maximum likelihood. Each subject integral is
 evaluated by adaptive Gauss-Hermite quadrature, with nodes centred at the
 posterior mode of the random effects and scaled by the curvature there. The

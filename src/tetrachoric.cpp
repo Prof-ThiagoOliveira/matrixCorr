@@ -456,39 +456,70 @@ static inline double poly_nll_fixed_thresholds(double rho,
   return out;
 }
 
-// With fixed nondegenerate margins, an empty cell attains a Frechet bound.
-// The diagonal indices are the same in row-major and column-major storage.
-static inline int binary_limit(const double* tab, double correct) {
-  if (correct != 0.0) return 0;
-  if ((tab[0] == 0 || tab[3] == 0) && tab[1] > 0 && tab[2] > 0) return -1;
-  if ((tab[1] == 0 || tab[2] == 0) && tab[0] > 0 && tab[3] > 0) return 1;
-  return 0;
+// For positive association the smaller off-diagonal mass equals
+// min(Phi(a), Phi(b)) - Phi2(a,b,rho). Integrate from rho = 1 using
+// t = acos(rho) to avoid cancellation and the singular endpoint density.
+static double discordance(double angle, double a, double b) {
+  using namespace matrixCorr_detail::bvn_fast;
+  auto integrand = [&](double t) {
+    const double x = (a - b) / std::sin(t / 2);
+    const double y = (a + b) / std::cos(t / 2);
+    return std::exp(-(x*x + y*y) / 8);
+  };
+  double result = 0;
+  // Resolve the transition at t ~ |a-b| for nearly coincident thresholds.
+  double lo = 0, hi = a == b ? angle : std::min(angle, std::abs(a-b) / 4);
+  while (lo < angle) {
+    const double mid = (lo + hi) / 2, half = (hi - lo) / 2;
+    for (int i = 0; i < 10; ++i) {
+      const double h = half * GL_X[i];
+      result += half * GL_W[i] * (integrand(mid-h) + integrand(mid+h));
+    }
+    lo = hi;
+    hi = std::min(angle, 2 * hi);
+  }
+  return result * INV_2PI;
+}
+
+// Transposing a 2 by 2 table interchanges b and c without changing rho.
+static double tetra_from_counts(const double* tab, double correct) {
+  double a = tab[0], b = tab[1], c = tab[2], d = tab[3];
+  if (a + b == 0 || c + d == 0 || a + c == 0 || b + d == 0) return NA_REAL;
+  if (a == 0) a = correct;
+  if (b == 0) b = correct;
+  if (c == 0) c = correct;
+  if (d == 0) d = correct;
+  if (a == 0 || d == 0) return -1;
+  if (b == 0 || c == 0) return 1;
+  if (a*d == b*c) return 0;
+
+  // Reflect negative associations so only the upper endpoint is needed.
+  const bool negative = a*d < b*c;
+  if (negative) { std::swap(a,b); std::swap(c,d); }
+  const double total = a+b+c+d;
+  const double x = qnorm01((a+b)/total), y = qnorm01((a+c)/total);
+  const double target = std::min(b,c)/total;
+  // Safeguard Newton steps with the bracket of the monotone mass.
+  double lo = 0, hi = std::acos(0.0), angle = hi;
+  for (int i = 0; i < 60; ++i) {
+    const double mass = angle < 0.32 ? discordance(angle, x, y) :
+      (a + std::min(b,c))/total - Phi2(x, y, std::cos(angle));
+    if (mass == target) break;
+    if (mass < target) lo = angle;
+    else hi = angle;
+    const double slope = phi(x)*phi((y-x*std::cos(angle))/std::sin(angle));
+    const double next = slope > 0 ? angle - (mass-target)/slope : NA_REAL;
+    if (std::abs(next-angle) < 1e-14) break;
+    angle = next > lo && next < hi ? next : (lo+hi)/2;
+  }
+  const double rho = std::cos(angle);
+  return negative ? -rho : rho;
 }
 
 // [[Rcpp::export]]
 double matrixCorr_tetrachoric_mle_cpp(Rcpp::NumericMatrix tab, double correct = 0.5) {
   if (tab.nrow() != 2 || tab.ncol() != 2) return NA_REAL;
-  if (const int limit = binary_limit(tab.begin(), correct)) return limit;
-
-  double a = tab(0, 0), b = tab(1, 0), c = tab(0, 1), d = tab(1, 1);
-  if (a + b == 0 || c + d == 0 || a + c == 0 || b + d == 0) return NA_REAL;
-
-  const bool any_zero = (a <= 0.0) || (b <= 0.0) || (c <= 0.0) || (d <= 0.0);
-  if (correct > 0.0 && any_zero) {
-    if (a <= 0.0) a += correct;
-    if (b <= 0.0) b += correct;
-    if (c <= 0.0) c += correct;
-    if (d <= 0.0) d += correct;
-  }
-
-  const double tot = a + b + c + d;
-  a /= tot; b /= tot; c /= tot; d /= tot;
-  const double rc = qnorm01(nan_preserve(a + b, 1e-12, 1.0 - 1e-12));
-  const double cc = qnorm01(nan_preserve(a + c, 1e-12, 1.0 - 1e-12));
-
-  auto nll = [&](double rho) { return tetra_nll_fixed_thresholds(rho, a, b, c, d, rc, cc); };
-  const double est = optimize(nll, -1.0, 1.0, 1e-8, 250);
-  return nan_preserve(est, -1.0, 1.0);
+  return tetra_from_counts(tab.begin(), correct);
 }
 
 // [[Rcpp::export]]
@@ -511,8 +542,7 @@ double matrixCorr_tetrachoric_fixed_cpp(Rcpp::NumericMatrix tab, double rc, doub
   return nan_preserve(est, -1.0, 1.0);
 }
 
-// Correct counts before estimating marginal probabilities. Keep the
-// corrected total for the information matrix, separate from observed n.
+// Correct counts before estimating marginal probabilities.
 template <class Table>
 double normalize_counts(Table& counts, double correct) {
   double total = 0.0;
@@ -540,7 +570,7 @@ double matrixCorr_polychoric_mle_cpp(NumericMatrix tab, double correct = 0.5) {
   N = drop_zero_margins(N);
   if (N.nrow() < 2 || N.ncol() < 2) return NA_REAL;
   if (N.nrow() == 2 && N.ncol() == 2) {
-    if (const int limit = binary_limit(N.begin(), correct)) return limit;
+    return tetra_from_counts(N.begin(), correct);
   }
   normalize_counts(N, correct);
 
@@ -602,28 +632,6 @@ double matrixCorr_polychoric_fixed_cpp(NumericMatrix tab, NumericVector rc_in, N
   return nan_preserve(est, -1.0, 1.0);
 }
 
-// Thresholds come from the pair's own table after any correction.
-static inline double tetra_from_counts(const double* tab, double correct) {
-  if (const int limit = binary_limit(tab, correct)) return limit;
-  double a = tab[0], b = tab[2], c = tab[1], d = tab[3];
-  if (a + b == 0 || c + d == 0 || a + c == 0 || b + d == 0) return NA_REAL;
-
-  const bool any_zero = (a <= 0.0) || (b <= 0.0) || (c <= 0.0) || (d <= 0.0);
-  if (correct > 0.0 && any_zero) {
-    if (a <= 0.0) a += correct;
-    if (b <= 0.0) b += correct;
-    if (c <= 0.0) c += correct;
-    if (d <= 0.0) d += correct;
-  }
-
-  const double total = a + b + c + d;
-  const double rc = qnorm01((a + b) / total);
-  const double cc = qnorm01((a + c) / total);
-  auto nll = [&](double rho) { return tetra_nll_fixed_thresholds(rho, a, b, c, d, rc, cc); };
-  const double est = optimize(nll, -1.0, 1.0, 1e-8, 250);
-  return nan_preserve(est, -1.0, 1.0);
-}
-
 struct PolyPairBuffers {
   std::vector<double> row_sum;
   std::vector<double> col_sum;
@@ -669,7 +677,7 @@ static inline double poly_from_counts_local(const double* raw, int nr, int nc,
   }
 
   if (nr2 == 2 && nc2 == 2) {
-    if (const int limit = binary_limit(buf.tab.data(), correct)) return limit;
+    return tetra_from_counts(buf.tab.data(), correct);
   }
   normalize_counts(buf.tab, correct);
   cutpoints_from_rowmajor(buf.tab, nr2, nc2, buf.rc, buf.cc);
@@ -813,7 +821,9 @@ NumericMatrix matrixCorr_polychoric_matrix_cpp(IntegerMatrix x, IntegerVector n_
       if (nr_seen < 2 || nc_seen < 2) continue;
 
       double est = NA_REAL;
-      if (global_all && !pairwise_complete && std::find(raw.begin(), raw.begin() + m, 0.0) == raw.begin() + m) {
+      if (nr == 2 && nc == 2) {
+        est = tetra_from_counts(raw.data(), correct);
+      } else if (global_all && !pairwise_complete && std::find(raw.begin(), raw.begin() + m, 0.0) == raw.begin() + m) {
         est = poly_from_counts_fixed(
           raw.data(), nr, nc,
           &tau_mat(0, j), &tau_mat(0, k)
@@ -927,15 +937,6 @@ namespace {
 
 constexpr double kLatentMaxcor = 0.9999;
 
-inline double rho_from_theta(double theta) {
-  return kLatentMaxcor * std::tanh(theta);
-}
-
-inline double drho_dtheta(double theta) {
-  const double th = std::tanh(theta);
-  return kLatentMaxcor * (1.0 - th * th);
-}
-
 double latent_safe_step(const std::vector<double>& theta,
                         int idx,
                         const std::function<double(const std::vector<double>&)>& fn) {
@@ -1020,34 +1021,16 @@ arma::mat latent_numeric_hessian(const std::vector<double>& theta,
 }
 
 List latent_wald_result(double estimate,
-                        double jacobian_rho,
-                        const arma::mat& hessian,
+                        double se,
                         int n_obs,
                         double conf_level,
                         const std::string& ci_method,
                         const std::string& inference_method,
                         double nll) {
-  double se = NA_REAL;
   double statistic = NA_REAL;
   double p_value = NA_REAL;
   double lwr = NA_REAL;
   double upr = NA_REAL;
-
-  if (hessian.n_rows >= 1 && hessian.n_cols >= 1 &&
-      hessian.is_finite() &&
-      std::isfinite(hessian(0, 0)) &&
-      hessian(0, 0) > 0.0) {
-    arma::mat vcov_theta;
-    bool ok = arma::inv_sympd(vcov_theta, hessian);
-    if (!ok) ok = arma::inv(vcov_theta, hessian);
-    if (ok && vcov_theta.n_rows >= 1 && vcov_theta.n_cols >= 1 &&
-        std::isfinite(vcov_theta(0, 0)) && vcov_theta(0, 0) >= 0.0) {
-      const double var_rho = jacobian_rho * jacobian_rho * vcov_theta(0, 0);
-      if (std::isfinite(var_rho) && var_rho >= 0.0) {
-        se = std::sqrt(var_rho);
-      }
-    }
-  }
 
   if (std::isfinite(estimate) && std::isfinite(se) && se > 0.0) {
     statistic = estimate / se;
@@ -1073,162 +1056,116 @@ List latent_wald_result(double estimate,
   );
 }
 
-List tetrachoric_inference_impl(const NumericMatrix& tab,
-                                double correct,
-                                double conf_level) {
-  if (tab.nrow() != 2 || tab.ncol() != 2) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
-                              0, conf_level,
-                              "wald_information_tetrachoric",
-                              "wald_z_tetrachoric",
-                              NA_REAL);
-  }
-
-  double a = tab(0, 0), b = tab(1, 0), c = tab(0, 1), d = tab(1, 1);
-  const double n_obs = a + b + c + d;
-  if (!(n_obs > 0.0)) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
-                              0, conf_level,
-                              "wald_information_tetrachoric",
-                              "wald_z_tetrachoric",
-                              NA_REAL);
-  }
-
-  const bool any_zero = (a <= 0.0) || (b <= 0.0) || (c <= 0.0) || (d <= 0.0);
-  if (correct > 0.0 && any_zero) {
-    if (a <= 0.0) a += correct;
-    if (b <= 0.0) b += correct;
-    if (c <= 0.0) c += correct;
-    if (d <= 0.0) d += correct;
-  }
-  const double tot = a + b + c + d;
-  if (!(tot > 0.0)) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
-                              static_cast<int>(n_obs), conf_level,
-                              "wald_information_tetrachoric",
-                              "wald_z_tetrachoric",
-                              NA_REAL);
-  }
-
-  if (const int limit = binary_limit(tab.begin(), correct)) {
-    return latent_wald_result(limit, NA_REAL, arma::mat(), static_cast<int>(n_obs), conf_level,
-                              "wald_information_tetrachoric", "wald_z_tetrachoric", NA_REAL);
-  }
-  const double pa = a / tot;
-  const double pb = b / tot;
-  const double pc = c / tot;
-  const double pd = d / tot;
-  const double rc0 = qnorm01(nan_preserve(pa + pb, 1e-12, 1.0 - 1e-12));
-  const double cc0 = qnorm01(nan_preserve(pa + pc, 1e-12, 1.0 - 1e-12));
-  auto nll_fixed = [&](double rho) { return tetra_nll_fixed_thresholds(rho, pa, pb, pc, pd, rc0, cc0); };
-  const double est = nan_preserve(optimize(nll_fixed, -1.0, 1.0, 1e-8, 250), -1.0, 1.0);
-  const double est_clamped = nan_preserve(est, -kLatentMaxcor, kLatentMaxcor);
-  if (!std::isfinite(est_clamped)) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
-                              static_cast<int>(n_obs), conf_level,
-                              "wald_information_tetrachoric",
-                              "wald_z_tetrachoric",
-                              NA_REAL);
-  }
-
-  std::vector<double> theta0(1);
-  theta0[0] = std::atanh(est_clamped / kLatentMaxcor);
-  auto fn = [&](const std::vector<double>& theta) {
-    return tetra_nll_fixed_thresholds(rho_from_theta(theta[0]), a, b, c, d, rc0, cc0);
+// Near a Frechet bound, start with the overlap at perfect correlation.
+// Difference the small discordant masses separately to preserve rare cells.
+double ordinal_mass(const PolyWorkspace& w, int i, int j, double r) {
+  const double a = i ? w.rc[i-1] : R_NegInf;
+  const double b = i+1 < w.nr ? w.rc[i] : R_PosInf;
+  double c = j ? w.cc[j-1] : R_NegInf;
+  double d = j+1 < w.nc ? w.cc[j] : R_PosInf;
+  if (r < 0) { std::swap(c,d); c = -c; d = -d; }
+  const double angle = std::acos(std::abs(r));
+  auto gap = [&](double x, double y) {
+    return std::isfinite(x) && std::isfinite(y) ? discordance(angle, x, y) : 0.0;
   };
-  const arma::mat H = latent_numeric_hessian(theta0, fn);
-  return latent_wald_result(est_clamped, drho_dtheta(theta0[0]), H, static_cast<int>(n_obs), conf_level,
-                            "wald_information_tetrachoric",
-                            "wald_z_tetrachoric",
-                            fn(theta0));
+  const double overlap = Phi(std::min(b,d)) - Phi(std::max(a,c));
+  return std::max(0.0, overlap) + gap(a,d) + gap(b,c) - gap(a,c) - gap(b,d);
 }
 
-List polychoric_inference_impl(const NumericMatrix& tab,
-                               double correct,
-                               double conf_level) {
-  if (tab.nrow() < 2 || tab.ncol() < 2) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
-                              0, conf_level,
-                              "wald_information_polychoric",
-                              "wald_z_polychoric",
-                              NA_REAL);
-  }
-
-  NumericMatrix N = clone(tab);
-  double n_obs = 0.0;
-  for (int i = 0; i < N.nrow(); ++i) {
-    for (int j = 0; j < N.ncol(); ++j) n_obs += N(i, j);
-  }
-  if (!(n_obs > 0.0)) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
-                              0, conf_level,
-                              "wald_information_polychoric",
-                              "wald_z_polychoric",
-                              NA_REAL);
-  }
-
-  N = drop_zero_margins(N);
-  if (N.nrow() < 2 || N.ncol() < 2) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
-                              static_cast<int>(n_obs), conf_level,
-                              "wald_information_polychoric",
-                              "wald_z_polychoric",
-                              NA_REAL);
-  }
-
-  if (N.nrow() == 2 && N.ncol() == 2) {
-    if (const int limit = binary_limit(N.begin(), correct)) {
-      return latent_wald_result(limit, NA_REAL, arma::mat(), static_cast<int>(n_obs), conf_level,
-                                "wald_information_polychoric", "wald_z_polychoric", NA_REAL);
+// Two-stage influence function. Each corner density contributes to the
+// rho derivatives of four rectangles, with alternating signs.
+double ordinal_se(PolyWorkspace& w, double r, double n) {
+  const int nr = w.nr, nc = w.nc;
+  const double sd = std::sqrt((1-r)*(1+r));
+  std::vector<double> score(w.prob.size(), 0.0);
+  for (int i = 0; i < nr-1; ++i) {
+    for (int j = 0; j < nc-1; ++j) {
+      const int k = i*nc+j;
+      const double d = phi(w.rc[i]) * phi((w.cc[j]-r*w.rc[i])/sd) / sd;
+      score[k] += d;
+      score[k+1] -= d;
+      score[k+nc] -= d;
+      score[k+nc+1] += d;
     }
   }
-  const double total = normalize_counts(N, correct);
+  double info = 0;
+  for (size_t k = 0; k < score.size(); ++k) {
+    if (w.prob[k] <= 0) {
+      if (std::abs(score[k]) > 1e-12) return NA_REAL;
+      score[k] = 0;
+      continue;
+    }
+    const double d = score[k];
+    score[k] /= w.prob[k];
+    info += d * score[k];
+  }
+  if (!(info > 0)) return NA_REAL;
 
-  const int nr = N.nrow();
-  const int nc = N.ncol();
-  std::vector<double> probs(static_cast<std::size_t>(nr * nc), 0.0);
+  // Project the score onto each estimated marginal quantile influence.
+  // The marginal density cancels, leaving conditional category masses.
+  auto adjustment = [&](const std::vector<double>& cuts, const std::vector<double>& other,
+                        int stride, int step) {
+    std::vector<double> adj(cuts.size()+1, 0.0);
+    double center = 0;
+    for (int i = static_cast<int>(cuts.size())-1; i >= 0; --i) {
+      double weight = 0, lo = R_NegInf;
+      for (size_t j = 0; j <= other.size(); ++j) {
+        const double hi = j == other.size() ? R_PosInf : (other[j]-r*cuts[i])/sd;
+        const double mass = lo > 0 ? Phi(-lo)-Phi(-hi) : Phi(hi)-Phi(lo);
+        const size_t k = i*stride+j*step;
+        weight += (score[k]-score[k+stride])*mass;
+        lo = hi;
+      }
+      adj[i] = adj[i+1]+weight;
+      center += weight*Phi(cuts[i]);
+    }
+    for (double& x : adj) x -= center;
+    return adj;
+  };
+  const auto rows = adjustment(w.rc, w.cc, nc, 1);
+  const auto cols = adjustment(w.cc, w.rc, 1, nc);
+  double variance = 0;
   for (int i = 0; i < nr; ++i) {
     for (int j = 0; j < nc; ++j) {
-      probs[static_cast<std::size_t>(i * nc + j)] = N(i, j);
+      const int k = i*nc+j;
+      const double influence = (score[k]-rows[i]-cols[j])/info;
+      variance += w.prob[k]*influence*influence;
     }
   }
+  return variance > 0 && std::isfinite(variance) ? std::sqrt(variance/n) : NA_REAL;
+}
 
-  std::vector<double> rc0, cc0;
-  cutpoints_from_table(N, rc0, cc0);
-  if (rc0.empty() || cc0.empty()) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
-                              static_cast<int>(n_obs), conf_level,
-                              "wald_information_polychoric",
-                              "wald_z_polychoric",
-                              NA_REAL);
+List ordinal_inference(const NumericMatrix& tab, double correct, double conf_level,
+                       bool tetra) {
+  const double r = tetra ? matrixCorr_tetrachoric_mle_cpp(tab, correct)
+                         : matrixCorr_polychoric_mle_cpp(tab, correct);
+  const double n = sum(tab);
+  double se = NA_REAL, nll = NA_REAL;
+  if (std::abs(r) < 1 && n > 0) {
+    NumericMatrix counts = drop_zero_margins(tab);
+    const double total = normalize_counts(counts, correct);
+    std::vector<double> rc, cc;
+    cutpoints_from_table(counts, rc, cc);
+    PolyWorkspace w;
+    w.reset(rc, cc);
+    // A binary table is saturated. Its fitted masses are available exactly.
+    const bool binary = w.nr == 2 && w.nc == 2;
+    if (!binary) poly_prob_from_thresholds(r, w);
+    nll = 0;
+    for (int i = 0; i < w.nr; ++i) {
+      for (int j = 0; j < w.nc; ++j) {
+        double& p = w.prob[i*w.nc+j];
+        if (binary) p = counts(i,j);
+        else if (p < 1e-7 || std::abs(r) > 0.95) p = ordinal_mass(w, i, j, r);
+        if (counts(i,j) > 0) nll -= total*counts(i,j)*std::log(p);
+      }
+    }
+    se = ordinal_se(w, r, n);
   }
-
-  PolyWorkspace ws0;
-  ws0.reset(rc0, cc0);
-  auto nll_fixed = [&](double rho) { return poly_nll_fixed_thresholds(rho, probs.data(), ws0); };
-  const double est = nan_preserve(optimize(nll_fixed, -1.0, 1.0, 1e-8, 250), -1.0, 1.0);
-  const double est_clamped = nan_preserve(est, -kLatentMaxcor, kLatentMaxcor);
-  if (!std::isfinite(est_clamped)) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
-                              static_cast<int>(n_obs), conf_level,
-                              "wald_information_polychoric",
-                              "wald_z_polychoric",
-                              NA_REAL);
-  }
-
-  for (double& v : probs) v *= total;
-  std::vector<double> theta0(1);
-  theta0[0] = std::atanh(est_clamped / kLatentMaxcor);
-  PolyWorkspace ws;
-  ws.reset(rc0, cc0);
-  auto fn = [&](const std::vector<double>& theta) {
-    return poly_nll_fixed_thresholds(rho_from_theta(theta[0]), probs.data(), ws);
-  };
-  const arma::mat H = latent_numeric_hessian(theta0, fn);
-  return latent_wald_result(est_clamped, drho_dtheta(theta0[0]), H, static_cast<int>(n_obs), conf_level,
-                            "wald_information_polychoric",
-                            "wald_z_polychoric",
-                            fn(theta0));
+  const std::string name = tetra ? "tetrachoric" : "polychoric";
+  const int n_obs = n >= 0 && n <= INT_MAX ? static_cast<int>(n) : NA_INTEGER;
+  return latent_wald_result(r, se, n_obs, conf_level,
+                            "wald_information_"+name, "wald_z_"+name, nll);
 }
 
 List polyserial_inference_impl(const NumericVector& x,
@@ -1236,7 +1173,7 @@ List polyserial_inference_impl(const NumericVector& x,
                                double conf_level) {
   PolyserialPrepared prep;
   if (!polyserial_prepare_xy(x, y, false, prep)) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
+    return latent_wald_result(NA_REAL, NA_REAL,
                               0, conf_level,
                               "wald_information_polyserial",
                               "wald_z_polyserial",
@@ -1245,7 +1182,7 @@ List polyserial_inference_impl(const NumericVector& x,
 
   PolyserialFitDetails fit;
   if (!polyserial_fit_full_details(prep.x, prep.y, fit, kLatentMaxcor)) {
-    return latent_wald_result(NA_REAL, NA_REAL, arma::mat(1, 1, arma::fill::value(NA_REAL)),
+    return latent_wald_result(NA_REAL, NA_REAL,
                               static_cast<int>(prep.x.size()), conf_level,
                               "wald_information_polyserial",
                               "wald_z_polyserial",
@@ -1259,7 +1196,14 @@ List polyserial_inference_impl(const NumericVector& x,
   };
   arma::mat H;
   if (std::abs(fit.estimate) < kLatentMaxcor) H = latent_numeric_hessian(fit.par, fn);
-  return latent_wald_result(fit.estimate, 1.0, H, fit.n_obs, conf_level,
+  double se = NA_REAL;
+  arma::mat cov;
+  if (H.n_rows && H.is_finite() && arma::inv_sympd(cov, H) && cov(0,0) > 0) {
+    // For a Gaussian predictor, Var(log sample SD) is approximately 1/(2n).
+    const double r = fit.estimate;
+    se = std::hypot(std::sqrt(cov(0,0)), r*(1-r*r)/std::sqrt(2.0*fit.n_obs));
+  }
+  return latent_wald_result(fit.estimate, se, fit.n_obs, conf_level,
                             "wald_information_polyserial",
                             "wald_z_polyserial",
                             fit.fmin);
@@ -1271,14 +1215,14 @@ List polyserial_inference_impl(const NumericVector& x,
 List matrixCorr_tetrachoric_inference_cpp(NumericMatrix tab,
                                           double correct = 0.5,
                                           double conf_level = 0.95) {
-  return tetrachoric_inference_impl(tab, correct, conf_level);
+  return ordinal_inference(tab, correct, conf_level, true);
 }
 
 // [[Rcpp::export]]
 List matrixCorr_polychoric_inference_cpp(NumericMatrix tab,
                                          double correct = 0.5,
                                          double conf_level = 0.95) {
-  return polychoric_inference_impl(tab, correct, conf_level);
+  return ordinal_inference(tab, correct, conf_level, false);
 }
 
 // [[Rcpp::export]]

@@ -69,8 +69,7 @@ or integer-like numerics.}
 complete cases.}
 
 \item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach
-model-based large-sample Wald confidence intervals derived from the observed
-information matrix of the latent-variable likelihood.}
+model-based large-sample Wald confidence intervals.}
 
 \item{p_value}{Logical (default \code{FALSE}). If \code{TRUE}, attach
 model-based large-sample Wald p-values and test statistics for each
@@ -155,7 +154,8 @@ an observed \eqn{x_i}, the category probability is
 -
 \Phi\!\left(\frac{\beta_{k-1} - \rho x_i}{\sqrt{1-\rho^2}}\right).
 }
-The full maximum-likelihood fit jointly estimates \eqn{\rho} and the
+After centring and scaling by the sample standard deviation (divisor
+\eqn{n-1}), the fit jointly estimates \eqn{\rho} and the
 \eqn{K-1} finite ordered thresholds by maximising the conditional
 log-likelihood. Thresholds from the marginal category proportions initialise
 the joint optimisation.
@@ -169,7 +169,9 @@ inferential quantities are therefore model-based and should not be
 interpreted as distribution-free summaries.
 
 \strong{Inference.} When \code{ci = TRUE} or \code{p_value = TRUE}, the
-observed information matrix is calculated numerically at the joint fit. The reported
+inverse observed information from the conditional fit gives the variance
+for fixed predictor values. For a Gaussian predictor, the estimated scale
+adds \eqn{\hat\rho^2(1-\hat\rho^2)^2/(2n)} to this variance. The reported
 confidence interval is a Wald interval
 \eqn{\hat\rho \pm z_{1-\alpha/2}\operatorname{SE}(\hat\rho)}, and the
 reported p-value is from the large-sample Wald \eqn{z}-test for

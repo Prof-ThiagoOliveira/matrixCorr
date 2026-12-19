@@ -881,3 +881,41 @@ test_that("sparse zero-cell latent fits expose diagnostics and thresholds", {
   expect_true(is.list(attr(pc_mat, "thresholds")))
   expect_true(is.numeric(attr(pc_mat, "correct")))
 })
+
+test_that("interior binary fits retain their estimate and Wald precision near either limit", {
+  # With balanced margins, rho = cos(pi * discordance).
+  d <- 1e-4
+  se <- pi * sin(pi * d) * sqrt(d * (1 - d) / 2e6)
+  tab <- matrix(c(999900, 100, 100, 999900), 2)
+  for (f in list(tetrachoric, polychoric)) {
+    for (sign in c(-1, 1)) {
+      x <- if (sign > 0) tab else tab[, 2:1]
+      fit <- f(as.table(x), ci = TRUE, p_value = TRUE)
+      expect_lt(abs(as.numeric(fit) - sign * cos(pi * d)), 1e-13)
+      expect_lt(abs(as.numeric(fit) / attr(fit, "inference")$statistic - se), 1e-15)
+    }
+    # Integrating the conditional normal over the smaller discordant cell.
+    unequal <- as.table(matrix(c(400000, 10, 40, 599950), 2))
+    expect_lt(abs(as.numeric(f(unequal)) - 0.999999990003176), 1e-13)
+  }
+})
+
+test_that("latent Wald errors include the estimated margins and predictor scale", {
+  se <- function(fit) as.numeric(fit) / attr(fit, "inference")$statistic
+  # Two-step score variance under the fitted multinomial probabilities.
+  x <- as.table(matrix(c(580, 55, 12, 120, 100, 58, 13, 29, 33), 3))
+  y <- as.table(matrix(c(500, 40, 200, 260), 2))
+  expect_lt(abs(se(polychoric(x, p_value = TRUE)) - 0.0260844670), 1e-7)
+  expect_lt(abs(se(tetrachoric(y, p_value = TRUE)) - 0.0270365846), 1e-7)
+
+  # Direct conditional integration gives corner masses below 6e-13.
+  sparse <- as.table(matrix(c(158, 11, 0, 10, 149, 11, 0, 7, 154), 3))
+  fit <- polychoric(sparse, correct = 0, p_value = TRUE)
+  expect_lt(abs(se(fit) - 0.0027875167), 1e-7)
+
+  # Conditional variance plus the Gaussian log-scale contribution.
+  z <- c(1, 1, 2, 1, 3, 2, 2, 3, 3, 2, 1, 1, 2, 2, 3, 1, 3, 3)
+  fit <- polyserial(rep(-4:4, 2), z, p_value = TRUE)
+  expected <- sqrt(0.113955716^2 + (0.729511164 * (1 - 0.729511164^2))^2 / 36)
+  expect_lt(abs(se(fit) - expected), 1e-4)
+})

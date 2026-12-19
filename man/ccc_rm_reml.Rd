@@ -42,7 +42,7 @@ ccc_rm_reml(
 \arguments{
 \item{data}{A data frame.}
 
-\item{response}{Character. Response variable name.}
+\item{response}{Character. Name of the finite numeric response column.}
 
 \item{subject}{Character. Subject ID variable name.}
 
@@ -363,6 +363,14 @@ probabilities \eqn{\{w_t\}}, counting each visit's discrepancy on its own.
 Use when per-visit agreement is required but some visits should be
 emphasised more than others.
 }
+
+If the coefficient depends on variance components that the design cannot
+separate, the affected pair returns \code{NA} with a warning. In particular,
+subject and subject-method effects require subjects shared by both methods.
+
+With unequal visit sets, the average of the two marginal shrinkage
+factors need not equal the cross-product of the methods' visit weights.
+Use \code{agreement_rm_avg()} to project covariance onto actual schedules.
 
 \strong{Time-averaging for CCC (regular visits).}
 The reported CCC targets agreement of the \emph{time-averaged} measurements

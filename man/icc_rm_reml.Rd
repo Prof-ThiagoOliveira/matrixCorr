@@ -79,7 +79,7 @@ icc_rm_reml(
 \arguments{
 \item{data}{A data frame.}
 
-\item{response}{Character. Response variable name.}
+\item{response}{Character. Name of the finite numeric response column.}
 
 \item{subject}{Character. Subject ID variable name.}
 
@@ -281,6 +281,10 @@ squared per-time biases.
 As in the repeated-measures concordance implementation, \eqn{S_B} is the
 fitted fixed-effect dispersion term induced by \eqn{D_m}. It enters the
 denominator only for \code{type = "agreement"}.
+
+If the coefficient depends on variance components that the design cannot
+separate, the affected pair returns \code{NA} with a warning. In particular,
+subject and subject-method effects require subjects shared by both methods.
 
 \strong{Time-averaging and shrinkage factors.}
 The fitted variance components reported in the summary are

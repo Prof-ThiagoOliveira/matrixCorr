@@ -6,7 +6,7 @@
 #' the same fitted joint mixed-effects model.
 #'
 #' @param data A data frame in long format with one row per observed reading.
-#' @param response Character. Response variable name. Readings must be finite.
+#' @param response Character. Response variable name. Readings must be finite and numeric.
 #' @param subject Character. Subject ID variable name.
 #' @param method Character. Method variable name, with exactly two observed levels.
 #' @param time Character. Visit variable name. Each subject, method, and visit
@@ -256,7 +256,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   data <- as.data.frame(data)
   check_required_cols(data, unlist(columns, use.names = FALSE))
   panel <- data.frame(
-    response = as.numeric(data[[response]]),
+    response = data[[response]],
     subject = factor(data[[subject]]),
     method = factor(data[[method]]),
     time = factor(data[[time]])

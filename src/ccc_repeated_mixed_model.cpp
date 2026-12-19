@@ -984,18 +984,28 @@ Rcpp::List ccc_vc_cpp(
 
   arma::mat information_factor, information_null;
   information_root(fit.state.information, information_factor, information_null);
-  auto delta_se = [&](const arma::vec& g, const double g_SB) {
+  auto identifiable = [&](const arma::vec& g) {
+    if (information_null.n_cols == 0) return true;
     const arma::vec unresolved = information_null.t() * g;
     const arma::vec size = arma::abs(information_null).t() * arma::abs(g);
     for (arma::uword j = 0; j < unresolved.n_elem; ++j) {
-      // The target depends on components that the data cannot separate.
-      if (std::fabs(unresolved[j]) > 1e-6 * size[j]) return NA_REAL;
+      // At a zero coefficient the gradient can be exactly zero on the
+      // aliased components. Allow for roundoff in the null eigenvector.
+      const double roundoff = 64 * std::numeric_limits<double>::epsilon() *
+        arma::norm(g) * arma::norm(information_null.col(j));
+      if (std::abs(unresolved[j]) > 1e-6 * size[j] + roundoff) return false;
     }
+    return true;
+  };
+  auto delta_se = [&](const arma::vec& g, const double g_SB) {
     const arma::vec projected = information_factor.t() * g;
     const double variance = arma::dot(projected, projected) + g_SB * g_SB * varSB;
     return std::isfinite(variance) ? std::sqrt(variance) : NA_REAL;
   };
-  const double se_ccc = std::isfinite(ccc) ? delta_se(gradient, d_SB) : NA_REAL;
+  // A ratio that changes along a null direction has no unique point estimate.
+  const bool ccc_identifiable = identifiable(gradient);
+  bool target_identifiable = ccc_identifiable;
+  const double se_ccc = target_identifiable && std::isfinite(ccc) ? delta_se(gradient, d_SB) : NA_REAL;
   const double alpha = 1.0 - std::min(std::max(conf_level, 0.0), 1.0);
   const double z = R::qnorm(1.0 - 0.5 * alpha, 0.0, 1.0, 1, 0);
   const double eps_c = 1e-12;
@@ -1120,7 +1130,9 @@ Rcpp::List ccc_vc_cpp(
     if (index_sab > 0) g_metric[index_sab] = -sa_over_D2;
     if (index_sag > 0) g_metric[index_sag] = -kappa_g_bar * sa_over_D2;
     g_metric[index_se] = -kappa_e_bar * sa_over_D2;
-    se_metric = delta_se(g_metric, (metric_mode == 2 && !sb_fixed_zero) ? -sa_over_D2 : 0.0);
+    target_identifiable = identifiable(g_metric);
+    se_metric = target_identifiable ?
+      delta_se(g_metric, (metric_mode == 2 && !sb_fixed_zero) ? -sa_over_D2 : 0.0) : NA_REAL;
 
     Rcpp::List metric_ci = build_ci(metric, se_metric);
     metric_lwr = Rcpp::as<double>(metric_ci["lwr"]);
@@ -1224,8 +1236,9 @@ Rcpp::List ccc_vc_cpp(
     _["SB"]                    = SB,
     _["beta"]                  = beta,
     _["varFix"]                = VarFix,
-    _["ccc"]                   = ccc,
-    _["metric"]                = metric,
+    _["target_identifiable"]   = target_identifiable,
+    _["ccc"]                   = ccc_identifiable ? ccc : NA_REAL,
+    _["metric"]                = target_identifiable ? metric : NA_REAL,
     _["metric_label"]          = metric_label,
     _["lwr"]                   = lwr,
     _["upr"]                   = upr,

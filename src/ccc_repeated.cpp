@@ -288,7 +288,8 @@ List cccUst_rcpp(NumericVector y_vec,
   const double V = arma::accu(phi2_sum) / n;
   const double denom = n * (n - 1.0);
 
-  double CCC = ((n - 1.0) * (V - U)) / (U + (n - 1.0) * V);
+  const double total = U + (n - 1.0) * V;
+  const double CCC = (n - 1.0) * (V - U) / total;
 
   // Variance and CI
   double s11 = 0.0;
@@ -320,17 +321,14 @@ List cccUst_rcpp(NumericVector y_vec,
   double VarCCC = arma::as_scalar(dev * Smat * dev.t());
 
   // Fisher Z-based confidence interval
-  double alpha = 1.0 - cl;
-  double z = 0.5 * std::log((1 + CCC) / (1 - CCC));
-  double VarZ = VarCCC / std::pow(1 - CCC * CCC, 2);
-  double seZ = std::sqrt(VarZ);
-
-  double zcrit = R::qnorm(1.0 - alpha / 2.0, 0.0, 1.0, 1, 0);
-  double z_low = z - zcrit * seZ;
-  double z_upp = z + zcrit * seZ;
-
-  double ci_low = (std::exp(2 * z_low) - 1) / (std::exp(2 * z_low) + 1);
-  double ci_upp = (std::exp(2 * z_upp) - 1) / (std::exp(2 * z_upp) + 1);
+  double z = NA_REAL, seZ = NA_REAL, ci_low = NA_REAL, ci_upp = NA_REAL;
+  if (std::abs(CCC) < 1.0) {
+    z = std::atanh(CCC);
+    seZ = std::sqrt(VarCCC) / (1 - CCC * CCC);
+    const double zcrit = R::qnorm((1.0 - cl) / 2.0, 0.0, 1.0, false, false);
+    ci_low = std::tanh(z - zcrit * seZ);
+    ci_upp = std::tanh(z + zcrit * seZ);
+  }
 
   // Each pair enters both ordered sums, so removing a subject removes its row
   // and its column.

@@ -30,7 +30,7 @@ agreement_rm_visit(
 \arguments{
 \item{data}{A data frame in long format with one row per observed reading.}
 
-\item{response}{Character. Response variable name. Readings must be finite.}
+\item{response}{Character. Response variable name. Readings must be finite and numeric.}
 
 \item{subject}{Character. Subject ID variable name.}
 

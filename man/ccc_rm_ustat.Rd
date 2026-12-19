@@ -124,6 +124,11 @@ With \code{delta} equal to 0, 1 or 2 and nonnegative diagonal weights, the sums
 over pairs follow from counts of equal readings or from power sums of each
 visit. The work is then proportional to the number of subjects, apart from a
 sort when \code{delta = 0}. Other settings evaluate every pair.
+
+Generalised losses can produce agreement ratios below -1 or above 1.
+The ratio is retained. Both interval methods require a finite estimate
+strictly between -1 and 1 for the Fisher transformation. Otherwise the
+function warns and returns missing limits when intervals are requested.
 }
 
 \subsection{Confidence Intervals}{

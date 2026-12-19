@@ -298,49 +298,18 @@
   )
 }
 
-.mc_recenter_wald_fit <- function(fit, estimate, conf_level) {
-  fit$estimate <- as.numeric(estimate)
-  se <- as.numeric(fit$se)
-  est <- as.numeric(fit$estimate)
-
-  if (is.finite(est) && is.finite(se) && se > 0) {
-    z_crit <- stats::qnorm(0.5 * (1 + conf_level))
-    fit$statistic <- est / se
-    fit$p_value <- 2 * stats::pnorm(abs(fit$statistic), lower.tail = FALSE)
-    fit$lwr <- max(-1, est - z_crit * se)
-    fit$upr <- min(1, est + z_crit * se)
-  } else {
-    fit$statistic <- NA_real_
-    fit$p_value <- NA_real_
-    fit$lwr <- NA_real_
-    fit$upr <- NA_real_
-  }
-
-  fit
-}
-
 .mc_tetrachoric_inference_one <- function(tab, correct, conf_level) {
-  fit <- matrixCorr_tetrachoric_inference_cpp(
+  matrixCorr_tetrachoric_inference_cpp(
     tab = unclass(tab),
     correct = correct,
-    conf_level = conf_level
-  )
-  .mc_recenter_wald_fit(
-    fit,
-    estimate = matrixCorr_tetrachoric_mle_cpp(unclass(tab), correct),
     conf_level = conf_level
   )
 }
 
 .mc_polychoric_inference_one <- function(tab, correct, conf_level) {
-  fit <- matrixCorr_polychoric_inference_cpp(
+  matrixCorr_polychoric_inference_cpp(
     tab = unclass(tab),
     correct = correct,
-    conf_level = conf_level
-  )
-  .mc_recenter_wald_fit(
-    fit,
-    estimate = matrixCorr_polychoric_mle_cpp(unclass(tab), correct),
     conf_level = conf_level
   )
 }
@@ -627,8 +596,7 @@
 #'   \code{"error"} rejects missing values. \code{"pairwise"} uses pairwise
 #'   complete cases.
 #' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach
-#' model-based large-sample Wald confidence intervals derived from the observed
-#' information matrix of the latent-variable likelihood.
+#' model-based large-sample Wald confidence intervals.
 #' @param p_value Logical (default \code{FALSE}). If \code{TRUE}, attach
 #' model-based large-sample Wald p-values and test statistics for each
 #' estimated latent correlation.
@@ -694,9 +662,9 @@
 #' \ell(\rho) = \sum_{i=0}^1 \sum_{j=0}^1 n_{ij}\log \pi_{ij}(\rho;\tau_1,\tau_2),
 #' }
 #' where \eqn{\pi_{ij}} are the four bivariate-normal cell probabilities implied
-#' by \eqn{\rho} and the fixed thresholds. The implementation evaluates the
-#' likelihood over \eqn{\rho \in (-1,1)} by a coarse search followed by Brent
-#' refinement in C++.
+#' by \eqn{\rho} and the fixed thresholds. With both margins fixed, matching
+#' one cell probability determines all four. Safeguarded Newton iteration in \eqn{\arccos(\rho)}
+#' solves this equation for interior estimates.
 #'
 #' The argument \code{correct} adds a continuity correction only to zero-count
 #' cells before threshold estimation and likelihood evaluation. This stabilises
@@ -717,8 +685,9 @@
 #' and should not be interpreted as distribution-free summaries.
 #'
 #' \strong{Inference.} When \code{ci = TRUE} or \code{p_value = TRUE}, the
-#' function refits the pairwise tetrachoric model by maximum likelihood and
-#' obtains the observed information matrix numerically in C++. The reported
+#' model-based standard error uses the two-stage influence function, including
+#' uncertainty in the estimated marginal thresholds. It uses the observed
+#' pair count even when a continuity correction is applied. The reported
 #' confidence interval is a Wald interval
 #' \eqn{\hat\rho \pm z_{1-\alpha/2}\operatorname{SE}(\hat\rho)}, and the
 #' reported p-value is from the large-sample Wald \eqn{z}-test for
@@ -1242,8 +1211,7 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #'   \code{"error"} rejects missing values. \code{"pairwise"} uses pairwise
 #'   complete cases.
 #' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach
-#' model-based large-sample Wald confidence intervals derived from the observed
-#' information matrix of the latent-variable likelihood.
+#' model-based large-sample Wald confidence intervals.
 #' @param p_value Logical (default \code{FALSE}). If \code{TRUE}, attach
 #' model-based large-sample Wald p-values and test statistics for each
 #' estimated latent correlation.
@@ -1313,8 +1281,8 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #' \mid \rho \big),
 #' }
 #' and the estimator returned is the maximiser over \eqn{\rho \in (-1,1)}.
-#' The C++ implementation performs a dense one-dimensional search followed by
-#' Brent refinement.
+#' The implementation uses Brent optimisation for larger tables and the
+#' tetrachoric probability equation for two-by-two tables.
 #'
 #' The argument \code{correct} adds a non-negative continuity correction to
 #' empty cells before marginal threshold estimation and likelihood evaluation.
@@ -1339,8 +1307,9 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #' and should not be interpreted as distribution-free summaries.
 #'
 #' \strong{Inference.} When \code{ci = TRUE} or \code{p_value = TRUE}, the
-#' function refits the pairwise polychoric model by maximum likelihood and
-#' obtains the observed information matrix numerically in C++. The reported
+#' model-based standard error uses the two-stage influence function, including
+#' uncertainty in the estimated marginal thresholds. It uses the observed
+#' pair count even when a continuity correction is applied. The reported
 #' confidence interval is a Wald interval
 #' \eqn{\hat\rho \pm z_{1-\alpha/2}\operatorname{SE}(\hat\rho)}, and the
 #' reported p-value is from the large-sample Wald \eqn{z}-test for
@@ -1866,8 +1835,7 @@ print.summary.polychoric_corr <- function(x, digits = NULL, n = NULL,
 #'   \code{"error"} rejects missing values. \code{"pairwise"} uses pairwise
 #'   complete cases.
 #' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach
-#' model-based large-sample Wald confidence intervals derived from the observed
-#' information matrix of the latent-variable likelihood.
+#' model-based large-sample Wald confidence intervals.
 #' @param p_value Logical (default \code{FALSE}). If \code{TRUE}, attach
 #' model-based large-sample Wald p-values and test statistics for each
 #' estimated latent correlation.
@@ -1908,7 +1876,8 @@ print.summary.polychoric_corr <- function(x, digits = NULL, n = NULL,
 #' -
 #' \Phi\!\left(\frac{\beta_{k-1} - \rho x_i}{\sqrt{1-\rho^2}}\right).
 #' }
-#' The full maximum-likelihood fit jointly estimates \eqn{\rho} and the
+#' After centring and scaling by the sample standard deviation (divisor
+#' \eqn{n-1}), the fit jointly estimates \eqn{\rho} and the
 #' \eqn{K-1} finite ordered thresholds by maximising the conditional
 #' log-likelihood. Thresholds from the marginal category proportions initialise
 #' the joint optimisation.
@@ -1922,7 +1891,9 @@ print.summary.polychoric_corr <- function(x, digits = NULL, n = NULL,
 #' interpreted as distribution-free summaries.
 #'
 #' \strong{Inference.} When \code{ci = TRUE} or \code{p_value = TRUE}, the
-#' observed information matrix is calculated numerically at the joint fit. The reported
+#' inverse observed information from the conditional fit gives the variance
+#' for fixed predictor values. For a Gaussian predictor, the estimated scale
+#' adds \eqn{\hat\rho^2(1-\hat\rho^2)^2/(2n)} to this variance. The reported
 #' confidence interval is a Wald interval
 #' \eqn{\hat\rho \pm z_{1-\alpha/2}\operatorname{SE}(\hat\rho)}, and the
 #' reported p-value is from the large-sample Wald \eqn{z}-test for

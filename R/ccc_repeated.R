@@ -95,6 +95,11 @@
 #' visit. The work is then proportional to the number of subjects, apart from a
 #' sort when `delta = 0`. Other settings evaluate every pair.
 #'
+#' Generalised losses can produce agreement ratios below -1 or above 1.
+#' The ratio is retained. Both interval methods require a finite estimate
+#' strictly between -1 and 1 for the Fisher transformation. Otherwise the
+#' function warns and returns missing limits when intervals are requested.
+#'
 #' ## Confidence Intervals
 #' Confidence intervals are constructed using a **Fisher Z-transformation**
 #' of the CCC. Specifically,
@@ -337,6 +342,11 @@ ccc_rm_ustat <- function(data,
       n_obs[i, j] <- n_obs[j, i] <- length(pair_rows)
       n_subjects[i, j] <- n_subjects[j, i] <- ns
       cccr_est[i, j] <- cccr_est[j, i] <- res$CCC
+      if (!ci) next
+      if (!is.finite(res$CCC) || abs(res$CCC) >= 1) {
+        cli::cli_warn("Fisher inference for {.val {m1}} and {.val {m2}} requires a finite coefficient strictly between -1 and 1. Returning NA limits.")
+        next
+      }
       limits <- if (identical(ci_method, "jackknife")) {
         se <- .mc_jackknife_se(
           .mc_jackknife_z(res$CCC), matrix(.mc_jackknife_z(res$without)), ns
@@ -389,7 +399,7 @@ ccc_rm_ustat <- function(data,
 #' elapsed times when readings across a gap should stay correlated.
 #'
 #' @param data A data frame.
-#' @param response Character. Response variable name.
+#' @param response Character. Name of the finite numeric response column.
 #' @param subject Character. Subject ID variable name.
 #' @param method Character or \code{NULL}. Optional column name of method factor
 #'   (added to fixed effects).
@@ -676,6 +686,14 @@ ccc_rm_ustat <- function(data,
 #'     Use when per-visit agreement is required but some visits should be
 #'     emphasised more than others.
 #' }
+#'
+#' If the coefficient depends on variance components that the design cannot
+#' separate, the affected pair returns \code{NA} with a warning. In particular,
+#' subject and subject-method effects require subjects shared by both methods.
+#'
+#' With unequal visit sets, the average of the two marginal shrinkage
+#' factors need not equal the cross-product of the methods' visit weights.
+#' Use \code{agreement_rm_avg()} to project covariance onto actual schedules.
 #'
 #' \strong{Time-averaging for CCC (regular visits).}
 #' The reported CCC targets agreement of the \emph{time-averaged} measurements
@@ -1126,6 +1144,10 @@ NULL
   invisible(NULL)
 }
 
+.mc_shared_subject <- function(subject, method) {
+  any(subject[method == 1L] %in% subject[method == 2L])
+}
+
 #' Internal input checks for repeated-measures REML wrappers.
 #' @keywords internal
 #' @noRd
@@ -1269,7 +1291,6 @@ ccc_rm_reml <- function(data, response, subject,
   req_cols <- req_cols[!vapply(req_cols, is.null, logical(1))]
   check_required_cols(df, req_cols, df_arg = "data")
 
-  df[[response]] <- as.numeric(df[[response]])
   df[[subject]] <- factor(df[[subject]])
   if (!is.null(method))  df[[method]]  <- factor(df[[method]])
   if (!is.null(time)) df[[time]] <- factor(df[[time]])
@@ -2223,6 +2244,13 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         inc_subj_method_eff <- if (is.null(inc_pair)) (Laux$nm > 0) else inc_pair$subj_method
         inc_subj_time_eff   <- if (is.null(inc_pair)) (Laux$nt > 0) else inc_pair$subj_time
 
+        if (!return_pair_fit && inc_subj_method_eff &&
+            !.mc_shared_subject(subj_int, method_int)) {
+          est_mat[i, j] <- est_mat[j, i] <- NA_real_
+          cli::cli_warn("Agreement for {.val {m1}} and {.val {m2}} is not identifiable because the methods share no subjects. Returning NA.")
+          next
+        }
+
         rho_used <- if (use_ar1_eff && is.na(ar_rho)) {
           er <- tryCatch(
             estimate_rho(
@@ -2319,6 +2347,9 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         }
         if (return_pair_fit) {
           return(list(fit = ans, design = Xp, rows = idx, target_design = target_design))
+        }
+        if (isFALSE(ans[["target_identifiable"]])) {
+          cli::cli_warn("Agreement for {.val {m1}} and {.val {m2}} is not identifiable from the fitted variance components. Returning NA.")
         }
         ans <- infer_ci_method(ans, ci_mode_int, conf_level)
       }

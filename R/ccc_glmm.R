@@ -392,6 +392,13 @@
 #' is fixed at zero. The fixed method difference contributes to disagreement
 #' through \code{sigma2_method}.
 #'
+#' A method with only zero counts has no finite log mean. With subject-method
+#' effects, the two methods must also share subjects to separate the variance
+#' components. Affected pairs return \code{NA} with \code{fit_status} set to
+#' \code{"zero_method_total"} or \code{"not_identifiable"}, respectively.
+#' In the coefficient matrices, \code{beta0[i, j]} is the log intercept for
+#' method i and \code{beta_method[i, j]} is the contrast of j against i.
+#'
 #' The model is fitted by marginal maximum likelihood. Each subject integral is
 #' evaluated by adaptive Gauss-Hermite quadrature, with nodes centred at the
 #' posterior mode of the random effects and scaled by the curvature there. The
@@ -734,6 +741,25 @@ ccc_glmm <- function(data,
       method_int <- as.integer(df_sub[[method]])
       replicate_int <- if (is.null(replicate)) integer(0) else as.integer(df_sub[[replicate]])
 
+      status <- if (!any(y[method_int == 1L] > 0) || !any(y[method_int == 2L] > 0)) {
+        "zero_method_total"
+      } else if (include_subj_method && !.mc_shared_subject(subject_int, method_int)) {
+        "not_identifiable"
+      }
+      if (!is.null(status)) {
+        reason <- if (status == "zero_method_total") {
+          "a method has only zero counts and no finite log mean"
+        } else {
+          "subject and subject-method variances are not identifiable without shared subjects"
+        }
+        cli::cli_warn("Returning NA for {.val {pair_levels[1]}} and {.val {pair_levels[2]}} because {reason}.")
+        converged_mat[i, j] <- converged_mat[j, i] <- FALSE
+        fit_status_mat[i, j] <- fit_status_mat[j, i] <- status
+        n_obs_mat[i, j] <- n_obs_mat[j, i] <- length(y)
+        n_subjects_mat[i, j] <- n_subjects_mat[j, i] <- nlevels(df_sub[[subject]])
+        next
+      }
+
       inform_if_verbose(
         "Fitting ccc_glmm pair {.val {pair_levels[1]}} vs {.val {pair_levels[2]}}.",
         .verbose = verbose
@@ -813,7 +839,8 @@ ccc_glmm <- function(data,
         m_reps_mat[i, j] <- m_reps_mat[j, i] <- as.integer(ans$m_reps)
         converged_mat[i, j] <- converged_mat[j, i] <- isTRUE(ans$converged)
         iterations_mat[i, j] <- iterations_mat[j, i] <- as.integer(ans$iterations)
-        beta0_mat[i, j] <- beta0_mat[j, i] <- num_or_na(ans$beta0)
+        beta0_mat[i, j] <- num_or_na(ans$beta0)
+        beta0_mat[j, i] <- beta0_mat[i, j] + num_or_na(ans$beta_method)
         beta_method_mat[i, j] <- num_or_na(ans$beta_method)
         beta_method_mat[j, i] <- -num_or_na(ans$beta_method)
         nll_mat[i, j] <- nll_mat[j, i] <- num_or_na(ans$nll)

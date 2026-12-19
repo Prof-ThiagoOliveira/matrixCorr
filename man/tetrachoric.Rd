@@ -79,8 +79,7 @@ single tetrachoric correlation estimate.}
 complete cases.}
 
 \item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach
-model-based large-sample Wald confidence intervals derived from the observed
-information matrix of the latent-variable likelihood.}
+model-based large-sample Wald confidence intervals.}
 
 \item{p_value}{Logical (default \code{FALSE}). If \code{TRUE}, attach
 model-based large-sample Wald p-values and test statistics for each
@@ -195,9 +194,9 @@ built from the rectangle probabilities of the bivariate normal distribution:
 \ell(\rho) = \sum_{i=0}^1 \sum_{j=0}^1 n_{ij}\log \pi_{ij}(\rho;\tau_1,\tau_2),
 }
 where \eqn{\pi_{ij}} are the four bivariate-normal cell probabilities implied
-by \eqn{\rho} and the fixed thresholds. The implementation evaluates the
-likelihood over \eqn{\rho \in (-1,1)} by a coarse search followed by Brent
-refinement in C++.
+by \eqn{\rho} and the fixed thresholds. With both margins fixed, matching
+one cell probability determines all four. Safeguarded Newton iteration in \eqn{\arccos(\rho)}
+solves this equation for interior estimates.
 
 The argument \code{correct} adds a continuity correction only to zero-count
 cells before threshold estimation and likelihood evaluation. This stabilises
@@ -218,8 +217,9 @@ tetrachoric estimate. These inferential quantities are therefore model-based
 and should not be interpreted as distribution-free summaries.
 
 \strong{Inference.} When \code{ci = TRUE} or \code{p_value = TRUE}, the
-function refits the pairwise tetrachoric model by maximum likelihood and
-obtains the observed information matrix numerically in C++. The reported
+model-based standard error uses the two-stage influence function, including
+uncertainty in the estimated marginal thresholds. It uses the observed
+pair count even when a continuity correction is applied. The reported
 confidence interval is a Wald interval
 \eqn{\hat\rho \pm z_{1-\alpha/2}\operatorname{SE}(\hat\rho)}, and the
 reported p-value is from the large-sample Wald \eqn{z}-test for

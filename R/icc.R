@@ -789,6 +789,10 @@ print.summary.icc_overall <- function(x,
 #' fitted fixed-effect dispersion term induced by \eqn{D_m}. It enters the
 #' denominator only for `type = "agreement"`.
 #'
+#' If the coefficient depends on variance components that the design cannot
+#' separate, the affected pair returns \code{NA} with a warning. In particular,
+#' subject and subject-method effects require subjects shared by both methods.
+#'
 #' \strong{Time-averaging and shrinkage factors.}
 #' The fitted variance components reported in the summary are
 #' \eqn{\sigma_S^2}, \eqn{\sigma_{S\times M}^2}, \eqn{\sigma_{S\times T}^2},
@@ -946,7 +950,7 @@ print.summary.icc_overall <- function(x,
 #' package.
 #'
 #' @param data A data frame.
-#' @param response Character. Response variable name.
+#' @param response Character. Name of the finite numeric response column.
 #' @param subject Character. Subject ID variable name.
 #' @param method Character or \code{NULL}. Optional column name of method factor
 #'   (added to fixed effects).
@@ -1182,7 +1186,6 @@ icc_rm_reml <- function(data, response, subject,
   req_cols <- req_cols[!vapply(req_cols, is.null, logical(1))]
   check_required_cols(df, req_cols, df_arg = "data")
 
-  df[[response]] <- as.numeric(df[[response]])
   df[[subject]] <- factor(df[[subject]])
   if (!is.null(method)) df[[method]] <- factor(df[[method]])
   if (!is.null(time)) df[[time]] <- factor(df[[time]])
