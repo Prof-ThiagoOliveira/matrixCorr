@@ -130,3 +130,13 @@ test_that("the workflow passes a second set of columns to pearson_corr()", {
   expect_equal(nrow(tidy(inherited)), 4L)
   expect_error(fit_methods(d, method_spec("pearson", y = "missing_column")), "missing_column")
 })
+
+test_that("y is the second argument, as in the other estimators with y", {
+  expect_identical(names(formals(pearson_corr))[1:3], c("data", "y", "na_method"))
+  set.seed(4)
+  X <- matrix(stats::rnorm(60), 20, 3, dimnames = list(NULL, c("a", "b", "c")))
+  Y <- matrix(stats::rnorm(40), 20, 2, dimnames = list(NULL, c("u", "v")))
+  expect_identical(pearson_corr(X, Y), pearson_corr(X, y = Y))
+  expect_equal(unclass(pearson_corr(X, Y)), stats::cor(X, Y), ignore_attr = TRUE)
+  expect_error(pearson_corr(X, "pairwise"), "na_method = \"pairwise\"", fixed = TRUE)
+})

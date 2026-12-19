@@ -9,6 +9,10 @@
 #' columns. All non-numeric columns will be excluded. Each column must have
 #' at least two non-missing values. A sparse \code{dgCMatrix} from
 #' \pkg{Matrix} with complete data is also accepted; see Details.
+#' @param y Optional second numeric matrix or data frame with the same rows as
+#'   \code{data}, or a \code{dgCMatrix} when \code{data} is one. The result
+#'   then holds the correlations between the columns of \code{data} (rows) and
+#'   the columns of \code{y} (columns). See Details.
 #' @param na_method Character scalar controlling missing-data handling.
 #'   \code{"error"} rejects missing, \code{NaN}, and infinite values.
 #'   \code{"pairwise"} recomputes each correlation on its own pairwise
@@ -55,10 +59,6 @@
 #'   \code{set.seed()} makes the intervals reproducible. Only used with
 #'   \code{ci_method} \code{"bca"} or \code{"percentile"}; supplying it
 #'   otherwise, or with \code{ci = FALSE}, gives a warning.
-#' @param y Optional second numeric matrix or data frame with the same rows as
-#'   \code{data}, or a \code{dgCMatrix} when \code{data} is one. The result
-#'   then holds the correlations between the columns of \code{data} (rows) and
-#'   the columns of \code{y} (columns). See Details.
 #' @param threshold_p Optional significance level in \eqn{(0, 1)}. Keeps the
 #'   pairs whose two sided t test p-value is at most \code{threshold_p}, by
 #'   turning it into a threshold on the absolute correlation. Needs
@@ -388,6 +388,7 @@
 #' @author Thiago de Paula Oliveira
 #' @export
 pearson_corr <- function(data,
+                         y = NULL,
                          na_method = c("error", "pairwise", "complete"),
                          ci = FALSE,
                          conf_level = 0.95,
@@ -398,7 +399,6 @@ pearson_corr <- function(data,
                          ci_method = c("fisher", "jackknife", "bca", "percentile"),
                          n_boot = 1000L,
                          seed = NULL,
-                         y = NULL,
                          threshold_p = NULL,
                          threshold_fdr = NULL,
                          ...) {
@@ -415,6 +415,11 @@ pearson_corr <- function(data,
   if (sparse && isTRUE(ci) && !identical(ci_method, "fisher")) {
     abort_bad_arg("ci_method",
       message = "must be {.val fisher} when {.arg data} is a sparse matrix."
+    )
+  }
+  if (is.character(y)) {
+    abort_bad_arg("y",
+      message = "must be a numeric matrix or data frame. Give {.arg na_method} by name, as in {.code na_method = \"{y[[1L]]}\"}."
     )
   }
   if (!is.null(y)) {
