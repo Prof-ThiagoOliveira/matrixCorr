@@ -51,8 +51,15 @@
   estimands without a fixed range, such as `hsic(normalise = FALSE)`, take the
   scale from the data. Asymmetric results such as `xi_corr()` are summarised
   over directed pairs. The hover text shows stored confidence limits,
-  p-values, and pair counts, and the pairs table and the heatmap can be
-  downloaded. `view_corr_shiny()` warns when it skips elements of a list.
+  p-values, and pair counts. A Pairs tab searches and sorts the displayed
+  pairs, a Compare tab shows the difference between two results on a common
+  scale, and a Code tab gives R code that rebuilds the displayed matrix. The
+  heatmap can show only pairs whose interval excludes 0 or whose Benjamini and
+  Hochberg adjusted p-value is small, and offers a colour blind safe palette.
+  The pairs table, heatmap, variable order, and dendrogram can be downloaded.
+  `view_corr_shiny()` accepts `data` to plot the pair behind a clicked cell,
+  shows pairs not stored in sparse output as missing, and warns when it skips
+  elements of a list.
 * Correlation results report whether the matrix is guaranteed to be positive
   semidefinite.
 

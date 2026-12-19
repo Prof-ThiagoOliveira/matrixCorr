@@ -15,6 +15,9 @@
 #' @param title Optional character title shown at the top of the gadget.
 #' @param default_max_vars Integer; maximum number of variables pre-selected
 #'   when the app opens. Defaults to 40 so very wide matrices start collapsed.
+#' @param data Optional data frame or matrix holding the raw variables, with
+#'   columns named like the variables of the result. When supplied, clicking a
+#'   heatmap cell also shows the scatterplot of that pair.
 #' @return Invisibly returns `NULL`; the function is called for its side
 #'   effect of launching a Shiny gadget.
 #' @details This helper lives in `Suggests`; it requires the `shiny` and
@@ -56,6 +59,32 @@
 #'   objects without that metadata are described as unknown, and the masked
 #'   display is not described as a verified positive semidefinite matrix.
 #'
+#'   \strong{Exploring pairs.} The Pairs tab lists the displayed pairs with
+#'   their stored uncertainty, can be searched by variable name, and sorts by
+#'   the size of the estimate, the width of the interval or the p-value.
+#'   Clicking a heatmap cell shows the details of that pair.
+#'
+#'   \strong{Significance filters.} When intervals are stored, the heatmap can
+#'   show only the pairs whose interval excludes 0; these intervals are
+#'   pointwise. When p-values are stored, it can show only the pairs whose
+#'   Benjamini and Hochberg adjusted p-value is at most a chosen level. The
+#'   adjustment covers every pair of the result that has a p-value, whatever
+#'   the display shows, and it is not offered for a result that stores only
+#'   pairs selected by a threshold, because the adjustment would then ignore
+#'   the pairs that were not kept.
+#'
+#'   \strong{Comparing results.} With a list of results, the Compare tab shows
+#'   the difference between the selected result and another one on the
+#'   displayed variables they share, as a heatmap, a scatterplot of the two
+#'   estimates and a table of the largest differences. Only results on the
+#'   same kind of scale are compared.
+#'
+#'   \strong{Reproducibility and export.} The Code tab gives R code that
+#'   rebuilds the displayed matrix from the object passed to the viewer. The
+#'   displayed matrix, the pairs table, the heatmap (PNG or PDF), the variable
+#'   order and the clustering dendrogram can be downloaded. A colour blind safe
+#'   palette is available.
+#'
 #' @importFrom rlang .data
 #' @examples
 #' if (interactive()) {
@@ -69,10 +98,11 @@
 #' }
 #'
 #' @export
-view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
+view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL) {
   if (missing(x)) {
     abort_bad_arg("x", message = "must be supplied (correlation result or list).")
   }
+  obj_expr <- .mc_object_label(substitute(x))
 
   if (!requireNamespace("shiny", quietly = TRUE)) {
     cli::cli_abort("Package {.pkg shiny} is required for {.fn view_corr_shiny}.")
@@ -85,6 +115,9 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   if (length(prepared) == 0L) {
     cli::cli_abort("{.fn view_corr_shiny} did not find a usable correlation matrix.")
   }
+  data <- .mc_viewer_data(data, prepared)
+  is_list <- !identical(names(prepared), "default")
+  plotly_source <- "matrixcorr-heatmap"
 
   use_plotly <- .mc_has_namespace("plotly")
   app_title <- title %||% "matrixCorr correlation viewer"
@@ -93,7 +126,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   plot_widget <- if (use_plotly) {
     .mc_plotly_fn("plotlyOutput")("heatmap", height = "650px")
   } else {
-    shiny::plotOutput("heatmap", height = "650px")
+    shiny::plotOutput("heatmap", click = "heatmap_click", height = "650px")
   }
   first <- prepared[[1L]]
 
@@ -153,10 +186,16 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
                   class = "mc-card mc-main-card",
                   .mc_card_header(
                     title = "Heatmap",
-                    subtitle = "Filter, cluster, and inspect the currently displayed matrix."
+                    subtitle = "Filter, cluster, and inspect the currently displayed matrix. Click a cell for the details of that pair."
                   ),
                   plot_widget,
                   shiny::uiOutput("status_alerts")
+                ),
+                shiny::div(
+                  class = "mc-card mc-meta-card",
+                  .mc_card_header(title = "Selected pair"),
+                  shiny::uiOutput("pair_detail"),
+                  if (!is.null(data)) shiny::plotOutput("pair_scatter", height = "380px")
                 ),
                 shiny::div(
                   class = "mc-card mc-meta-card",
@@ -168,7 +207,10 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
                   shiny::uiOutput("matrix_properties")
                 )
               ),
-              .mc_distribution_tab()
+              .mc_pairs_tab(first),
+              .mc_distribution_tab(),
+              .mc_compare_tab(prepared),
+              .mc_code_tab()
             )
           )
         )
@@ -181,12 +223,17 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
       prepared[[input$matrix_choice]]
     })
 
+    selected_pair <- shiny::reactiveVal(NULL)
+
     shiny::observeEvent(input$matrix_choice, {
       .mc_viewer_reset_controls(session, current_matrix(), default_max_vars, use_plotly)
+      .mc_viewer_update_choices(session, current_matrix(), prepared, input$matrix_choice)
+      selected_pair(NULL)
     }, ignoreNULL = FALSE)
 
     shiny::observeEvent(input$reset_controls, {
       .mc_viewer_reset_controls(session, current_matrix(), default_max_vars, use_plotly)
+      .mc_viewer_update_choices(session, current_matrix(), prepared, input$matrix_choice)
     })
 
     shiny::observeEvent(input$use_abs, {
@@ -212,8 +259,50 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     })
 
     .mc_viewer_downloads(output, input, filtered_matrix, default_name = "matrixCorr")
+    .mc_viewer_pairs_outputs(output, input, filtered_matrix)
+    .mc_viewer_compare_outputs(output, input, filtered_matrix, prepared)
+    .mc_viewer_code_output(output, input, filtered_matrix, obj_expr, is_list)
 
-    output$heatmap <- .mc_viewer_render_heatmap(filtered_matrix, input, use_plotly)
+    heatmap_click <- shiny::reactive({
+      res <- filtered_matrix()
+      if (use_plotly) {
+        .mc_plotly_click_pair(
+          .mc_plotly_fn("event_data")("plotly_click", source = plotly_source),
+          vars = colnames(res$matrix)
+        )
+      } else {
+        .mc_static_click_pair(.mc_heatmap_df(res$matrix), input$heatmap_click)
+      }
+    })
+
+    # A click gives the column first and the row second.
+    shiny::observeEvent(heatmap_click(), {
+      pair <- heatmap_click()
+      if (length(pair) == 2L) selected_pair(c(row = pair[[2L]], col = pair[[1L]]))
+    }, ignoreInit = TRUE)
+
+    output$pair_detail <- shiny::renderUI({
+      pair <- selected_pair()
+      info <- current_matrix()
+      if (is.null(pair) || !all(pair %in% colnames(info$matrix))) {
+        return(shiny::tags$p(class = "mc-card-subtitle", "Click a heatmap cell to see the pair."))
+      }
+      .mc_meta_grid(.mc_pair_detail_items(info, pair[["row"]], pair[["col"]]))
+    })
+
+    if (!is.null(data)) {
+      output$pair_scatter <- shiny::renderPlot({
+        pair <- selected_pair()
+        shiny::validate(shiny::need(!is.null(pair), "Click a heatmap cell to plot the pair."))
+        shiny::validate(shiny::need(
+          all(pair %in% names(data)),
+          "The data supplied have no columns for this pair."
+        ))
+        .mc_pair_scatter(data, pair[["row"]], pair[["col"]], current_matrix())
+      })
+    }
+
+    output$heatmap <- .mc_viewer_render_heatmap(filtered_matrix, input, use_plotly, plotly_source)
     .mc_viewer_distribution_outputs(output, input, filtered_matrix)
   }
 
@@ -246,6 +335,22 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     shiny::checkboxInput("use_abs", "Use absolute values", value = FALSE),
     shiny::checkboxInput("mask_diag", "Hide diagonal", value = !isTRUE(info$unit_diag)),
     shiny::selectInput(
+      inputId = "sig_filter",
+      label = "Significance filter",
+      choices = .mc_significance_choices(info),
+      selected = "none"
+    ),
+    shiny::conditionalPanel(
+      condition = "input.sig_filter === 'bh'",
+      shiny::numericInput("sig_alpha", "Adjusted p-value at most", value = 0.05, min = 0, max = 1, step = 0.01)
+    ),
+    shiny::selectInput(
+      inputId = "palette",
+      label = "Colour palette",
+      choices = c("Red and blue" = "default", "Colour blind safe" = "cvd"),
+      selected = "default"
+    ),
+    shiny::selectInput(
       inputId = "cluster_mode",
       label = "Cluster variables",
       choices = .mc_cluster_choices(scale),
@@ -271,7 +376,9 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     shiny::downloadButton("download_matrix", "Displayed matrix (CSV)"),
     shiny::downloadButton("download_pairs", "Pairs table (CSV)"),
     shiny::downloadButton("download_plot", "Heatmap (PNG)"),
-    shiny::downloadButton("download_plot_pdf", "Heatmap (PDF)")
+    shiny::downloadButton("download_plot_pdf", "Heatmap (PDF)"),
+    shiny::downloadButton("download_order", "Variable order (CSV)"),
+    shiny::downloadButton("download_dendrogram", "Dendrogram (PNG)")
   )
 }
 
@@ -411,6 +518,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   diag_map <- diag(M)
   names(diag_map) <- colnames(M)
   status_messages <- range_filter$message
+  hc <- NULL
   cluster_mode <- input$cluster_mode %||% "none"
   if (!identical(cluster_mode, "none")) {
     if (identical(scale$type, "unbounded")) {
@@ -428,10 +536,14 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
         symmetric = isTRUE(info$symmetric)
       )
       M <- res$matrix
+      hc <- res$hc
       diag_map <- diag_map[colnames(M)]
       status_messages <- c(status_messages, res$message)
     }
   }
+  sig <- .mc_significance_mask(M, info, mode = input$sig_filter, alpha = input$sig_alpha)
+  M[sig$hide] <- NA_real_
+  status_messages <- c(status_messages, sig$message)
   thr <- input$threshold %||% 0
   if (thr > 0) {
     M[abs(M) < thr] <- NA_real_
@@ -451,7 +563,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
       )
     )
   }
-  if (isTRUE(thr > 0) || (isTRUE(input$mask_diag) && isTRUE(info$unit_diag))) {
+  if (isTRUE(thr > 0) || any(sig$hide) || (isTRUE(input$mask_diag) && isTRUE(info$unit_diag))) {
     status_messages <- c(
       status_messages,
       paste(
@@ -470,6 +582,11 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     matrix = M,
     meta = info,
     use_abs = use_abs,
+    hidden = sig$hide,
+    hc = hc,
+    display_threshold = thr,
+    mask_diag = isTRUE(input$mask_diag),
+    palette = input$palette %||% "default",
     selection_threshold = max(thr, info$stored_threshold %||% 0),
     status_messages = status_messages[!is.na(status_messages) & nzchar(status_messages)]
   )
@@ -525,7 +642,8 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     use_plotly = use_plotly,
     plotly_source = plotly_source,
     scale = res$meta$scale,
-    hover = hover
+    hover = hover,
+    palette = res$palette %||% "default"
   )
 }
 
@@ -569,6 +687,27 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   }
   output$download_plot <- plot_handler("png")
   output$download_plot_pdf <- plot_handler("pdf")
+  output$download_order <- shiny::downloadHandler(
+    filename = function() stem("variable-order", "csv"),
+    content = function(file) {
+      vars <- colnames(filtered()$matrix)
+      utils::write.csv(data.frame(position = seq_along(vars), variable = vars), file = file, row.names = FALSE)
+    }
+  )
+  output$download_dendrogram <- shiny::downloadHandler(
+    filename = function() stem("dendrogram", "png"),
+    content = function(file) {
+      hc <- filtered()$hc
+      p <- if (is.null(hc)) {
+        ggplot2::ggplot() +
+          ggplot2::annotate("text", x = 0, y = 0, label = "No clustering is applied in the current view.") +
+          ggplot2::theme_void()
+      } else {
+        .mc_dendrogram_plot(hc)
+      }
+      ggplot2::ggsave(file, plot = p, device = "png", width = 9, height = 6, dpi = 300, bg = "white")
+    }
+  )
 }
 
 .mc_viewer_distribution_outputs <- function(output, input, filtered) {
@@ -697,6 +836,9 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   if (nrow(mat) != ncol(mat)) {
     cli::cli_abort("Correlation matrices must be square.")
   }
+  if (identical(attr(obj, "output", exact = TRUE), "sparse")) {
+    mat <- .mc_sparse_retained(obj, mat)
+  }
   if (is.null(colnames(mat))) {
     colnames(mat) <- rownames(mat) <- paste0("V", seq_len(ncol(mat)))
   }
@@ -715,6 +857,21 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   )
 }
 
+# Dense form of a sparse result with NA for the pairs it did not store, as for
+# an edge list. Symmetric storage keeps one triangle, which is mirrored.
+.mc_sparse_retained <- function(x, dense) {
+  slots <- tryCatch(list(i = x@i, p = x@p), error = function(e) NULL)
+  if (is.null(slots)) return(dense)
+  i <- slots$i + 1L
+  j <- rep.int(seq_len(length(slots$p) - 1L), diff(slots$p))
+  out <- matrix(NA_real_, nrow(dense), ncol(dense), dimnames = dimnames(dense))
+  out[cbind(i, j)] <- dense[cbind(i, j)]
+  if (identical(substr(class(x)[[1L]], 2L, 2L), "s")) {
+    out[cbind(j, i)] <- dense[cbind(j, i)]
+  }
+  out
+}
+
 # Scale, symmetry, uncertainty and structural properties of a parsed result.
 .mc_viewer_metadata <- function(obj, mat) {
   scale <- .mc_estimand_scale(obj, mat)
@@ -728,19 +885,44 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   d <- d[is.finite(d)]
   stored <- attr(obj, "threshold", exact = TRUE)
   output <- attr(obj, "output", exact = TRUE)
+  selected <- is.character(output) && !identical(output, "matrix")
+  inference <- .mc_viewer_inference(obj, mat)
+  selection_rule <- .mc_selection_rule(obj)
+  if (selected || !is.null(selection_rule)) {
+    if (!is.null(inference$p)) {
+      inference$bh_note <- paste(
+        "This result stores only pairs selected by a threshold, so an adjustment over",
+        "them would ignore the pairs that were not kept. The adjusted p-value filter is not offered."
+      )
+    }
+  } else {
+    bh <- .mc_bh_adjust(inference$p, symmetric)
+    inference$q <- bh$q
+    inference$bh_family <- bh$family
+  }
   list(
     signed = identical(scale$type, "signed"),
     scale = scale,
     symmetric = symmetric,
     unit_diag = length(d) > 0L && all(abs(d - 1) <= 1e-12),
-    stored_threshold = if (is.numeric(stored) && length(stored) == 1L &&
-                           is.character(output) && !identical(output, "matrix")) stored else 0,
-    selection_rule = .mc_selection_rule(obj),
-    inference = .mc_viewer_inference(obj, mat),
+    stored_threshold = if (is.numeric(stored) && length(stored) == 1L && selected) stored else 0,
+    selection_rule = selection_rule,
+    inference = inference,
+    code_source = .mc_code_source(obj, selected),
     psd_status = .mc_psd_one(attr(obj, "psd_status", exact = TRUE)) %||% "unknown",
     psd_reason = .mc_psd_one(attr(obj, "psd_reason", exact = TRUE)) %||%
       "No structural positive semidefiniteness classification is recorded for this object."
   )
+}
+
+# How the code export rebuilds the dense matrix from the object.
+.mc_code_source <- function(obj, selected) {
+  if (selected) return("pairs")
+  if (.mc_is_corr_result_like(obj) || inherits(obj, "partial_corr") ||
+      (is.list(obj) && !is.data.frame(obj) && (is.matrix(obj$est) || is.matrix(obj$pcor)))) {
+    return("estimate")
+  }
+  "matrix"
 }
 
 # The significance rule that selected the stored pairs, or NULL.
@@ -905,6 +1087,9 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   pv <- pick(inf$p)
   has_p <- is.finite(pv) & off
   text[has_p] <- sprintf("%s<br>p = %s", text[has_p], format.pval(pv[has_p], digits = 3))
+  qv <- pick(inf$q)
+  has_q <- is.finite(qv) & off
+  text[has_q] <- sprintf("%s<br>adjusted p = %s", text[has_q], format.pval(qv[has_q], digits = 3))
   nn <- pick(inf$n)
   has_n <- is.finite(nn)
   text[has_n] <- sprintf("%s<br>n = %s", text[has_n], format(nn[has_n], trim = TRUE))
@@ -936,6 +1121,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     out$conf_level <- rep(inf$conf_level, nrow(out))
   }
   if (!is.null(inf$p)) out$p_value <- inf$p[cells]
+  if (!is.null(inf$q)) out$p_adjusted <- inf$q[cells]
   if (!is.null(inf$n)) out$n_complete <- inf$n[cells]
   out
 }
@@ -997,7 +1183,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   }
 
   ord <- hc$order
-  list(matrix = mat[ord, ord, drop = FALSE], message = messages, order = ord)
+  list(matrix = mat[ord, ord, drop = FALSE], message = messages, order = ord, hc = hc)
 }
 
 .mc_filter_matrix_by_range <- function(mat, corr_range = NULL, use_abs = FALSE,
@@ -1078,7 +1264,8 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
 }
 
 .mc_build_heatmap <- function(mat, signed, show_values, use_abs, use_plotly,
-                              plotly_source = NULL, scale = NULL, hover = NULL) {
+                              plotly_source = NULL, scale = NULL, hover = NULL,
+                              palette = "default") {
   scale <- scale %||% .mc_default_scale(signed)
   diverging <- identical(scale$type, "signed") && !isTRUE(use_abs)
   plot_mat <- if (isTRUE(use_abs)) abs(mat) else mat
@@ -1093,17 +1280,26 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
       plotly_source = plotly_source,
       limits = limits,
       legend = legend,
-      hover = hover
+      hover = hover,
+      palette = palette
     ))
   }
   df <- .mc_heatmap_df(plot_mat)
+  cvd <- identical(palette, "cvd")
   fill_scale <- if (diverging) {
     ggplot2::scale_fill_gradient2(
-      low = "#FF6A6A",
-      mid = "white",
-      high = "#63B8FF",
+      low = if (cvd) "#B35806" else "#FF6A6A",
+      mid = if (cvd) "#F7F7F7" else "white",
+      high = if (cvd) "#542788" else "#63B8FF",
       limits = limits,
       midpoint = 0,
+      na.value = "grey90",
+      name = legend
+    )
+  } else if (cvd) {
+    ggplot2::scale_fill_gradientn(
+      colours = c("#FDE725", "#21908C", "#440154"),
+      limits = limits,
       na.value = "grey90",
       name = legend
     )
@@ -1329,7 +1525,8 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
 }
 
 .mc_build_heatmap_plotly <- function(mat, signed, show_values, plotly_source = NULL,
-                                     limits = NULL, legend = NULL, hover = NULL) {
+                                     limits = NULL, legend = NULL, hover = NULL,
+                                     palette = "default") {
   limits <- limits %||% (if (signed) c(-1, 1) else c(0, 1))
   legend <- legend %||% (if (signed) "r" else "|r|")
   cols <- colnames(mat)
@@ -1361,7 +1558,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     z = z,
     type = "heatmap",
     source = plotly_source,
-    colorscale = .mc_plotly_colorscale(signed),
+    colorscale = .mc_plotly_colorscale(signed, palette),
     reversescale = FALSE,
     zmin = limits[[1L]],
     zmax = limits[[2L]],
@@ -1381,7 +1578,14 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   )
 }
 
-.mc_plotly_colorscale <- function(signed) {
+.mc_plotly_colorscale <- function(signed, palette = "default") {
+  if (identical(palette, "cvd")) {
+    return(if (isTRUE(signed)) {
+      list(list(0.0, "#B35806"), list(0.5, "#F7F7F7"), list(1.0, "#542788"))
+    } else {
+      list(list(0.0, "#FDE725"), list(0.5, "#21908C"), list(1.0, "#440154"))
+    })
+  }
   if (isTRUE(signed)) {
     list(
       list(0.0, "#FF6A6A"),
@@ -1394,6 +1598,499 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
       list(1.0, "#63B8FF")
     )
   }
+}
+
+# ---- Pairs, significance, comparison and reproducible code ------------------
+
+.mc_significance_choices <- function(info) {
+  out <- c("None" = "none")
+  if (!is.null(info$inference$lwr)) {
+    out <- c(out, "Show only pairs whose interval excludes 0" = "ci")
+  }
+  if (!is.null(info$inference$q)) {
+    out <- c(out, "Show only pairs with a small adjusted p-value" = "bh")
+  }
+  out
+}
+
+# Benjamini and Hochberg adjustment over every pair of a result that has a
+# p-value, unique pairs when symmetric and directed pairs otherwise.
+.mc_bh_adjust <- function(p, symmetric) {
+  if (is.null(p)) return(NULL)
+  keep <- row(p) != col(p) & is.finite(p)
+  if (isTRUE(symmetric)) keep <- keep & upper.tri(p)
+  if (!any(keep)) return(NULL)
+  q <- matrix(NA_real_, nrow(p), ncol(p), dimnames = dimnames(p))
+  q[keep] <- stats::p.adjust(p[keep], method = "BH")
+  if (isTRUE(symmetric)) q[lower.tri(q)] <- t(q)[lower.tri(q)]
+  list(q = q, family = sum(keep))
+}
+
+# Cells hidden by the significance filter, as a logical matrix aligned to
+# `mat`, with a notice describing the rule.
+.mc_significance_mask <- function(mat, info, mode = "none", alpha = 0.05) {
+  hide <- matrix(FALSE, nrow(mat), ncol(mat), dimnames = dimnames(mat))
+  mode <- mode %||% "none"
+  if (identical(mode, "none")) {
+    return(list(hide = hide, message = NULL))
+  }
+  inf <- info$inference
+  r <- rownames(mat)
+  c <- colnames(mat)
+  candidate <- row(mat) != col(mat) & is.finite(mat)
+  pair_word <- if (isTRUE(info$symmetric)) "pairs" else "directed pairs"
+  if (identical(mode, "ci")) {
+    if (is.null(inf$lwr) || is.null(inf$upr)) {
+      return(list(hide = hide, message = "No confidence intervals are stored for this result, so the interval filter is not applied."))
+    }
+    lo <- inf$lwr[r, c, drop = FALSE]
+    hi <- inf$upr[r, c, drop = FALSE]
+    excludes <- is.finite(lo) & is.finite(hi) & (lo > 0 | hi < 0)
+    hide[] <- candidate & !excludes
+    msg <- sprintf(
+      "Only %s whose %s%% interval excludes 0 are shown. The intervals are pointwise and not adjusted for multiplicity.",
+      pair_word, format(100 * inf$conf_level)
+    )
+  } else {
+    if (is.null(inf$q)) {
+      return(list(hide = hide, message = inf$bh_note %||%
+        "No p-values are stored for this result, so the adjusted p-value filter is not applied."))
+    }
+    alpha <- suppressWarnings(as.numeric(alpha %||% 0.05))
+    if (!is.finite(alpha)) alpha <- 0.05
+    q <- inf$q[r, c, drop = FALSE]
+    hide[] <- candidate & !(is.finite(q) & q <= alpha)
+    msg <- sprintf(
+      "Only %s with a Benjamini and Hochberg adjusted p-value of at most %s are shown. The adjustment covers all %d %s of the result with a p-value, not only those displayed.",
+      pair_word, format(alpha), inf$bh_family, pair_word
+    )
+  }
+  list(hide = hide, message = msg)
+}
+
+.mc_pairs_sort_choices <- function(info) {
+  out <- c("Largest |estimate|" = "abs", "Largest estimate" = "estimate", "Smallest estimate" = "estimate_low")
+  if (!is.null(info$inference$lwr)) out <- c(out, "Narrowest interval" = "ci_width")
+  if (!is.null(info$inference$p)) out <- c(out, "Smallest p-value" = "p")
+  out
+}
+
+# Filters and sorts a pair table and keeps its first `n` rows. The number of
+# rows before truncation is stored in the attribute "total".
+.mc_pairs_view <- function(tbl, search = "", sort_by = "abs", n = 50L) {
+  search <- trimws(search %||% "")
+  if (nzchar(search)) {
+    s <- tolower(search)
+    keep <- grepl(s, tolower(tbl$item1), fixed = TRUE) | grepl(s, tolower(tbl$item2), fixed = TRUE)
+    tbl <- tbl[keep, , drop = FALSE]
+  }
+  ord <- switch(sort_by %||% "abs",
+    abs = order(-abs(tbl$estimate)),
+    estimate = order(-tbl$estimate),
+    estimate_low = order(tbl$estimate),
+    ci_width = if (all(c("lwr", "upr") %in% names(tbl))) order(tbl$upr - tbl$lwr) else seq_len(nrow(tbl)),
+    p = if ("p_value" %in% names(tbl)) order(tbl$p_value) else seq_len(nrow(tbl)),
+    seq_len(nrow(tbl))
+  )
+  tbl <- tbl[ord, , drop = FALSE]
+  total <- nrow(tbl)
+  n <- suppressWarnings(as.integer(n %||% 50L))
+  if (is.na(n) || n < 1L) n <- 50L
+  tbl <- utils::head(tbl, n)
+  rownames(tbl) <- NULL
+  attr(tbl, "total") <- total
+  tbl
+}
+
+.mc_format_pairs <- function(tbl, info) {
+  num <- function(x) ifelse(is.finite(x), sprintf("%.3f", x), "")
+  pv <- function(x) {
+    out <- rep("", length(x))
+    ok <- is.finite(x)
+    out[ok] <- format.pval(x[ok], digits = 3)
+    out
+  }
+  sym <- isTRUE(info$symmetric)
+  out <- data.frame(
+    a = tbl$item1,
+    b = tbl$item2,
+    estimate = num(tbl$estimate),
+    stringsAsFactors = FALSE
+  )
+  names(out) <- c(if (sym) "Variable 1" else "Row", if (sym) "Variable 2" else "Column", info$scale$symbol)
+  if (all(c("lwr", "upr") %in% names(tbl))) {
+    out[["Lower"]] <- num(tbl$lwr)
+    out[["Upper"]] <- num(tbl$upr)
+  }
+  if ("p_value" %in% names(tbl)) out[["p-value"]] <- pv(tbl$p_value)
+  if ("p_adjusted" %in% names(tbl)) out[["Adjusted p"]] <- pv(tbl$p_adjusted)
+  if ("n_complete" %in% names(tbl)) {
+    out[["n"]] <- ifelse(is.finite(tbl$n_complete), format(tbl$n_complete, trim = TRUE), "")
+  }
+  out
+}
+
+# Details of one cell for the selected pair card.
+.mc_pair_detail_items <- function(info, row, col) {
+  M <- info$matrix
+  inf <- info$inference
+  pick <- function(m) if (is.null(m)) NA_real_ else m[row, col]
+  fmt <- function(v) if (is.finite(v)) format(signif(v, 4)) else "Not stored"
+  items <- c(
+    "Pair" = if (isTRUE(info$symmetric)) sprintf("%s and %s", row, col) else sprintf("%s \u2192 %s", row, col),
+    "Estimand" = sprintf("%s (%s)", info$scale$name, info$scale$symbol),
+    "Estimate" = fmt(M[row, col])
+  )
+  if (!is.null(inf$lwr) && !is.null(inf$upr)) {
+    lo <- pick(inf$lwr)
+    hi <- pick(inf$upr)
+    items <- c(items, "Confidence interval" = if (is.finite(lo) && is.finite(hi)) {
+      sprintf("[%s, %s] (%s%%)", fmt(lo), fmt(hi), format(100 * inf$conf_level))
+    } else {
+      "Not stored"
+    })
+  }
+  if (!is.null(inf$p)) items <- c(items, "P-value" = fmt(pick(inf$p)))
+  if (!is.null(inf$q)) items <- c(items, "Adjusted p-value (BH)" = fmt(pick(inf$q)))
+  if (!is.null(inf$n)) items <- c(items, "Complete observations" = fmt(pick(inf$n)))
+  items
+}
+
+# Scatterplot of the raw data behind one pair. The row variable is on the
+# horizontal axis, which for a directed estimand is the predictor.
+.mc_pair_scatter <- function(data, row, col, info) {
+  to_num <- function(v) if (is.factor(v)) as.integer(v) else suppressWarnings(as.numeric(v))
+  df <- data.frame(x = to_num(data[[row]]), y = to_num(data[[col]]))
+  df <- df[is.finite(df$x) & is.finite(df$y), , drop = FALSE]
+  discrete <- length(unique(df$x)) <= 10L && length(unique(df$y)) <= 10L
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$x, y = .data$y))
+  p <- if (discrete) {
+    p + ggplot2::geom_count(colour = "#24557A", alpha = 0.7)
+  } else {
+    p + ggplot2::geom_point(colour = "#24557A", alpha = 0.55, size = 1.8)
+  }
+  p +
+    ggplot2::labs(
+      x = row, y = col,
+      title = sprintf("%s = %s", info$scale$symbol, format(signif(info$matrix[row, col], 3))),
+      subtitle = sprintf("%d complete observations", nrow(df))
+    ) +
+    ggplot2::theme_minimal(base_size = 13)
+}
+
+# Difference between two results on the variables they share.
+.mc_compare_results <- function(a, b, vars = NULL) {
+  fail <- function(msg) list(ok = FALSE, message = msg)
+  if (identical(a$scale$type, "unbounded") || identical(b$scale$type, "unbounded")) {
+    return(fail("Results without a fixed range cannot be compared on a common scale."))
+  }
+  if (!identical(a$scale$type, b$scale$type)) {
+    return(fail(sprintf(
+      "%s is %s and %s is %s, so their values are not on a common scale.",
+      a$scale$name, if (identical(a$scale$type, "signed")) "signed" else "without direction",
+      b$scale$name, if (identical(b$scale$type, "signed")) "signed" else "without direction"
+    )))
+  }
+  common <- intersect(intersect(vars %||% colnames(a$matrix), colnames(a$matrix)), colnames(b$matrix))
+  if (length(common) < 2L) {
+    return(fail("The two results share fewer than two of the displayed variables."))
+  }
+  A <- a$matrix[common, common, drop = FALSE]
+  B <- b$matrix[common, common, drop = FALSE]
+  D <- A - B
+  symmetric <- isTRUE(a$symmetric) && isTRUE(b$symmetric)
+  keep <- row(D) != col(D) & is.finite(D)
+  if (symmetric) keep <- keep & upper.tri(D)
+  idx <- which(keep, arr.ind = TRUE)
+  pairs <- data.frame(
+    item1 = rownames(D)[idx[, 1L]],
+    item2 = colnames(D)[idx[, 2L]],
+    a = A[idx],
+    b = B[idx],
+    difference = D[idx],
+    stringsAsFactors = FALSE
+  )
+  pairs <- pairs[order(-abs(pairs$difference)), , drop = FALSE]
+  rownames(pairs) <- NULL
+  diag(D) <- NA_real_
+  list(
+    ok = TRUE,
+    diff = D,
+    pairs = pairs,
+    symmetric = symmetric,
+    a = a,
+    b = b,
+    message = if (!identical(a$scale$name, b$scale$name)) {
+      "The two results estimate different quantities, so a difference reflects the estimands as well as the data."
+    }
+  )
+}
+
+.mc_compare_heatmap <- function(cmp, palette = "default") {
+  m <- suppressWarnings(max(abs(cmp$diff), na.rm = TRUE))
+  if (!is.finite(m) || m <= 0) m <- 1e-8
+  scale <- list(symbol = "Difference", name = "Difference", type = "signed", bounds = c(-m, m))
+  .mc_build_heatmap(
+    cmp$diff, signed = TRUE,
+    show_values = prod(dim(cmp$diff)) <= .mc_heatmap_label_limit(FALSE),
+    use_abs = FALSE, use_plotly = FALSE, scale = scale, palette = palette
+  ) +
+    ggplot2::labs(title = sprintf("%s minus %s", cmp$a$name, cmp$b$name))
+}
+
+.mc_compare_scatter <- function(cmp) {
+  lim <- range(c(cmp$a$scale$bounds, cmp$b$scale$bounds))
+  ggplot2::ggplot(cmp$pairs, ggplot2::aes(x = .data$a, y = .data$b)) +
+    ggplot2::geom_abline(intercept = 0, slope = 1, linetype = "dashed", colour = "#8AA0B4") +
+    ggplot2::geom_point(colour = "#24557A", alpha = 0.6, size = 1.8) +
+    ggplot2::coord_equal(xlim = lim, ylim = lim) +
+    ggplot2::labs(
+      x = sprintf("%s (%s)", cmp$a$name, cmp$a$scale$symbol),
+      y = sprintf("%s (%s)", cmp$b$name, cmp$b$scale$symbol)
+    ) +
+    ggplot2::theme_minimal(base_size = 13)
+}
+
+.mc_format_compare <- function(cmp, n = 15L) {
+  tbl <- utils::head(cmp$pairs, n)
+  num <- function(x) sprintf("%.3f", x)
+  out <- data.frame(
+    a = tbl$item1, b = tbl$item2,
+    x = num(tbl$a), y = num(tbl$b), d = num(tbl$difference),
+    stringsAsFactors = FALSE
+  )
+  names(out) <- c(
+    if (cmp$symmetric) "Variable 1" else "Row",
+    if (cmp$symmetric) "Variable 2" else "Column",
+    cmp$a$name, cmp$b$name, "Difference"
+  )
+  out
+}
+
+# Dendrogram of an hclust tree drawn with ggplot2.
+.mc_dendrogram_plot <- function(hc) {
+  n <- length(hc$order)
+  pos <- numeric(n)
+  pos[hc$order] <- seq_len(n)
+  merge <- hc$merge
+  height <- hc$height
+  centre <- numeric(nrow(merge))
+  segments <- vector("list", nrow(merge))
+  at <- function(k) if (k < 0) pos[-k] else centre[k]
+  top <- function(k) if (k < 0) 0 else height[k]
+  for (i in seq_len(nrow(merge))) {
+    a <- merge[i, 1L]
+    b <- merge[i, 2L]
+    xa <- at(a)
+    xb <- at(b)
+    centre[i] <- (xa + xb) / 2
+    segments[[i]] <- data.frame(
+      x = c(xa, xb, xa), xend = c(xa, xb, xb),
+      y = c(top(a), top(b), height[i]), yend = rep(height[i], 3L)
+    )
+  }
+  df <- do.call(rbind, segments)
+  labels <- hc$labels %||% as.character(seq_len(n))
+  ggplot2::ggplot(df) +
+    ggplot2::geom_segment(
+      ggplot2::aes(x = .data$x, xend = .data$xend, y = .data$y, yend = .data$yend),
+      colour = "#153A5B"
+    ) +
+    ggplot2::scale_x_continuous(breaks = seq_len(n), labels = labels[hc$order]) +
+    ggplot2::labs(x = NULL, y = "Dissimilarity") +
+    ggplot2::theme_minimal(base_size = 13) +
+    ggplot2::theme(
+      axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
+      panel.grid.major.x = ggplot2::element_blank(),
+      panel.grid.minor = ggplot2::element_blank()
+    )
+}
+
+# R code that rebuilds the displayed matrix from the object given to the
+# viewer. `obj_expr` names that object and `element` the list element shown.
+.mc_view_code <- function(res, obj_expr = "x", element = NULL) {
+  info <- res$meta
+  M <- res$matrix
+  vars <- colnames(M)
+  q <- function(v) paste0("\"", gsub("([\"\\\\])", "\\\\\\1", v), "\"")
+  vec <- function(v) {
+    body <- paste(q(v), collapse = ", ")
+    paste(strwrap(paste0("c(", body, ")"), width = 76, exdent = 2), collapse = "\n")
+  }
+  obj <- if (is.null(element)) obj_expr else sprintf("%s[[%s]]", obj_expr, q(element))
+  lines <- c(
+    "# Rebuilds the matrix shown in the viewer",
+    sprintf("obj <- %s", obj),
+    sprintf("vars <- %s", vec(vars))
+  )
+  lines <- c(lines, switch(info$code_source %||% "matrix",
+    pairs = c(
+      "pairs <- as.data.frame(summary(obj))",
+      "pairs <- pairs[pairs$item1 %in% vars & pairs$item2 %in% vars, ]",
+      "m <- matrix(NA_real_, length(vars), length(vars), dimnames = list(vars, vars))",
+      "m[cbind(pairs$item1, pairs$item2)] <- pairs$estimate",
+      if (isTRUE(info$symmetric)) "m[cbind(pairs$item2, pairs$item1)] <- pairs$estimate",
+      .mc_code_diagonal(diag(info$matrix[vars, vars, drop = FALSE]))
+    ),
+    estimate = "m <- as.matrix(estimate(obj))[vars, vars]",
+    "m <- as.matrix(obj)[vars, vars]"
+  ))
+  hidden <- res$hidden
+  if (!is.null(hidden) && any(hidden)) {
+    idx <- which(hidden, arr.ind = TRUE)
+    cells <- as.vector(t(cbind(rownames(M)[idx[, 1L]], colnames(M)[idx[, 2L]])))
+    lines <- c(
+      lines,
+      sprintf("hidden <- matrix(%s, ncol = 2, byrow = TRUE)", vec(cells)),
+      "m[hidden] <- NA"
+    )
+  }
+  thr <- res$display_threshold %||% 0
+  if (thr > 0) {
+    lines <- c(lines, sprintf("m[abs(m) < %s] <- NA", format(thr, digits = 15)))
+  }
+  if (isTRUE(res$mask_diag)) lines <- c(lines, "diag(m) <- NA")
+  if (isTRUE(res$use_abs)) lines <- c(lines, "m <- abs(m)")
+  paste(lines, collapse = "\n")
+}
+
+# Line that sets the stored diagonal, which the pair table leaves out.
+.mc_code_diagonal <- function(d) {
+  if (!any(is.finite(d))) return(NULL)
+  if (all(is.finite(d) & d == 1)) return("diag(m) <- 1")
+  vals <- ifelse(is.finite(d), format(d, digits = 17, trim = TRUE), "NA")
+  sprintf("diag(m) <- c(%s)", paste(vals, collapse = ", "))
+}
+
+.mc_pairs_tab <- function(info) {
+  shiny::tabPanel(
+    title = "Pairs",
+    shiny::div(
+      class = "mc-card mc-main-card",
+      .mc_card_header(
+        title = "Pairs",
+        subtitle = "Displayed pairs with any stored uncertainty. Search by variable and sort the rows."
+      ),
+      shiny::fluidRow(
+        shiny::column(5, shiny::textInput("pairs_search", "Variable name contains", value = "")),
+        shiny::column(4, shiny::selectInput("pairs_sort", "Sort by", choices = .mc_pairs_sort_choices(info))),
+        shiny::column(3, shiny::numericInput("pairs_n", "Rows shown", value = 50, min = 1, step = 10))
+      ),
+      shiny::uiOutput("pairs_note"),
+      shiny::tableOutput("pairs_table")
+    )
+  )
+}
+
+.mc_compare_tab <- function(prepared) {
+  shiny::tabPanel(
+    title = "Compare",
+    shiny::div(
+      class = "mc-card mc-main-card",
+      .mc_card_header(
+        title = "Compare results",
+        subtitle = "Difference between the selected result and another one on the displayed variables they share."
+      ),
+      shiny::selectInput(
+        "compare_with", "Compare the selected result with",
+        choices = setdiff(names(prepared), names(prepared)[[1L]])
+      ),
+      shiny::uiOutput("compare_note"),
+      shiny::plotOutput("compare_heatmap", height = "520px"),
+      shiny::fluidRow(
+        shiny::column(6, shiny::plotOutput("compare_scatter", height = "380px")),
+        shiny::column(6, shiny::tableOutput("compare_table"))
+      )
+    )
+  )
+}
+
+.mc_code_tab <- function() {
+  shiny::tabPanel(
+    title = "Code",
+    shiny::div(
+      class = "mc-card mc-main-card",
+      .mc_card_header(
+        title = "Reproduce this view",
+        subtitle = "R code that rebuilds the displayed matrix from the object passed to the viewer."
+      ),
+      shiny::verbatimTextOutput("view_code")
+    )
+  )
+}
+
+.mc_viewer_pairs_outputs <- function(output, input, filtered) {
+  view <- shiny::reactive({
+    res <- filtered()
+    .mc_pairs_view(
+      .mc_viewer_pair_table(res$matrix, res$meta),
+      search = input$pairs_search, sort_by = input$pairs_sort, n = input$pairs_n
+    )
+  })
+  output$pairs_note <- shiny::renderUI({
+    v <- view()
+    shiny::tags$p(
+      class = "mc-card-subtitle",
+      sprintf("Showing %d of %d %s.", nrow(v), attr(v, "total"),
+              if (isTRUE(filtered()$meta$symmetric)) "pairs" else "directed pairs")
+    )
+  })
+  output$pairs_table <- shiny::renderTable(
+    .mc_format_pairs(view(), filtered()$meta),
+    striped = TRUE, bordered = FALSE, spacing = "s", width = "100%", rownames = FALSE
+  )
+}
+
+.mc_viewer_compare_outputs <- function(output, input, filtered, prepared) {
+  cmp <- shiny::reactive({
+    res <- filtered()
+    shiny::validate(shiny::need(length(prepared) > 1L, "Pass a named list of results to the viewer to compare them."))
+    other <- input$compare_with
+    shiny::validate(shiny::need(!is.null(other) && other %in% names(prepared), "Choose a result to compare with."))
+    out <- .mc_compare_results(res$meta, prepared[[other]], vars = colnames(res$matrix))
+    shiny::validate(shiny::need(isTRUE(out$ok), out$message))
+    out
+  })
+  output$compare_note <- shiny::renderUI(.mc_status_notices(cmp()$message))
+  output$compare_heatmap <- shiny::renderPlot(.mc_compare_heatmap(cmp(), palette = input$palette %||% "default"))
+  output$compare_scatter <- shiny::renderPlot(.mc_compare_scatter(cmp()))
+  output$compare_table <- shiny::renderTable(
+    .mc_format_compare(cmp()),
+    striped = TRUE, bordered = FALSE, spacing = "s", width = "100%", rownames = FALSE
+  )
+}
+
+.mc_viewer_code_output <- function(output, input, filtered, obj_expr, is_list) {
+  output$view_code <- shiny::renderText({
+    .mc_view_code(filtered(), obj_expr = obj_expr, element = if (is_list) input$matrix_choice)
+  })
+}
+
+# Updates the controls whose choices depend on the selected result.
+.mc_viewer_update_choices <- function(session, info, prepared, current) {
+  shiny::updateSelectInput(session, "sig_filter", choices = .mc_significance_choices(info), selected = "none")
+  shiny::updateSelectInput(session, "pairs_sort", choices = .mc_pairs_sort_choices(info), selected = "abs")
+  if (length(prepared) > 1L) {
+    shiny::updateSelectInput(session, "compare_with", choices = setdiff(names(prepared), current))
+  }
+}
+
+.mc_object_label <- function(expr) {
+  if (is.name(expr)) as.character(expr) else "x"
+}
+
+# Validates the optional raw data given to view_corr_shiny().
+.mc_viewer_data <- function(data, prepared) {
+  if (is.null(data)) return(NULL)
+  if (!(is.data.frame(data) || is.matrix(data)) || is.null(colnames(data))) {
+    abort_bad_arg("data", message = "must be a data frame or a matrix with column names.")
+  }
+  data <- as.data.frame(data, stringsAsFactors = FALSE)
+  vars <- unique(unlist(lapply(prepared, function(p) colnames(p$matrix)), use.names = FALSE))
+  if (!any(vars %in% names(data))) {
+    abort_bad_arg("data", message = "must have columns named like the variables of the result.")
+  }
+  data
 }
 
 .mc_has_namespace <- function(pkg) {

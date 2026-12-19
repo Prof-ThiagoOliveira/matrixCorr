@@ -23,9 +23,10 @@
 #' with \code{keep_data = TRUE}. The pair summary reports the estimate,
 #' confidence interval and p-value stored on the matrix; the rebuilt fit uses
 #' the stored estimator, interval method and bootstrap seed, so it reproduces
-#' them. The heatmap, display filters, summaries and downloads behave as in
-#' [view_corr_shiny()], including the treatment of the directed associations
-#' given by \code{estimator = "weighted"}.
+#' them. The heatmap, display and significance filters, Pairs, Compare and
+#' Code tabs, summaries and downloads behave as in [view_corr_shiny()],
+#' including the treatment of the directed associations given by
+#' \code{estimator = "weighted"}.
 #'
 #' @examples
 #' if (interactive()) {
@@ -39,6 +40,7 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   if (missing(x)) {
     abort_bad_arg("x", message = "must be supplied (an rmcorr_matrix result or list).")
   }
+  obj_expr <- .mc_object_label(substitute(x))
 
   if (!requireNamespace("shiny", quietly = TRUE)) {
     cli::cli_abort("Package {.pkg shiny} is required for {.fn view_rmcorr_shiny}.")
@@ -57,6 +59,7 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   logo_src <- .mc_register_logo_resource(.mc_logo_path())
   plotly_source <- "matrixcorr-rmcorr-heatmap"
   first <- prepared[[1L]]
+  is_list <- !identical(names(prepared), "default")
 
   heatmap_widget <- if (use_plotly) {
     .mc_plotly_fn("plotlyOutput")("heatmap", height = "650px")
@@ -151,7 +154,10 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
                   shiny::uiOutput("matrix_properties")
                 )
               ),
+              .mc_pairs_tab(first),
               .mc_distribution_tab(),
+              .mc_compare_tab(prepared),
+              .mc_code_tab(),
               shiny::tabPanel(
                 title = "Pair Plot",
                 shiny::div(
@@ -193,12 +199,14 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     shiny::observeEvent(input$matrix_choice, {
       info <- current_info()
       .mc_viewer_reset_controls(session, info, default_max_vars, use_plotly)
+      .mc_viewer_update_choices(session, info, prepared, input$matrix_choice)
       reset_pair(info)
     }, ignoreNULL = FALSE)
 
     shiny::observeEvent(input$reset_controls, {
       info <- current_info()
       .mc_viewer_reset_controls(session, info, default_max_vars, use_plotly)
+      .mc_viewer_update_choices(session, info, prepared, input$matrix_choice)
       reset_pair(info)
       shiny::updateCheckboxInput(session, "pair_show_legend", value = FALSE)
     })
@@ -268,6 +276,9 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     })
 
     .mc_viewer_downloads(output, input, filtered_heatmap, default_name = "matrixCorr-rmcorr")
+    .mc_viewer_pairs_outputs(output, input, filtered_heatmap)
+    .mc_viewer_compare_outputs(output, input, filtered_heatmap, prepared)
+    .mc_viewer_code_output(output, input, filtered_heatmap, obj_expr, is_list)
 
     output$heatmap <- .mc_viewer_render_heatmap(filtered_heatmap, input, use_plotly, plotly_source)
     .mc_viewer_distribution_outputs(output, input, filtered_heatmap)

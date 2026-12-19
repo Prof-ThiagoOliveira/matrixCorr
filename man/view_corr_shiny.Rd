@@ -4,7 +4,7 @@
 \alias{view_corr_shiny}
 \title{Interactive Shiny viewer for matrixCorr objects}
 \usage{
-view_corr_shiny(x, title = NULL, default_max_vars = 40L)
+view_corr_shiny(x, title = NULL, default_max_vars = 40L, data = NULL)
 }
 \arguments{
 \item{x}{A correlation result, a numeric matrix, or a named list of those
@@ -14,6 +14,10 @@ objects. Each element must be square with matching row/column names.}
 
 \item{default_max_vars}{Integer; maximum number of variables pre-selected
 when the app opens. Defaults to 40 so very wide matrices start collapsed.}
+
+\item{data}{Optional data frame or matrix holding the raw variables, with
+columns named like the variables of the result. When supplied, clicking a
+heatmap cell also shows the scatterplot of that pair.}
 }
 \value{
 Invisibly returns \code{NULL}; the function is called for its side
@@ -70,6 +74,32 @@ linkage are offered. The structural positive semidefiniteness
 classification stored on the result is shown under Matrix properties;
 objects without that metadata are described as unknown, and the masked
 display is not described as a verified positive semidefinite matrix.
+
+\strong{Exploring pairs.} The Pairs tab lists the displayed pairs with
+their stored uncertainty, can be searched by variable name, and sorts by
+the size of the estimate, the width of the interval or the p-value.
+Clicking a heatmap cell shows the details of that pair.
+
+\strong{Significance filters.} When intervals are stored, the heatmap can
+show only the pairs whose interval excludes 0; these intervals are
+pointwise. When p-values are stored, it can show only the pairs whose
+Benjamini and Hochberg adjusted p-value is at most a chosen level. The
+adjustment covers every pair of the result that has a p-value, whatever
+the display shows, and it is not offered for a result that stores only
+pairs selected by a threshold, because the adjustment would then ignore
+the pairs that were not kept.
+
+\strong{Comparing results.} With a list of results, the Compare tab shows
+the difference between the selected result and another one on the
+displayed variables they share, as a heatmap, a scatterplot of the two
+estimates and a table of the largest differences. Only results on the
+same kind of scale are compared.
+
+\strong{Reproducibility and export.} The Code tab gives R code that
+rebuilds the displayed matrix from the object passed to the viewer. The
+displayed matrix, the pairs table, the heatmap (PNG or PDF), the variable
+order and the clustering dendrogram can be downloaded. A colour blind safe
+palette is available.
 }
 \examples{
 if (interactive()) {
