@@ -13,7 +13,7 @@ ccc_rm_reml(
   ci = FALSE,
   conf_level = 0.95,
   n_threads = getOption("matrixCorr.threads", 1L),
-  ci_mode = c("fisher", "auto", "raw", "logit"),
+  ci_method = c("fisher", "auto", "raw", "logit"),
   verbose = FALSE,
   digits = 4,
   use_message = TRUE,
@@ -61,7 +61,7 @@ by a large-sample delta method for CCC (see \strong{CIs} note below).}
 \item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads to use for
 computation. Defaults to \code{getOption("matrixCorr.threads", 1L)}.}
 
-\item{ci_mode}{Character scalar; one of
+\item{ci_method}{Character scalar; one of
 \code{c("fisher","auto","raw","logit")}. Controls how confidence intervals
 are computed when \code{ci = TRUE}. If \code{"fisher"} (default), the
 interval is formed on the Fisher scale \eqn{z = \operatorname{atanh}(\mathrm{CCC})}
@@ -443,7 +443,7 @@ where \eqn{g} is the gradient for the variance components. The correlation
 error is \code{NA} when the target depends on components that the design
 cannot separate.
 
-By default (\code{ci_mode = "fisher"}) the two-sided \eqn{(1-\alpha)}
+By default (\code{ci_method = "fisher"}) the two-sided \eqn{(1-\alpha)}
 interval is formed on the Fisher scale \eqn{\hat z = \operatorname{atanh}(\widehat{\mathrm{CCC}})},
 whose delta method standard error is
 \eqn{\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}/(1 - \widehat{\mathrm{CCC}}^2)},
@@ -451,7 +451,7 @@ whose delta method standard error is
       \frac{\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}}{1 - \widehat{\mathrm{CCC}}^2}\Big), }
 with the lower limit floored at 0. The limits stay inside the parameter
 space, and on this scale the estimator is closer to normal than on the CCC
-scale (Lin, 1989). With \code{ci_mode = "raw"} the interval is
+scale (Lin, 1989). With \code{ci_method = "raw"} the interval is
 \eqn{\widehat{\mathrm{CCC}} \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}}
 truncated to \eqn{[0,1]}. When \eqn{S_B} is truncated at 0 or samples are
 very small or imbalanced, any of these intervals can be anti-conservative

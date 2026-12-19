@@ -154,8 +154,8 @@ test_that("stored intervals, p-values and counts are aligned to the matrix", {
   expect_equal(einf$conf_level, 0.95)
   expect_true(is.na(einf$lwr["a", "c"]))
 
-  p <- viewer_info(pcorr(viewer_data(), return_p_value = TRUE))$inference
-  expect_equal(p$p, attr(pcorr(viewer_data(), return_p_value = TRUE), "inference")$p_value,
+  p <- viewer_info(pcorr(viewer_data(), p_value = TRUE))$inference
+  expect_equal(p$p, attr(pcorr(viewer_data(), p_value = TRUE), "inference")$p_value,
                ignore_attr = TRUE)
   expect_null(viewer_info(pearson_corr(viewer_data()))$inference$lwr)
 })

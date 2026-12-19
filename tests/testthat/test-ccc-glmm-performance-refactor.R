@@ -269,7 +269,7 @@ test_that("ccc_glmm optimized path preserves CI object structure", {
       "y", "subject", "method",
       replicate = "replicate",
       overdispersion = "pearson",
-      include_subject_method = include_subject_method,
+      include_subj_method = include_subject_method,
       ci = TRUE,
       conf_level = 0.95,
       max_iter = 500

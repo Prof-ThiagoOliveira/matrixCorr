@@ -17,7 +17,7 @@ icc_rm_reml(
   ci = FALSE,
   conf_level = 0.95,
   n_threads = getOption("matrixCorr.threads", 1L),
-  ci_mode = c("auto", "raw", "logit"),
+  ci_method = c("auto", "raw", "logit"),
   verbose = FALSE,
   digits = 4,
   use_message = TRUE,
@@ -102,7 +102,7 @@ dispersion term \eqn{S_B} is added to the denominator.}
 \item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads to use for
 computation. Defaults to \code{getOption("matrixCorr.threads", 1L)}.}
 
-\item{ci_mode}{Character scalar; one of \code{c("auto","raw","logit")}.
+\item{ci_method}{Character scalar; one of \code{c("auto","raw","logit")}.
 Controls how confidence intervals are computed when \code{ci = TRUE}.
 If \code{"raw"}, a Wald CI is formed on the ICC scale and truncated to
 \code{[0,1]}. If \code{"logit"}, a Wald CI is computed on the
@@ -383,10 +383,10 @@ fixed effects. The two sources are asymptotically independent, so
       \widehat{\mathrm{Var}}(S_B), }
 where \eqn{g} is the gradient for the variance components.
 
-If \code{ci_mode = "raw"}, a Wald interval is formed on the ICC scale,
+If \code{ci_method = "raw"}, a Wald interval is formed on the ICC scale,
 \deqn{ \widehat{\mathrm{ICC}} \;\pm\; z_{1-\alpha/2}\,
       \widehat{\mathrm{se}}\{\widehat{\mathrm{ICC}}\}, }
-and truncated to \eqn{[0,1]}. If \code{ci_mode = "logit"}, the backend applies
+and truncated to \eqn{[0,1]}. If \code{ci_method = "logit"}, the backend applies
 the same Wald construction after the transform
 \eqn{\phi = \mathrm{logit}(\mathrm{ICC})}, with
 \deqn{ \widehat{\mathrm{se}}(\hat\phi)
@@ -395,7 +395,7 @@ the same Wald construction after the transform
 and then back-transforms
 \deqn{ \mathrm{logit}^{-1}\!\Big(
       \hat\phi \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}(\hat\phi)\Big). }
-If \code{ci_mode = "auto"}, the backend selects between the raw-scale and
+If \code{ci_method = "auto"}, the backend selects between the raw-scale and
 logit-scale interval per estimate, typically preferring the logit form near
 the boundaries.
 

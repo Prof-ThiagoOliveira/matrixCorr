@@ -26,12 +26,12 @@ test_that("shared inference is forwarded only where supported", {
   x <- cbind(a = rnorm(30), b = rnorm(30), c = rnorm(30))
   fits <- fit_methods(x, list(conditional = method_spec("pcorr"),
                               regularised = method_spec("pcorr", method = "ridge"),
-                              dependence = method_spec("hsic", B = 39L, seed = 12L)),
+                              dependence = method_spec("hsic", n_perm = 39L, seed = 12L)),
                       defaults = list(p_value = TRUE, ci = TRUE, conf_level = .90))
   expect_identical(extract_fit(fits, "conditional"),
-                   pcorr(x, return_p_value = TRUE, ci = TRUE, conf_level = .90))
+                   pcorr(x, p_value = TRUE, ci = TRUE, conf_level = .90))
   expect_identical(extract_fit(fits, "regularised"), pcorr(x, method = "ridge", conf_level = .90))
-  expect_identical(extract_fit(fits, "dependence"), hsic(x, p_value = TRUE, B = 39L, seed = 12L))
+  expect_identical(extract_fit(fits, "dependence"), hsic(x, p_value = TRUE, n_perm = 39L, seed = 12L))
   tab <- tidy(fits)
   expect_true(all(is.finite(tab$p_value[tab$name == "conditional"])))
   expect_true(all(is.na(tab$p_value[tab$name == "regularised"])))
@@ -226,9 +226,9 @@ test_that("wide conversion preserves absent observations in unbalanced repeated 
 test_that("detailed partial correlation retains native pair p-values in tidy", {
   set.seed(17)
   x <- cbind(a = rnorm(30), b = rnorm(30), c = rnorm(30))
-  native <- pcorr(x, return_details = TRUE, return_p_value = TRUE, ci = TRUE)
+  native <- pcorr(x, return_details = TRUE, p_value = TRUE, ci = TRUE)
   fitted <- fit_methods(x, method_spec("pcorr", return_details = TRUE,
-                                       return_p_value = TRUE, ci = TRUE))
+                                       p_value = TRUE, ci = TRUE))
   expected <- native$p_value[upper.tri(native$p_value)]
   expect_equal(tidy(native)$p_value, expected, tolerance = 0)
   expect_equal(tidy(fitted)$p_value, expected, tolerance = 0)

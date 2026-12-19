@@ -19,15 +19,15 @@ ba_rm(
   verbose = FALSE,
   loa_multiplier = 1.96,
   include_slope = FALSE,
-  use_ar1 = FALSE,
-  ar1_rho = NA_real_,
+  ar_rho = NA_real_,
   max_iter = 200L,
   tol = 1e-06,
-  ar = NULL,
+  ar = c("none", "ar1", "car1"),
   elapsed = NULL,
   decay = NA_real_,
   pair_elapsed = NULL,
-  duplicates = c("error", "last", "first", "mean")
+  duplicates = c("error", "last", "first", "mean"),
+  ...
 )
 
 \method{print}{ba_repeated}(
@@ -127,11 +127,8 @@ centre remains the fitted mean difference at the centred reference paired
 mean used internally by the backend; the returned LoA remain horizontal
 bands and are not regression-adjusted curves.}
 
-\item{use_ar1}{Logical. If \code{TRUE}, request an AR(1) residual structure within
-subject over contiguous integer time blocks.}
-
-\item{ar1_rho}{Optional AR(1) parameter. Must satisfy \code{abs(ar1_rho) < 0.999}
-when supplied. If \code{NA} and \code{use_ar1 = TRUE}, the backend estimates \code{rho}
+\item{ar_rho}{Optional AR(1) parameter. Must satisfy \code{abs(ar_rho) < 0.999}
+when supplied. If \code{NA} and \code{ar = "ar1"}, the backend estimates \code{rho}
 separately for each analysed pair.
 Automatic estimation searches \eqn{[-0.99, 0.99]}. The \code{ar1_profile}
 component records the sampled likelihood, bias and limits for each
@@ -147,8 +144,9 @@ sensitivity diagnostic.}
 \item{tol}{Convergence tolerance on the log ratio of the subject to the residual
 variance.}
 
-\item{ar}{Optional residual model, one of \code{"none"}, \code{"ar1"}, or \code{"car1"}.
-If omitted, \code{use_ar1} supplies the legacy setting.}
+\item{ar}{Residual model, one of \code{"none"} (default), \code{"ar1"} for discrete
+AR(1) residuals within subject over contiguous integer time blocks, or
+\code{"car1"} for continuous-time AR(1) residuals.}
 
 \item{elapsed}{Numeric elapsed-time column for \code{ar = "car1"}. The visit
 identifier in \code{time} controls pairing.}
@@ -169,6 +167,9 @@ selecting a row by position would make the estimate depend on data order.
 continuous-time \code{ar = "car1"} model requires unique keys and accepts only
 \code{"error"}.}
 
+\item{...}{Additional theme adjustments passed to \code{ggplot2::theme(...)}
+(e.g., \code{plot.title.position = "plot"}, \code{axis.title.x = element_text(size=11)}).}
+
 \item{x}{A \code{"ba_repeated_matrix"} object.}
 
 \item{digits}{Number of digits for estimates (default 3).}
@@ -185,9 +186,6 @@ from console width.}
 \item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
-
-\item{...}{Additional theme adjustments passed to \code{ggplot2::theme(...)}
-(e.g., \code{plot.title.position = "plot"}, \code{axis.title.x = element_text(size=11)}).}
 
 \item{style}{Show as pairs or matrix format?}
 
@@ -292,14 +290,14 @@ scale when \code{include_slope = TRUE}; otherwise \code{NA}.
 \item \code{sigma2_subject}: estimated variance of the subject-level random
 intercept on paired differences.
 \item \code{sigma2_resid}: estimated residual variance on paired differences.
-\item \code{use_ar1}: logical, copied from the call.
+\item \code{use_ar1}: logical, \code{TRUE} when \code{ar = "ar1"}.
 \item \code{residual_model}: the final residual structure, \code{"iid"},
 \code{"ar1"}, or \code{"car1"}. For continuous time, \code{car1} records
 decay, half-life in elapsed-time units, Gaussian REML log-likelihood,
 and fit and inference status. \code{decay} also gives the decay rate.
 \item \code{ar1_rho}: AR(1) correlation actually used in the final fit when
 \code{residual_model == "ar1"}; otherwise \code{NA}.
-\item \code{ar1_estimated}: logical indicating whether \code{ar1_rho} was
+\item \code{ar1_estimated}: logical indicating whether the AR(1) correlation was
 estimated internally (\code{TRUE}) or supplied by the user (\code{FALSE}) when the
 final residual model is AR(1); otherwise \code{NA}.
 }
@@ -341,9 +339,9 @@ and column order.
 \item \code{loa_multiplier}: scalar LoA multiplier actually used.
 \item \code{conf_level}: scalar confidence level used for the reported Wald
 intervals.
-\item \code{use_ar1}: logical, copied from the call.
-\item \code{ar1_rho}: scalar equal to the user-supplied common \code{ar1_rho}
-when \code{use_ar1 = TRUE} and a value was supplied; otherwise \code{NA}. This field
+\item \code{use_ar1}: logical, \code{TRUE} when \code{ar = "ar1"}.
+\item \code{ar1_rho}: scalar equal to the user-supplied common \code{ar_rho}
+when \code{ar = "ar1"} and a value was supplied; otherwise \code{NA}. This field
 does \emph{not} store the per-pair estimated AR(1) parameters.
 \item \code{residual_model}: character \eqn{m \times m} matrix whose entries
 give the final residual model for each pair. For continuous time,
@@ -356,11 +354,11 @@ residual variances.
 \item \code{ar1_rho_pair}: optional numeric \eqn{m \times m} matrix giving
 the AR(1) correlation actually used for each pair when the final residual
 model is \code{"ar1"}; otherwise \code{NA} for that entry. Present only when
-\code{use_ar1 = TRUE}.
+\code{ar = "ar1"}.
 \item \code{ar1_estimated}: optional logical \eqn{m \times m} matrix
 indicating whether the pair-specific \code{ar1_rho_pair} was estimated internally
 (\code{TRUE}) or supplied by the user (\code{FALSE}) for entries whose final residual
-model is \code{"ar1"}; otherwise \code{NA}. Present only when \code{use_ar1 = TRUE}.
+model is \code{"ar1"}; otherwise \code{NA}. Present only when \code{ar = "ar1"}.
 \item \code{data_long}: canonical long-form data frame with columns
 \code{.response}, \code{.subject}, \code{.method}, and \code{.time}
 retained for pairwise plotting helpers.
@@ -460,11 +458,11 @@ C
 }
 with a very small ridge added to the diagonal for numerical stability.
 
-If \code{use_ar1 = TRUE} and \code{ar1_rho} is supplied, that value is used after
+If \code{ar = "ar1"} and \code{ar_rho} is supplied, that value is used after
 validation and clipping to the admissible numerical range handled by the
 backend.
 
-If \code{use_ar1 = TRUE} and \code{ar1_rho = NA}, the backend estimates \code{rho}
+If \code{ar = "ar1"} and \code{ar_rho = NA}, the backend estimates \code{rho}
 separately for each analysed pair by:
 \enumerate{
 \item fitting the corresponding iid model;
@@ -478,7 +476,7 @@ Failure to estimate the requested residual covariance structure produces an
 informative error. Any decision to fit a simpler statistical model must be
 made explicitly by the analyst. Convergence failure does not constitute
 statistical evidence supporting residual independence. Independent residuals
-can be requested with \code{use_ar1 = FALSE} or \code{ar = "none"}.
+can be requested with \code{ar = "none"}.
 }
 
 \subsection{Internal centring and scaling for the proportional-bias slope}{
@@ -653,7 +651,7 @@ baN <- ba_rm(
   response = data$y, subject = data$subject, method = data$method, time = data$time,
   loa_multiplier = 1.96, conf_level = 0.95,
   include_slope = FALSE,         # estimate proportional bias per pair
-  use_ar1 = TRUE, ar1_rho = rho
+  ar = "ar1", ar_rho = rho
 )
 
 # Matrices (row - column orientation)
@@ -669,7 +667,7 @@ data_AB <- subset(data, method \%in\% c("A","B"))
 baAB <- ba_rm(
   response = data_AB$y, subject = data_AB$subject,
   method = droplevels(data_AB$method), time = data_AB$time,
-  include_slope = FALSE, use_ar1 = TRUE, ar1_rho = 0.4
+  include_slope = FALSE, ar = "ar1", ar_rho = 0.4
 )
 print(baAB)
 plot(baAB)

@@ -181,10 +181,10 @@ test_that("CIA jackknife limits equal leave-one-subject-out refits", {
       cia(d, "y", "subject", "method", "time", reference = reference,
           estimator = "mom_unconstrained", ...)
     }
-    expect_equal(first_limits(pairwise(d, ci = TRUE, inference = "jackknife")),
+    expect_equal(first_limits(pairwise(d, ci = TRUE, ci_method = "jackknife")),
                  leave_one_subject_out(d, function(d) pairwise(d)["A", "B"], log, exp),
                  tolerance = 1e-10)
-    fit <- pairwise(d, scope = "overall", ci = TRUE, inference = "jackknife")
+    fit <- pairwise(d, scope = "overall", ci = TRUE, ci_method = "jackknife")
     overall <- function(d) as.numeric(estimate(pairwise(d, scope = "overall")))[1L]
     expect_equal(c(fit$lwr.ci, fit$upr.ci), leave_one_subject_out(d, overall, log, exp),
                  tolerance = 1e-10)
@@ -192,7 +192,7 @@ test_that("CIA jackknife limits equal leave-one-subject-out refits", {
   # Subject 4 has no rating by method B, so it does not contribute to the pair.
   d <- d[!(d$subject == 4L & d$method == "B"), ]
   fit <- cia(d, "y", "subject", "method", "time", estimator = "mom_unconstrained",
-             ci = TRUE, inference = "jackknife")
+             ci = TRUE, ci_method = "jackknife")
   statistic <- function(d) {
     cia(d, "y", "subject", "method", "time", estimator = "mom_unconstrained")["A", "B"]
   }
@@ -206,7 +206,7 @@ test_that("cia_rm jackknife limits equal leave-one-subject-out refits", {
   repeated <- function(d, ...) {
     cia_rm(d, "y", "subject", "method", "time", estimator = "mom_unconstrained", ...)
   }
-  fit <- repeated(d, ci = TRUE, inference = "jackknife")
+  fit <- repeated(d, ci = TRUE, ci_method = "jackknife")
   check <- function(lwr, upr, statistic) {
     expect_equal(c(lwr, upr), leave_one_subject_out(d, statistic, log, exp), tolerance = 1e-10)
   }
@@ -215,7 +215,7 @@ test_that("cia_rm jackknife limits equal leave-one-subject-out refits", {
         function(d) repeated(d)$common["A", "C"])
   check(fit$overall.lwr.ci[[2]], fit$overall.upr.ci[[2]], function(d) repeated(d)$overall[[2]])
   check(fit$overall.common.lwr.ci, fit$overall.common.upr.ci, function(d) repeated(d)$overall.common)
-  constrained <- cia_rm(d, "y", "subject", "method", "time", ci = TRUE, inference = "jackknife")
+  constrained <- cia_rm(d, "y", "subject", "method", "time", ci = TRUE, ci_method = "jackknife")
   expect_true(all(constrained$upr.ci <= 1))
 })
 
@@ -224,7 +224,7 @@ test_that("repeated-measures jackknife limits need more than three subjects", {
   expect_true(is.na(rmcorr(d, c("x", "y"), "subject", ci_method = "jackknife")$lwr))
   fit <- ccc_rm_ustat(d, "y", "subject", "method", "time", ci = TRUE, ci_method = "jackknife")
   expect_true(is.na(ci(fit)$lwr["A", "B"]))
-  fit <- cia_rm(d, "y", "subject", "method", "time", ci = TRUE, inference = "jackknife")
+  fit <- cia_rm(d, "y", "subject", "method", "time", ci = TRUE, ci_method = "jackknife")
   expect_true(all(is.na(fit$lwr.ci["A", "B", ])))
 })
 

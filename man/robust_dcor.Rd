@@ -11,7 +11,6 @@ robust_dcor(
   data,
   na_method = c("error", "pairwise", "complete"),
   p_value = FALSE,
-  inference = c("none", "permutation"),
   n_perm = 999L,
   seed = NULL,
   c_const = 4,
@@ -61,11 +60,6 @@ estimator on the common complete sample.}
 
 \item{p_value}{Logical (default \code{FALSE}). If \code{TRUE}, attach
 permutation p-values for pairwise independence.}
-
-\item{inference}{Character scalar. Use \code{"none"} (default) for estimates
-only or \code{"permutation"} to request permutation p-values. If
-\code{inference = "permutation"} is supplied with \code{p_value = FALSE},
-p-values are inferred and returned.}
 
 \item{n_perm}{Positive integer; number of permutations used when
 \code{p_value = TRUE}. Default \code{999}.}

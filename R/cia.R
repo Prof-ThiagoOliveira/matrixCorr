@@ -29,9 +29,9 @@
 #'   variance-component variant that constrains the estimated inter-method
 #'   variance component to be non-negative before converting it back to CIA.
 #' @param ci Logical; if `TRUE`, attach confidence intervals using the selected
-#'   `inference` method.
+#'   `ci_method`.
 #' @param conf_level Confidence level used when `ci = TRUE`. Default is `0.95`.
-#' @param inference One of `"delta"`, `"bootstrap"`, `"none"`, or `"jackknife"`. When
+#' @param ci_method One of `"delta"`, `"bootstrap"`, `"none"`, or `"jackknife"`. When
 #'   confidence intervals are requested, pairwise CIA uses a delta-method normal
 #'   interval by default and also supports subject-bootstrap percentile
 #'   intervals. For overall CIA, delta-method normal intervals are available for
@@ -39,8 +39,8 @@
 #'   intervals are also available.
 #'   `"jackknife"` gives wider intervals that are closer to the nominal coverage
 #'   with few subjects, and is available for both scopes and both estimators.
-#' @param B Number of subject-bootstrap resamples when `ci = TRUE` and
-#'   `inference = "bootstrap"`.
+#' @param n_boot Number of subject-bootstrap resamples when `ci = TRUE` and
+#'   `ci_method = "bootstrap"`.
 #' @param seed Optional positive integer seed for reproducible bootstrap
 #'   resampling.
 #' @param n_threads Integer >= 1. Number of OpenMP threads passed to the C++
@@ -164,7 +164,7 @@
 #' available for the unconstrained moment estimator, and subject-bootstrap
 #' percentile intervals are also available.
 #'
-#' With `inference = "jackknife"`, let \eqn{\hat\psi_{(i)}} be the unconstrained
+#' With `ci_method = "jackknife"`, let \eqn{\hat\psi_{(i)}} be the unconstrained
 #' estimate without subject \eqn{i}, and \eqn{n} the number of subjects that
 #' contribute to the pair. The limits are
 #' \deqn{
@@ -234,19 +234,24 @@ cia <- function(data,
                 estimator = c("mom_unconstrained", "vc_constrained"),
                 ci = FALSE,
                 conf_level = 0.95,
-                inference = c("delta", "bootstrap", "none", "jackknife"),
-                B = 1000L,
+                ci_method = c("delta", "bootstrap", "none", "jackknife"),
+                n_boot = 1000L,
                 seed = NULL,
                 n_threads = getOption("matrixCorr.threads", 1L),
-                verbose = FALSE) {
+                verbose = FALSE,
+                ...) {
+  renamed_args <- .mc_take_renamed_args("cia", list(...), given = c(if (!missing(ci_method)) "ci_method", if (!missing(n_boot)) "n_boot"))
+  if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
+  if ("n_boot" %in% names(renamed_args$values)) n_boot <- renamed_args$values$n_boot
+  .mc_extract_legacy_aliases(renamed_args$dots, allowed = character())
   scope <- match_arg(scope, c("pairwise", "overall"), arg_name = "scope")
   estimator <- match_arg(
     estimator,
     c("mom_unconstrained", "vc_constrained"),
     arg_name = "estimator"
   )
-  inference <- if (!missing(inference)) {
-    match_arg(inference, c("delta", "bootstrap", "none", "jackknife"), arg_name = "inference")
+  ci_method <- if (!missing(ci_method)) {
+    match_arg(ci_method, c("delta", "bootstrap", "none", "jackknife"), arg_name = "ci_method")
   } else {
     NULL
   }
@@ -254,19 +259,19 @@ cia <- function(data,
   check_bool(verbose, arg = "verbose")
   check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
-  B <- check_scalar_int_pos(B, arg = "B")
-  if (B < 2L) {
-    abort_bad_arg("B", message = "must be >= 2.")
+  n_boot <- check_scalar_int_pos(n_boot, arg = "n_boot")
+  if (n_boot < 2L) {
+    abort_bad_arg("n_boot", message = "must be >= 2.")
   }
   if (!is.null(seed)) {
     seed <- check_scalar_int_pos(seed, arg = "seed")
   }
-  inference <- .mc_cia_resolve_inference(
+  ci_method <- .mc_cia_resolve_inference(
     ci = ci,
     scope = scope,
     estimator = estimator,
-    inference = inference,
-    inference_missing = missing(inference)
+    inference = ci_method,
+    inference_missing = missing(ci_method)
   )
 
   prep <- .mc_cia_prepare_long(
@@ -305,10 +310,9 @@ cia <- function(data,
       moments = overall,
       estimator = estimator
     )
-    if (isTRUE(ci) && identical(inference, "delta")) {
+    if (isTRUE(ci) && identical(ci_method, "delta")) {
       if (!identical(estimator, "mom_unconstrained")) {
-        abort_bad_arg(
-          "inference",
+        abort_bad_arg("ci_method",
           message = paste(
             "Delta-method confidence intervals are implemented for the unconstrained moment estimator only;",
             "use {.val bootstrap} for the constrained estimator."
@@ -323,11 +327,11 @@ cia <- function(data,
         attr(out, "ci.diagnostic") <- ci_res$diagnostic
       }
       attr(out, "ci.method") <- "delta_normal"
-    } else if (isTRUE(ci) && identical(inference, "bootstrap")) {
+    } else if (isTRUE(ci) && identical(ci_method, "bootstrap")) {
       boot <- .mc_cia_bootstrap_overall(
         prep = prep,
         estimator = estimator,
-        B = B,
+        B = n_boot,
         conf_level = conf_level,
         seed = seed,
         n_threads = n_threads
@@ -336,7 +340,7 @@ cia <- function(data,
       out$upr.ci <- boot$upr
       attr(out, "bootstrap") <- boot[c("n_successful", "B")]
       attr(out, "ci.method") <- "subject_bootstrap_percentile"
-    } else if (isTRUE(ci) && identical(inference, "jackknife")) {
+    } else if (isTRUE(ci) && identical(ci_method, "jackknife")) {
       A_i <- overall$A_i
       B_i <- overall$B_i
       without <- (if (overall$ref_idx > 0L) 2 else 1) * (sum(A_i) - A_i) / (sum(B_i) - B_i)
@@ -356,8 +360,8 @@ cia <- function(data,
     prep,
     diagnostics = diagnostics,
     estimator = estimator,
-    conf_level = if (isTRUE(ci) && identical(inference, "delta")) conf_level else NULL,
-    return_delta = isTRUE(ci) && identical(inference, "delta"),
+    conf_level = if (isTRUE(ci) && identical(ci_method, "delta")) conf_level else NULL,
+    return_delta = isTRUE(ci) && identical(ci_method, "delta"),
     n_threads = n_threads
   )
 
@@ -380,16 +384,16 @@ cia <- function(data,
   }
 
   boot <- NULL
-  if (identical(inference, "bootstrap")) {
+  if (identical(ci_method, "bootstrap")) {
     boot <- .mc_cia_bootstrap_pairwise(
       prep = prep,
       estimator = estimator,
-      B = B,
+      B = n_boot,
       conf_level = conf_level,
       seed = seed,
       n_threads = n_threads
     )
-  } else if (identical(inference, "jackknife")) {
+  } else if (identical(ci_method, "jackknife")) {
     boot <- .mc_cia_jackknife_pairwise(
       prep, pair_payload, estimator = estimator, conf_level = conf_level,
       n_threads = n_threads
@@ -399,7 +403,7 @@ cia <- function(data,
     prep,
     diagnostics,
     estimator = estimator,
-    inference = inference,
+    inference = ci_method,
     boot = boot,
     conf_level = conf_level,
     n_threads = n_threads,
@@ -585,13 +589,13 @@ cia <- function(data,
     return(if (identical(estimator, "mom_unconstrained")) "delta" else "bootstrap")
   }
   if (identical(inference, "none")) {
-    abort_bad_arg("inference", message = "must not be {.val none} when {.arg ci} is TRUE.")
+    abort_bad_arg("ci_method", message = "must not be {.val none} when {.arg ci} is TRUE.")
   }
   if (identical(scope, "overall") &&
       identical(inference, "delta") &&
       !identical(estimator, "mom_unconstrained")) {
     abort_bad_arg(
-      "inference",
+      "ci_method",
       message = paste(
         "Delta-method confidence intervals are implemented for the unconstrained moment estimator only;",
         "use {.val bootstrap} for the constrained estimator."

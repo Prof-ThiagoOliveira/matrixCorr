@@ -223,8 +223,8 @@ test_that("resampling results follow the state of R's generator", {
   x$V2 <- x$V2 + 0.6 * x$V1
   x$V3 <- x$V3 + 0.4 * x$V2
   calls <- list(
-    hsic = function() hsic(x, p_value = TRUE, B = 99L),
-    robust_dcor = function() robust_dcor(x, p_value = TRUE, inference = "permutation", n_perm = 99L),
+    hsic = function() hsic(x, p_value = TRUE, n_perm = 99L),
+    robust_dcor = function() robust_dcor(x, p_value = TRUE, n_perm = 99L),
     lancaster = function() lancaster_corr(x, p_value = TRUE, n_perm = 99L),
     skipped = function() skipped_corr(x, ci = TRUE, n_boot = 99L)
   )
@@ -236,7 +236,7 @@ test_that("resampling results follow the state of R's generator", {
     expect_equal(repeated[[1L]], repeated[[2L]], tolerance = 0, info = id)
     expect_false(isTRUE(all.equal(repeated[[1L]], repeated[[3L]])), info = id)
   }
-  once <- lapply(1:2, function(i) tidy(fit_methods(x, method_spec("hsic", p_value = TRUE, B = 99L), seed = 4L)))
+  once <- lapply(1:2, function(i) tidy(fit_methods(x, method_spec("hsic", p_value = TRUE, n_perm = 99L), seed = 4L)))
   expect_equal(once[[1L]]$p_value, once[[2L]]$p_value)
 })
 

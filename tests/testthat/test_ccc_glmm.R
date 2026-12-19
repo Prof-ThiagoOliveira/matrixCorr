@@ -89,13 +89,13 @@ test_that("larger fixed method bias lowers GLMM CCC", {
     make_ccc_glmm_data(method_bias = 0, seed = 2),
     "y", "subject", "method",
     replicate = "replicate",
-    include_subject_method = FALSE
+    include_subj_method = FALSE
   )
   high_bias <- ccc_glmm(
     make_ccc_glmm_data(method_bias = 1.5, seed = 2),
     "y", "subject", "method",
     replicate = "replicate",
-    include_subject_method = FALSE
+    include_subj_method = FALSE
   )
 
   expect_lt(high_bias[1, 2], low_bias[1, 2])
@@ -171,7 +171,7 @@ test_that("ccc_glmm fits subject-method variance component when requested", {
     df,
     "y", "subject", "method",
     replicate = "replicate",
-    include_subject_method = TRUE,
+    include_subj_method = TRUE,
     max_iter = 500
   )
 

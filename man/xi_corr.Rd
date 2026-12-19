@@ -15,7 +15,7 @@ xi_corr(
   ci = FALSE,
   conf_level = 0.95,
   ci_method = c("auto", "dette_kroll", "n_choose_m"),
-  bootstrap_reps = 999L,
+  n_boot = 999L,
   m = NULL,
   large_sample_cutoff = 1000L,
   bias_correction = c("none", "upper_bound"),
@@ -85,7 +85,7 @@ on the centred and scaled bootstrap statistic, following the large-sample
 n-choose-m approach used by Dalitz, Arning and Goebbels.
 }}
 
-\item{bootstrap_reps}{Number of m-out-of-n bootstrap replicates used when
+\item{n_boot}{Number of m-out-of-n bootstrap replicates used when
 \code{ci = TRUE}. Larger values reduce Monte Carlo noise but increase
 runtime.}
 
@@ -280,7 +280,7 @@ coverage in some settings. Therefore \code{ci_method = "auto"} uses
 \code{"dette_kroll"} when pair-specific \code{n_complete <=}
 \code{large_sample_cutoff} and \code{"n_choose_m"} when
 \code{n_complete > large_sample_cutoff}. Increase
-\code{bootstrap_reps} for final analyses to reduce Monte Carlo error, and
+\code{n_boot} for final analyses to reduce Monte Carlo error, and
 consider setting \code{m} explicitly when a study protocol requires a
 fixed subsample size.
 
@@ -350,7 +350,7 @@ xi_ci <- xi_corr(
   X[, c("x", "sine")],
   ci = TRUE,
   ci_method = "dette_kroll",
-  bootstrap_reps = 49,
+  n_boot = 49,
   seed = 1,
   tie_method = "first"
 )
@@ -370,7 +370,7 @@ xi_corr(
   y_large,
   ci = TRUE,
   ci_method = "n_choose_m",
-  bootstrap_reps = 99,
+  n_boot = 99,
   seed = 2,
   tie_method = "first"
 )

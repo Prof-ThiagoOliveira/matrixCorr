@@ -10,6 +10,14 @@
 * `tidy()`, `estimate()`, `confint()`, and `ci()` return full precision. Pass
   `digits` to round Bland-Altman results. Results of `ci()` always have elements
   named `lwr` and `upr`.
+* Arguments share one name across all estimators. `ci_method` sets the
+  interval method, `n_boot` the bootstrap replicates, `n_perm` the
+  permutations and `p_value` requests p-values. The old names give a warning
+  and will be removed on 31 December 2027; `?"deprecated-matrixCorr"` lists
+  them. The `tidy()` settings of `ccc_rm_reml()` and `icc_rm_reml()` report the
+  interval method in `ci_method` only.
+* `y` is the second argument of `pearson_corr()`. Give the later arguments by
+  name.
 
 ## New features
 
@@ -69,8 +77,8 @@
   `agreement_rm_visit()`, and `ba_rm()` estimate variance components by REML.
   Estimates and standard errors can differ from earlier versions.
 * `ccc_rm_reml()` forms confidence intervals on the Fisher z scale by default
-  (`ci_mode = "fisher"`), so the limits stay inside the parameter space.
-  `ci_mode = "auto"`, `"raw"` and `"logit"` remain available.
+  (`ci_method = "fisher"`), so the limits stay inside the parameter space.
+  `ci_method = "auto"`, `"raw"` and `"logit"` remain available.
 * `ccc_rm_ustat()` has corrected standard errors, which are larger and give
   wider confidence intervals.
 * `ccc_glmm()` uses adaptive quadrature, which is accurate for large counts.

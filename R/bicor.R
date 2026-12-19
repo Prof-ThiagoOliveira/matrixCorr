@@ -37,9 +37,6 @@
 #' @param w Optional non-negative numeric vector of length \code{nrow(data)}
 #'   giving \emph{row weights}. When supplied, weighted medians/MADs are used
 #'   and Tukey weights are multiplied by \code{w} before normalisation.
-#' @param sparse_threshold Optional numeric \eqn{\geq 0}. If supplied, sets
-#'   entries with \code{|r| < sparse_threshold} to 0 and returns a sparse
-#'   \code{"ddiMatrix"} (requires \pkg{Matrix}).
 #' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach approximate
 #'   Fisher-z confidence intervals for the off-diagonal biweight
 #'   mid-correlations. This confidence interval is provided as an additional
@@ -71,10 +68,9 @@
 #'   \code{"sparse"} and \code{"edge_list"} outputs.
 #'
 #' @return A symmetric correlation matrix with class \code{bicor}
-#'   (or a \code{dgCMatrix} if \code{sparse_threshold} is used), with attributes:
-#'   \code{method = "biweight_mid_correlation"}, \code{description},
-#'   and \code{package = "matrixCorr"}. Downstream code should be prepared to
-#'   handle either a dense numeric matrix or a sparse \code{dgCMatrix}. When
+#'   (or a sparse matrix or edge list, as set by \code{output}), with
+#'   attributes \code{method = "biweight_mid_correlation"}, \code{description},
+#'   and \code{package = "matrixCorr"}. When
 #'   \code{ci = TRUE}, the object also carries a \code{ci} attribute with
 #'   elements \code{est}, \code{lwr.ci}, \code{upr.ci}, \code{conf.level}, and
 #'   \code{ci.method}, together with an \code{inference} attribute containing
@@ -160,11 +156,6 @@
 #' \eqn{c^\star = c \times 1.4826}. The default \code{FALSE} reproduces the convention
 #' in Langfelder & Horvath (2012).
 #'
-#' \strong{Optional sparsification (\code{sparse_threshold}).}
-#' If provided, entries with \eqn{|r| < \text{sparse\_threshold}} are set to 0 and the
-#' result is returned as a \code{"ddiMatrix"} (diagonal is forced to 1). This is a
-#' post-processing step that does not alter the per-pair estimates.
-#'
 #' \strong{Computation and threads.}
 #' Columns are robust-standardised in parallel and the matrix is formed as
 #' \eqn{R = \tilde X^\top \tilde X}. \code{n_threads} selects the number of OpenMP
@@ -239,8 +230,9 @@ bicor <- function(
     pearson_fallback = c("hybrid", "none", "all"),
     mad_consistent   = FALSE,
     w                = NULL,
-    sparse_threshold = NULL
+    ...
 ) {
+  sparse_threshold <- .mc_take_deprecated_args(list(...), "sparse_threshold")$sparse_threshold
   output_missing <- missing(output)
   threshold_missing <- missing(threshold)
   if (!is.null(sparse_threshold)) {

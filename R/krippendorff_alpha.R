@@ -32,7 +32,8 @@
 #'   This is available only for \code{method = "analytical"} with jackknife
 #'   inference.
 #' @param conf_level Confidence level for intervals. Default is \code{0.95}.
-#' @param se_method Standard-error method. \code{"auto"} resolves to
+#' @param ci_method Method for the standard errors behind the confidence
+#'   intervals and p-values. \code{"auto"} resolves to
 #'   \code{"bootstrap"} for customary alpha when \code{ci = TRUE}, and to
 #'   \code{"jackknife"} for analytical alpha when \code{ci = TRUE} or
 #'   \code{p_value = TRUE}. \code{"bootstrap"} is allowed only for customary
@@ -163,14 +164,16 @@ krippendorff_alpha <- function(data,
                                ci = FALSE,
                                p_value = FALSE,
                                conf_level = 0.95,
-                               se_method = c("auto", "bootstrap", "jackknife", "none"),
+                               ci_method = c("auto", "bootstrap", "jackknife", "none"),
                                n_boot = 1000L,
                                seed = NULL,
                                n_threads = getOption("matrixCorr.threads", 1L),
                                return_matrices = FALSE,
                                verbose = FALSE,
                                ...) {
-  .mc_extract_legacy_aliases(list(...), allowed = character())
+  renamed_args <- .mc_take_renamed_args("krippendorff_alpha", list(...), given = c(if (!missing(ci_method)) "ci_method"))
+  if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
+  .mc_extract_legacy_aliases(renamed_args$dots, allowed = character())
 
   input <- match_arg(input, c("ratings", "counts"), arg_name = "input")
   level <- match_arg(level, c("nominal", "ordinal", "interval", "ratio"), arg_name = "level")
@@ -194,14 +197,14 @@ krippendorff_alpha <- function(data,
     seed <- check_scalar_int_pos(seed, arg = "seed")
   }
 
-  se_method <- match_arg(
-    se_method,
+  ci_method <- match_arg(
+    ci_method,
     c("auto", "bootstrap", "jackknife", "none"),
-    arg_name = "se_method"
+    arg_name = "ci_method"
   )
   resolved_se_method <- .mc_krippendorff_resolve_se_method(
     method = method,
-    se_method = se_method,
+    se_method = ci_method,
     ci = ci,
     p_value = p_value
   )
@@ -254,7 +257,7 @@ krippendorff_alpha <- function(data,
   p_value_out <- NA_real_
   lwr <- NA_real_
   upr <- NA_real_
-  ci_method <- NULL
+  ci_label <- NULL
   boot_vals <- NULL
   boot_kept <- NULL
   jackknife <- NULL
@@ -275,7 +278,7 @@ krippendorff_alpha <- function(data,
       ci_vals <- .mc_percentile_boot_ci(boot_vals, conf_level = conf_level)
       lwr <- .mc_clamp_unit(ci_vals[[1L]])
       upr <- .mc_clamp_unit(ci_vals[[2L]])
-      ci_method <- "percentile_bootstrap"
+      ci_label <- "percentile_bootstrap"
     }
   } else if (identical(resolved_se_method, "jackknife")) {
     jackknife <- .mc_krippendorff_analytical_jackknife(
@@ -291,7 +294,7 @@ krippendorff_alpha <- function(data,
     p_value_out <- jackknife$p_value
     lwr <- jackknife$lwr
     upr <- jackknife$upr
-    ci_method <- if (isTRUE(ci)) "jackknife_t_eta" else NULL
+    ci_label <- if (isTRUE(ci)) "jackknife_t_eta" else NULL
   }
 
   out <- data.frame(
@@ -351,7 +354,7 @@ krippendorff_alpha <- function(data,
       theta = as.numeric(raw$theta),
       eta = as.numeric(raw$eta),
       n_bar = as.numeric(raw$n_bar),
-      ci_method = ci_method,
+      ci_method = ci_label,
       boot_finite = boot_kept,
       eta_jackknife = if (!is.null(jackknife)) jackknife$eta_minus else NULL,
       eta_pseudovalues = if (!is.null(jackknife)) jackknife$pseudo else NULL
@@ -851,7 +854,7 @@ krippendorff_alpha <- function(data,
     }
     if (!identical(se_method, "bootstrap")) {
       abort_bad_arg(
-        "se_method",
+        "ci_method",
         message = "must be {.val bootstrap}, {.val auto}, or {.val none} for customary alpha."
       )
     }
@@ -863,14 +866,14 @@ krippendorff_alpha <- function(data,
   }
   if (identical(se_method, "bootstrap")) {
     abort_bad_arg(
-      "se_method",
+      "ci_method",
       message = "{.val bootstrap} is not available for the analytical estimator.",
-      .hint = "Use {.arg se_method} = {.val jackknife}."
+      .hint = "Use {.arg ci_method} = {.val jackknife}."
     )
   }
   if (identical(se_method, "none")) {
     abort_bad_arg(
-      "se_method",
+      "ci_method",
       message = "must not be {.val none} when ci or p_value is TRUE."
     )
   }

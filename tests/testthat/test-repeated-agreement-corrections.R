@@ -14,7 +14,7 @@ test_that("repeated Bland-Altman covariance fit is invariant to an offset", {
 
   fit_at <- function(offset, ar) {
     shifted <- transform(data, y = y + offset * (method == 2L))
-    ba_rm(shifted, "y", "id", "method", "visit", use_ar1 = ar,
+    ba_rm(shifted, "y", "id", "method", "visit", ar = if (ar) "ar1" else "none",
           max_iter = 1000L, tol = 1e-9)
   }
 

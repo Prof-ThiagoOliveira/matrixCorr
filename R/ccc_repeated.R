@@ -429,7 +429,7 @@ ccc_rm_ustat <- function(data,
 #'   \code{ci = TRUE} (default \code{0.95}).
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads to use for
 #'   computation. Defaults to \code{getOption("matrixCorr.threads", 1L)}.
-#' @param ci_mode Character scalar; one of
+#' @param ci_method Character scalar; one of
 #'   \code{c("fisher","auto","raw","logit")}. Controls how confidence intervals
 #'   are computed when \code{ci = TRUE}. If \code{"fisher"} (default), the
 #'   interval is formed on the Fisher scale \eqn{z = \operatorname{atanh}(\mathrm{CCC})}
@@ -742,7 +742,7 @@ ccc_rm_ustat <- function(data,
 #' error is \code{NA} when the target depends on components that the design
 #' cannot separate.
 #'
-#' By default (\code{ci_mode = "fisher"}) the two-sided \eqn{(1-\alpha)}
+#' By default (\code{ci_method = "fisher"}) the two-sided \eqn{(1-\alpha)}
 #' interval is formed on the Fisher scale \eqn{\hat z = \operatorname{atanh}(\widehat{\mathrm{CCC}})},
 #' whose delta method standard error is
 #' \eqn{\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}/(1 - \widehat{\mathrm{CCC}}^2)},
@@ -750,7 +750,7 @@ ccc_rm_ustat <- function(data,
 #'       \frac{\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}}{1 - \widehat{\mathrm{CCC}}^2}\Big), }
 #' with the lower limit floored at 0. The limits stay inside the parameter
 #' space, and on this scale the estimator is closer to normal than on the CCC
-#' scale (Lin, 1989). With \code{ci_mode = "raw"} the interval is
+#' scale (Lin, 1989). With \code{ci_method = "raw"} the interval is
 #' \eqn{\widehat{\mathrm{CCC}} \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}}
 #' truncated to \eqn{[0,1]}. When \eqn{S_B} is truncated at 0 or samples are
 #' very small or imbalanced, any of these intervals can be anti-conservative
@@ -1181,7 +1181,7 @@ ccc_rm_reml <- function(data, response, subject,
                          method = NULL, time = NULL,
                          ci = FALSE, conf_level = 0.95,
                          n_threads = getOption("matrixCorr.threads", 1L),
-                         ci_mode = c("fisher","auto","raw","logit"),
+                         ci_method = c("fisher","auto","raw","logit"),
                          verbose = FALSE, digits = 4, use_message = TRUE,
                          interaction = FALSE,
                          max_iter = 100, tol = 1e-6,
@@ -1199,15 +1199,17 @@ ccc_rm_reml <- function(data, response, subject,
                          include_subj_method = NULL,
                          include_subj_time = NULL,
                          sb_zero_tol = 1e-10, elapsed = NULL, decay = NA_real_, ...) {
+  renamed_args <- .mc_take_renamed_args("ccc_rm_reml", list(...), given = c(if (!missing(ci_method)) "ci_method"))
+  if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
 
   ar         <- match.arg(ar)
   slope      <- match.arg(slope)
   Dmat_type  <- match.arg(Dmat_type)
   vc_select    <- match.arg(vc_select)
-  .mc_take_deprecated_args(list(...), c("vc_alpha", "vc_test_order"))
+  .mc_take_deprecated_args(renamed_args$dots, c("vc_alpha", "vc_test_order"))
   .mc_warn_unused_vc_args(vc_select, include_subj_method, include_subj_time)
-  ci_mode <- match.arg(ci_mode)
-  ci_mode_int <- switch(ci_mode, raw = 0L, logit = 1L, auto = 2L, fisher = 3L)
+  ci_method <- match.arg(ci_method)
+  ci_mode_int <- switch(ci_method, raw = 0L, logit = 1L, auto = 2L, fisher = 3L)
 
   check_bool(interaction, arg = "interaction")
   max_iter <- check_scalar_int_pos(max_iter, arg = "max_iter")

@@ -1127,7 +1127,7 @@ test_that("ccc_rm_reml intervals are Fisher z limits from the delta method stand
                  fisher_limits(r, se, 0.8), tolerance = 1e-10)
   }
   # The other scales stay available.
-  raw <- ccc_rm_reml(d, "y", "subj", "met", time = "time", ci = TRUE, ci_mode = "raw")
+  raw <- ccc_rm_reml(d, "y", "subj", "met", time = "time", ci = TRUE, ci_method = "raw")
   r <- raw$est["A", "B"]
   se <- attr(raw, "se_ccc")["A", "B"]
   expect_equal(c(raw$lwr.ci["A", "B"], raw$upr.ci["A", "B"]),

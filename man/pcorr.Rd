@@ -16,14 +16,15 @@ pcorr(
   conf_level = 0.95,
   return_cov_precision = FALSE,
   return_details = FALSE,
-  return_p_value = FALSE,
+  p_value = FALSE,
   lambda = 0.001,
   output = c("matrix", "sparse", "edge_list"),
   threshold = 0,
   diag = TRUE,
   ci_method = c("fisher", "jackknife"),
   shrinkage = NULL,
-  n_threads = getOption("matrixCorr.threads", 1L)
+  n_threads = getOption("matrixCorr.threads", 1L),
+  ...
 )
 
 \method{print}{partial_corr}(
@@ -106,7 +107,7 @@ components. If \code{FALSE} (default), \code{output = "matrix"} returns the
 standard matrixCorr estimate matrix, consistent with other correlation
 methods.}
 
-\item{return_p_value}{Logical; if \code{TRUE}, compute two-sided p-values
+\item{p_value}{Logical; if \code{TRUE}, compute two-sided p-values
 for testing whether each sample partial correlation is zero. With the
 default matrix result, p-values are stored in the inference metadata and
 exposed by \code{tidy()}. With \code{return_details = TRUE}, they are also
@@ -160,6 +161,9 @@ depend on the number of threads; a multithreaded 'BLAS' can change the
 last digits. Builds without 'OpenMP' run on one thread. Defaults to
 \code{getOption("matrixCorr.threads", 1L)}.}
 
+\item{...}{Additional arguments passed to \code{ggplot2::theme()} or other
+\pkg{ggplot2} layers.}
+
 \item{x}{An object of class \code{partial_corr}.}
 
 \item{digits}{Integer; number of decimal places for display (default 3).}
@@ -177,9 +181,6 @@ from console width.}
 \item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
-
-\item{...}{Additional arguments passed to \code{ggplot2::theme()} or other
-\pkg{ggplot2} layers.}
 
 \item{object}{An object of class \code{partial_corr}.}
 
@@ -325,7 +326,7 @@ standardising the off-diagonals of \eqn{\Theta}:
       -\,\frac{\theta_{ij}}{\sqrt{\theta_{ii}\,\theta_{jj}}}, \qquad
       \mathrm{pcor}_{ii}=1.}
 
-If \code{return_p_value = TRUE}, the function also reports the classical
+If \code{p_value = TRUE}, the function also reports the classical
 two-sided test p-values for the sample partial correlations, using
 \deqn{t_{ij} = \mathrm{pcor}_{ij}
   \sqrt{\frac{n - p}{1 - \mathrm{pcor}_{ij}^2}}}
@@ -362,7 +363,7 @@ and the limits are \eqn{\tanh\{z \pm t_{n-1,\,1-\alpha/2}
 \operatorname{SE}_J(z)\}}. The estimate does not change. The limits are
 \code{NA} when the covariance matrix is singular after one observation is
 removed. They are conservative when \eqn{p} is close to \eqn{n}. P-values from
-\code{return_p_value = TRUE} use the classical test in both cases.
+\code{p_value = TRUE} use the classical test in both cases.
 
 \strong{Interpretation.} For Gaussian data, \eqn{\mathrm{pcor}_{ij}} equals
 the correlation between residuals from regressing variable \eqn{i} and

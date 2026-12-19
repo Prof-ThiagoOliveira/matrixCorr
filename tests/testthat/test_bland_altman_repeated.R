@@ -83,7 +83,7 @@ test_that("two-method contrast matches factor order (method2 - method1)", {
   dat <- sim_two_method_known(S = 50, Tm = 20, mu = 1.0, sig_s = 1.2, sig_e = 1.5, seed = 1)
   dat$method <- factor(dat$method, levels = c("M1","M2"))
   fit <- ba_rm(data = dat, response="y", subject="subject",
-                               method="method", time="time", use_ar1=FALSE)
+                               method="method", time="time")
   expect_gt(as.numeric(fit$mean.diffs), 0)  # should be ~ +1.0
 })
 
@@ -95,7 +95,7 @@ test_that("Two-method BA recovers bias and sd_loa under i.i.d. residuals", {
   fit <- ba_rm(
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE, loa_multiplier = 1.96, conf_level = 0.95
+    include_slope = FALSE, loa_multiplier = 1.96, conf_level = 0.95
   )
 
   expect_s3_class(fit, "ba_repeated")
@@ -121,12 +121,12 @@ test_that("ba_rm honors n_threads without changing estimates", {
   fit2_1 <- ba_rm(
     data = dat2,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE, n_threads = 1L
+    include_slope = FALSE, n_threads = 1L
   )
   fit2_2 <- ba_rm(
     data = dat2,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE, n_threads = 2L
+    include_slope = FALSE, n_threads = 2L
   )
 
   expect_equal(unclass(fit2_1), unclass(fit2_2), tolerance = 1e-12)
@@ -135,12 +135,12 @@ test_that("ba_rm honors n_threads without changing estimates", {
   fitm_1 <- ba_rm(
     data = datm,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE, n_threads = 1L
+    include_slope = FALSE, n_threads = 1L
   )
   fitm_2 <- ba_rm(
     data = datm,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE, n_threads = 2L
+    include_slope = FALSE, n_threads = 2L
   )
 
   expect_equal(unclass(fitm_1), unclass(fitm_2), tolerance = 1e-12)
@@ -159,7 +159,7 @@ test_that("Two-method BA with AR(1) honours supplied rho and recovers truth", {
   fit <- ba_rm(
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = TRUE, ar1_rho = rho, loa_multiplier = 2.0, conf_level = 0.9
+    include_slope = FALSE, ar = "ar1", ar_rho = rho, loa_multiplier = 2.0, conf_level = 0.9
   )
 
   expect_true(isTRUE(fit$use_ar1))
@@ -191,7 +191,7 @@ test_that("Two-method BA estimates positive AR(1) dependence on short panels", {
   fit <- ba_rm(
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = TRUE, ar1_rho = NA_real_,
+    include_slope = FALSE, ar = "ar1", ar_rho = NA_real_,
     loa_multiplier = 1.96, conf_level = 0.95
   )
 
@@ -218,12 +218,12 @@ test_that("a failed AR(1) Bland-Altman fit does not refit independent residuals"
   )
 
   expect_error(
-    ba_rm(dat, "y", "subject", "method", "time", use_ar1 = TRUE, ar1_rho = 0.4, verbose = FALSE),
+    ba_rm(dat, "y", "subject", "method", "time", ar = "ar1", ar_rho = 0.4, verbose = FALSE),
     "methods A and B",
     class = "matrixCorr_covariance_error"
   )
   expect_error(
-    ba_rm(dat, "y", "subject", "method", "time", use_ar1 = TRUE, ar1_rho = 0.4, verbose = TRUE),
+    ba_rm(dat, "y", "subject", "method", "time", ar = "ar1", ar_rho = 0.4, verbose = TRUE),
     "variance-component estimation failed to converge",
     class = "matrixCorr_covariance_error"
   )
@@ -247,7 +247,7 @@ test_that("Edge case: constant difference gives zero sd_loa and degenerate LoA",
 
   fit <- ba_rm(
     data = dat, response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE
+    include_slope = FALSE
   )
 
   expect_equal(as.numeric(fit$mean.diffs), mu, tolerance = 1e-3)
@@ -284,7 +284,7 @@ test_that("differences reproduced exactly by the slope use the zero subject vari
   fit <- ba_rm(
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = TRUE, use_ar1 = FALSE
+    include_slope = TRUE
   )
   expect_true(is.finite(as.numeric(fit$beta_slope)))
   expect_equal(as.numeric(fit$beta_slope), slope_true, tolerance = 0.05)
@@ -329,7 +329,7 @@ test_that("Slope fit is recovered when pair means have ordinary spread", {
   fit <- ba_rm(
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = TRUE, use_ar1 = FALSE
+    include_slope = TRUE
   )
 
   expect_true(is.finite(as.numeric(fit$beta_slope)))
@@ -355,7 +355,7 @@ test_that("Slope scaling errors when paired means are fully degenerate", {
     ba_rm(
       data = dat,
       response = "y", subject = "subject", method = "method", time = "time",
-      include_slope = TRUE, use_ar1 = FALSE
+      include_slope = TRUE
     ),
     "The proportional-bias slope is not estimable because the paired means are near-degenerate on the observed data scale.",
     fixed = TRUE
@@ -381,7 +381,7 @@ test_that("Ordinary repeated-measures cases still converge successfully", {
   fit <- ba_rm(
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE
+    include_slope = FALSE
   )
 
   expect_s3_class(fit, "ba_repeated")
@@ -418,7 +418,7 @@ test_that("Ordinary slope cases still converge successfully", {
   fit <- ba_rm(
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = TRUE, use_ar1 = FALSE
+    include_slope = TRUE
   )
 
   expect_true(is.finite(as.numeric(fit$beta_slope)))
@@ -431,7 +431,7 @@ test_that("Pairwise matrix algebraic invariants hold", {
   fit <- ba_rm(
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE, loa_multiplier = 1.96, conf_level = 0.95
+    include_slope = FALSE, loa_multiplier = 1.96, conf_level = 0.95
   )
 
   expect_s3_class(fit, "ba_repeated_matrix")
@@ -461,12 +461,12 @@ test_that("Pairwise result equals two-method fit for the same pair", {
 
   fit2 <- ba_rm(
     data = dat12, response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE, loa_multiplier = 1.96, conf_level = 0.95
+    include_slope = FALSE, loa_multiplier = 1.96, conf_level = 0.95
   )
 
   fitN <- ba_rm(
     data = dat, response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE, loa_multiplier = 1.96, conf_level = 0.95
+    include_slope = FALSE, loa_multiplier = 1.96, conf_level = 0.95
   )
 
   i <- match("M1", fitN$methods); j <- match("M2", fitN$methods)
@@ -487,7 +487,7 @@ test_that("n matrix equals number of subject-time complete pairs per contrast", 
 
   fit <- ba_rm(
     data = dat2, response = "y", subject = "subject", method = "method", time = "time",
-    include_slope = FALSE, use_ar1 = FALSE
+    include_slope = FALSE
   )
 
   # Manual complete-case counts for M1 vs M3
@@ -661,11 +661,11 @@ test_that("Input argument validation works", {
     "`conf_level` must be in (0,1).", fixed = TRUE
   )
 
-  # AR1 rho bounds when use_ar1 = TRUE
+  # AR1 rho bounds when ar = "ar1"
   expect_error(
     ba_rm(data = dat, response = "y", subject = "subject", method = "method", time = "time",
-                          use_ar1 = TRUE, ar1_rho = 1.2),
-    "`ar1_rho` must be in (-0.999, 0.999).", fixed = TRUE
+                          ar = "ar1", ar_rho = 1.2),
+    "`ar_rho` must be in (-0.999, 0.999).", fixed = TRUE
   )
 
   # Need at least 2 methods
@@ -693,7 +693,7 @@ test_that("two-method path requires at least two matched pairs", {
 
   expect_error(
     ba_rm(dat$y, dat$subject, dat$method, dat$time,
-                          include_slope = FALSE, use_ar1 = FALSE),
+                          include_slope = FALSE),
     "at least two subject-time matched pairs",
     fixed = FALSE
   )
@@ -709,7 +709,7 @@ test_that("pairwise matrix drops contrasts with <2 matched pairs", {
   )
 
   fit <- ba_rm(dat$y, dat$subject, dat$method, dat$time,
-                               include_slope = FALSE, use_ar1 = FALSE)
+                               include_slope = FALSE)
 
   expect_true(is.na(fit$bias["A", "B"]))
   expect_equal(fit$n["A", "B"], 1L)

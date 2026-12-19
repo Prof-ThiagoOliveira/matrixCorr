@@ -331,7 +331,7 @@
   if (is.null(names(args)) || any(!nzchar(names(args)))) {
     abort_bad_arg(arg, message = "estimator arguments must be named.")
   }
-  allowed <- .mc_estimator_formals(entry)
+  allowed <- c(.mc_estimator_formals(entry), .mc_deprecated_arg_names(entry$fun))
   unknown <- setdiff(names(args), allowed)
   if (length(unknown)) {
     abort_bad_arg(

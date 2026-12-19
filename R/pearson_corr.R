@@ -417,9 +417,14 @@ pearson_corr <- function(data,
       message = "must be {.val fisher} when {.arg data} is a sparse matrix."
     )
   }
-  if (is.character(y)) {
+  if (is.character(y) && length(y) == 1L) {
     abort_bad_arg("y",
-      message = "must be a numeric matrix or data frame. Give {.arg na_method} by name, as in {.code na_method = \"{y[[1L]]}\"}."
+      message = "must be a numeric matrix or data frame. Give {.arg na_method} by name, as in {.code na_method = \"{y}\"}."
+    )
+  }
+  if (!is.null(y) && !(is.matrix(y) || is.data.frame(y) || inherits(y, "Matrix"))) {
+    abort_bad_arg("y",
+      message = "must be a numeric matrix or data frame. Give the other arguments by name."
     )
   }
   if (!is.null(y)) {

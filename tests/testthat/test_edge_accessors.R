@@ -220,7 +220,7 @@ test_that("empty edge and dense bootstrap diagnostics do not consume RNG", {
     cbind(x = x, x2 = x^2),
     tie_method = "first",
     ci = TRUE,
-    bootstrap_reps = 9L,
+    n_boot = 9L,
     seed = 3L,
     output = "edge_list",
     threshold = 2,

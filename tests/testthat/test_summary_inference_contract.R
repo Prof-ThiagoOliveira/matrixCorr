@@ -109,7 +109,7 @@ test_that("summaries do not manufacture inference when the estimator stored none
   )))
 
   for (method in c("sample", "ridge", "oas", "glasso")) {
-    fit <- pcorr(X, method = method, ci = FALSE, return_p_value = FALSE)
+    fit <- pcorr(X, method = method, ci = FALSE, p_value = FALSE)
     expect_no_invented_inference(summary(fit))
   }
 

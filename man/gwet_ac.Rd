@@ -21,7 +21,7 @@ gwet_ac(
   ci = FALSE,
   p_value = FALSE,
   conf_level = 0.95,
-  se_method = c("asymptotic", "jackknife", "none"),
+  ci_method = c("asymptotic", "jackknife", "none"),
   n_threads = getOption("matrixCorr.threads", 1L),
   output = c("matrix", "sparse", "edge_list"),
   threshold = 0,
@@ -116,7 +116,8 @@ unweighted coefficient.}
 
 \item{conf_level}{Confidence level for intervals. Default is \code{0.95}.}
 
-\item{se_method}{Standard-error method. \code{"asymptotic"} uses the
+\item{ci_method}{Method for the standard errors behind the confidence
+intervals and p-values. \code{"asymptotic"} uses the
 analytic large-sample formula. \code{"jackknife"} is retained as an
 alternative for panel-level fits. \code{"none"} disables inferential
 output.}
@@ -283,7 +284,7 @@ the t interval
 truncated to \eqn{[-1,1]}. Here \eqn{\nu = n-1} for the two-rater path and
 \eqn{\nu = m-1} for panel-level asymptotic inference. The reported test
 statistic is the corresponding t ratio for \eqn{H_0: AC = 0}. For
-panel-level fits, \code{se_method = "jackknife"} remains available as a
+panel-level fits, \code{ci_method = "jackknife"} remains available as a
 second option, using the leave-one-item-out variance
 \deqn{ \widehat{\mathrm{Var}}_{\mathrm{JK}}(\widehat{AC})
        =

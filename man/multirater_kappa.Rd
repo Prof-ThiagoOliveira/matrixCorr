@@ -20,7 +20,7 @@ multirater_kappa(
   ci = FALSE,
   p_value = FALSE,
   conf_level = 0.95,
-  se_method = c("asymptotic", "jackknife", "none"),
+  ci_method = c("asymptotic", "jackknife", "none"),
   n_threads = getOption("matrixCorr.threads", 1L),
   verbose = FALSE,
   ...
@@ -86,22 +86,23 @@ least \code{2}.}
 on target-vs-other binary collapses of the category count matrix.}
 
 \item{ci}{Logical; if \code{TRUE}, attach confidence intervals using the
-selected \code{se_method}.}
+selected \code{ci_method}.}
 
 \item{p_value}{Logical; if \code{TRUE}, attach z statistics and two-sided
-p-values using the selected \code{se_method}.}
+p-values using the selected \code{ci_method}.}
 
 \item{conf_level}{Confidence level for intervals. Default is \code{0.95}.}
 
-\item{se_method}{Standard-error method. \code{"asymptotic"} uses the
+\item{ci_method}{Method for the standard errors behind the confidence
+intervals and p-values. \code{"asymptotic"} uses the
 closed-form large-sample variance for the standard non-exact Fleiss kappa
 when a common number of raters is available. \code{"jackknife"} uses
 leave-one-item-out jackknife inference. \code{"none"} disables
 inferential quantities and may not be combined with \code{ci = TRUE} or
 \code{p_value = TRUE}. When inferential quantities are requested and
-\code{se_method} is left at its default, \code{multirater_kappa()}
+\code{ci_method} is left at its default, \code{multirater_kappa()}
 automatically falls back to \code{"jackknife"} if asymptotic inference is
-unavailable for the chosen estimator/data combination. \code{se_method}
+unavailable for the chosen estimator/data combination. \code{ci_method}
 and \code{conf_level} are validated only when \code{ci} or \code{p_value}
 requests inferential output.}
 
@@ -164,7 +165,7 @@ When \code{exact = TRUE}, the exact Fleiss fixed-marginal estimate requires
 the original item-by-rater rating matrix. In \pkg{matrixCorr}, closed-form
 asymptotic inference is only available for the standard non-exact Fleiss
 estimator with a common number of raters per item. In other settings, use
-\code{se_method = "jackknife"} when inferential quantities are needed.
+\code{ci_method = "jackknife"} when inferential quantities are needed.
 
 With \code{input = "ratings"} and \code{na_method = "available"}, the
 implementation supports unbalanced item-specific numbers of raters as a
@@ -174,7 +175,7 @@ diagnostics record the observed per-item rater counts.
 \strong{Confidence intervals and standard errors.}
 Two inference paths are implemented.
 
-If \code{se_method = "jackknife"}, the method computes leave-one-item-out
+If \code{ci_method = "jackknife"}, the method computes leave-one-item-out
 estimates \eqn{\hat\kappa_{(-1)},\ldots,\hat\kappa_{(-m)}} over the
 \eqn{m} retained items and forms
 \deqn{ \bar\kappa_{(.)} = \frac{1}{m}\sum_{i=1}^m \hat\kappa_{(-i)}, }
@@ -192,7 +193,7 @@ Both standard errors are unreliable when there are few items and most ratings
 fall in one category. The coverage of a nominal 95\\% interval can then be
 close to 80\\%.
 
-If \code{se_method = "asymptotic"}, the closed-form variance is available
+If \code{ci_method = "asymptotic"}, the closed-form variance is available
 only for the standard non-exact Fleiss estimator
 with a common number of raters per item. Let \eqn{m} be the number of items,
 \eqn{n} the common number of raters, \eqn{p_j} the pooled category

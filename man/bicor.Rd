@@ -23,7 +23,7 @@ bicor(
   pearson_fallback = c("hybrid", "none", "all"),
   mad_consistent = FALSE,
   w = NULL,
-  sparse_threshold = NULL
+  ...
 )
 
 diag.bicor(x, ...)
@@ -152,13 +152,9 @@ match Langfelder & Horvath (2012).}
 giving \emph{row weights}. When supplied, weighted medians/MADs are used
 and Tukey weights are multiplied by \code{w} before normalisation.}
 
-\item{sparse_threshold}{Optional numeric \eqn{\geq 0}. If supplied, sets
-entries with \code{|r| < sparse_threshold} to 0 and returns a sparse
-\code{"ddiMatrix"} (requires \pkg{Matrix}).}
+\item{...}{Additional arguments passed to \code{ggplot2::theme()} or other layers.}
 
 \item{x}{An object of class \code{summary.bicor}.}
-
-\item{...}{Additional arguments passed to \code{ggplot2::theme()} or other layers.}
 
 \item{digits}{Integer; number of decimal places used for the matrix.}
 
@@ -208,10 +204,9 @@ on the heatmap tiles.}
 }
 \value{
 A symmetric correlation matrix with class \code{bicor}
-(or a \code{dgCMatrix} if \code{sparse_threshold} is used), with attributes:
-\code{method = "biweight_mid_correlation"}, \code{description},
-and \code{package = "matrixCorr"}. Downstream code should be prepared to
-handle either a dense numeric matrix or a sparse \code{dgCMatrix}. When
+(or a sparse matrix or edge list, as set by \code{output}), with
+attributes \code{method = "biweight_mid_correlation"}, \code{description},
+and \code{package = "matrixCorr"}. When
 \code{ci = TRUE}, the object also carries a \code{ci} attribute with
 elements \code{est}, \code{lwr.ci}, \code{upr.ci}, \code{conf.level}, and
 \code{ci.method}, together with an \code{inference} attribute containing
@@ -305,11 +300,6 @@ Setting \code{mad_consistent = TRUE} multiplies the raw MAD by 1.4826 inside
 \eqn{u}. Equivalently, it uses an effective tuning constant
 \eqn{c^\star = c \times 1.4826}. The default \code{FALSE} reproduces the convention
 in Langfelder & Horvath (2012).
-
-\strong{Optional sparsification (\code{sparse_threshold}).}
-If provided, entries with \eqn{|r| < \text{sparse\_threshold}} are set to 0 and the
-result is returned as a \code{"ddiMatrix"} (diagonal is forced to 1). This is a
-post-processing step that does not alter the per-pair estimates.
 
 \strong{Computation and threads.}
 Columns are robust-standardised in parallel and the matrix is formed as

@@ -2,8 +2,8 @@ test_that("classical partial-correlation tests reject unidentified samples", {
   x <- cbind(a = 1:9, b = c(1, 4, 2, 5, 7, 6, 3, 8, 9),
              c = c(2, 5, 1, 3, 8, 6, 4, 7, 9))
   x <- cbind(x, duplicate = x[, "c"])
-  expect_error(pcorr(x, return_p_value = TRUE), "rank-deficient")
-  expect_error(pcorr(x, return_p_value = TRUE, ci = TRUE,
+  expect_error(pcorr(x, p_value = TRUE), "rank-deficient")
+  expect_error(pcorr(x, p_value = TRUE, ci = TRUE,
                      return_cov_precision = TRUE, return_details = TRUE), "rank-deficient")
 })
 
@@ -118,7 +118,7 @@ test_that("Chatterjee xi normal intervals retain the upper tail near one", {
   mat <- cbind(x = x, y = (17 * x) %% 41)
   level <- 1 - .Machine$double.eps / 2
   result <- xi_corr(mat, ci = TRUE, ci_method = "dette_kroll", seed = 315L,
-                    bootstrap_reps = 99L, conf_level = level)
+                    n_boot = 99L, conf_level = level)
   bounds <- ci(result)
   expected <- estimate(result)[1L, 2L] + c(-1, 1) * bounds$se[1L, 2L] *
     qnorm((1 - level) / 2, lower.tail = FALSE)

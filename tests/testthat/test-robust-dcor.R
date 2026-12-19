@@ -89,7 +89,7 @@ test_that("robust_dcor supports permutation p-values", {
   x <- rnorm(30)
   y <- x^2 + rnorm(30, sd = 0.2)
 
-  R <- robust_dcor(cbind(x = x, y = y), p_value = TRUE, inference = "permutation", n_perm = 19L, seed = 1L)
+  R <- robust_dcor(cbind(x = x, y = y), p_value = TRUE, n_perm = 19L, seed = 1L)
   inf <- attr(R, "inference", exact = TRUE)
 
   expect_identical(inf$method, "permutation")
@@ -97,12 +97,12 @@ test_that("robust_dcor supports permutation p-values", {
   expect_true(is.finite(inf$p_value["x", "y"]))
 })
 
-test_that("robust_dcor infers p-values from permutation inference", {
+test_that("robust_dcor gives permutation p-values from p_value alone", {
   set.seed(5)
   x <- rnorm(24)
   y <- x^2 + rnorm(24, sd = 0.3)
 
-  R <- robust_dcor(cbind(x = x, y = y), inference = "permutation", n_perm = 9L, seed = 2L)
+  R <- robust_dcor(cbind(x = x, y = y), p_value = TRUE, n_perm = 9L, seed = 2L)
   inf <- attr(R, "inference", exact = TRUE)
 
   expect_identical(inf$method, "permutation")

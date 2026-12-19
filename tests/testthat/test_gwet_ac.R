@@ -394,7 +394,7 @@ test_that("gwet_ac panel inference keeps asymptotic primary and jackknife option
   colnames(counts) <- c("A", "B", "C")
 
   fit_default <- gwet_ac(counts, input = "counts", ci = TRUE, p_value = TRUE)
-  fit_jk <- gwet_ac(counts, input = "counts", ci = TRUE, p_value = TRUE, se_method = "jackknife")
+  fit_jk <- gwet_ac(counts, input = "counts", ci = TRUE, p_value = TRUE, ci_method = "jackknife")
 
   expect_identical(attr(fit_default, "se.method"), "asymptotic")
   expect_identical(attr(fit_jk, "se.method"), "jackknife")
@@ -567,8 +567,8 @@ test_that("gwet_ac jackknife equals leave one item out AC1 on several threads", 
   se_def <- sqrt((n - 1) / n * sum((loo - mean(loo))^2))
   # At least 32 items, so the leave one out loop runs in parallel where
   # OpenMP is available.
-  fit1 <- gwet_ac(r, input = "ratings", ci = TRUE, se_method = "jackknife", n_threads = 1)
-  fit4 <- gwet_ac(r, input = "ratings", ci = TRUE, se_method = "jackknife", n_threads = 4)
+  fit1 <- gwet_ac(r, input = "ratings", ci = TRUE, ci_method = "jackknife", n_threads = 1)
+  fit4 <- gwet_ac(r, input = "ratings", ci = TRUE, ci_method = "jackknife", n_threads = 4)
   expect_equal(fit1$se[[1L]], se_def, tolerance = 1e-12)
   expect_identical(fit4$se[[1L]], fit1$se[[1L]])
   expect_identical(fit4$lwr.ci[[1L]], fit1$lwr.ci[[1L]])

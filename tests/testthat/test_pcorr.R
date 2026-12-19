@@ -230,7 +230,7 @@ test_that("pcorr Fisher-z CI matches manual partial-correlation calculation", {
   X <- matrix(rnorm(240), nrow = 60, ncol = 4)
   colnames(X) <- paste0("V", 1:4)
 
-  fit <- pcorr(X, method = "sample", ci = TRUE, return_p_value = TRUE)
+  fit <- pcorr(X, method = "sample", ci = TRUE, p_value = TRUE)
   ref <- manual_partial_fisher_ci_R(X, conf_level = 0.95)
   ci <- attr(fit, "ci", exact = TRUE)
 
@@ -297,7 +297,7 @@ test_that("sample partial-correlation p-values match the reference example", {
            0.00e+00, 0.00e+00, 4.48e-03, 2.10e-06, 0.00e+00)
   )
 
-  ours <- pcorr(y.data, method = "sample", return_p_value = TRUE, return_details = TRUE)
+  ours <- pcorr(y.data, method = "sample", p_value = TRUE, return_details = TRUE)
 
   vars <- c("hl", "disp", "deg", "BC")
   expected_pcor <- structure(
@@ -335,13 +335,13 @@ test_that("pcorr p-values are restricted to the classical sample setting", {
   X <- matrix(rnorm(60), nrow = 20, ncol = 3)
 
   expect_error(
-    pcorr(X, method = "ridge", return_p_value = TRUE),
+    pcorr(X, method = "ridge", p_value = TRUE),
     "available only for"
   )
 
   X_wide <- matrix(rnorm(36), nrow = 6, ncol = 6)
   expect_error(
-    pcorr(X_wide, method = "sample", return_p_value = TRUE),
+    pcorr(X_wide, method = "sample", p_value = TRUE),
     "requires .*n > p"
   )
 })

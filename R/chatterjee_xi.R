@@ -39,7 +39,7 @@
 #'   on the centred and scaled bootstrap statistic, following the large-sample
 #'   n-choose-m approach used by Dalitz, Arning and Goebbels.
 #'   }
-#' @param bootstrap_reps Number of m-out-of-n bootstrap replicates used when
+#' @param n_boot Number of m-out-of-n bootstrap replicates used when
 #'   \code{ci = TRUE}. Larger values reduce Monte Carlo noise but increase
 #'   runtime.
 #' @param m Optional subsample size for the m-out-of-n bootstrap. If
@@ -198,7 +198,7 @@
 #' \code{"dette_kroll"} when pair-specific \code{n_complete <=}
 #' \code{large_sample_cutoff} and \code{"n_choose_m"} when
 #' \code{n_complete > large_sample_cutoff}. Increase
-#' \code{bootstrap_reps} for final analyses to reduce Monte Carlo error, and
+#' \code{n_boot} for final analyses to reduce Monte Carlo error, and
 #' consider setting \code{m} explicitly when a study protocol requires a
 #' fixed subsample size.
 #'
@@ -282,7 +282,7 @@
 #'   X[, c("x", "sine")],
 #'   ci = TRUE,
 #'   ci_method = "dette_kroll",
-#'   bootstrap_reps = 49,
+#'   n_boot = 49,
 #'   seed = 1,
 #'   tie_method = "first"
 #' )
@@ -302,7 +302,7 @@
 #'   y_large,
 #'   ci = TRUE,
 #'   ci_method = "n_choose_m",
-#'   bootstrap_reps = 99,
+#'   n_boot = 99,
 #'   seed = 2,
 #'   tie_method = "first"
 #' )
@@ -318,7 +318,7 @@ xi_corr <- function(data,
                     ci = FALSE,
                     conf_level = 0.95,
                     ci_method = c("auto", "dette_kroll", "n_choose_m"),
-                    bootstrap_reps = 999L,
+                    n_boot = 999L,
                     m = NULL,
                     large_sample_cutoff = 1000L,
                     bias_correction = c("none", "upper_bound"),
@@ -329,16 +329,18 @@ xi_corr <- function(data,
                     threshold = 0,
                     diag = TRUE,
                     ...) {
+  renamed_args <- .mc_take_renamed_args("xi_corr", list(...), given = c(if (!missing(n_boot)) "n_boot"))
+  if ("n_boot" %in% names(renamed_args$values)) n_boot <- renamed_args$values$n_boot
   output_cfg <- .mc_validate_thresholded_output_request(
     output = output,
     threshold = threshold,
     diag = diag
   )
 
-  if (...length() == 0L && missing(na_method)) {
+  if (length(renamed_args$dots) == 0L && missing(na_method)) {
     na_cfg <- list(na_method = "error", check_na = TRUE)
   } else {
-    legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
+    legacy_args <- .mc_take_deprecated_args(renamed_args$dots, "check_na", warn = FALSE)
     na_cfg <- resolve_na_args(
       na_method = na_method,
       check_na = legacy_args$check_na %||% NULL,
@@ -350,7 +352,7 @@ xi_corr <- function(data,
   check_bool(ci, arg = "ci")
   if (isTRUE(ci)) {
     check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
-    bootstrap_reps <- check_scalar_int_pos(bootstrap_reps, arg = "bootstrap_reps")
+    n_boot <- check_scalar_int_pos(n_boot, arg = "n_boot")
     large_sample_cutoff <- check_scalar_int_pos(large_sample_cutoff, arg = "large_sample_cutoff")
     if (!is.null(m)) {
       m <- check_scalar_int_pos(m, arg = "m")
@@ -424,7 +426,7 @@ xi_corr <- function(data,
       return_ci = TRUE,
       conf_level = conf_level,
       ci_method = ci_method,
-      bootstrap_reps = bootstrap_reps,
+      bootstrap_reps = n_boot,
       m = if (is.null(m)) NULL else as.integer(m),
       large_sample_cutoff = large_sample_cutoff,
       tie_method = tie_method,
@@ -475,7 +477,7 @@ xi_corr <- function(data,
       return_ci = ci,
       conf_level = conf_level,
       ci_method = ci_method,
-      bootstrap_reps = bootstrap_reps,
+      bootstrap_reps = n_boot,
       m = if (is.null(m)) NULL else as.integer(m),
       large_sample_cutoff = large_sample_cutoff,
       tie_method = tie_method,

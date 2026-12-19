@@ -415,12 +415,12 @@ test_that("repeated-measures ICC behaves sensibly as variance components change"
   fit_high <- icc_rm_reml(
     dat_high, "y", "id",
     method = "method", time = "time",
-    ci = TRUE, ci_mode = "raw"
+    ci = TRUE, ci_method = "raw"
   )
   fit_low <- icc_rm_reml(
     dat_low, "y", "id",
     method = "method", time = "time",
-    ci = TRUE, ci_mode = "raw"
+    ci = TRUE, ci_method = "raw"
   )
 
   expect_s3_class(fit_high, "icc_rm_reml")

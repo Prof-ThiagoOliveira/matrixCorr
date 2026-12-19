@@ -28,7 +28,7 @@ tools_filter <- function(info, ...) {
 }
 
 test_that("adjusted p-values follow Benjamini and Hochberg over every stored pair", {
-  fit <- pcorr(tools_data(), return_p_value = TRUE)
+  fit <- pcorr(tools_data(), p_value = TRUE)
   info <- tools_info(fit)
   p <- attr(fit, "inference")$p_value
   up <- upper.tri(p)
@@ -41,7 +41,7 @@ test_that("adjusted p-values follow Benjamini and Hochberg over every stored pai
 
 test_that("the adjusted p-value filter uses the whole result, not the display", {
   skip_if_not_installed("shiny")
-  info <- tools_info(pcorr(tools_data(), return_p_value = TRUE))
+  info <- tools_info(pcorr(tools_data(), p_value = TRUE))
   q <- info$inference$q
   res <- tools_filter(info, sig_filter = "bh", sig_alpha = 0.05)
   off <- row(q) != col(q)
@@ -65,7 +65,7 @@ test_that("the interval filter keeps only pairs whose interval excludes 0", {
 })
 
 test_that("a result holding only selected pairs is not adjusted", {
-  fit <- pcorr(tools_data(), return_p_value = TRUE)
+  fit <- pcorr(tools_data(), p_value = TRUE)
   attr(fit, "output") <- "edge_list"
   info <- matrixCorr:::.mc_viewer_metadata(fit, as.matrix(unclass(fit)))
   expect_null(info$inference$q)
@@ -90,7 +90,7 @@ test_that("the pairs view searches, sorts and truncates", {
 })
 
 test_that("the selected pair card gives the stored values of the cell", {
-  fit <- pcorr(tools_data(), return_p_value = TRUE)
+  fit <- pcorr(tools_data(), p_value = TRUE)
   info <- tools_info(fit)
   items <- matrixCorr:::.mc_pair_detail_items(info, "a", "b")
   expect_identical(items[["Estimate"]], format(signif(info$matrix["a", "b"], 4)))
@@ -138,7 +138,7 @@ test_that("the exported code rebuilds the displayed matrix", {
     edge = pearson_corr(X, output = "edge_list", threshold = 0.2),
     sparse = spearman_rho(X, output = "sparse", threshold = 0.1),
     xi = xi_corr(X),
-    partial = pcorr(X, return_p_value = TRUE),
+    partial = pcorr(X, p_value = TRUE),
     ccc_ci = ccc(X, ci = TRUE),
     kappa = cohen_kappa(K),
     plain = cor(X),

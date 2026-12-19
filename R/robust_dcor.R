@@ -16,10 +16,6 @@
 #'   estimator on the common complete sample.
 #' @param p_value Logical (default \code{FALSE}). If \code{TRUE}, attach
 #' permutation p-values for pairwise independence.
-#' @param inference Character scalar. Use \code{"none"} (default) for estimates
-#' only or \code{"permutation"} to request permutation p-values. If
-#' \code{inference = "permutation"} is supplied with \code{p_value = FALSE},
-#' p-values are inferred and returned.
 #' @param n_perm Positive integer; number of permutations used when
 #' \code{p_value = TRUE}. Default \code{999}.
 #' @param seed Optional positive integer seed for permutation inference. With
@@ -178,7 +174,6 @@
 robust_dcor <- function(data,
                         na_method = c("error", "pairwise", "complete"),
                         p_value = FALSE,
-                        inference = c("none", "permutation"),
                         n_perm = 999L,
                         seed = NULL,
                         c_const = 4,
@@ -193,7 +188,7 @@ robust_dcor <- function(data,
     diag = diag
   )
 
-  legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
+  legacy_args <- .mc_take_deprecated_args(list(...), c("check_na", "inference"), warn = FALSE)
   na_cfg <- resolve_na_args(
     na_method = na_method,
     check_na = legacy_args$check_na %||% NULL,
@@ -202,20 +197,13 @@ robust_dcor <- function(data,
   )
 
   check_bool(p_value, arg = "p_value")
-  inference <- match.arg(inference)
-  if (identical(inference, "permutation")) {
-    p_value <- TRUE
+  if (!is.null(legacy_args$inference)) {
+    .mc_warn_deprecated_arg("inference")
+    inference <- match_arg(legacy_args$inference, c("none", "permutation"), arg_name = "inference")
+    if (identical(inference, "permutation")) p_value <- TRUE
   }
   check_scalar_numeric(c_const, arg = "c_const", lower = 0, closed_lower = FALSE)
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
-
-  if (isTRUE(p_value) && !identical(inference, "permutation")) {
-    abort_bad_arg(
-      "inference",
-      message = "must be \"permutation\" when p_value = TRUE for robust_dcor().",
-      .hint = "The classical distance-correlation t-test is not used for biloop-transformed robust dCor."
-    )
-  }
 
   if (isTRUE(p_value)) {
     n_perm <- check_scalar_int_pos(n_perm, arg = "n_perm")
@@ -337,7 +325,7 @@ robust_dcor <- function(data,
     c(
       "Permutation inference for {.fn robust_dcor} can be expensive.",
       "i" = "This request runs {format(n_pairs, big.mark = ',')} pairwise permutation test{?s} x {format(n_perm, big.mark = ',')} permutation{?s} = {format(n_tests, big.mark = ',')} resampled pair evaluations.",
-      "i" = "Reduce {.arg n_perm}, reduce the number of columns, or set {.arg inference} = {.val none} and {.arg p_value} = {.val FALSE} if p-values are not needed."
+      "i" = "Reduce {.arg n_perm}, reduce the number of columns, or set {.arg p_value} = {.val FALSE} if p-values are not needed."
     ),
     class = c("matrixCorr_warning", "matrixCorr_permutation_warning")
   )

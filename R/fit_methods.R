@@ -36,9 +36,8 @@
 #' @param defaults Arguments forwarded to every estimator that declares them.
 #'   An explicit specification argument wins. A default the estimator does not
 #'   declare is recorded and is not an error. Recognised inference defaults
-#'   that are unavailable for the selected method are also recorded. A shared
-#'   `p_value` request maps to `return_p_value` for sample partial correlation.
-#'   An unknown default is an error.
+#'   that are unavailable for the selected method are also recorded. An
+#'   unknown default is an error.
 #' @param on_error `"stop"` (the default) or `"continue"`. Unknown estimators,
 #'   duplicated names, unknown datasets, missing columns, contradictory design
 #'   roles, illegal arguments, and missing grouping values are configuration
@@ -644,21 +643,20 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   applied <- character()
   ignored <- character()
   extra <- list()
-  partial <- identical(entry$id, "pcorr")
   settings <- c(args, defaults[setdiff(names(defaults), names(args))])
+  ci_method <- settings$ci_method %||% settings$se_method
   unavailable <- switch(entry$id,
-    pcorr = if (!identical(settings$method %||% "sample", "sample")) c("ci", "return_p_value"),
-    robust_dcor = if (!identical(settings$inference, "permutation")) "p_value",
+    pcorr = if (!identical(settings$method %||% "sample", "sample")) c("ci", "p_value"),
     krippendorff_alpha = c(
       if (!identical(settings$method, "analytical")) "p_value",
-      if (identical(settings$se_method, "none")) c("ci", "p_value")
+      if (identical(ci_method, "none")) c("ci", "p_value")
     ),
-    multirater_kappa = if (identical(settings$se_method, "none")) c("ci", "p_value"),
-    gwet_ac = if (identical(settings$se_method, "none")) c("ci", "p_value")
+    multirater_kappa = if (identical(ci_method, "none")) c("ci", "p_value"),
+    gwet_ac = if (identical(ci_method, "none")) c("ci", "p_value")
   )
   for (requested in names(defaults)) {
-    nm <- if (partial && requested == "p_value") "return_p_value" else requested
-    if (nm %in% names(args) || (requested != nm && nm %in% names(defaults))) {
+    nm <- requested
+    if (nm %in% names(args)) {
       next
     }
     if (nm %in% allowed &&

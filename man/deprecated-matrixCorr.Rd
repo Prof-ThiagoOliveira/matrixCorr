@@ -17,4 +17,18 @@
 and \code{ccc_pairwise_u_stat()} is \code{\link[=ccc_rm_ustat]{ccc_rm_ustat()}}. The old names will be
 removed on 31 December 2027.
 }
+\details{
+Arguments now share one name across the package. \code{ci_mode} in
+\code{\link[=ccc_rm_reml]{ccc_rm_reml()}} and \code{\link[=icc_rm_reml]{icc_rm_reml()}}, \code{se_method} in \code{\link[=gwet_ac]{gwet_ac()}},
+\code{\link[=krippendorff_alpha]{krippendorff_alpha()}} and \code{\link[=multirater_kappa]{multirater_kappa()}}, and \code{inference} in \code{\link[=cia]{cia()}}
+and \code{\link[=cia_rm]{cia_rm()}} are now \code{ci_method}. \code{B} in \code{\link[=cia]{cia()}}, \code{\link[=cia_rm]{cia_rm()}} and \code{\link[=dcor]{dcor()}}
+and \code{bootstrap_reps} in \code{\link[=xi_corr]{xi_corr()}} are now \code{n_boot}, and \code{B} in \code{\link[=hsic]{hsic()}}
+is \code{n_perm}. \code{return_p_value} in \code{\link[=pcorr]{pcorr()}} is \code{p_value},
+\code{include_subject_method} in \code{\link[=ccc_glmm]{ccc_glmm()}} is \code{include_subj_method}, and
+\code{ar1_rho} in \code{\link[=ba_rm]{ba_rm()}} is \code{ar_rho}. \code{use_ar1} in \code{\link[=ba_rm]{ba_rm()}} is replaced by
+\code{ar = "ar1"}, \code{sparse_threshold} in \code{\link[=bicor]{bicor()}} by \code{threshold} with
+\code{output = "sparse"}, and \code{inference} in \code{\link[=robust_dcor]{robust_dcor()}} by
+\code{p_value = TRUE}. The old argument names give a warning and will be removed
+on 31 December 2027.
+}
 \keyword{internal}

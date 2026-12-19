@@ -162,7 +162,7 @@ test_that("multirater_kappa balanced 3-rater regression examples match known est
     method = "fleiss",
     exact = TRUE,
     p_value = TRUE,
-    se_method = "jackknife"
+    ci_method = "jackknife"
   )
 
   expect_equal(fit_std$kappa[[1L]], 0.3159716, tolerance = 1e-7)
@@ -261,10 +261,10 @@ test_that("multirater_kappa missing-data modes follow the documented rules", {
   expect_identical(attr(fit_available_auto, "se.method"), "jackknife")
   expect_true(is.finite(fit_available_auto$se[[1L]]) || is.na(fit_available_auto$se[[1L]]))
   expect_error(
-    multirater_kappa(raters, na_method = "available", p_value = TRUE, se_method = "asymptotic"),
+    multirater_kappa(raters, na_method = "available", p_value = TRUE, ci_method = "asymptotic"),
     "asymptotic"
   )
-  fit_available_jk <- multirater_kappa(raters, na_method = "available", p_value = TRUE, se_method = "jackknife")
+  fit_available_jk <- multirater_kappa(raters, na_method = "available", p_value = TRUE, ci_method = "jackknife")
   expect_identical(attr(fit_available_jk, "se.method"), "jackknife")
 })
 
@@ -312,12 +312,12 @@ test_that("multirater_kappa validates inference-only arguments only when inferen
     stringsAsFactors = FALSE
   )
 
-  fit <- multirater_kappa(raters, exact = TRUE, se_method = "not-a-method", conf_level = NA_real_)
+  fit <- multirater_kappa(raters, exact = TRUE, ci_method = "not-a-method", conf_level = NA_real_)
   expect_true(isTRUE(attr(fit, "exact")))
   expect_identical(attr(fit, "se.method"), "none")
 
   expect_error(
-    multirater_kappa(raters, p_value = TRUE, se_method = "not-a-method"),
+    multirater_kappa(raters, p_value = TRUE, ci_method = "not-a-method"),
     class = "rlang_error"
   )
   expect_error(
@@ -418,12 +418,12 @@ test_that("multirater_kappa jackknife inference behaves as documented", {
   expect_true(fit$lwr.ci[[1L]] >= -1 && fit$upr.ci[[1L]] <= 1)
   expect_identical(attr(fit, "se.method"), "asymptotic")
 
-  fit_jk <- multirater_kappa(counts, input = "counts", ci = TRUE, p_value = TRUE, se_method = "jackknife")
+  fit_jk <- multirater_kappa(counts, input = "counts", ci = TRUE, p_value = TRUE, ci_method = "jackknife")
   expect_identical(attr(fit_jk, "se.method"), "jackknife")
   expect_true(is.finite(fit_jk$se[[1L]]) || is.na(fit_jk$se[[1L]]))
 
   expect_error(
-    multirater_kappa(counts, input = "counts", ci = TRUE, se_method = "none"),
+    multirater_kappa(counts, input = "counts", ci = TRUE, ci_method = "none"),
     "must not be 'none'"
   )
   fit_exact_auto <- multirater_kappa(
@@ -437,7 +437,7 @@ test_that("multirater_kappa jackknife inference behaves as documented", {
       data.frame(r1 = c("A", "A", "B"), r2 = c("A", "B", "B"), r3 = c("A", "A", "B")),
       exact = TRUE,
       p_value = TRUE,
-      se_method = "asymptotic"
+      ci_method = "asymptotic"
     ),
     "asymptotic"
   )
@@ -469,7 +469,7 @@ test_that("multirater_kappa defaults to jackknife when asymptotic inference is u
   expect_true(is.finite(fit_randolph$se[[1L]]) || is.na(fit_randolph$se[[1L]]))
 
   expect_error(
-    multirater_kappa(raters, method = "randolph", ci = TRUE, p_value = TRUE, se_method = "asymptotic"),
+    multirater_kappa(raters, method = "randolph", ci = TRUE, p_value = TRUE, ci_method = "asymptotic"),
     "asymptotic"
   )
 })

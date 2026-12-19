@@ -24,7 +24,7 @@ test_that("ba_rm rejects duplicate keys by default", {
 
   expect_error(do.call(ba_rm, args), "Duplicate subject-time-method")
   expect_error(
-    do.call(ba_rm, c(args, list(use_ar1 = TRUE))),
+    do.call(ba_rm, c(args, list(ar = "ar1"))),
     "Duplicate subject-time-method"
   )
 })

@@ -19,7 +19,7 @@ dcor(
   diag = TRUE,
   ...,
   estimator = c("v", "u", "improved"),
-  B = 1000L,
+  n_boot = 1000L,
   bandwidth = NULL
 )
 
@@ -102,7 +102,7 @@ keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
 \item{estimator}{One of \code{v} (conventional, default), \code{u} (U-centred), or
 \code{improved} (bootstrap-weighted U/V combination).}
 
-\item{B}{Number of smoothed bootstrap replicates per pair for \code{improved}
+\item{n_boot}{Number of smoothed bootstrap replicates per pair for \code{improved}
 (at least two). Use \code{set.seed()} for reproducibility.}
 
 \item{bandwidth}{Positive smoothing bandwidth in observation units, either
@@ -178,7 +178,7 @@ Unbiasedness applies to squared distance covariance before normalization.
 For \code{estimator = "improved"}, Algorithm 1 of Monroy-Castillo et al. (2025)
 resamples paired rows with replacement and adds independent Gaussian noise
 to each margin. Bootstrap biases use the observed V estimate as reference.
-We use sample variances and covariances (divisor B - 1) in equation (8)
+We use sample variances and covariances (divisor \code{n_boot} - 1) in equation (8)
 and constrain the weight on U to the unit interval. When bootstrap
 moments are undefined the estimate is NA. When the criterion is flat we
 use V. The combination can be negative. With \code{squared = TRUE} we return

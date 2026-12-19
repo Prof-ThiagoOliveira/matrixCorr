@@ -142,7 +142,7 @@ test_that("generic accessors work for scalar CI results", {
     y,
     ci = TRUE,
     ci_method = "dette_kroll",
-    bootstrap_reps = 9,
+    n_boot = 9,
     seed = 107,
     tie_method = "first"
   )

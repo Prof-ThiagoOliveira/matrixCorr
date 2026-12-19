@@ -274,7 +274,7 @@ test_that("S3 dispatch works for partial correlation matrix and non-matrix outpu
     X,
     method = "sample",
     ci = TRUE,
-    return_p_value = TRUE,
+    p_value = TRUE,
     output = "matrix"
   )
   sm_matrix <- summary(matrix_fit)
@@ -286,7 +286,7 @@ test_that("S3 dispatch works for partial correlation matrix and non-matrix outpu
     X,
     method = "sample",
     ci = FALSE,
-    return_p_value = FALSE,
+    p_value = FALSE,
     output = "sparse",
     threshold = 0.2,
     diag = FALSE
@@ -303,7 +303,7 @@ test_that("S3 dispatch works for partial correlation matrix and non-matrix outpu
     X,
     method = "ridge",
     ci = FALSE,
-    return_p_value = FALSE,
+    p_value = FALSE,
     output = "edge_list",
     threshold = 0.2,
     diag = FALSE

@@ -459,7 +459,7 @@ test_that("empty sparse tidy keeps typed columns and stored intervals", {
     cbind(x = x, x2 = x^2),
     tie_method = "first",
     ci = TRUE,
-    bootstrap_reps = 9L,
+    n_boot = 9L,
     seed = 3L,
     output = "sparse",
     threshold = 2,

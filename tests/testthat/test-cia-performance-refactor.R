@@ -121,8 +121,8 @@ test_that("pairwise bootstrap remains reproducible and reports retained resample
     replicate = "replicate",
     scope = "pairwise",
     ci = TRUE,
-    inference = "bootstrap",
-    B = 49L,
+    ci_method = "bootstrap",
+    n_boot = 49L,
     seed = 42L
   )
   fit2 <- cia(
@@ -133,8 +133,8 @@ test_that("pairwise bootstrap remains reproducible and reports retained resample
     replicate = "replicate",
     scope = "pairwise",
     ci = TRUE,
-    inference = "bootstrap",
-    B = 49L,
+    ci_method = "bootstrap",
+    n_boot = 49L,
     seed = 42L
   )
 
@@ -155,8 +155,8 @@ test_that("reference pairwise bootstrap remains reproducible", {
     scope = "pairwise",
     estimator = "vc_constrained",
     ci = TRUE,
-    inference = "bootstrap",
-    B = 49L,
+    ci_method = "bootstrap",
+    n_boot = 49L,
     seed = 42L
   )
   fit2 <- cia(
@@ -169,8 +169,8 @@ test_that("reference pairwise bootstrap remains reproducible", {
     scope = "pairwise",
     estimator = "vc_constrained",
     ci = TRUE,
-    inference = "bootstrap",
-    B = 49L,
+    ci_method = "bootstrap",
+    n_boot = 49L,
     seed = 42L
   )
 
@@ -182,9 +182,9 @@ test_that("overall CIA public paths remain stable", {
   dat <- make_cia_perf_data()
   plain <- cia(dat, "value", "subject", "method", "replicate", scope = "overall")
   ref <- cia(dat, "value", "subject", "method", "replicate", reference = "A", scope = "overall")
-  delta <- cia(dat, "value", "subject", "method", "replicate", scope = "overall", ci = TRUE, inference = "delta")
+  delta <- cia(dat, "value", "subject", "method", "replicate", scope = "overall", ci = TRUE, ci_method = "delta")
   boot <- cia(dat, "value", "subject", "method", "replicate", scope = "overall", ci = TRUE,
-              inference = "bootstrap", B = 49L, seed = 42L)
+              ci_method = "bootstrap", n_boot = 49L, seed = 42L)
 
   expect_s3_class(plain, "cia_overall")
   expect_s3_class(ref, "cia_overall")
@@ -222,12 +222,12 @@ test_that("CIA error and warning behaviour remains unchanged", {
     "reference"
   )
   expect_error(
-    cia(dat, "value", "subject", "method", "replicate", ci = TRUE, inference = "none"),
+    cia(dat, "value", "subject", "method", "replicate", ci = TRUE, ci_method = "none"),
     "must not be"
   )
   expect_error(
     cia(dat, "value", "subject", "method", "replicate", scope = "overall",
-        estimator = "vc_constrained", ci = TRUE, inference = "delta"),
+        estimator = "vc_constrained", ci = TRUE, ci_method = "delta"),
     "unconstrained moment estimator only"
   )
   expect_warning(

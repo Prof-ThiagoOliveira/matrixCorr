@@ -151,7 +151,7 @@
 .mc_tidy_settings <- function(rows, fit, task) {
   settings <- c("model", "type", "unit", "scope", "normalise", "kernel", "bandwidth",
                 "estimator", "residual_model", "include_slope", "loa_multiplier",
-                "Dmat_type", "Dmat_weights", "vc_select", "ci_mode", "slope", "interaction",
+                "Dmat_type", "Dmat_weights", "vc_select", "slope", "interaction",
                 "include_subj_method", "include_subj_time", "ar_rho", "decay", "ar1_rho",
                 "beta_slope", "sigma2_subject", "sigma2_subject_method",
                 "sigma2_subject_time", "sigma2_error", "sigma2_resid", "SB", "se_ccc",
@@ -163,9 +163,9 @@
     hsic = list(normalise = TRUE, kernel = "gaussian", bandwidth = "median", estimator = "biased"),
     rmcorr = list(estimator = "ancova"),
     icc_rm_reml = list(model = "REML variance components", type = "consistency",
-                       unit = "single", ci_mode = "auto", Dmat_type = "time-avg",
+                       unit = "single", Dmat_type = "time-avg",
                        vc_select = "auto", slope = "none"),
-    ccc_rm_reml = list(ci_mode = "fisher", Dmat_type = "time-avg", vc_select = "auto", slope = "none"),
+    ccc_rm_reml = list(Dmat_type = "time-avg", vc_select = "auto", slope = "none"),
     list()
   )
   diagnostics <- .mc_fit_field(fit, "diagnostics")

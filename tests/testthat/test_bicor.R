@@ -437,13 +437,13 @@ test_that("max_p_outliers side-cap improves robustness in one-sided outliers", {
   expect_gte(R1["x","y"], R0["x","y"])
 })
 
-test_that("sparse_threshold alias returns unified sparse output contract", {
+test_that("sparse output with a threshold returns the unified sparse output contract", {
   skip_if_not_installed("Matrix")
 
   # Small matrix with modest correlations
   set.seed(99)
   X <- matrix(rnorm(200), 50, 4)
-  R  <- bicor(X, sparse_threshold = 0.9)  # most off-diagonals -> 0
+  R  <- bicor(X, output = "sparse", threshold = 0.9)  # most off-diagonals -> 0
 
   expect_s4_class(R, "sparseMatrix")
   expect_identical(attr(R, "output"), "sparse")
@@ -471,7 +471,7 @@ test_that("sparse output drops non-finite dense entries and keeps finite thresho
   )
 
   R_dense <- bicor(M, pearson_fallback = "none")
-  R <- bicor(M, pearson_fallback = "none", sparse_threshold = 0.4)
+  R <- bicor(M, pearson_fallback = "none", output = "sparse", threshold = 0.4)
   R_sparse_dense <- as.matrix(R)
 
   expect_s4_class(R, "sparseMatrix")

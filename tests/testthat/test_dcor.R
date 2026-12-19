@@ -435,7 +435,7 @@ test_that("dcor combines signed roots on the correlation scale using Algorithm 1
   fit <- function(...) {
     set.seed(129)
     dcor(X, na_method = "pairwise", estimator = "improved",
-         B = B, bandwidth = c(0.1, 0.3), ...)
+         n_boot = B, bandwidth = c(0.1, 0.3), ...)
   }
   value <- weight * u + (1 - weight) * v
   expect_equal(fit()[1, 2], value)

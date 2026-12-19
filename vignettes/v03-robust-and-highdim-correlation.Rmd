@@ -168,7 +168,7 @@ If you need the covariance or precision matrix, set `return_details = TRUE`.
 fit_pcor_inf <- pcorr(
   X,
   method = "sample",
-  return_p_value = TRUE,
+  p_value = TRUE,
   ci = TRUE
 )
 

@@ -374,6 +374,6 @@ test_that("continuous-time fits distinguish known decay from unidentified decay"
   )
   expect_equal(weak$car1$inference, "unavailable")
   expect_true(all(is.finite(c(weak$lower.limit, weak$upper.limit))))
-  expect_error(ba_rm(d, "value", "id", "method", "visit",
-                     ar = "car1", elapsed = "minutes", use_ar1 = TRUE), "conflicts")
+  expect_error(suppressWarnings(ba_rm(d, "value", "id", "method", "visit",
+                     ar = "car1", elapsed = "minutes", use_ar1 = TRUE)), "conflicts")
 })

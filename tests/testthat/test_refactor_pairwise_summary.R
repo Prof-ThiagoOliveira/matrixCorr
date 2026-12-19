@@ -212,7 +212,7 @@ test_that("shared robust and partial summaries preserve extra columns", {
     )
   )
 
-  pc <- pcorr(X, method = "sample", ci = TRUE, return_p_value = TRUE, return_details = TRUE)
+  pc <- pcorr(X, method = "sample", ci = TRUE, p_value = TRUE, return_details = TRUE)
   pc_extra <- function(i, j, inf, diagnostics) {
     list(p_value = pc$p_value[i, j])
   }

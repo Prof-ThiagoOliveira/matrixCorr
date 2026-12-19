@@ -69,7 +69,7 @@
 #' Under the bootstrap option, the interval is given by the empirical
 #' percentile limits from subject-resampled estimates.
 #'
-#' With `inference = "jackknife"`, let \eqn{\hat\psi_{(i)}} be the unconstrained
+#' With `ci_method = "jackknife"`, let \eqn{\hat\psi_{(i)}} be the unconstrained
 #' estimate without subject \eqn{i}. The limits are
 #' \deqn{
 #' \log\hat\psi \pm t_{n-1,\,1-\alpha/2}
@@ -113,7 +113,7 @@
 #'   constrains the estimated subject-method variance component to be
 #'   non-negative before converting it back to CIA. `"mom_unconstrained"` is
 #'   the raw method-of-moments CIA ratio and may exceed 1.
-#' @param inference One of `"delta"`, `"bootstrap"`, `"none"`, or `"jackknife"`.
+#' @param ci_method One of `"delta"`, `"bootstrap"`, `"none"`, or `"jackknife"`.
 #'   The delta method is the default when `ci = TRUE`. `"jackknife"` gives wider
 #'   intervals that are closer to the nominal coverage with few subjects.
 #' @param verbose Logical; if `TRUE`, emit progress messages for CI work.
@@ -122,7 +122,7 @@
 #'   `verbose = TRUE`.
 #' @param homogeneous Logical; if `TRUE`, also compute the pooled/common CIA
 #'   from the reduced model without method-time interaction.
-#' @param B Number of subject-bootstrap resamples when `ci = TRUE`.
+#' @param n_boot Number of subject-bootstrap resamples when `ci = TRUE`.
 #' @param seed Optional positive integer seed for reproducible bootstrap
 #'   resampling.
 #' @param ... Unused.
@@ -258,16 +258,19 @@ cia_rm <- function(data,
                    conf_level = 0.95,
                    n_threads = getOption("matrixCorr.threads", 1L),
                    estimator = c("vc_constrained", "mom_unconstrained"),
-                   inference = c("delta", "bootstrap", "none", "jackknife"),
+                   ci_method = c("delta", "bootstrap", "none", "jackknife"),
                    verbose = FALSE,
                    digits = 4,
                    use_message = TRUE,
                    homogeneous = FALSE,
-                   B = 1000L,
+                   n_boot = 1000L,
                    seed = NULL,
                    ...) {
+  renamed_args <- .mc_take_renamed_args("cia_rm", list(...), given = c(if (!missing(ci_method)) "ci_method", if (!missing(n_boot)) "n_boot"))
+  if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
+  if ("n_boot" %in% names(renamed_args$values)) n_boot <- renamed_args$values$n_boot
   estimator <- match.arg(estimator)
-  inference <- match.arg(inference)
+  ci_method <- match.arg(ci_method)
   check_bool(ci, arg = "ci")
   check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
@@ -275,9 +278,9 @@ cia_rm <- function(data,
   digits <- check_scalar_int_pos(digits, arg = "digits")
   check_bool(use_message, arg = "use_message")
   check_bool(homogeneous, arg = "homogeneous")
-  B <- check_scalar_int_pos(B, arg = "B")
-  if (B < 2L) {
-    abort_bad_arg("B", message = "must be >= 2.")
+  n_boot <- check_scalar_int_pos(n_boot, arg = "n_boot")
+  if (n_boot < 2L) {
+    abort_bad_arg("n_boot", message = "must be >= 2.")
   }
   if (!is.null(seed)) {
     seed <- check_scalar_int_pos(seed, arg = "seed")
@@ -288,11 +291,11 @@ cia_rm <- function(data,
   if (is.null(time)) {
     abort_bad_arg("time", message = "must be supplied.")
   }
-  if (isTRUE(ci) && identical(inference, "none")) {
-    abort_bad_arg("inference", message = "must not be {.val none} when {.arg ci} is TRUE.")
+  if (isTRUE(ci) && identical(ci_method, "none")) {
+    abort_bad_arg("ci_method", message = "must not be {.val none} when {.arg ci} is TRUE.")
   }
   if (!isTRUE(ci)) {
-    inference <- "none"
+    ci_method <- "none"
   }
 
   prep <- .mc_cia_rm_prepare(
@@ -334,14 +337,14 @@ cia_rm <- function(data,
     .mc_cia_rm_note(
       sprintf(
         "Computing %s confidence intervals for repeated-measures CIA.",
-        if (identical(inference, "delta")) "delta-method" else inference
+        if (identical(ci_method, "delta")) "delta-method" else ci_method
       ),
       use_message = use_message
     )
   }
 
-  if (inference %in% c("delta", "jackknife")) {
-    limits <- if (identical(inference, "delta")) .mc_cia_rm_delta else .mc_cia_rm_jackknife
+  if (ci_method %in% c("delta", "jackknife")) {
+    limits <- if (identical(ci_method, "delta")) .mc_cia_rm_delta else .mc_cia_rm_jackknife
     delta <- limits(
       prep = prep,
       raw = raw,
@@ -364,13 +367,13 @@ cia_rm <- function(data,
       out$overall.common.lwr.ci <- delta$overall_common_lwr
       out$overall.common.upr.ci <- delta$overall_common_upr
     }
-    attr(out, "ci.method") <- if (identical(inference, "delta")) "delta_normal" else "jackknife_log"
+    attr(out, "ci.method") <- if (identical(ci_method, "delta")) "delta_normal" else "jackknife_log"
     attr(out, "estimator") <- estimator
-  } else if (identical(inference, "bootstrap")) {
+  } else if (identical(ci_method, "bootstrap")) {
     boot <- .mc_cia_rm_bootstrap(
       prep = prep,
       homogeneous = homogeneous,
-      B = B,
+      B = n_boot,
       conf_level = conf_level,
       seed = seed,
       n_threads = n_threads,

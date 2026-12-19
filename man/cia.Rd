@@ -20,11 +20,12 @@ cia(
   estimator = c("mom_unconstrained", "vc_constrained"),
   ci = FALSE,
   conf_level = 0.95,
-  inference = c("delta", "bootstrap", "none", "jackknife"),
-  B = 1000L,
+  ci_method = c("delta", "bootstrap", "none", "jackknife"),
+  n_boot = 1000L,
   seed = NULL,
   n_threads = getOption("matrixCorr.threads", 1L),
-  verbose = FALSE
+  verbose = FALSE,
+  ...
 )
 
 \method{summary}{cia}(object, digits = 4, ci_digits = 3, ...)
@@ -93,11 +94,11 @@ variance-component variant that constrains the estimated inter-method
 variance component to be non-negative before converting it back to CIA.}
 
 \item{ci}{Logical; if \code{TRUE}, attach confidence intervals using the selected
-\code{inference} method.}
+\code{ci_method}.}
 
 \item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is \code{0.95}.}
 
-\item{inference}{One of \code{"delta"}, \code{"bootstrap"}, \code{"none"}, or \code{"jackknife"}. When
+\item{ci_method}{One of \code{"delta"}, \code{"bootstrap"}, \code{"none"}, or \code{"jackknife"}. When
 confidence intervals are requested, pairwise CIA uses a delta-method normal
 interval by default and also supports subject-bootstrap percentile
 intervals. For overall CIA, delta-method normal intervals are available for
@@ -106,8 +107,8 @@ intervals are also available.
 \code{"jackknife"} gives wider intervals that are closer to the nominal coverage
 with few subjects, and is available for both scopes and both estimators.}
 
-\item{B}{Number of subject-bootstrap resamples when \code{ci = TRUE} and
-\code{inference = "bootstrap"}.}
+\item{n_boot}{Number of subject-bootstrap resamples when \code{ci = TRUE} and
+\code{ci_method = "bootstrap"}.}
 
 \item{seed}{Optional positive integer seed for reproducible bootstrap
 resampling.}
@@ -117,13 +118,13 @@ backend.}
 
 \item{verbose}{Logical; if \code{TRUE}, emit short progress messages.}
 
+\item{...}{Additional arguments passed to downstream print helpers.}
+
 \item{object}{A \code{cia} object.}
 
 \item{digits}{Integer; number of decimal places for estimates.}
 
 \item{ci_digits}{Integer; number of decimal places for confidence limits.}
-
-\item{...}{Additional arguments passed to downstream print helpers.}
 
 \item{x}{A \code{cia} object.}
 
@@ -286,7 +287,7 @@ percentile intervals. For overall CIA, delta-method normal intervals are
 available for the unconstrained moment estimator, and subject-bootstrap
 percentile intervals are also available.
 
-With \code{inference = "jackknife"}, let \eqn{\hat\psi_{(i)}} be the unconstrained
+With \code{ci_method = "jackknife"}, let \eqn{\hat\psi_{(i)}} be the unconstrained
 estimate without subject \eqn{i}, and \eqn{n} the number of subjects that
 contribute to the pair. The limits are
 \deqn{

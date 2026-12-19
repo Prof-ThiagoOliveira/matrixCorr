@@ -39,7 +39,8 @@
 #' @param ci Logical; if \code{TRUE}, attach confidence intervals.
 #' @param p_value Logical; if \code{TRUE}, attach test statistics and p-values.
 #' @param conf_level Confidence level for intervals. Default is \code{0.95}.
-#' @param se_method Standard-error method. \code{"asymptotic"} uses the
+#' @param ci_method Method for the standard errors behind the confidence
+#'   intervals and p-values. \code{"asymptotic"} uses the
 #'   analytic large-sample formula. \code{"jackknife"} is retained as an
 #'   alternative for panel-level fits. \code{"none"} disables inferential
 #'   output.
@@ -145,7 +146,7 @@
 #' truncated to \eqn{[-1,1]}. Here \eqn{\nu = n-1} for the two-rater path and
 #' \eqn{\nu = m-1} for panel-level asymptotic inference. The reported test
 #' statistic is the corresponding t ratio for \eqn{H_0: AC = 0}. For
-#' panel-level fits, \code{se_method = "jackknife"} remains available as a
+#' panel-level fits, \code{ci_method = "jackknife"} remains available as a
 #' second option, using the leave-one-item-out variance
 #' \deqn{ \widehat{\mathrm{Var}}_{\mathrm{JK}}(\widehat{AC})
 #'        =
@@ -198,14 +199,16 @@ gwet_ac <- function(data,
                     ci = FALSE,
                     p_value = FALSE,
                     conf_level = 0.95,
-                    se_method = c("asymptotic", "jackknife", "none"),
+                    ci_method = c("asymptotic", "jackknife", "none"),
                     n_threads = getOption("matrixCorr.threads", 1L),
                     output = c("matrix", "sparse", "edge_list"),
                     threshold = 0,
                     diag = TRUE,
                     verbose = FALSE,
                     ...) {
-  .mc_extract_legacy_aliases(list(...), allowed = character())
+  renamed_args <- .mc_take_renamed_args("gwet_ac", list(...), given = c(if (!missing(ci_method)) "ci_method"))
+  if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
+  .mc_extract_legacy_aliases(renamed_args$dots, allowed = character())
   output_cfg <- .mc_validate_thresholded_output_request(
     output = output,
     threshold = threshold,
@@ -228,9 +231,9 @@ gwet_ac <- function(data,
   check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
 
-  se_method <- match_arg(se_method, c("asymptotic", "jackknife", "none"), arg_name = "se_method")
-  if ((isTRUE(ci) || isTRUE(p_value)) && identical(se_method, "none")) {
-    abort_bad_arg("se_method", message = "must not be 'none' when ci or p_value is TRUE.")
+  ci_method <- match_arg(ci_method, c("asymptotic", "jackknife", "none"), arg_name = "ci_method")
+  if ((isTRUE(ci) || isTRUE(p_value)) && identical(ci_method, "none")) {
+    abort_bad_arg("ci_method", message = "must not be 'none' when ci or p_value is TRUE.")
   }
 
   if (!is.null(y)) {
@@ -240,8 +243,8 @@ gwet_ac <- function(data,
     if (identical(na_method, "available")) {
       abort_bad_arg("na_method", message = "na_method = 'available' is not defined when {.arg y} is supplied.")
     }
-    if (identical(se_method, "jackknife") && (isTRUE(ci) || isTRUE(p_value))) {
-      abort_bad_arg("se_method", message = "{.val jackknife} is not defined for two-rater AC1/AC2.")
+    if (identical(ci_method, "jackknife") && (isTRUE(ci) || isTRUE(p_value))) {
+      abort_bad_arg("ci_method", message = "{.val jackknife} is not defined for two-rater AC1/AC2.")
     }
 
     x_labels <- .mc_nominal_vector_labels(data, arg = "data")
@@ -288,8 +291,8 @@ gwet_ac <- function(data,
     if (identical(na_method, "available")) {
       abort_bad_arg("na_method", message = "na_method = 'available' is not defined for pairwise matrix agreement.")
     }
-    if (identical(se_method, "jackknife") && (isTRUE(ci) || isTRUE(p_value))) {
-      abort_bad_arg("se_method", message = "{.val jackknife} is not defined for pairwise matrix AC1/AC2.")
+    if (identical(ci_method, "jackknife") && (isTRUE(ci) || isTRUE(p_value))) {
+      abort_bad_arg("ci_method", message = "{.val jackknife} is not defined for pairwise matrix AC1/AC2.")
     }
     return(.mc_gwet_ac_pairwise_matrix(
       data = data,
@@ -339,7 +342,7 @@ gwet_ac <- function(data,
   inference_requested <- isTRUE(ci) || isTRUE(p_value)
   inference_code <- if (!inference_requested) {
     0L
-  } else if (identical(se_method, "jackknife")) {
+  } else if (identical(ci_method, "jackknife")) {
     2L
   } else {
     1L
@@ -386,7 +389,7 @@ gwet_ac <- function(data,
     na_method = if (identical(input, "ratings")) prep$na_method else "available",
     min_raters = min_raters,
     se_method = if (isTRUE(inference_requested)) {
-      if (!is.null(raw$se_method)) as.character(raw$se_method) else se_method
+      if (!is.null(raw$se_method)) as.character(raw$se_method) else ci_method
     } else {
       "none"
     },

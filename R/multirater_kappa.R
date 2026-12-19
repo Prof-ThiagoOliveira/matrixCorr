@@ -32,19 +32,20 @@
 #' @param by_category Logical; if \code{TRUE}, attach category-wise kappas based
 #'   on target-vs-other binary collapses of the category count matrix.
 #' @param ci Logical; if \code{TRUE}, attach confidence intervals using the
-#'   selected \code{se_method}.
+#'   selected \code{ci_method}.
 #' @param p_value Logical; if \code{TRUE}, attach z statistics and two-sided
-#'   p-values using the selected \code{se_method}.
+#'   p-values using the selected \code{ci_method}.
 #' @param conf_level Confidence level for intervals. Default is \code{0.95}.
-#' @param se_method Standard-error method. \code{"asymptotic"} uses the
+#' @param ci_method Method for the standard errors behind the confidence
+#'   intervals and p-values. \code{"asymptotic"} uses the
 #'   closed-form large-sample variance for the standard non-exact Fleiss kappa
 #'   when a common number of raters is available. \code{"jackknife"} uses
 #'   leave-one-item-out jackknife inference. \code{"none"} disables
 #'   inferential quantities and may not be combined with \code{ci = TRUE} or
 #'   \code{p_value = TRUE}. When inferential quantities are requested and
-#'   \code{se_method} is left at its default, \code{multirater_kappa()}
+#'   \code{ci_method} is left at its default, \code{multirater_kappa()}
 #'   automatically falls back to \code{"jackknife"} if asymptotic inference is
-#'   unavailable for the chosen estimator/data combination. \code{se_method}
+#'   unavailable for the chosen estimator/data combination. \code{ci_method}
 #'   and \code{conf_level} are validated only when \code{ci} or \code{p_value}
 #'   requests inferential output.
 #' @param n_threads Integer \eqn{\ge 1}. Number of OpenMP threads used by the
@@ -69,7 +70,7 @@
 #' the original item-by-rater rating matrix. In \pkg{matrixCorr}, closed-form
 #' asymptotic inference is only available for the standard non-exact Fleiss
 #' estimator with a common number of raters per item. In other settings, use
-#' \code{se_method = "jackknife"} when inferential quantities are needed.
+#' \code{ci_method = "jackknife"} when inferential quantities are needed.
 #'
 #' With \code{input = "ratings"} and \code{na_method = "available"}, the
 #' implementation supports unbalanced item-specific numbers of raters as a
@@ -79,7 +80,7 @@
 #' \strong{Confidence intervals and standard errors.}
 #' Two inference paths are implemented.
 #'
-#' If \code{se_method = "jackknife"}, the method computes leave-one-item-out
+#' If \code{ci_method = "jackknife"}, the method computes leave-one-item-out
 #' estimates \eqn{\hat\kappa_{(-1)},\ldots,\hat\kappa_{(-m)}} over the
 #' \eqn{m} retained items and forms
 #' \deqn{ \bar\kappa_{(.)} = \frac{1}{m}\sum_{i=1}^m \hat\kappa_{(-i)}, }
@@ -97,7 +98,7 @@
 #' fall in one category. The coverage of a nominal 95\% interval can then be
 #' close to 80\%.
 #'
-#' If \code{se_method = "asymptotic"}, the closed-form variance is available
+#' If \code{ci_method = "asymptotic"}, the closed-form variance is available
 #' only for the standard non-exact Fleiss estimator
 #' with a common number of raters per item. Let \eqn{m} be the number of items,
 #' \eqn{n} the common number of raters, \eqn{p_j} the pooled category
@@ -173,11 +174,13 @@ multirater_kappa <- function(data,
                              ci = FALSE,
                              p_value = FALSE,
                              conf_level = 0.95,
-                             se_method = c("asymptotic", "jackknife", "none"),
+                             ci_method = c("asymptotic", "jackknife", "none"),
                              n_threads = getOption("matrixCorr.threads", 1L),
                              verbose = FALSE,
                              ...) {
-  .mc_extract_legacy_aliases(list(...), allowed = character())
+  renamed_args <- .mc_take_renamed_args("multirater_kappa", list(...), given = c(if (!missing(ci_method)) "ci_method"))
+  if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
+  .mc_extract_legacy_aliases(renamed_args$dots, allowed = character())
 
   input <- match_arg(input, c("ratings", "counts"), arg_name = "input")
   method <- match_arg(method, c("fleiss", "randolph"), arg_name = "method")
@@ -229,18 +232,17 @@ multirater_kappa <- function(data,
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
 
   inference_requested <- isTRUE(ci) || isTRUE(p_value)
-  se_method_missing <- missing(se_method)
+  se_method_missing <- missing(ci_method)
   if (isTRUE(inference_requested)) {
     check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
-    se_method <- match_arg(se_method, c("asymptotic", "jackknife", "none"), arg_name = "se_method")
-    if (identical(se_method, "none")) {
-      abort_bad_arg(
-        "se_method",
+    ci_method <- match_arg(ci_method, c("asymptotic", "jackknife", "none"), arg_name = "ci_method")
+    if (identical(ci_method, "none")) {
+      abort_bad_arg("ci_method",
         message = "must not be 'none' when ci or p_value is TRUE."
       )
     }
   } else {
-    se_method <- "none"
+    ci_method <- "none"
     conf_level <- 0.95
   }
 
@@ -261,7 +263,7 @@ multirater_kappa <- function(data,
 
   method_code <- switch(method, fleiss = 1L, randolph = 2L)
   inference_code <- if (isTRUE(inference_requested)) {
-    switch(se_method, none = 0L, asymptotic = 1L, jackknife = 2L)
+    switch(ci_method, none = 0L, asymptotic = 1L, jackknife = 2L)
   } else {
     0L
   }
@@ -300,10 +302,10 @@ multirater_kappa <- function(data,
   }
 
   raw <- run_backend(inference_code)
-  effective_se_method <- if (isTRUE(inference_requested)) se_method else "none"
+  effective_se_method <- if (isTRUE(inference_requested)) ci_method else "none"
 
   if (isTRUE(inference_requested) &&
-      identical(se_method, "asymptotic") &&
+      identical(ci_method, "asymptotic") &&
       !isTRUE(raw$asymptotic_available)) {
     if (isTRUE(se_method_missing)) {
       raw <- run_backend(2L)
@@ -313,10 +315,9 @@ multirater_kappa <- function(data,
         .verbose = verbose
       )
     } else {
-      abort_bad_arg(
-        "se_method",
+      abort_bad_arg("ci_method",
         message = "{.val asymptotic} is not available for this estimator/data combination.",
-        .hint = "Use {.arg se_method} = {.val jackknife} for exact Fleiss, Randolph, or unbalanced multi-rater panels."
+        .hint = "Use {.arg ci_method} = {.val jackknife} for exact Fleiss, Randolph, or unbalanced multi-rater panels."
       )
     }
   }

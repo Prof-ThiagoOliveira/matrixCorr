@@ -279,7 +279,7 @@ test_that("hsic seed does not alter global R RNG state", {
   X <- cbind(x = rnorm(30), y = rnorm(30))
   set.seed(42)
   before <- .Random.seed
-  invisible(hsic(X, p_value = TRUE, B = 19L, seed = 10L))
+  invisible(hsic(X, p_value = TRUE, n_perm = 19L, seed = 10L))
   after <- .Random.seed
   expect_identical(after, before)
 })

@@ -409,8 +409,8 @@ test_that("pairwise bootstrap CIA remains available", {
     replicate = "replicate",
     scope = "pairwise",
     ci = TRUE,
-    inference = "bootstrap",
-    B = 20L,
+    ci_method = "bootstrap",
+    n_boot = 20L,
     seed = 1L
   )
 
@@ -430,7 +430,7 @@ test_that("overall reference delta CI follows the paper's ratio delta method", {
     scope = "overall",
     estimator = "mom_unconstrained",
     ci = TRUE,
-    inference = "delta"
+    ci_method = "delta"
   )
 
   expect_identical(attr(fit, "ci.method", exact = TRUE), "delta_normal")
@@ -451,7 +451,7 @@ test_that("overall no-reference delta CI follows the paper's ratio delta method"
     scope = "overall",
     estimator = "mom_unconstrained",
     ci = TRUE,
-    inference = "delta"
+    ci_method = "delta"
   )
 
   expect_identical(attr(fit, "ci.method", exact = TRUE), "delta_normal")
@@ -488,8 +488,8 @@ test_that("overall bootstrap recomputes the corrected moment estimator", {
     scope = "overall",
     estimator = "mom_unconstrained",
     ci = TRUE,
-    inference = "bootstrap",
-    B = 20L,
+    ci_method = "bootstrap",
+    n_boot = 20L,
     seed = 1L
   )
   fit_plain <- cia(
@@ -519,7 +519,7 @@ test_that("constrained overall estimator rejects delta CI", {
       scope = "overall",
       estimator = "vc_constrained",
       ci = TRUE,
-      inference = "delta"
+      ci_method = "delta"
     ),
     "unconstrained moment estimator"
   )

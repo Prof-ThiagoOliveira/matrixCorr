@@ -139,4 +139,5 @@ test_that("y is the second argument, as in the other estimators with y", {
   expect_identical(pearson_corr(X, Y), pearson_corr(X, y = Y))
   expect_equal(unclass(pearson_corr(X, Y)), stats::cor(X, Y), ignore_attr = TRUE)
   expect_error(pearson_corr(X, "pairwise"), "na_method = \"pairwise\"", fixed = TRUE)
+  expect_error(pearson_corr(X, TRUE), "by name", fixed = TRUE)
 })

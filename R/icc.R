@@ -888,10 +888,10 @@ print.summary.icc_overall <- function(x,
 #'       \widehat{\mathrm{Var}}(S_B), }
 #' where \eqn{g} is the gradient for the variance components.
 #'
-#' If `ci_mode = "raw"`, a Wald interval is formed on the ICC scale,
+#' If `ci_method = "raw"`, a Wald interval is formed on the ICC scale,
 #' \deqn{ \widehat{\mathrm{ICC}} \;\pm\; z_{1-\alpha/2}\,
 #'       \widehat{\mathrm{se}}\{\widehat{\mathrm{ICC}}\}, }
-#' and truncated to \eqn{[0,1]}. If `ci_mode = "logit"`, the backend applies
+#' and truncated to \eqn{[0,1]}. If `ci_method = "logit"`, the backend applies
 #' the same Wald construction after the transform
 #' \eqn{\phi = \mathrm{logit}(\mathrm{ICC})}, with
 #' \deqn{ \widehat{\mathrm{se}}(\hat\phi)
@@ -900,7 +900,7 @@ print.summary.icc_overall <- function(x,
 #' and then back-transforms
 #' \deqn{ \mathrm{logit}^{-1}\!\Big(
 #'       \hat\phi \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}(\hat\phi)\Big). }
-#' If `ci_mode = "auto"`, the backend selects between the raw-scale and
+#' If `ci_method = "auto"`, the backend selects between the raw-scale and
 #' logit-scale interval per estimate, typically preferring the logit form near
 #' the boundaries.
 #'
@@ -1001,7 +1001,7 @@ print.summary.icc_overall <- function(x,
 #'   \code{ci = TRUE} (default \code{0.95}).
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads to use for
 #'   computation. Defaults to \code{getOption("matrixCorr.threads", 1L)}.
-#' @param ci_mode Character scalar; one of \code{c("auto","raw","logit")}.
+#' @param ci_method Character scalar; one of \code{c("auto","raw","logit")}.
 #'   Controls how confidence intervals are computed when \code{ci = TRUE}.
 #'   If \code{"raw"}, a Wald CI is formed on the ICC scale and truncated to
 #'   \code{[0,1]}. If \code{"logit"}, a Wald CI is computed on the
@@ -1113,7 +1113,7 @@ icc_rm_reml <- function(data, response, subject,
                         type = c("consistency", "agreement"),
                         ci = FALSE, conf_level = 0.95,
                         n_threads = getOption("matrixCorr.threads", 1L),
-                        ci_mode = c("auto","raw","logit"),
+                        ci_method = c("auto","raw","logit"),
                         verbose = FALSE, digits = 4, use_message = TRUE,
                         interaction = FALSE,
                         max_iter = 100, tol = 1e-6,
@@ -1131,15 +1131,17 @@ icc_rm_reml <- function(data, response, subject,
                         include_subj_method = NULL,
                         include_subj_time = NULL,
                         sb_zero_tol = 1e-10, ...) {
+  renamed_args <- .mc_take_renamed_args("icc_rm_reml", list(...), given = c(if (!missing(ci_method)) "ci_method"))
+  if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
   type <- match.arg(type)
   ar <- match.arg(ar)
   slope <- match.arg(slope)
   Dmat_type <- match.arg(Dmat_type)
   vc_select <- match.arg(vc_select)
-  .mc_take_deprecated_args(list(...), c("vc_alpha", "vc_test_order"))
+  .mc_take_deprecated_args(renamed_args$dots, c("vc_alpha", "vc_test_order"))
   .mc_warn_unused_vc_args(vc_select, include_subj_method, include_subj_time)
-  ci_mode <- match.arg(ci_mode)
-  ci_mode_int <- switch(ci_mode, raw = 0L, logit = 1L, auto = 2L)
+  ci_method <- match.arg(ci_method)
+  ci_mode_int <- switch(ci_method, raw = 0L, logit = 1L, auto = 2L)
 
   check_bool(interaction, arg = "interaction")
   max_iter <- check_scalar_int_pos(max_iter, arg = "max_iter")

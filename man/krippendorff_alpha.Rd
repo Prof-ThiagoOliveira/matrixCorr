@@ -19,7 +19,7 @@ krippendorff_alpha(
   ci = FALSE,
   p_value = FALSE,
   conf_level = 0.95,
-  se_method = c("auto", "bootstrap", "jackknife", "none"),
+  ci_method = c("auto", "bootstrap", "jackknife", "none"),
   n_boot = 1000L,
   seed = NULL,
   n_threads = getOption("matrixCorr.threads", 1L),
@@ -86,7 +86,8 @@ inference.}
 
 \item{conf_level}{Confidence level for intervals. Default is \code{0.95}.}
 
-\item{se_method}{Standard-error method. \code{"auto"} resolves to
+\item{ci_method}{Method for the standard errors behind the confidence
+intervals and p-values. \code{"auto"} resolves to
 \code{"bootstrap"} for customary alpha when \code{ci = TRUE}, and to
 \code{"jackknife"} for analytical alpha when \code{ci = TRUE} or
 \code{p_value = TRUE}. \code{"bootstrap"} is allowed only for customary

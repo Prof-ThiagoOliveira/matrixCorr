@@ -50,10 +50,10 @@ test_that("cia_rm delta CI remains structurally stable", {
   for (estimator in c("vc_constrained", "mom_unconstrained")) {
     for (homogeneous in c(FALSE, TRUE)) {
       fit2 <- cia_rm(dat2, "value", "subject", "method", "time",
-                     ci = TRUE, inference = "delta", estimator = estimator,
+                     ci = TRUE, ci_method = "delta", estimator = estimator,
                      homogeneous = homogeneous, use_message = FALSE)
       fit3 <- cia_rm(dat3, "value", "subject", "method", "time",
-                     ci = TRUE, inference = "delta", estimator = estimator,
+                     ci = TRUE, ci_method = "delta", estimator = estimator,
                      homogeneous = homogeneous, use_message = FALSE)
 
       expect_identical(class(fit2), c("cia_rm", "cia_ci", "cia"))
@@ -72,12 +72,12 @@ test_that("cia_rm bootstrap CI is reproducible with fixed seed", {
   for (estimator in c("vc_constrained", "mom_unconstrained")) {
     for (homogeneous in c(FALSE, TRUE)) {
       fit1 <- cia_rm(dat, "value", "subject", "method", "time",
-                     ci = TRUE, inference = "bootstrap", estimator = estimator,
-                     homogeneous = homogeneous, B = 49L, seed = 77L,
+                     ci = TRUE, ci_method = "bootstrap", estimator = estimator,
+                     homogeneous = homogeneous, n_boot = 49L, seed = 77L,
                      use_message = FALSE)
       fit2 <- cia_rm(dat, "value", "subject", "method", "time",
-                     ci = TRUE, inference = "bootstrap", estimator = estimator,
-                     homogeneous = homogeneous, B = 49L, seed = 77L,
+                     ci = TRUE, ci_method = "bootstrap", estimator = estimator,
+                     homogeneous = homogeneous, n_boot = 49L, seed = 77L,
                      use_message = FALSE)
 
       expect_equal(fit1, fit2, tolerance = 1e-12)
@@ -133,17 +133,17 @@ test_that("cia_rm error behaviour remains stable", {
   expect_error(cia_rm(duplicated, "value", "subject", "method", "time", use_message = FALSE),
                "each subject-method-time cell must contain exactly one observation")
   expect_error(cia_rm(dat, "value", "subject", "method", "time", ci = TRUE,
-                      inference = "none", use_message = FALSE),
+                      ci_method = "none", use_message = FALSE),
                "must not be")
   expect_error(cia_rm(dat, "value", "subject", "method", "time", ci = TRUE,
-                      inference = "bootstrap", B = 1L, use_message = FALSE),
+                      ci_method = "bootstrap", n_boot = 1L, use_message = FALSE),
                "must be >= 2")
 })
 
 test_that("cia_rm print summary and plot compatibility is retained", {
   dat <- make_cia_rm_perf_data(n_methods = 3L)
   fit <- cia_rm(dat, "value", "subject", "method", "time",
-                ci = TRUE, inference = "delta", homogeneous = TRUE,
+                ci = TRUE, ci_method = "delta", homogeneous = TRUE,
                 use_message = FALSE)
 
   expect_output(print(fit), "Repeated-measures")

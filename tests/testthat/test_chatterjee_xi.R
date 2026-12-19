@@ -113,7 +113,7 @@ test_that("chatterjee_xi confidence intervals are finite and auto-select methods
     X,
     ci = TRUE,
     ci_method = "dette_kroll",
-    bootstrap_reps = 19,
+    n_boot = 19,
     seed = 1,
     tie_method = "first"
   )
@@ -127,7 +127,7 @@ test_that("chatterjee_xi confidence intervals are finite and auto-select methods
     big,
     ci = TRUE,
     ci_method = "n_choose_m",
-    bootstrap_reps = 9,
+    n_boot = 9,
     seed = 2,
     tie_method = "first"
   )
@@ -146,7 +146,7 @@ test_that("chatterjee_xi confidence intervals are finite and auto-select methods
     y,
     ci = TRUE,
     ci_method = "n_choose_m",
-    bootstrap_reps = 19,
+    n_boot = 19,
     seed = 123,
     tie_method = "first"
   )
@@ -170,7 +170,7 @@ test_that("chatterjee_xi confidence intervals are finite and auto-select methods
     cbind(a = rnorm(1000), b = rnorm(1000)),
     ci = TRUE,
     ci_method = "auto",
-    bootstrap_reps = 9,
+    n_boot = 9,
     seed = 3,
     tie_method = "first"
   )
@@ -178,15 +178,15 @@ test_that("chatterjee_xi confidence intervals are finite and auto-select methods
     cbind(a = rnorm(1001), b = rnorm(1001)),
     ci = TRUE,
     ci_method = "auto",
-    bootstrap_reps = 9,
+    n_boot = 9,
     seed = 3,
     tie_method = "first"
   )
   expect_identical(as.character(attr(small_auto, "ci")$ci.method["a", "b"]), "dette_kroll")
   expect_identical(as.character(attr(large_auto, "ci")$ci.method["a", "b"]), "n_choose_m")
 
-  rep1 <- xi_corr(X, ci = TRUE, bootstrap_reps = 9, seed = 10, tie_method = "first")
-  rep2 <- xi_corr(X, ci = TRUE, bootstrap_reps = 9, seed = 10, tie_method = "first")
+  rep1 <- xi_corr(X, ci = TRUE, n_boot = 9, seed = 10, tie_method = "first")
+  rep2 <- xi_corr(X, ci = TRUE, n_boot = 9, seed = 10, tie_method = "first")
   expect_equal(attr(rep1, "ci", exact = TRUE), attr(rep2, "ci", exact = TRUE))
 
   sm <- summary(fit)

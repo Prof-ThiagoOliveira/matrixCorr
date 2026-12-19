@@ -93,8 +93,8 @@ test_that("hsic permutation inference is reproducible and stored as metadata", {
   set.seed(5)
   x <- rnorm(60)
   y <- x^2 + rnorm(60, sd = 0.2)
-  H1 <- hsic(cbind(x = x, y = y), p_value = TRUE, B = 19L, seed = 11L)
-  H2 <- hsic(cbind(x = x, y = y), p_value = TRUE, B = 19L, seed = 11L)
+  H1 <- hsic(cbind(x = x, y = y), p_value = TRUE, n_perm = 19L, seed = 11L)
+  H2 <- hsic(cbind(x = x, y = y), p_value = TRUE, n_perm = 19L, seed = 11L)
 
   inf1 <- attr(H1, "inference")
   inf2 <- attr(H2, "inference")

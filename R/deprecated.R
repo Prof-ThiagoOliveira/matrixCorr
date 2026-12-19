@@ -6,6 +6,19 @@
 #' and `ccc_pairwise_u_stat()` is [ccc_rm_ustat()]. The old names will be
 #' removed on 31 December 2027.
 #'
+#' Arguments now share one name across the package. `ci_mode` in
+#' [ccc_rm_reml()] and [icc_rm_reml()], `se_method` in [gwet_ac()],
+#' [krippendorff_alpha()] and [multirater_kappa()], and `inference` in [cia()]
+#' and [cia_rm()] are now `ci_method`. `B` in [cia()], [cia_rm()] and [dcor()]
+#' and `bootstrap_reps` in [xi_corr()] are now `n_boot`, and `B` in [hsic()]
+#' is `n_perm`. `return_p_value` in [pcorr()] is `p_value`,
+#' `include_subject_method` in [ccc_glmm()] is `include_subj_method`, and
+#' `ar1_rho` in [ba_rm()] is `ar_rho`. `use_ar1` in [ba_rm()] is replaced by
+#' `ar = "ar1"`, `sparse_threshold` in [bicor()] by `threshold` with
+#' `output = "sparse"`, and `inference` in [robust_dcor()] by
+#' `p_value = TRUE`. The old argument names give a warning and will be removed
+#' on 31 December 2027.
+#'
 #' @name deprecated-matrixCorr
 #' @keywords internal
 NULL
@@ -29,9 +42,39 @@ NULL
     na_method = "Use {.val error} or {.val pairwise} instead of a logical value.",
     show_values = "Use {.arg show_value} instead.",
     vc_alpha = "It has no effect because no test selects the variance components.",
-    vc_test_order = "It has no effect because no test selects the variance components."
+    vc_test_order = "It has no effect because no test selects the variance components.",
+    use_ar1 = "Use {.code ar = \"ar1\"} instead.",
+    sparse_threshold = "Use {.arg threshold} with {.code output = \"sparse\"} instead.",
+    inference = "Use {.code p_value = TRUE} for permutation p-values."
+  ),
+  # Arguments renamed to the names shared across the package, by function.
+  renamed = list(
+    ccc_rm_reml = c(ci_mode = "ci_method"),
+    icc_rm_reml = c(ci_mode = "ci_method"),
+    gwet_ac = c(se_method = "ci_method"),
+    krippendorff_alpha = c(se_method = "ci_method"),
+    multirater_kappa = c(se_method = "ci_method"),
+    cia = c(inference = "ci_method", B = "n_boot"),
+    cia_rm = c(inference = "ci_method", B = "n_boot"),
+    dcor = c(B = "n_boot"),
+    hsic = c(B = "n_perm"),
+    xi_corr = c(bootstrap_reps = "n_boot"),
+    pcorr = c(return_p_value = "p_value"),
+    ccc_glmm = c(include_subject_method = "include_subj_method"),
+    ba_rm = c(ar1_rho = "ar_rho")
+  ),
+  # Deprecated arguments without a renamed counterpart, by function.
+  dropped = list(
+    ba_rm = "use_ar1",
+    bicor = "sparse_threshold",
+    robust_dcor = "inference"
   )
 )
+
+# Deprecated argument names that `fun` still accepts through its dots.
+.mc_deprecated_arg_names <- function(fun) {
+  c(names(.mc_deprecated$renamed[[fun]]), .mc_deprecated$dropped[[fun]])
+}
 
 .mc_deprecate <- function(old, details = NULL) {
   new <- .mc_deprecated$functions[[old]]
@@ -52,6 +95,31 @@ NULL
     ),
     class = c("matrixCorr_warning", "matrixCorr_deprecated_warning")
   )
+}
+
+# Takes the renamed arguments of `fun` from the dots, warns, and returns their
+# values under the new names with the remaining dots. `given` names the new
+# arguments the caller supplied; giving both names of one argument is an
+# error.
+.mc_take_renamed_args <- function(fun, dots, given = character()) {
+  map <- .mc_deprecated$renamed[[fun]]
+  values <- list()
+  for (old in intersect(names(dots), names(map))) {
+    new <- map[[old]]
+    if (new %in% given) {
+      abort_bad_arg(old, message = "is deprecated and {.arg {new}} is also given. Give only {.arg {new}}.")
+    }
+    cli::cli_warn(
+      c(
+        "{.arg {old}} is deprecated and will be removed on {format(.mc_deprecated$removal_date)}.",
+        "i" = "Use {.arg {new}} instead."
+      ),
+      class = c("matrixCorr_warning", "matrixCorr_deprecated_warning")
+    )
+    values[new] <- list(dots[[old]])
+    dots[[old]] <- NULL
+  }
+  list(values = values, dots = dots)
 }
 
 # Takes deprecated arguments from the dots. Any other argument is an error.
@@ -112,8 +180,8 @@ bland_altman_repeated <- function(data = NULL, response, subject, method, time,
     conf_level = conf_level,
     n_threads = n_threads,
     include_slope = include_slope,
-    use_ar1 = use_ar1,
-    ar1_rho = ar1_rho,
+    ar = if (isTRUE(use_ar1)) "ar1" else "none",
+    ar_rho = ar1_rho,
     max_iter = max_iter,
     tol = tol,
     verbose = verbose
@@ -139,7 +207,7 @@ biweight_mid_corr <- function(
 ) {
   .mc_deprecate("biweight_mid_corr")
 
-  bicor(
+  args <- list(
     data = data,
     c_const = c_const,
     max_p_outliers = max_p_outliers,
@@ -147,12 +215,14 @@ biweight_mid_corr <- function(
     na_method = na_method,
     mad_consistent = mad_consistent,
     w = w,
-    sparse_threshold = sparse_threshold,
     n_threads = n_threads,
     output = output,
     threshold = threshold,
     diag = diag
   )
+  # The wrapper itself is deprecated, so its use of sparse_threshold warns once.
+  if (!is.null(sparse_threshold)) args$sparse_threshold <- sparse_threshold
+  suppressWarnings(do.call(bicor, args), classes = "matrixCorr_deprecated_warning")
 }
 
 #' @rdname deprecated-matrixCorr
@@ -237,7 +307,7 @@ ccc_lmm_reml <- function(data, response, rind,
     Dmat_rescale = Dmat_rescale,
     ci = ci,
     conf_level = conf_level,
-    ci_mode = ci_mode,
+    ci_method = ci_mode,
     verbose = verbose,
     digits = digits,
     use_message = use_message,

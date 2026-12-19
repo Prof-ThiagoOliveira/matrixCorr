@@ -365,8 +365,9 @@
 #' @param link Character. Currently only \code{"log"} is implemented.
 #' @param overdispersion Character. \code{"none"} fixes \eqn{\phi = 1};
 #'   \code{"pearson"} estimates \eqn{\phi} from post-fit Pearson residuals.
-#' @param include_subject_method Logical. If \code{TRUE}, include an additional
+#' @param include_subj_method Logical. If \code{TRUE}, include an additional
 #'   subject-by-method random intercept variance component.
+#' @param ... Unused.
 #' @param ci Logical. If \code{TRUE}, compute delta-method confidence intervals
 #'   for the total, inter-method, and intra-method CCC estimates.
 #' @param conf_level Confidence level for delta-method confidence intervals.
@@ -386,7 +387,7 @@
 #' }
 #' where \eqn{i} indexes subjects, \eqn{j} indexes methods, and \eqn{l}
 #' indexes replicate readings. The subject effect \eqn{\alpha_i} captures
-#' between-subject heterogeneity. When \code{include_subject_method = TRUE},
+#' between-subject heterogeneity. When \code{include_subj_method = TRUE},
 #' \eqn{\gamma_{ij}} captures subject-specific method departures; otherwise it
 #' is fixed at zero. The fixed method difference contributes to disagreement
 #' through \code{sigma2_method}.
@@ -549,7 +550,7 @@
 #' fit3 <- ccc_glmm(
 #'   df3, "y", "subject", "method",
 #'   replicate = "replicate",
-#'   include_subject_method = TRUE
+#'   include_subj_method = TRUE
 #' )
 #' attr(fit3, "sigma2_subject_method")
 #' }
@@ -581,13 +582,17 @@ ccc_glmm <- function(data,
                      family = "poisson",
                      link = "log",
                      overdispersion = c("none", "pearson"),
-                     include_subject_method = FALSE,
+                     include_subj_method = FALSE,
                      ci = FALSE,
                      conf_level = 0.95,
                      max_iter = 1000,
                      tol = 1e-8,
                      n_threads = getOption("matrixCorr.threads", 1L),
-                     verbose = FALSE) {
+                     verbose = FALSE,
+                     ...) {
+  renamed_args <- .mc_take_renamed_args("ccc_glmm", list(...), given = c(if (!missing(include_subj_method)) "include_subj_method"))
+  if ("include_subj_method" %in% names(renamed_args$values)) include_subj_method <- renamed_args$values$include_subj_method
+  .mc_extract_legacy_aliases(renamed_args$dots, allowed = character())
   overdispersion <- match_arg(
     overdispersion,
     values = c("none", "pearson"),
@@ -617,7 +622,7 @@ ccc_glmm <- function(data,
   check_scalar_nonneg(tol, arg = "tol", strict = TRUE)
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
   check_bool(verbose, arg = "verbose")
-  check_bool(include_subject_method, arg = "include_subject_method")
+  check_bool(include_subj_method, arg = "include_subj_method")
 
   df <- as.data.frame(data)
   req_cols <- c(response, subject, method, replicate)
@@ -740,7 +745,7 @@ ccc_glmm <- function(data,
             subject = subject_int,
             method = method_int,
             n_subjects = nlevels(df_sub[[subject]]),
-            include_subject_method = include_subject_method,
+            include_subject_method = include_subj_method,
             max_iter = max_iter,
             tol = tol,
             compute_vcov = ci
@@ -827,7 +832,7 @@ ccc_glmm <- function(data,
             f = function(theta) {
               .mc_ccc_glmm_metric_vector(
                 theta,
-                include_subject_method = include_subject_method,
+                include_subject_method = include_subj_method,
                 phi = ans$phi,
                 m_reps = ans$m_reps
               )
@@ -888,7 +893,7 @@ ccc_glmm <- function(data,
   attr(out, "family") <- family
   attr(out, "link") <- link
   attr(out, "overdispersion") <- overdispersion
-  attr(out, "include_subject_method") <- include_subject_method
+  attr(out, "include_subject_method") <- include_subj_method
   attr(out, "rho_ccc") <- est_mat
   attr(out, "rho_ccc_inter") <- rho_inter_mat
   attr(out, "rho_ccc_intra_method1") <- rho_intra_1_mat
@@ -911,7 +916,7 @@ ccc_glmm <- function(data,
   attr(out, "nll") <- nll_mat
   attr(out, "logLik") <- loglik_mat
   attr(out, "fit_engine") <- "matrixCorr_ghq"
-  attr(out, "approximation") <- if (isTRUE(include_subject_method)) "adaptive_tensor_ghq" else "adaptive_ghq"
+  attr(out, "approximation") <- if (isTRUE(include_subj_method)) "adaptive_tensor_ghq" else "adaptive_ghq"
   attr(out, "convergence_code") <- convergence_code_mat
   attr(out, "optimiser_message") <- optimiser_message_mat
   if (isTRUE(ci)) {

@@ -13,7 +13,7 @@
 #'   return the squared-scale result described below.
 #' @param estimator One of `v` (conventional, default), `u` (U-centred), or
 #'   `improved` (bootstrap-weighted U/V combination).
-#' @param B Number of smoothed bootstrap replicates per pair for `improved`
+#' @param n_boot Number of smoothed bootstrap replicates per pair for `improved`
 #'   (at least two). Use `set.seed()` for reproducibility.
 #' @param bandwidth Positive smoothing bandwidth in observation units, either
 #'   shared or one per retained numeric column. By default, `stats::bw.nrd0`
@@ -67,7 +67,7 @@
 #' For `estimator = "improved"`, Algorithm 1 of Monroy-Castillo et al. (2025)
 #' resamples paired rows with replacement and adds independent Gaussian noise
 #' to each margin. Bootstrap biases use the observed V estimate as reference.
-#' We use sample variances and covariances (divisor B - 1) in equation (8)
+#' We use sample variances and covariances (divisor `n_boot` - 1) in equation (8)
 #' and constrain the weight on U to the unit interval. When bootstrap
 #' moments are undefined the estimate is NA. When the criterion is flat we
 #' use V. The combination can be negative. With `squared = TRUE` we return
@@ -188,8 +188,10 @@ dcor <- function(data,
                  diag = TRUE,
                  ...,
                  estimator = c("v", "u", "improved"),
-                 B = 1000L,
+                 n_boot = 1000L,
                  bandwidth = NULL) {
+  renamed_args <- .mc_take_renamed_args("dcor", list(...), given = c(if (!missing(n_boot)) "n_boot"))
+  if ("n_boot" %in% names(renamed_args$values)) n_boot <- renamed_args$values$n_boot
   estimator <- match.arg(estimator)
   check_bool(squared, arg = "squared")
   output_cfg <- .mc_prepare_corr_output(
@@ -197,7 +199,7 @@ dcor <- function(data,
     threshold = threshold,
     diag = diag
   )
-  if (estimator == "v" && ...length() == 0L && missing(na_method) && isFALSE(p_value)) {
+  if (estimator == "v" && length(renamed_args$dots) == 0L && missing(na_method) && isFALSE(p_value)) {
     input <- .mc_prepare_corr_input(
       data,
       na_cfg = list(na_method = "error", check_na = TRUE),
@@ -222,7 +224,7 @@ dcor <- function(data,
 
   na_cfg <- .mc_resolve_corr_na(
     na_method = na_method,
-    dots = list(...),
+    dots = renamed_args$dots,
     na_method_missing = missing(na_method),
     allowed = c("error", "pairwise", "complete")
   )
@@ -265,8 +267,8 @@ dcor <- function(data,
         dcor_matrix <- if (squared) u2 else sign(u2) * sqrt(abs(u2))
       }
       if (estimator == "improved") {
-        B <- check_scalar_int_pos(B, arg = "B")
-        if (B < 2L) cli::cli_abort("{.arg B} must be at least two.")
+        n_boot <- check_scalar_int_pos(n_boot, arg = "n_boot")
+        if (n_boot < 2L) cli::cli_abort("{.arg n_boot} must be at least two.")
         p <- ncol(input$data)
         if (!is.null(bandwidth) && (!is.numeric(bandwidth) ||
             !length(bandwidth) %in% c(1L, p) || any(!is.finite(bandwidth) | bandwidth <= 0))) {
@@ -282,7 +284,7 @@ dcor <- function(data,
             if (is.finite(v) && is.finite(u)) {
               keep <- is.finite(input$data[, i]) & is.finite(input$data[, j])
               weight <- .mc_dcor_weight(input$data[keep, i], input$data[keep, j],
-                                        v, B, bandwidth[c(i, j)])
+                                        v, n_boot, bandwidth[c(i, j)])
               lambda[i, j] <- lambda[j, i] <- weight
               value <- weight * u + (1 - weight) * v
             }

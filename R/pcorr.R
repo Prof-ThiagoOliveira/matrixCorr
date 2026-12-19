@@ -36,7 +36,7 @@
 #'   components. If \code{FALSE} (default), \code{output = "matrix"} returns the
 #'   standard matrixCorr estimate matrix, consistent with other correlation
 #'   methods.
-#' @param return_p_value Logical; if \code{TRUE}, compute two-sided p-values
+#' @param p_value Logical; if \code{TRUE}, compute two-sided p-values
 #'   for testing whether each sample partial correlation is zero. With the
 #'   default matrix result, p-values are stored in the inference metadata and
 #'   exposed by \code{tidy()}. With \code{return_details = TRUE}, they are also
@@ -186,7 +186,7 @@
 #'       -\,\frac{\theta_{ij}}{\sqrt{\theta_{ii}\,\theta_{jj}}}, \qquad
 #'       \mathrm{pcor}_{ii}=1.}
 #'
-#' If \code{return_p_value = TRUE}, the function also reports the classical
+#' If \code{p_value = TRUE}, the function also reports the classical
 #' two-sided test p-values for the sample partial correlations, using
 #' \deqn{t_{ij} = \mathrm{pcor}_{ij}
 #'   \sqrt{\frac{n - p}{1 - \mathrm{pcor}_{ij}^2}}}
@@ -223,7 +223,7 @@
 #' \operatorname{SE}_J(z)\}}. The estimate does not change. The limits are
 #' \code{NA} when the covariance matrix is singular after one observation is
 #' removed. They are conservative when \eqn{p} is close to \eqn{n}. P-values from
-#' \code{return_p_value = TRUE} use the classical test in both cases.
+#' \code{p_value = TRUE} use the classical test in both cases.
 #'
 #' \strong{Interpretation.} For Gaussian data, \eqn{\mathrm{pcor}_{ij}} equals
 #' the correlation between residuals from regressing variable \eqn{i} and
@@ -504,13 +504,17 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
                                 ci = FALSE, conf_level = 0.95,
                                 return_cov_precision = FALSE,
                                 return_details = FALSE,
-                                return_p_value = FALSE, lambda = 1e-3,
+                                p_value = FALSE, lambda = 1e-3,
                                 output = c("matrix", "sparse", "edge_list"),
                                 threshold = 0,
                                 diag = TRUE,
                                 ci_method = c("fisher", "jackknife"),
                                 shrinkage = NULL,
-                                n_threads = getOption("matrixCorr.threads", 1L)) {
+                                n_threads = getOption("matrixCorr.threads", 1L),
+                                ...) {
+  renamed_args <- .mc_take_renamed_args("pcorr", list(...), given = c(if (!missing(p_value)) "p_value"))
+  if ("p_value" %in% names(renamed_args$values)) p_value <- renamed_args$values$p_value
+  .mc_extract_legacy_aliases(renamed_args$dots, allowed = character())
   ci_method <- match_arg(ci_method, c("fisher", "jackknife"), arg_name = "ci_method")
   output_cfg <- .mc_validate_output_args(
     output = output,
@@ -544,7 +548,7 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
   check_bool(return_cov_precision, arg = "return_cov_precision")
   check_bool(return_details, arg = "return_details")
-  check_bool(return_p_value, arg = "return_p_value")
+  check_bool(p_value, arg = "p_value")
   check_bool(ci, arg = "ci")
   if (isTRUE(ci)) {
     check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
@@ -557,11 +561,11 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
   }
   if (!identical(output_cfg$output, "matrix") &&
       (isTRUE(return_cov_precision) || isTRUE(return_details) ||
-       isTRUE(return_p_value) || isTRUE(ci))) {
+       isTRUE(p_value) || isTRUE(ci))) {
     abort_bad_arg(
       "output",
       message = "non-matrix outputs currently support point estimates only.",
-      .hint = "Set `.arg return_cov_precision = FALSE`, `.arg return_details = FALSE`, `.arg return_p_value = FALSE`, and `.arg ci = FALSE`."
+      .hint = "Set `.arg return_cov_precision = FALSE`, `.arg return_details = FALSE`, `.arg p_value = FALSE`, and `.arg ci = FALSE`."
     )
   }
 
@@ -591,14 +595,14 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
     ))
   }
 
-  if (isTRUE(return_p_value) && !identical(method, "sample")) {
+  if (isTRUE(p_value) && !identical(method, "sample")) {
     cli::cli_abort(
-      "{.arg return_p_value} is available only for {.code method = \"sample\"}."
+      "{.arg p_value} is available only for {.code method = \"sample\"}."
     )
   }
-  if (isTRUE(return_p_value) && nrow(numeric_data) <= ncol(numeric_data)) {
+  if (isTRUE(p_value) && nrow(numeric_data) <= ncol(numeric_data)) {
     cli::cli_abort(
-      "{.arg return_p_value} requires {.code n > p} so that the sample partial-correlation test has positive degrees of freedom."
+      "{.arg p_value} requires {.code n > p} so that the sample partial-correlation test has positive degrees of freedom."
     )
   }
   if (isTRUE(ci) && !identical(method, "sample")) {
@@ -612,9 +616,9 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
     )
   }
 
-  needs_repair <- (isTRUE(ci) || isTRUE(return_p_value)) &&
+  needs_repair <- (isTRUE(ci) || isTRUE(p_value)) &&
     .mc_sample_covariance_needs_ci_repair(numeric_data)
-  if (isTRUE(return_p_value) && needs_repair) {
+  if (isTRUE(p_value) && needs_repair) {
     cli::cli_abort("Sample partial-correlation p-values are not identified for rank-deficient data.")
   }
 
@@ -623,12 +627,12 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
     method,
     lambda,
     return_cov_precision,
-    return_p_value,
+    p_value,
     shrinkage %||% NA_real_,
     as.integer(n_threads)
   )
 
-  if (isTRUE(return_p_value) && isTRUE(res$jitter > 0)) {
+  if (isTRUE(p_value) && isTRUE(res$jitter > 0)) {
     cli::cli_abort("Sample partial-correlation p-values are not identified after covariance repair.")
   }
 
@@ -708,7 +712,7 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
   }
 
   inference <- NULL
-  if (isTRUE(return_p_value)) {
+  if (isTRUE(p_value)) {
     inference <- list(
       method = "partial_correlation_t_test",
       p.value = res$p_value,

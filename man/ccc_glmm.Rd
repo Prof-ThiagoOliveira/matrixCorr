@@ -13,13 +13,14 @@ ccc_glmm(
   family = "poisson",
   link = "log",
   overdispersion = c("none", "pearson"),
-  include_subject_method = FALSE,
+  include_subj_method = FALSE,
   ci = FALSE,
   conf_level = 0.95,
   max_iter = 1000,
   tol = 1e-08,
   n_threads = getOption("matrixCorr.threads", 1L),
-  verbose = FALSE
+  verbose = FALSE,
+  ...
 )
 }
 \arguments{
@@ -41,7 +42,7 @@ ccc_glmm(
 \item{overdispersion}{Character. \code{"none"} fixes \eqn{\phi = 1};
 \code{"pearson"} estimates \eqn{\phi} from post-fit Pearson residuals.}
 
-\item{include_subject_method}{Logical. If \code{TRUE}, include an additional
+\item{include_subj_method}{Logical. If \code{TRUE}, include an additional
 subject-by-method random intercept variance component.}
 
 \item{ci}{Logical. If \code{TRUE}, compute delta-method confidence intervals
@@ -57,6 +58,8 @@ for the total, inter-method, and intra-method CCC estimates.}
 available to compiled code.}
 
 \item{verbose}{Logical. If \code{TRUE}, emit progress messages.}
+
+\item{...}{Unused.}
 }
 \value{
 A symmetric numeric matrix of class \code{c("ccc_glmm", "ccc")} containing
@@ -94,7 +97,7 @@ Y_{ijl} \mid \alpha_i, \gamma_{ij}
 }
 where \eqn{i} indexes subjects, \eqn{j} indexes methods, and \eqn{l}
 indexes replicate readings. The subject effect \eqn{\alpha_i} captures
-between-subject heterogeneity. When \code{include_subject_method = TRUE},
+between-subject heterogeneity. When \code{include_subj_method = TRUE},
 \eqn{\gamma_{ij}} captures subject-specific method departures; otherwise it
 is fixed at zero. The fixed method difference contributes to disagreement
 through \code{sigma2_method}.
@@ -234,7 +237,7 @@ df3$y <- rpois(nrow(df3), exp(df3$eta))
 fit3 <- ccc_glmm(
   df3, "y", "subject", "method",
   replicate = "replicate",
-  include_subject_method = TRUE
+  include_subj_method = TRUE
 )
 attr(fit3, "sigma2_subject_method")
 }

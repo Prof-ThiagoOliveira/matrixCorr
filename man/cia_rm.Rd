@@ -18,12 +18,12 @@ cia_rm(
   conf_level = 0.95,
   n_threads = getOption("matrixCorr.threads", 1L),
   estimator = c("vc_constrained", "mom_unconstrained"),
-  inference = c("delta", "bootstrap", "none", "jackknife"),
+  ci_method = c("delta", "bootstrap", "none", "jackknife"),
   verbose = FALSE,
   digits = 4,
   use_message = TRUE,
   homogeneous = FALSE,
-  B = 1000L,
+  n_boot = 1000L,
   seed = NULL,
   ...
 )
@@ -99,7 +99,7 @@ constrains the estimated subject-method variance component to be
 non-negative before converting it back to CIA. \code{"mom_unconstrained"} is
 the raw method-of-moments CIA ratio and may exceed 1.}
 
-\item{inference}{One of \code{"delta"}, \code{"bootstrap"}, \code{"none"}, or \code{"jackknife"}.
+\item{ci_method}{One of \code{"delta"}, \code{"bootstrap"}, \code{"none"}, or \code{"jackknife"}.
 The delta method is the default when \code{ci = TRUE}. \code{"jackknife"} gives wider
 intervals that are closer to the nominal coverage with few subjects.}
 
@@ -113,7 +113,7 @@ intervals that are closer to the nominal coverage with few subjects.}
 \item{homogeneous}{Logical; if \code{TRUE}, also compute the pooled/common CIA
 from the reduced model without method-time interaction.}
 
-\item{B}{Number of subject-bootstrap resamples when \code{ci = TRUE}.}
+\item{n_boot}{Number of subject-bootstrap resamples when \code{ci = TRUE}.}
 
 \item{seed}{Optional positive integer seed for reproducible bootstrap
 resampling.}
@@ -268,7 +268,7 @@ The raw normal interval is
 Under the bootstrap option, the interval is given by the empirical
 percentile limits from subject-resampled estimates.
 
-With \code{inference = "jackknife"}, let \eqn{\hat\psi_{(i)}} be the unconstrained
+With \code{ci_method = "jackknife"}, let \eqn{\hat\psi_{(i)}} be the unconstrained
 estimate without subject \eqn{i}. The limits are
 \deqn{
 \log\hat\psi \pm t_{n-1,\,1-\alpha/2}

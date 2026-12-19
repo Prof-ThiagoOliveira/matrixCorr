@@ -50,9 +50,8 @@ These are separate analyses, not an adjustment for the grouping columns.}
 \item{defaults}{Arguments forwarded to every estimator that declares them.
 An explicit specification argument wins. A default the estimator does not
 declare is recorded and is not an error. Recognised inference defaults
-that are unavailable for the selected method are also recorded. A shared
-\code{p_value} request maps to \code{return_p_value} for sample partial correlation.
-An unknown default is an error.}
+that are unavailable for the selected method are also recorded. An
+unknown default is an error.}
 
 \item{on_error}{\code{"stop"} (the default) or \code{"continue"}. Unknown estimators,
 duplicated names, unknown datasets, missing columns, contradictory design

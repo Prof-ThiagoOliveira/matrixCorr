@@ -536,9 +536,9 @@ test_that("cia_rm bootstrap intervals resample subjects and preserve array shape
     method = "method",
     time = "time",
     ci = TRUE,
-    inference = "bootstrap",
+    ci_method = "bootstrap",
     homogeneous = TRUE,
-    B = 50L,
+    n_boot = 50L,
     seed = 1L
   )
 
@@ -586,7 +586,7 @@ test_that("cia_rm unconstrained and constrained estimators differ only by the bo
     method = "method",
     time = "time",
     ci = TRUE,
-    inference = "delta",
+    ci_method = "delta",
     estimator = "mom_unconstrained"
   )
   fit_bnd <- cia_rm(
@@ -596,7 +596,7 @@ test_that("cia_rm unconstrained and constrained estimators differ only by the bo
     method = "method",
     time = "time",
     ci = TRUE,
-    inference = "delta",
+    ci_method = "delta",
     estimator = "vc_constrained"
   )
 
@@ -621,7 +621,7 @@ test_that("cia_rm overall constrained estimator truncates negative subject-metho
     method = "method",
     time = "time",
     ci = TRUE,
-    inference = "delta",
+    ci_method = "delta",
     estimator = "mom_unconstrained",
     homogeneous = TRUE
   )
@@ -632,7 +632,7 @@ test_that("cia_rm overall constrained estimator truncates negative subject-metho
     method = "method",
     time = "time",
     ci = TRUE,
-    inference = "delta",
+    ci_method = "delta",
     estimator = "vc_constrained",
     homogeneous = TRUE
   )
@@ -705,7 +705,7 @@ test_that("cia_rm delta intervals match an independent analytic moment gradient"
     method = "method",
     time = "time",
     ci = TRUE,
-    inference = "delta",
+    ci_method = "delta",
     estimator = "mom_unconstrained",
     conf_level = 0.95
   )
@@ -775,9 +775,9 @@ test_that("cia_rm returns overall multi-method confidence intervals when there a
     method = "method",
     time = "time",
     ci = TRUE,
-    inference = "bootstrap",
+    ci_method = "bootstrap",
     homogeneous = TRUE,
-    B = 40L,
+    n_boot = 40L,
     seed = 1L
   )
 
@@ -864,8 +864,8 @@ test_that("cia_rm print preview respects digits", {
     method = "method",
     time = "time",
     ci = TRUE,
-    inference = "bootstrap",
-    B = 20L,
+    ci_method = "bootstrap",
+    n_boot = 20L,
     seed = 1L
   )
 
@@ -916,9 +916,9 @@ test_that("cia_rm plot handles confidence intervals for continuous condition sca
     method = "method",
     time = "time",
     ci = TRUE,
-    inference = "bootstrap",
+    ci_method = "bootstrap",
     homogeneous = TRUE,
-    B = 20L,
+    n_boot = 20L,
     seed = 1L
   )
 

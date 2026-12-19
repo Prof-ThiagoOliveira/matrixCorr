@@ -336,7 +336,7 @@ test_that("shrink arguments are validated", {
   expect_error(pcorr(X, method = "shrink", shrinkage = -0.1), "shrinkage")
   expect_error(pcorr(X, method = "shrink", shrinkage = c(0.1, 0.2)), "shrinkage")
   expect_error(pcorr(X, method = "shrink", ci = TRUE), "ci")
-  expect_error(pcorr(X, method = "shrink", return_p_value = TRUE), "return_p_value")
+  expect_error(pcorr(X, method = "shrink", p_value = TRUE), "p_value")
   expect_error(pcorr(X[1:2, ], method = "shrink"), "at least 3 rows")
   expect_error(pcorr(X, method = "shrink", n_threads = 0), "n_threads")
   expect_error(pcorr(X, method = "shrink", lambda = 0.1), "lambda")
