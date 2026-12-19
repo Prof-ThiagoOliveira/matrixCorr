@@ -43,6 +43,7 @@ test_that("the scale follows the estimand, not the sign of the values", {
 })
 
 test_that("unsigned estimands keep slightly negative values on a one sided scale", {
+  skip_if_not_installed("shiny")
   X <- viewer_data()
   info <- viewer_info(bcdcor(X))
   M <- info$matrix
@@ -55,6 +56,7 @@ test_that("unsigned estimands keep slightly negative values on a one sided scale
 })
 
 test_that("an unbounded estimand takes its range from the data and is not clustered", {
+  skip_if_not_installed("shiny")
   X <- viewer_data()
   info <- viewer_info(hsic(X, normalise = FALSE))
   M <- info$matrix
@@ -173,6 +175,7 @@ test_that("the hover text and pairs table carry the stored uncertainty", {
 })
 
 test_that("summaries say when they cover a selected subset", {
+  skip_if_not_installed("shiny")
   fit <- pearson_corr(viewer_data(), output = "edge_list", threshold = 0.3)
   info <- viewer_info(fit)
   expect_equal(info$stored_threshold, 0.3)
@@ -184,6 +187,12 @@ test_that("summaries say when they cover a selected subset", {
     use_plotly = FALSE
   )
   expect_equal(res2$selection_threshold, 0.2)
+
+  sig <- viewer_info(pearson_corr(viewer_data(), output = "edge_list", threshold_p = 0.05))
+  expect_identical(sig$selection_rule, "p-value at most 0.05")
+  items <- matrixCorr:::.mc_viewer_meta_items(list(matrix = sig$matrix, meta = sig))
+  expect_match(items[["Stored selection"]], "p-value at most 0.05", fixed = TRUE)
+  expect_match(items[["Stored selection"]], format(signif(sig$stored_threshold, 3)), fixed = TRUE)
 })
 
 test_that("unusable elements of a list are named in a warning", {
@@ -243,6 +252,7 @@ test_that("the rebuilt pair fit reproduces the stored bootstrap interval", {
 })
 
 test_that("the viewer server builds every output for each kind of estimand", {
+  skip_on_cran()
   skip_if_not_installed("shiny")
   skip_if_not_installed("shinyWidgets")
   X <- viewer_data()
@@ -264,6 +274,7 @@ test_that("the viewer server builds every output for each kind of estimand", {
     expect_identical(nrow(pairs), 6L)
     expect_true(all(c("lwr", "upr") %in% names(pairs)))
     expect_gt(file.size(output$download_plot), 0)
+    expect_gt(file.size(output$download_plot_pdf), 0)
     session$setInputs(matrix_choice = "Xi", corr_range = NULL, mask_diag = TRUE,
                       cluster_mode = "abs")
     expect_match(output$dist_summary, "Directed pairs shown", fixed = TRUE)

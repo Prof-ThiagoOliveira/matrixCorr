@@ -309,7 +309,7 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   }
   if (length(out) && length(skipped)) {
     cli::cli_warn(
-      "The viewer skipped {length(skipped)} element{?s} that {?is/are} not an {.cls rmcorr_matrix} with retained data: {.val {skipped}}."
+      "The viewer skipped {.val {skipped}}, which {?is/are} not an {.cls rmcorr_matrix} with retained data."
     )
   }
   out

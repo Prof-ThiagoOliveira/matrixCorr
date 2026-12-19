@@ -270,7 +270,8 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     shiny::actionButton("reset_controls", "Reset controls"),
     shiny::downloadButton("download_matrix", "Displayed matrix (CSV)"),
     shiny::downloadButton("download_pairs", "Pairs table (CSV)"),
-    shiny::downloadButton("download_plot", "Heatmap (PNG)")
+    shiny::downloadButton("download_plot", "Heatmap (PNG)"),
+    shiny::downloadButton("download_plot_pdf", "Heatmap (PDF)")
   )
 }
 
@@ -487,7 +488,9 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     items <- c(items, "Symmetry" = "Asymmetric, cell [row, column] is directed row \u2192 column")
   }
   if (isTRUE((info$stored_threshold %||% 0) > 0)) {
-    items <- c(items, "Stored threshold" = format(signif(info$stored_threshold, 3)))
+    stored <- sprintf("|%s| at least %s", info$scale$symbol, format(signif(info$stored_threshold, 3)))
+    if (!is.null(info$selection_rule)) stored <- sprintf("%s (%s)", stored, info$selection_rule)
+    items <- c(items, "Stored selection" = stored)
   }
   if (!is.null(info$inference$lwr)) {
     items <- c(items, "Confidence level" = format(signif(info$inference$conf_level, 3)))
@@ -555,14 +558,17 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
       utils::write.csv(.mc_viewer_pair_table(res$matrix, res$meta), file = file, row.names = FALSE)
     }
   )
-  output$download_plot <- shiny::downloadHandler(
-    filename = function() stem("heatmap", "png"),
-    content = function(file) {
-      res <- filtered()
-      p <- .mc_viewer_heatmap_plot(res, input, use_plotly = FALSE)
-      ggplot2::ggsave(file, plot = p, device = "png", width = 8, height = 7, dpi = 300, bg = "white")
-    }
-  )
+  plot_handler <- function(device) {
+    shiny::downloadHandler(
+      filename = function() stem("heatmap", device),
+      content = function(file) {
+        p <- .mc_viewer_heatmap_plot(filtered(), input, use_plotly = FALSE)
+        ggplot2::ggsave(file, plot = p, device = device, width = 8, height = 7, dpi = 300, bg = "white")
+      }
+    )
+  }
+  output$download_plot <- plot_handler("png")
+  output$download_plot_pdf <- plot_handler("pdf")
 }
 
 .mc_viewer_distribution_outputs <- function(output, input, filtered) {
@@ -581,9 +587,12 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     res <- filtered()
     thr <- res$selection_threshold %||% 0
     if (!isTRUE(thr > 0)) return(NULL)
+    rule <- res$meta$selection_rule
+    by_rule <- !is.null(rule) && thr <= (res$meta$stored_threshold %||% 0)
     .mc_status_notices(sprintf(
-      "These summaries cover only pairs with |%s| of at least %s, so they describe a selected subset and are pushed away from zero.",
-      res$meta$scale$symbol, format(signif(thr, 3))
+      "These summaries cover only pairs with |%s| of at least %s%s, so they describe a selected subset and are pushed away from zero.",
+      res$meta$scale$symbol, format(signif(thr, 3)),
+      if (by_rule) sprintf(", the pairs selected at a %s", rule) else ""
     ))
   })
   output$dist_summary <- shiny::renderTable(
@@ -635,7 +644,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   }
   if (length(out) && length(skipped)) {
     cli::cli_warn(
-      "The viewer skipped {length(skipped)} element{?s} that {?is/are} not a square coefficient matrix: {.val {skipped}}."
+      "The viewer skipped {.val {skipped}}, which {?is/are} not a square coefficient matrix."
     )
   }
   out
@@ -726,11 +735,25 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     unit_diag = length(d) > 0L && all(abs(d - 1) <= 1e-12),
     stored_threshold = if (is.numeric(stored) && length(stored) == 1L &&
                            is.character(output) && !identical(output, "matrix")) stored else 0,
+    selection_rule = .mc_selection_rule(obj),
     inference = .mc_viewer_inference(obj, mat),
     psd_status = .mc_psd_one(attr(obj, "psd_status", exact = TRUE)) %||% "unknown",
     psd_reason = .mc_psd_one(attr(obj, "psd_reason", exact = TRUE)) %||%
       "No structural positive semidefiniteness classification is recorded for this object."
   )
+}
+
+# The significance rule that selected the stored pairs, or NULL.
+.mc_selection_rule <- function(obj) {
+  p <- attr(obj, "threshold_p", exact = TRUE)
+  q <- attr(obj, "threshold_fdr", exact = TRUE)
+  if (is.numeric(p) && length(p) == 1L) {
+    return(sprintf("p-value at most %s", format(signif(p, 3))))
+  }
+  if (is.numeric(q) && length(q) == 1L) {
+    return(sprintf("false discovery rate %s", format(signif(q, 3))))
+  }
+  NULL
 }
 
 # Symbol, name and kind of scale for each estimand. "signed" coefficients lie
@@ -866,31 +889,27 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   if (isTRUE(use_abs)) sym <- sprintf("|%s|", sym)
   sep <- if (isTRUE(info$symmetric)) " and " else " \u2192 "
   inf <- info$inference
-  pick <- function(m, r, c) if (is.null(m)) NA_real_ else m[r, c]
-  out <- matrix("", nrow(mat), ncol(mat), dimnames = dimnames(mat))
+  pick <- function(m) {
+    if (is.null(m)) return(matrix(NA_real_, nrow(mat), ncol(mat)))
+    unname(m[rows, cols, drop = FALSE])
+  }
+  num <- function(x) sprintf("%.3f", x)
+  off <- row(mat) != col(mat)
   level <- inf$conf_level
   ci_label <- if (is.finite(level %||% NA_real_)) sprintf("%s%% CI", format(100 * level)) else "CI"
-  for (i in seq_len(nrow(mat))) {
-    for (j in seq_len(ncol(mat))) {
-      v <- mat[i, j]
-      if (!is.finite(v)) next
-      r <- rows[[i]]
-      c <- cols[[j]]
-      text <- sprintf("%s%s%s<br>%s = %s", r, sep, c, sym, format(round(v, 3), nsmall = 3))
-      lo <- pick(inf$lwr, r, c)
-      hi <- pick(inf$upr, r, c)
-      if (is.finite(lo) && is.finite(hi) && i != j) {
-        text <- sprintf("%s<br>%s [%s, %s]", text, ci_label,
-                        format(round(lo, 3), nsmall = 3), format(round(hi, 3), nsmall = 3))
-      }
-      pv <- pick(inf$p, r, c)
-      if (is.finite(pv) && i != j) text <- sprintf("%s<br>p = %s", text, format.pval(pv, digits = 3))
-      nn <- pick(inf$n, r, c)
-      if (is.finite(nn)) text <- sprintf("%s<br>n = %s", text, format(nn))
-      out[i, j] <- text
-    }
-  }
-  out
+  text <- sprintf("%s%s%s<br>%s = %s", rows[row(mat)], sep, cols[col(mat)], sym, num(mat))
+  lo <- pick(inf$lwr)
+  hi <- pick(inf$upr)
+  has_ci <- is.finite(lo) & is.finite(hi) & off
+  text <- ifelse(has_ci, sprintf("%s<br>%s [%s, %s]", text, ci_label, num(lo), num(hi)), text)
+  pv <- pick(inf$p)
+  has_p <- is.finite(pv) & off
+  text[has_p] <- sprintf("%s<br>p = %s", text[has_p], format.pval(pv[has_p], digits = 3))
+  nn <- pick(inf$n)
+  has_n <- is.finite(nn)
+  text[has_n] <- sprintf("%s<br>n = %s", text[has_n], format(nn[has_n], trim = TRUE))
+  text[!is.finite(mat)] <- ""
+  matrix(text, nrow(mat), ncol(mat), dimnames = dimnames(mat))
 }
 
 # One row per displayed pair, with any stored uncertainty. A symmetric result
