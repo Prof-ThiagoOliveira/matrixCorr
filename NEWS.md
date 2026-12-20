@@ -1,11 +1,3 @@
-# matrixCorr 1.1.0
-
-* `method_set()` shares a dataset, measurement columns, grouping, design
-  roles and estimator defaults across selected methods in `fit_methods()`.
-  Each method can override the shared settings. Individual fit names stay
-  available to `extract_fit()`. Named sets appear in design and diagnostic
-  summaries.
-
 # matrixCorr 1.0.0
 
 ## Breaking changes
@@ -32,6 +24,12 @@
   tolerance.
 
 ## New features
+
+* `method_set()` shares a dataset, measurement columns, grouping, design
+  roles and estimator defaults across selected methods in `fit_methods()`.
+  Each method can override the shared settings. Individual fit names stay
+  available to `extract_fit()`. Named sets appear in design and diagnostic
+  summaries.
 
 * `method_spec()` and `fit_methods()` fit several estimators in one call, with
   grouping and several datasets. `summary()`, `tidy()`, `estimate()`, `ci()`,
