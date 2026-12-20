@@ -16,6 +16,8 @@
 #'   estimator names. A list of [method_spec()] objects uses the list names
 #'   where supplied and each specification's own name otherwise. When both
 #'   names are supplied, they must agree. Names must be unique.
+#'   A [method_set()] can stand alone or share a list with other sets
+#'   and specifications. Set labels appear in design and diagnostic summaries.
 #' @param vars Measurement columns shared by the protocol, in the order the
 #'   estimators should see them. A specification can replace them with its own
 #'   `vars`. When both are `NULL`, numeric workflows select numeric columns and
@@ -54,9 +56,9 @@
 #' ## Precedence
 #'
 #' \itemize{
-#'   \item **Estimator arguments:** specification, then `defaults`, then
+#'   \item **Estimator arguments:** specification, then set defaults, then workflow defaults, then
 #'     the estimator.
-#'   \item **Measurement columns:** specification `vars`, then workflow
+#'   \item **Measurement columns:** specification `vars`, then set `vars`, then workflow
 #'     `vars`, then numeric columns that are neither design columns nor
 #'     grouping columns in any grouping scheme of that specification.
 #'     A numeric time column used to stratify one scheme is therefore
@@ -64,11 +66,11 @@
 #'   \item **Response selection:** for `rmcorr()` and `ba_rm()`, an explicit
 #'     `response` argument and `design$response` compete with `vars`.
 #'     Conflicting selections result in an error.
-#'   \item **Grouping:** specification, then workflow, then a single
+#'   \item **Grouping:** specification, then set, then workflow, then a single
 #'     ungrouped fit. A specification with `NULL` inherits the workflow
 #'     grouping, whereas `character(0)` explicitly disables grouping.
 #'   \item **Design:** an explicit estimator argument, then the specification
-#'     design, then the workflow design. Assigning different columns to
+#'     design, then the set design, then the workflow design. Assigning different columns to
 #'     the same design role results in an error.
 #' }
 #'
@@ -155,7 +157,7 @@
 #'   Use `type = "estimates"` for comparative plots and `type = "agreement"`
 #'   for bias and limits of agreement.
 #'
-#' @seealso [method_spec()], [extract_fit()]
+#' @seealso [method_spec()], [method_set()], [extract_fit()]
 #'
 #' @examples
 #' measurements <- data.frame(
@@ -190,7 +192,7 @@ fit_methods <- function(data,
   defaults <- .mc_validate_defaults(defaults)
   seed <- .mc_validate_seed(seed)
   registry <- .mc_dataset_registry(data)
-  specs <- .mc_normalise_methods(methods)
+  specs <- .mc_normalise_methods(.mc_expand_method_sets(methods))
   workflow_schemes <- .mc_grouping_schemes(group_by)
   if (is.null(workflow_schemes)) {
     workflow_schemes <- list(ungrouped = character())
@@ -459,8 +461,17 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     entry <- estimators[[spec$estimator]]
     data_name <- .mc_resolve_dataset_name(spec, registry)
     data <- registry$objects[[if (registry$single) "data" else spec$dataset]]
-    supplied <- .mc_design_for_dataset(spec, design, data, entry)
-    resolved_args <- .mc_merge_defaults(spec$args, defaults, entry)
+    shared_vars <- vars
+    shared_design <- design
+    shared_defaults <- defaults
+    if (!is.null(spec$set)) {
+      settings <- .mc_set_settings(spec, entry, vars, design, defaults, data)
+      shared_vars <- settings$vars
+      shared_design <- settings$design
+      shared_defaults <- settings$defaults
+    }
+    supplied <- .mc_design_for_dataset(spec, shared_design, data, entry)
+    resolved_args <- .mc_merge_defaults(spec$args, shared_defaults, entry)
     discrete <- NULL
     second <- NULL
     if (entry$role == "mixed") {
@@ -481,7 +492,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     # measurement in the others.
     specification_groups <- unique(unlist(schemes, use.names = FALSE))
     layout <- .mc_measurement_layout(spec, entry, supplied, resolved_args$args,
-                                     data, vars, specification_groups)
+                                     data, shared_vars, specification_groups)
     if (!is.null(layout)) supplied <- layout$design
     for (scheme in names(schemes)) {
       cols <- schemes[[scheme]]
@@ -489,13 +500,13 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       measurements <- if (!is.null(layout)) {
         list(vars = layout$vars,
              response = if (entry$role == "repeated_long") supplied$response else layout$vars,
-             explicit = !is.null(spec$vars) || !is.null(vars))
+             explicit = !is.null(spec$vars) || !is.null(shared_vars))
       } else .mc_resolve_measurements(
         spec = spec,
         entry = entry,
         method_design = spec$design,
-        workflow_design = design,
-        workflow_vars = vars,
+        workflow_design = shared_design,
+        workflow_vars = shared_vars,
         group_cols = cols,
         specification_groups = specification_groups,
         data = data,
@@ -1741,6 +1752,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   )
   counts <- lapply(tasks, function(task) .mc_task_diagnostics(task, object[[task$specification]]))
   out <- cbind(out, .mc_stack_frames(counts))
+  out <- .mc_add_set_labels(out, object)
   for (nm in unique(unlist(lapply(tasks, function(task) names(task$group)), use.names = FALSE))) {
     target <- utils::tail(make.unique(c(names(out), nm)), 1L)
     out[[target]] <- .mc_group_column(tasks, nm)

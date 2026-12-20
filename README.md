@@ -149,6 +149,18 @@ robustness and efficiency trade-off.
 ### 3. Unified statistical workflows
 
 Use `fit_methods()` to run several estimators under a shared protocol.
+Use `method_set()` to share settings across part of that protocol. For
+example, these correlations share a grouping while the pooled estimate
+uses all rows.
+
+```r
+protocol <- list(
+  within = method_set(c("pearson", "spearman"), group_by = "Species"),
+  pooled = method_spec("pearson")
+)
+fit_methods(iris, protocol, vars = c("Sepal.Length", "Petal.Length"))
+```
+
 The following example uses the wide dataset from the previous section to
 estimate both association and concordance with confidence intervals:
 
@@ -312,7 +324,7 @@ residuals (`ar = "none"`), must be requested explicitly.
 | Agreement: concordance | Pairwise Lin’s CCC `ccc()`, MCD-based robust CCC `robust_ccc()`, repeated-measures LMM/REML `ccc_rm_reml()`, Poisson GLMM count-data CCC `ccc_glmm()`, non-parametric `ccc_rm_ustat()` |
 | Agreement: repeated-measures CCC and limits of agreement | Subject averages `agreement_rm_avg()`, single readings at matched visits `agreement_rm_visit()` |
 | Agreement: intraclass correlation | Wide-data `icc()` with pairwise and overall scope, repeated-measures REML `icc_rm_reml()` |
-| Unified statistical workflows | `method_spec()`, `fit_methods()` for multiple estimators, datasets, and grouping schemes, with common result inspection |
+| Unified statistical workflows | `method_spec()`, `method_set()`, `fit_methods()` for multiple estimators, datasets, and grouping schemes, with common result inspection |
 | Interactive viewers | Matrix-style Shiny viewers, including the repeated-measures correlation viewer `view_rmcorr_shiny()` |
 
 ## Computational settings

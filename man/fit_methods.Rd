@@ -25,7 +25,9 @@ own defaults. A named list of argument lists uses the list names as the
 specification names and, unless \code{estimator} is set inside a list, as the
 estimator names. A list of \code{\link[=method_spec]{method_spec()}} objects uses the list names
 where supplied and each specification's own name otherwise. When both
-names are supplied, they must agree. Names must be unique.}
+names are supplied, they must agree. Names must be unique.
+A \code{\link[=method_set]{method_set()}} can stand alone or share a list with other sets
+and specifications. Set labels appear in design and diagnostic summaries.}
 
 \item{vars}{Measurement columns shared by the protocol, in the order the
 estimators should see them. A specification can replace them with its own
@@ -89,9 +91,9 @@ required by each estimator.
 \subsection{Precedence}{
 
 \itemize{
-\item \strong{Estimator arguments:} specification, then \code{defaults}, then
+\item \strong{Estimator arguments:} specification, then set defaults, then workflow defaults, then
 the estimator.
-\item \strong{Measurement columns:} specification \code{vars}, then workflow
+\item \strong{Measurement columns:} specification \code{vars}, then set \code{vars}, then workflow
 \code{vars}, then numeric columns that are neither design columns nor
 grouping columns in any grouping scheme of that specification.
 A numeric time column used to stratify one scheme is therefore
@@ -99,11 +101,11 @@ excluded from the measurements in the ungrouped scheme.
 \item \strong{Response selection:} for \code{rmcorr()} and \code{ba_rm()}, an explicit
 \code{response} argument and \code{design$response} compete with \code{vars}.
 Conflicting selections result in an error.
-\item \strong{Grouping:} specification, then workflow, then a single
+\item \strong{Grouping:} specification, then set, then workflow, then a single
 ungrouped fit. A specification with \code{NULL} inherits the workflow
 grouping, whereas \code{character(0)} explicitly disables grouping.
 \item \strong{Design:} an explicit estimator argument, then the specification
-design, then the workflow design. Assigning different columns to
+design, then the set design, then the workflow design. Assigning different columns to
 the same design role results in an error.
 }
 }
@@ -202,7 +204,7 @@ fits
 
 }
 \seealso{
-\code{\link[=method_spec]{method_spec()}}, \code{\link[=extract_fit]{extract_fit()}}
+\code{\link[=method_spec]{method_spec()}}, \code{\link[=method_set]{method_set()}}, \code{\link[=extract_fit]{extract_fit()}}
 }
 \author{
 Thiago de Paula Oliveira

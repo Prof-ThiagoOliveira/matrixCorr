@@ -482,6 +482,7 @@ summary.matrixCorr_fitset <- function(object,
     )
   })
   out <- do.call(rbind, rows)
+  out <- .mc_add_set_labels(out, object)
   rownames(out) <- NULL
   structure(
     out,

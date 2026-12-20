@@ -75,6 +75,12 @@ test_that("every registered estimator returns the same fit as a direct call", {
       design = case$design, vars = case$vars
     ))
     expect_equal(estimate(fits$fit), estimate(direct), info = id)
+    set <- method_set(list(fit = do.call(method_spec, c(list(id), args))),
+                      design = case$design, vars = case$vars)
+    grouped <- quiet_seeded(fit_methods(case$data, list(panel = set)))
+    expect_equal(estimate(grouped$fit), estimate(direct), info = id)
+    expect_equal(tidy(grouped), tidy(fits), info = id)
+    expect_identical(attr(grouped, "tasks"), attr(fits, "tasks"), info = id)
     table <- tidy(fits)
     expect_true(nrow(table) > 0L && all(is.finite(table$estimate)), info = id)
     expect_false(anyDuplicated(table[intersect(c("item1", "item2", "statistic", "scenario", "visit"),

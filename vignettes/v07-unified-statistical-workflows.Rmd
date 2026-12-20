@@ -20,6 +20,12 @@ summary(iris_fits)
 plot(iris_fits, type = "estimates")
 ```
 
+When several methods share a grouping or input table, put them in a
+`method_set()`. For example, `method_set(c("pearson", "spearman"), group_by = "Species")`
+applies the same grouping to both correlations. Use a named vector to give
+each result a descriptive name. A named list can mix estimator names and
+individual specifications.
+
 Each specification calls its native estimator. Use `method_spec()` when an
 estimator needs its own grouping, measurement variables, design roles, or
 inference settings.
@@ -86,20 +92,26 @@ differences in the estimates.
 
 ```{r maize-protocol}
 protocol <- list(
-  pooled = method_spec("pearson", ci = FALSE),
-  ranks = method_spec("spearman", ci = FALSE),
-  by_visit = method_spec("pearson", ci = FALSE,
-                         group_by = list(visit = c("planting", "visit"))),
-  ccc_by_visit = method_spec("ccc", ci = FALSE,
-                             group_by = list(visit = c("planting", "visit"))),
-  within_plot = method_spec("rmcorr", ci_method = "none", group_by = "planting"),
-  repeated_ccc = method_spec("ccc_rm_reml", ci = TRUE, group_by = "planting",
-    Dmat_type = "typical-visit", interaction = TRUE, vc_select = "none",
-    include_subj_method = TRUE, include_subj_time = TRUE),
-  repeated_ba = method_spec("ba_rm", group_by = "planting"),
-  repeated_icc = method_spec("icc_rm_reml", ci = TRUE, group_by = "planting",
-    type = "agreement", Dmat_type = "typical-visit", interaction = TRUE,
-    vc_select = "none", include_subj_method = TRUE, include_subj_time = TRUE)
+  pooled = method_set(c(pooled = "pearson", ranks = "spearman"),
+                      defaults = list(ci = FALSE)),
+  visits = method_set(
+    c(by_visit = "pearson", ccc_by_visit = "ccc"),
+    group_by = list(visit = c("planting", "visit")),
+    defaults = list(ci = FALSE)
+  ),
+  longitudinal = method_set(
+    group_by = "planting",
+    methods = list(
+      within_plot = method_spec("rmcorr", ci_method = "none"),
+      repeated_ccc = method_spec("ccc_rm_reml", ci = TRUE,
+        Dmat_type = "typical-visit", interaction = TRUE, vc_select = "none",
+        include_subj_method = TRUE, include_subj_time = TRUE),
+      repeated_ba = "ba_rm",
+      repeated_icc = method_spec("icc_rm_reml", ci = TRUE,
+        type = "agreement", Dmat_type = "typical-visit", interaction = TRUE,
+        vc_select = "none", include_subj_method = TRUE, include_subj_time = TRUE)
+    )
+  )
 )
 
 fit_trial <- function(data) {
@@ -111,6 +123,14 @@ fits <- fit_trial(maize)
 summary(fits)
 summary(fits, type = "design")
 ```
+
+The three sets share the measurement columns and plot identifiers supplied
+to `fit_methods()`. Changing the grouping in `visits` changes both visit
+analyses. A member can override the grouping or use `group_by = character(0)`
+to pool the observations. In a protocol with several input tables, set
+`dataset` once per set and override it on any member needing a different
+table. The set labels appear in the design and diagnostic summaries.
+Individual results keep their names, for example `extract_fit(fits, "by_visit")`.
 
 ## Inspect the samples and compare the estimates
 
@@ -184,6 +204,50 @@ particular, a typical-visit summary depends on which visits were observed.
 The visit comparisons use grouped specifications within a single fit.
 Compatible estimators can reuse preparation. One call to `tidy()` then
 collects the estimates for all visits and planting cohorts.
+
+## Use a paired table and a long table in one protocol
+
+Suppose one table has a column per method on the final date and a second
+table has a row per plot, visit and method. We construct both from the trial
+to show exactly which observations enter each analysis. If the tables are
+already in these layouts, start with `mixed_protocol`.
+
+```{r two-layouts}
+last_date <- subset(maize, visit == max(visit))
+series <- reshape(
+  maize[c("plot_id", "visit_id", "planting", "manual", "uav")],
+  varying = list(c("manual", "uav")), v.names = "height",
+  idvar = c("plot_id", "visit_id"), timevar = "device",
+  times = c("manual", "uav"), direction = "long"
+)
+
+mixed_protocol <- list(
+  final = method_set(
+    dataset = "paired", vars = c("uav", "manual"),
+    methods = c(limits = "ba", concordance = "ccc")
+  ),
+  repeated = method_set(
+    dataset = "series", vars = c("manual", "uav"),
+    design = list(subject = "plot_id", time = "visit_id",
+                  method = "device", response = "height"),
+    methods = c(within_plot = "rmcorr", repeated_limits = "ba_rm")
+  )
+)
+combined <- fit_methods(
+  list(paired = last_date, series = series), mixed_protocol,
+  group_by = "planting"
+)
+summary(combined, type = "design")
+summary(combined, type = "diagnostics")
+```
+
+In the paired table, `vars` names columns. In the long table it selects
+levels of `device`. The order is deliberate. By default `ba()` subtracts the
+second column from the first, while `ba_rm()` subtracts the first method
+from the second. Both biases here are UAV minus hand height. The two sets
+share the planting groups, and the repeated estimates use all available
+visits. The protocol aligns the long readings by plot and visit for
+`rmcorr()` without joining the two tables.
 
 ## Compare a wider measurement panel
 

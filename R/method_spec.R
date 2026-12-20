@@ -401,6 +401,15 @@
   vars
 }
 
+.mc_validate_dataset_name <- function(dataset) {
+  if (!is.null(dataset) &&
+        (!is.character(dataset) || length(dataset) != 1L ||
+           !nzchar(dataset) || is.na(dataset))) {
+    abort_bad_arg("dataset", message = "must be a single dataset name.")
+  }
+  invisible(dataset)
+}
+
 #' Validate and return a design with its names preserved.
 #' @noRd
 .mc_design_list <- function(design) {
@@ -652,11 +661,7 @@ method_spec <- function(estimator,
         (!is.character(name) || length(name) != 1L || !nzchar(name) || is.na(name))) {
     abort_bad_arg("name", message = "must be a single non-missing name.")
   }
-  if (!is.null(dataset) &&
-        (!is.character(dataset) || length(dataset) != 1L ||
-           !nzchar(dataset) || is.na(dataset))) {
-    abort_bad_arg("dataset", message = "must be a single dataset name.")
-  }
+  .mc_validate_dataset_name(dataset)
   vars <- .mc_validate_vars(vars)
   design <- .mc_design_list(design)
   # Validate the shape now. NULL stays NULL so fit_methods() can inherit.
