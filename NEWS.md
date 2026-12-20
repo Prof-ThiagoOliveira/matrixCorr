@@ -158,6 +158,11 @@
 
 ## Speed and memory
 
+* For complete matrices with at least three columns, `kendall_tau()` now
+  reuses each column's order, dense ranks and tie counts across pairs.
+  A Fenwick tree counts concordant and discordant pairs without re-sorting
+  each response. Two-column, pairwise-deletion and interval paths are unchanged.
+
 * `ccc_rm_reml()`, `icc_rm_reml()`, `agreement_rm_avg()`, and
   `agreement_rm_visit()` are faster, most of all with AR(1) residuals.
 * With diagonal time weights, `ccc_rm_ustat()` takes time proportional to

@@ -98,12 +98,9 @@ inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
 
           // preserve colnames
           Rcpp::List dn = Mi.attr("dimnames");
-          if (dn.size() == 2){
+          if (dn.size() == 2 && !Rf_isNull(dn[1])){
              Rcpp::CharacterVector src = dn[1];
-             if (!src.isNULL()){
-               Rcpp::CharacterVector copy = Rcpp::clone(src);
-               M.attr("dimnames") = Rcpp::List::create(R_NilValue, copy);
-             }
+             M.attr("dimnames") = Rcpp::List::create(R_NilValue, Rcpp::clone(src));
           }
           return M;
        }

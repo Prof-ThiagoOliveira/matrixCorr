@@ -115,9 +115,13 @@
 #' \itemize{
 #'   \item In the \strong{two-vector mode} (\code{y} supplied), the C++ backend uses a
 #'   raw-double path with minimal overhead.
-#'   \item In the \strong{matrix/data-frame mode}, the no-missing estimate-only path
-#'   uses the Knight (1966) \eqn{O(n \log n)} algorithm. Pairwise-complete
-#'   inference paths recompute each pair on its complete-case overlap; the
+#'   \item For complete matrices with at least three columns and no intervals,
+#'   each column is sorted once. Fenwick trees count earlier observations by rank
+#'   in \eqn{O(n \log n)} time per pair. Delaying updates until a tie group
+#'   is complete excludes ties in the ordering variable. Two-column estimates
+#'   use Knight's (1966) inversion count.
+#'   \item Pairwise deletion and interval calculations use each pair's
+#'   complete observations. The
 #'   \code{"brown_benedetti"} interval adds tie-aware large-sample variance
 #'   calculations and \code{"if_el"} adds extra per-pair likelihood solving.
 #' }

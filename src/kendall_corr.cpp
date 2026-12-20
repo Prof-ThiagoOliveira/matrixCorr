@@ -14,73 +14,72 @@
 // [[Rcpp::depends(RcppArmadillo)]]
 // [[Rcpp::plugins(openmp)]]
 
-using matrixCorr_detail::order_stats::getMs_ll;
-using matrixCorr_detail::order_stats::insertion_sort_range;
-using matrixCorr_detail::order_stats::inv_count_inplace;
 using matrixCorr_detail::order_stats::tau_two_vectors_fast;
 
 namespace {
 
-struct KendallColumnOrder {
-  std::vector<int> ord;
-  std::vector<std::pair<int, int>> tie_runs;
-  long long m1 = 0;
+// Keep the permutation and one-based dense ranks from a single sort.
+// The number of untied pairs is the sum of earlier rows per tie group.
+struct KendallColumn {
+  std::vector<int> order, rank;
+  int levels = 0;
+  long long untied = 0;
+
+  void prepare(const double* x, int n) {
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [x](int a, int b) { return x[a] < x[b]; });
+    for (int start = 0, end; start < n; start = end) {
+      end = start + 1;
+      while (end < n && x[order[end]] == x[order[start]]) ++end;
+      untied += 1LL * start * (end - start);
+      ++levels;
+      for (int k = start; k < end; ++k) rank[order[k]] = levels;
+    }
+  }
 };
 
-inline KendallColumnOrder build_kendall_column_order(const long long* x, const int n) {
-  KendallColumnOrder state;
-  state.ord.resize(n);
-  std::iota(state.ord.begin(), state.ord.end(), 0);
-  std::sort(state.ord.begin(), state.ord.end(),
-            [&](int a, int b) { return x[a] < x[b]; });
-
-  state.tie_runs.reserve(64);
-  for (int s = 0; s < n; ) {
-    int e = s + 1;
-    const long long x0 = x[state.ord[s]];
-    while (e < n && x[state.ord[e]] == x0) ++e;
-    const int len = e - s;
-    if (len > 1) {
-      state.tie_runs.emplace_back(s, e);
-      state.m1 += 1LL * len * (len - 1) / 2;
-    }
-    s = e;
-  }
-  return state;
+// A worker reuses its frequency tree across column pairs. Unsigned indices
+// keep the last update well defined even for ranks near INT_MAX.
+inline int prefix_count(const int* tree, unsigned r) {
+  int count = 0;
+  for (; r; r &= r - 1) count += tree[r];
+  return count;
 }
 
-inline double kendall_tau_from_order(const long long* y,
-                                     const KendallColumnOrder& state) {
-  const int n = static_cast<int>(state.ord.size());
-  thread_local std::vector<long long> ybuf, mrg;
-  if (static_cast<int>(ybuf.capacity()) < n) {
-    ybuf.reserve(n);
-    mrg.reserve(n);
+inline void insert_rank(int* tree, unsigned r, unsigned levels) {
+  for (; r <= levels; r += r & -r) ++tree[r];
+}
+
+inline double kendall_from_ranks(const KendallColumn& x, const KendallColumn& y,
+                                 int n, int* tree) {
+  if (!x.untied || !y.untied) return NA_REAL;
+  std::fill_n(tree, static_cast<std::size_t>(y.levels) + 1, 0);
+  long long score = 0;
+  if (x.levels == n && y.levels == n) {
+    long long inversions = 0;
+    for (int i = 0; i < n; ++i) {
+      const int r = y.rank[x.order[i]];
+      inversions += i - prefix_count(tree, r - 1);
+      insert_rank(tree, r, n);
+    }
+    score = x.untied - 2 * inversions;
+  } else {
+    for (int first = 0, end; first < n; first = end) {
+      const int group = x.rank[x.order[first]];
+      end = first + 1;
+      while (end < n && x.rank[x.order[end]] == group) ++end;
+      // Only earlier x groups are visible. Strict inequalities exclude y ties.
+      for (int k = first; k < end; ++k) {
+        const int r = y.rank[x.order[k]];
+        const int smaller = prefix_count(tree, r - 1);
+        const int larger = first - prefix_count(tree, r);
+        score += smaller - larger;
+      }
+      for (int k = first; k < end; ++k)
+        insert_rank(tree, y.rank[x.order[k]], y.levels);
+    }
   }
-  ybuf.resize(n);
-  mrg.resize(n);
-
-  for (int k = 0; k < n; ++k) ybuf[k] = y[state.ord[k]];
-
-  long long s_acc = 0;
-  for (const auto& run : state.tie_runs) {
-    const int s = run.first;
-    const int e = run.second;
-    const int len = e - s;
-    if (len <= 32) insertion_sort_range(ybuf.data(), s, e);
-    else           std::sort(ybuf.begin() + s, ybuf.begin() + e);
-    s_acc += getMs_ll(ybuf.data() + s, len);
-  }
-
-  const long long inv = inv_count_inplace<long long>(ybuf.data(), mrg.data(), n);
-  const long long m2  = getMs_ll(ybuf.data(), n);
-  const long long n0  = 1LL * n * (n - 1) / 2LL;
-  const double s = double(n0) - double(state.m1) - double(m2)
-    - 2.0 * double(inv) + double(s_acc);
-  const double den1 = double(n0 - state.m1);
-  const double den2 = double(n0 - m2);
-  if (den1 <= 0.0 || den2 <= 0.0) return NA_REAL;
-  return s / std::sqrt(den1 * den2);
+  return score / std::sqrt(double(x.untied) * double(y.untied));
 }
 
 inline double clamp_tau(double x) {
@@ -572,54 +571,40 @@ Rcpp::NumericMatrix kendall_matrix_cpp(Rcpp::NumericMatrix mat){
     return out;
   }
 
-  // --- Dense ranks, computed once per column. Ranks keep the exact ordering and
-  // ties of the input at every scale.
-  std::vector<long long> cols(static_cast<std::size_t>(p) * static_cast<std::size_t>(n));
-#if defined(_OPENMP)
-#pragma omp parallel for schedule(static) if(p > 1 && omp_get_max_threads() > 1)
-#endif
-  for (int j = 0; j < p; ++j) {
-    const double* cj = mat_ptr + static_cast<std::size_t>(j) * static_cast<std::size_t>(n);
-    long long* col_j = cols.data() + static_cast<std::size_t>(j) * static_cast<std::size_t>(n);
-    std::vector<int> ord(static_cast<std::size_t>(n));
-    std::iota(ord.begin(), ord.end(), 0);
-    std::sort(ord.begin(), ord.end(), [cj](int a, int b) { return cj[a] < cj[b]; });
-    long long rank = 0;
-    for (int i = 0; i < n; ++i) {
-      if (i > 0 && cj[ord[i - 1]] < cj[ord[i]]) ++rank;
-      col_j[ord[i]] = rank;
-    }
-  }
-
   Rcpp::NumericMatrix out(p, p);
-  for (int j = 0; j < p; ++j) out(j,j) = 1.0;
-
-  auto fill_row = [&](int i) {
-    const long long* col_i = cols.data() + static_cast<std::size_t>(i) * static_cast<std::size_t>(n);
-    const KendallColumnOrder state = build_kendall_column_order(col_i, n);
-    for (int j = i + 1; j < p; ++j) {
-      const long long* col_j = cols.data() + static_cast<std::size_t>(j) * static_cast<std::size_t>(n);
-      const double tau = kendall_tau_from_order(col_j, state);
-      out(i, j) = out(j, i) = tau;
-    }
-  };
-
-  // --- Avoid OpenMP overhead when p is tiny
-#if defined(_OPENMP)
-  if (p >= 3 && omp_get_max_threads() > 1) {
-#pragma omp parallel for schedule(dynamic, 1)
-    for (int i = 0; i < p - 1; ++i) {
-      fill_row(i);
-    }
-  } else
-#endif
-{
-  // single-threaded path
-  for (int i = 0; i < p - 1; ++i) {
-    fill_row(i);
+  std::vector<KendallColumn> columns(p);
+  for (int j = 0; j < p; ++j) {
+    out(j,j) = 1.0;
+    columns[j].order.resize(n);
+    columns[j].rank.resize(n);
   }
-}
+  if (p < 2) return out;
+  const int workers = std::min(p - 1, omp_get_max_threads());
+  const std::size_t stride = static_cast<std::size_t>(n) + 1;
+  std::vector<int> trees(stride * workers);
+  double* result = out.begin();
+#if defined(_OPENMP)
+#pragma omp parallel num_threads(workers) if(workers > 1)
+#endif
+  {
+#if defined(_OPENMP)
+#pragma omp for schedule(static)
+#endif
+    for (int j = 0; j < p; ++j)
+      columns[j].prepare(mat_ptr + static_cast<std::size_t>(j) * n, n);
 
+    int* tree = trees.data() + stride * omp_get_thread_num();
+#if defined(_OPENMP)
+#pragma omp for schedule(dynamic, 1)
+#endif
+    for (int i = 0; i < p - 1; ++i) {
+      for (int j = i + 1; j < p; ++j) {
+        const double tau = kendall_from_ranks(columns[i], columns[j], n, tree);
+        result[static_cast<std::size_t>(i) * p + j] = tau;
+        result[static_cast<std::size_t>(j) * p + i] = tau;
+      }
+    }
+  }
   return out;
 }
 
