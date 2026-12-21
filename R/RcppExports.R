@@ -161,6 +161,10 @@ ccc_threshold_triplets_cpp <- function(X, threshold = 0.0, diag = TRUE, block_si
     .Call(`_matrixCorr_ccc_threshold_triplets_cpp`, X, threshold, diag, block_size, n_threads)
 }
 
+dcor_centre_cpp <- function(x) {
+    .Call(`_matrixCorr_dcor_centre_cpp`, x)
+}
+
 dcor_pair_cpp <- function(x, y, squared = FALSE) {
     .Call(`_matrixCorr_dcor_pair_cpp`, x, y, squared)
 }

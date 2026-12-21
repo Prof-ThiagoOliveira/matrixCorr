@@ -192,38 +192,15 @@ dcor <- function(data,
                  estimator = c("v", "u", "improved"),
                  n_boot = 1000L,
                  bandwidth = NULL) {
+  estimator <- if (missing(estimator) || identical(estimator, "v")) "v" else match.arg(estimator)
+  check_bool(squared, arg = "squared")
+  if (estimator == "v" && ...length() == 0L && missing(na_method) &&
+      isFALSE(p_value) && missing(output) && missing(threshold) && missing(diag)) {
+    return(.mc_dcor_dense(data, n_threads, squared = squared))
+  }
   renamed_args <- .mc_take_renamed_args("dcor", list(...), given = c(if (!missing(n_boot)) "n_boot"))
   if ("n_boot" %in% names(renamed_args$values)) n_boot <- renamed_args$values$n_boot
-  estimator <- match.arg(estimator)
-  check_bool(squared, arg = "squared")
-  output_cfg <- .mc_prepare_corr_output(
-    output = output,
-    threshold = threshold,
-    diag = diag
-  )
-  if (estimator == "v" && length(renamed_args$dots) == 0L && missing(na_method) && isFALSE(p_value)) {
-    input <- .mc_prepare_corr_input(
-      data,
-      na_cfg = list(na_method = "error", check_na = TRUE),
-      min_n = 4L
-    )
-    return(.mc_with_omp_threads(
-      n_threads,
-      {
-        .mc_finalize_corr_result(
-          mat = dcor_matrix_cpp(.mc_dcor_centre(input$data), squared = squared),
-          class_name = "dcor",
-          method = "distance_correlation",
-          description = .mc_dcor_description(squared),
-          output_cfg = output_cfg,
-          dimnames = input$dimnames,
-          symmetric = TRUE,
-          extra_attrs = list(squared = squared, estimator = estimator)
-        )
-      }
-    ))
-  }
-
+  output_cfg <- .mc_prepare_corr_output(output, threshold, diag)
   na_cfg <- .mc_resolve_corr_na(
     na_method = na_method,
     dots = renamed_args$dots,
@@ -336,6 +313,42 @@ dcor <- function(data,
       )
     }
   )
+}
+
+# Build the fixed metadata once through the shared constructor. Only the
+# dimensions and names depend on the observations in the default dense call.
+.mc_dcor_metadata <- local({
+  templates <- list()
+  function(bias_corrected, squared) {
+    key <- if (bias_corrected) "u" else if (squared) "v2" else "v"
+    if (is.null(templates[[key]])) {
+      mat <- diag(2L)
+      out <- if (bias_corrected) {
+        .mc_new_corr_matrix(mat, "bcdcor", "bias_corrected_distance_correlation",
+                            .mc_bcdcor_description(), symmetric = TRUE)
+      } else {
+        .mc_new_corr_matrix(mat, "dcor", "distance_correlation",
+                            .mc_dcor_description(squared), symmetric = TRUE,
+                            extra_attrs = list(squared = isTRUE(squared), estimator = "v"))
+      }
+      templates[[key]] <<- attributes(out)
+    }
+    templates[[key]]
+  }
+})
+
+.mc_dcor_dense <- function(data, n_threads, squared = FALSE, bias_corrected = FALSE) {
+  input <- .mc_prepare_corr_input(data, list(na_method = "error", check_na = TRUE), min_n = 4L)
+  x <- dcor_centre_cpp(input$data)
+  mat <- .mc_with_omp_threads(n_threads, {
+    if (bias_corrected) bcdcor_matrix_cpp(x) else dcor_matrix_cpp(x, squared)
+  })
+  attrs <- .mc_dcor_metadata(bias_corrected, squared)
+  attrs$dim <- attrs$corr_dim <- dim(mat)
+  attrs$dimnames <- attrs$corr_dimnames <- input$dimnames
+  if (!bias_corrected) attrs$squared <- squared
+  attributes(mat) <- attrs
+  mat
 }
 
 # Distances do not depend on location, but the O(n log n) sums cancel when means
@@ -514,33 +527,11 @@ bcdcor <- function(data,
                    threshold = 0,
                    diag = TRUE,
                    ...) {
-  output_cfg <- .mc_prepare_corr_output(
-    output = output,
-    threshold = threshold,
-    diag = diag
-  )
-  if (...length() == 0L && missing(na_method) && isFALSE(p_value)) {
-    input <- .mc_prepare_corr_input(
-      data,
-      na_cfg = list(na_method = "error", check_na = TRUE),
-      min_n = 4L
-    )
-    return(.mc_with_omp_threads(
-      n_threads,
-      {
-        .mc_finalize_corr_result(
-          mat = bcdcor_matrix_cpp(.mc_dcor_centre(input$data)),
-          class_name = "bcdcor",
-          method = "bias_corrected_distance_correlation",
-          description = .mc_bcdcor_description(),
-          output_cfg = output_cfg,
-          dimnames = input$dimnames,
-          symmetric = TRUE
-        )
-      }
-    ))
+  if (...length() == 0L && missing(na_method) && isFALSE(p_value) &&
+      missing(output) && missing(threshold) && missing(diag)) {
+    return(.mc_dcor_dense(data, n_threads, bias_corrected = TRUE))
   }
-
+  output_cfg <- .mc_prepare_corr_output(output, threshold, diag)
   na_cfg <- .mc_resolve_corr_na(
     na_method = na_method,
     dots = list(...),

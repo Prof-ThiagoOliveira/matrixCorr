@@ -284,3 +284,56 @@ test_that("rmcorr matrix bootstrap early-return preserves undefined diagonal", {
   expect_equal(unname(diag(out$conf_low)[["y"]]), 1)
   expect_equal(unname(diag(out$conf_high)[["y"]]), 1)
 })
+
+test_that("rmcorr matrix bootstrap early-return preserves single-variable diagonal", {
+  X <- matrix(c(1, 2, 2, 3, 3, 4), ncol = 1L, dimnames = list(NULL, "x"))
+  estimates <- matrix(1, nrow = 1L, dimnames = list("x", "x"))
+
+  out <- matrixCorr:::.mc_rmcorr_matrix_bootstrap_ci(
+    response_mat = X,
+    subject = rep(1:3, each = 2),
+    estimator = "pearson",
+    conf_level = 0.95,
+    n_boot = 20L,
+    seed = 1L,
+    estimates = estimates
+  )
+
+  expect_identical(out$conf_low, estimates)
+  expect_identical(out$conf_high, estimates)
+})
+
+test_that("rmcorr matrix bootstrap early-return preserves undefined single-variable diagonal", {
+  X <- matrix(c(1, 1, 1, 1, 1, 1), ncol = 1L, dimnames = list(NULL, "x"))
+  estimates <- matrix(NA_real_, nrow = 1L, dimnames = list("x", "x"))
+
+  out <- matrixCorr:::.mc_rmcorr_matrix_bootstrap_ci(
+    response_mat = X,
+    subject = rep(1:3, each = 2),
+    estimator = "pearson",
+    conf_level = 0.95,
+    n_boot = 20L,
+    seed = 1L,
+    estimates = estimates
+  )
+
+  expect_identical(out$conf_low, estimates)
+  expect_identical(out$conf_high, estimates)
+})
+
+test_that("rmcorr matrix bootstrap disabled keeps off-diagonals undefined", {
+  response_mat <- cbind(x = c(1, 2, 1, 2, 1, 2), y = c(2, 3, 2, 3, 2, 3))
+  subject <- c(1, 1, 2, 2, 3, 3)
+  estimates <- matrix(c(1, 0.5, 0.5, 1), nrow = 2, dimnames = list(c("x","y"), c("x","y")))
+
+  out <- matrixCorr:::.mc_rmcorr_matrix_bootstrap_ci(
+    response_mat = response_mat, subject = subject, estimator = "pearson",
+    conf_level = 0.95, n_boot = 0L, seed = 1L, estimates = estimates
+  )
+
+  offdiag <- row(estimates) != col(estimates)
+  expect_true(all(is.na(out$conf_low[offdiag])))
+  expect_true(all(is.na(out$conf_high[offdiag])))
+  expect_equal(diag(out$conf_low), diag(estimates))
+  expect_equal(diag(out$conf_high), diag(estimates))
+})

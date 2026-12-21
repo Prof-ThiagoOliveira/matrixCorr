@@ -158,6 +158,11 @@
 
 ## Speed and memory
 
+* `dcor()` and `bcdcor()` reuse sorted column orders for distance sums and
+  cross-products and accumulate four moments in one Fenwick tree. The cache
+  for complete matrices is limited to 64 MiB. Larger inputs use thread-local
+  workspaces. Default dense calls also centre columns in compiled code.
+
 * For complete matrices with at least three columns, `kendall_tau()` now
   reuses each column's order, dense ranks and tie counts across pairs.
   A Fenwick tree counts concordant and discordant pairs without re-sorting

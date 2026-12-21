@@ -668,6 +668,17 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// dcor_centre_cpp
+Rcpp::NumericMatrix dcor_centre_cpp(const Rcpp::NumericMatrix& x);
+RcppExport SEXP _matrixCorr_dcor_centre_cpp(SEXP xSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    rcpp_result_gen = Rcpp::wrap(dcor_centre_cpp(x));
+    return rcpp_result_gen;
+END_RCPP
+}
 // dcor_pair_cpp
 double dcor_pair_cpp(const arma::vec& x, const arma::vec& y, const bool squared);
 RcppExport SEXP _matrixCorr_dcor_pair_cpp(SEXP xSEXP, SEXP ySEXP, SEXP squaredSEXP) {
@@ -1871,6 +1882,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_ccc_with_ci_cpp", (DL_FUNC) &_matrixCorr_ccc_with_ci_cpp, 2},
     {"_matrixCorr_openmp_threads", (DL_FUNC) &_matrixCorr_openmp_threads, 0},
     {"_matrixCorr_ccc_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_ccc_threshold_triplets_cpp, 5},
+    {"_matrixCorr_dcor_centre_cpp", (DL_FUNC) &_matrixCorr_dcor_centre_cpp, 1},
     {"_matrixCorr_dcor_pair_cpp", (DL_FUNC) &_matrixCorr_dcor_pair_cpp, 3},
     {"_matrixCorr_dcor_matrix_cpp", (DL_FUNC) &_matrixCorr_dcor_matrix_cpp, 2},
     {"_matrixCorr_dcor_matrix_pairwise_cpp", (DL_FUNC) &_matrixCorr_dcor_matrix_pairwise_cpp, 2},

@@ -12,17 +12,17 @@
 #include <limits>
 #include "matrixCorr_omp.h"
 
-// Fenwick-tree utilities for prefix sums over ranked y values.
-inline void bit_add(std::vector<double>& bit, const int idx, const double val) {
-  const int m = static_cast<int>(bit.size()) - 1;
-  for (int i = idx; i <= m; i += (i & -i)) bit[static_cast<std::size_t>(i)] += val;
-}
-
-inline double bit_sum(const std::vector<double>& bit, const int idx) {
-  double out = 0.0;
-  for (int i = idx; i > 0; i -= (i & -i)) out += bit[static_cast<std::size_t>(i)];
-  return out;
-}
+// All four moments use the same prefix. Store them together so each
+// observation needs just one query and one update of the Fenwick tree.
+struct DistanceMoments {
+  double count, y, x, xy;
+  void add(const DistanceMoments& v) {
+    count += v.count;
+    y += v.y;
+    x += v.x;
+    xy += v.xy;
+  }
+};
 
 inline double dot_ptr(const double* a, const double* b, const int n) {
   double out = 0.0;
@@ -149,23 +149,41 @@ inline void compute_row_sums_and_total_quadratic_ptr(
   }
 }
 
-// O(n log n) row-sum computation in sorted x-order:
-// r_i = sum_j |x_i - x_j| and S = sum_i r_i.
+// Cache the permutation, not a second sorted copy of each column.
+// Above 64 MiB of permutations use the per-thread scratch space instead.
+class DistanceOrders {
+  int n;
+  std::vector<int> indices;
+public:
+  DistanceOrders(int rows, int cols) : n(rows) {
+    const auto size = static_cast<std::size_t>(rows) * cols;
+    if (size <= (64u << 20) / sizeof(int)) indices.resize(size);
+  }
+  int* column(int j) {
+    return indices.empty() ? nullptr : indices.data() + static_cast<std::size_t>(j) * n;
+  }
+};
+
+inline const int* distance_order(const double* x, int n, int* order = nullptr) {
+  static thread_local std::vector<int> scratch;
+  if (!order) {
+    scratch.resize(n);
+    order = scratch.data();
+  }
+  std::iota(order, order + n, 0);
+  std::sort(order, order + n, [x](int a, int b) { return x[a] < x[b]; });
+  return order;
+}
+
+// In sorted order r_i = sum_j |x_i - x_j| and S = sum_i r_i.
 inline void compute_row_sums_and_total_fast_ptr(
   const double* x,
   const int n,
   double* row_sums,
-  double& total_sum
+  double& total_sum,
+  int* cache = nullptr
 ) {
-  static thread_local std::vector<int> order;
-  order.resize(static_cast<std::size_t>(n));
-  std::iota(order.begin(), order.end(), 0);
-  std::stable_sort(order.begin(), order.end(), [x](const int a, const int b) {
-    if (x[a] < x[b]) return true;
-    if (x[a] > x[b]) return false;
-    return a < b;
-  });
-
+  const int* order = distance_order(x, n, cache);
   double grand = 0.0;
   for (int i = 0; i < n; ++i) grand += x[i];
 
@@ -188,18 +206,10 @@ inline void compute_row_sums_and_total_fast_ptr(
 // using x-order traversal and Fenwick trees over y-ranks.
 inline int compute_rank_y_ptr(const double* y,
                               const int n,
-                              std::vector<int>& y_order,
+                              const int* y_order,
                               std::vector<int>& rank_y) {
-  y_order.resize(static_cast<std::size_t>(n));
-  rank_y.resize(static_cast<std::size_t>(n));
-  std::iota(y_order.begin(), y_order.end(), 0);
-
-  std::stable_sort(y_order.begin(), y_order.end(), [y](const int a, const int b) {
-    if (y[a] < y[b]) return true;
-    if (y[a] > y[b]) return false;
-    return a < b;
-  });
-
+  if (!y_order) y_order = distance_order(y, n);
+  rank_y.resize(n);
   int m = 0;
   bool first = true;
   double last = 0.0;
@@ -220,29 +230,13 @@ inline double sum_cross_abs_prod_ranked_ptr(const double* x,
                                             const double* y,
                                             const int n,
                                             const int* rank_y,
-                                            const int m) {
+                                            const int m,
+                                            const int* order = nullptr) {
   if (n < 2) return 0.0;
-
-  static thread_local std::vector<int> order;
-  static thread_local std::vector<double> bit_count;
-  static thread_local std::vector<double> bit_y;
-  static thread_local std::vector<double> bit_x;
-  static thread_local std::vector<double> bit_xy;
-
-  order.resize(static_cast<std::size_t>(n));
-  std::iota(order.begin(), order.end(), 0);
-
-  std::stable_sort(order.begin(), order.end(), [x, y](const int a, const int b) {
-    if (x[a] < x[b]) return true;
-    if (x[a] > x[b]) return false;
-    if (y[a] < y[b]) return true;
-    if (y[a] > y[b]) return false;
-    return a < b;
-  });
-  bit_count.assign(static_cast<std::size_t>(m + 1), 0.0);
-  bit_y.assign(static_cast<std::size_t>(m + 1), 0.0);
-  bit_x.assign(static_cast<std::size_t>(m + 1), 0.0);
-  bit_xy.assign(static_cast<std::size_t>(m + 1), 0.0);
+  // Equal x values contribute zero, regardless of their order within a tie.
+  if (!order) order = distance_order(x, n);
+  static thread_local std::vector<DistanceMoments> tree;
+  tree.assign(static_cast<std::size_t>(m) + 1, DistanceMoments{});
 
   double total_count = 0.0;
   double total_y = 0.0;
@@ -256,11 +250,12 @@ inline double sum_cross_abs_prod_ranked_ptr(const double* x,
     const double xi = x[idx];
     const double yi = y[idx];
 
-    const double count_le = bit_sum(bit_count, r);
-    const double sum_y_le = bit_sum(bit_y, r);
-    const double sum_x_le = bit_sum(bit_x, r);
-    const double sum_xy_le = bit_sum(bit_xy, r);
-
+    DistanceMoments prefix{};
+    for (unsigned k = r; k; k &= k - 1) prefix.add(tree[k]);
+    const double count_le = prefix.count;
+    const double sum_y_le = prefix.y;
+    const double sum_x_le = prefix.x;
+    const double sum_xy_le = prefix.xy;
     const double count_gt = total_count - count_le;
     const double sum_y_gt = total_y - sum_y_le;
     const double sum_x_gt = total_x - sum_x_le;
@@ -273,10 +268,8 @@ inline double sum_cross_abs_prod_ranked_ptr(const double* x,
 
     out += xi * a_j - b_j;
 
-    bit_add(bit_count, r, 1.0);
-    bit_add(bit_y, r, yi);
-    bit_add(bit_x, r, xi);
-    bit_add(bit_xy, r, xi * yi);
+    const DistanceMoments point{1.0, yi, xi, xi * yi};
+    for (unsigned k = r; k < tree.size(); k += k & -k) tree[k].add(point);
     total_count += 1.0;
     total_y += yi;
     total_x += xi;
@@ -286,11 +279,17 @@ inline double sum_cross_abs_prod_ranked_ptr(const double* x,
   return 2.0 * out;
 }
 
-inline double sum_cross_abs_prod_ptr(const double* x, const double* y, const int n) {
-  static thread_local std::vector<int> y_order;
-  static thread_local std::vector<int> rank_y;
-  const int m = compute_rank_y_ptr(y, n, y_order, rank_y);
-  return sum_cross_abs_prod_ranked_ptr(x, y, n, rank_y.data(), m);
+// For a single pair, retain the two permutations until the ranks and
+// cross-product are computed. This also covers pairwise deletion.
+inline double distance_pair_sums(const double* x, const double* y, int n,
+                                 double* rx, double* ry, double& sx, double& sy) {
+  static thread_local std::vector<int> x_order, y_order, rank_y;
+  x_order.resize(n);
+  y_order.resize(n);
+  compute_row_sums_and_total_fast_ptr(x, n, rx, sx, x_order.data());
+  compute_row_sums_and_total_fast_ptr(y, n, ry, sy, y_order.data());
+  const int m = compute_rank_y_ptr(y, n, y_order.data(), rank_y);
+  return sum_cross_abs_prod_ranked_ptr(x, y, n, rank_y.data(), m, x_order.data());
 }
 
 inline double conventional_dcor_from_stats(
@@ -328,8 +327,7 @@ inline double conventional_dcor_ptr(
 
   double Sx = 0.0;
   double Sy = 0.0;
-  compute_row_sums_and_total_fast_ptr(x, n, Rx_buf.data(), Sx);
-  compute_row_sums_and_total_fast_ptr(y, n, Ry_buf.data(), Sy);
+  const double Sxy_pair = distance_pair_sums(x, y, n, Rx_buf.data(), Ry_buf.data(), Sx, Sy);
 
   double sum_x = 0.0, sum_x2 = 0.0;
   double sum_y = 0.0, sum_y2 = 0.0;
@@ -342,7 +340,6 @@ inline double conventional_dcor_ptr(
     sum_y2 += yi * yi;
   }
 
-  const double Sxy_pair = sum_cross_abs_prod_ptr(x, y, n);
   const double Sxx_pair =
     2.0 * (static_cast<double>(n) * sum_x2 - sum_x * sum_x);
   const double Syy_pair =
@@ -385,6 +382,33 @@ inline int collect_complete_pair_ptr(
 }
 
 // Conventional V-statistic distance correlation.
+// Centre validated complete columns without allocating R subsets. As in
+// mean.default, correct the first mean by the mean residual. Rescale only
+// at extreme magnitudes to keep the distance products in range.
+// [[Rcpp::export]]
+Rcpp::NumericMatrix dcor_centre_cpp(const Rcpp::NumericMatrix& x) {
+  const int n = x.nrow();
+  Rcpp::NumericMatrix result(Rcpp::no_init(n, x.ncol()));
+  for (int j = 0; j < x.ncol(); ++j) {
+    const double* src = x.begin() + static_cast<std::size_t>(j) * n;
+    double* dst = result.begin() + static_cast<std::size_t>(j) * n;
+    double magnitude = 0.0;
+    for (int k = 0; k < n; ++k) magnitude = std::max(magnitude, std::abs(src[k]));
+    if (magnitude > 0 && (magnitude < 1e-140 || magnitude > 1e140)) {
+      for (int k = 0; k < n; ++k) dst[k] = src[k] / magnitude;
+      src = dst;
+    }
+    long double sum = 0;
+    for (int k = 0; k < n; ++k) sum += src[k];
+    const long double mean = sum / n;
+    long double correction = 0;
+    for (int k = 0; k < n; ++k) correction += src[k] - mean;
+    const double centre = static_cast<double>(mean + correction / n);
+    for (int k = 0; k < n; ++k) dst[k] = src[k] - centre;
+  }
+  return result;
+}
+
 // [[Rcpp::export]]
 double dcor_pair_cpp(const arma::vec& x, const arma::vec& y, const bool squared = false) {
   const int n = static_cast<int>(x.n_elem);
@@ -413,7 +437,8 @@ arma::mat dcor_matrix_cpp(const arma::mat& X, const bool squared = false) {
     return R;
   }
 
-  arma::mat row_sums(n, p, arma::fill::zeros);
+  DistanceOrders orders(n, p);
+  arma::mat row_sums(n, p, arma::fill::none);
   arma::vec totals(p, arma::fill::zeros);
   arma::vec self_vvar(p, arma::fill::zeros);
 
@@ -424,7 +449,7 @@ arma::mat dcor_matrix_cpp(const arma::mat& X, const bool squared = false) {
     const double* xj = X.colptr(j);
     double* rj = row_sums.colptr(j);
     double Sj = 0.0;
-    compute_row_sums_and_total_fast_ptr(xj, n, rj, Sj);
+    compute_row_sums_and_total_fast_ptr(xj, n, rj, Sj, orders.column(j));
     totals[j] = Sj;
 
     double sum_x = 0.0;
@@ -454,9 +479,8 @@ arma::mat dcor_matrix_cpp(const arma::mat& X, const bool squared = false) {
     const double Sj = totals[j];
     const double Y2 = self_vvar[j];
 
-    static thread_local std::vector<int> y_order;
     static thread_local std::vector<int> rank_y;
-    const int m = compute_rank_y_ptr(xj, n, y_order, rank_y);
+    const int m = compute_rank_y_ptr(xj, n, orders.column(j), rank_y);
 
     for (int i = 0; i < j; ++i) {
       const double* xi = X.colptr(i);
@@ -465,7 +489,7 @@ arma::mat dcor_matrix_cpp(const arma::mat& X, const bool squared = false) {
       double d = NA_REAL;
       if (std::isfinite(X2) && X2 > 0.0 && std::isfinite(Y2) && Y2 > 0.0) {
         const double Sxy_pair = sum_cross_abs_prod_ranked_ptr(
-          xi, xj, n, rank_y.data(), m
+          xi, xj, n, rank_y.data(), m, orders.column(i)
         );
         const double XY = v_centered_cov_stat(
           Sxy_pair,
@@ -653,8 +677,7 @@ inline double bcdcor_fast_ptr(const double* x, const double* y, const int n) {
 
   double Sx = 0.0;
   double Sy = 0.0;
-  compute_row_sums_and_total_fast_ptr(x, n, Rx_buf.data(), Sx);
-  compute_row_sums_and_total_fast_ptr(y, n, Ry_buf.data(), Sy);
+  const double Sxy_pair = distance_pair_sums(x, y, n, Rx_buf.data(), Ry_buf.data(), Sx, Sy);
 
   double sum_x = 0.0, sum_x2 = 0.0;
   double sum_y = 0.0, sum_y2 = 0.0;
@@ -667,7 +690,6 @@ inline double bcdcor_fast_ptr(const double* x, const double* y, const int n) {
     sum_y2 += yi * yi;
   }
 
-  const double Sxy_pair = sum_cross_abs_prod_ptr(x, y, n);
   const double Sxx_pair =
     2.0 * (static_cast<double>(n) * sum_x2 - sum_x * sum_x);
   const double Syy_pair =
@@ -743,7 +765,8 @@ arma::mat bcdcor_matrix_cpp(const arma::mat& X) {
     return R;
   }
 
-  arma::mat row_sums(n, p, arma::fill::zeros);
+  DistanceOrders orders(n, p);
+  arma::mat row_sums(n, p, arma::fill::none);
   arma::vec totals(p, arma::fill::zeros);
   arma::vec self_uvar(p, arma::fill::zeros);
 
@@ -755,7 +778,7 @@ arma::mat bcdcor_matrix_cpp(const arma::mat& X) {
     const double* xj = X.colptr(j);
     double* rj = row_sums.colptr(j);
     double Sj = 0.0;
-    compute_row_sums_and_total_fast_ptr(xj, n, rj, Sj);
+    compute_row_sums_and_total_fast_ptr(xj, n, rj, Sj, orders.column(j));
     totals[j] = Sj;
 
     double sum_x = 0.0;
@@ -788,9 +811,8 @@ arma::mat bcdcor_matrix_cpp(const arma::mat& X) {
       continue;
     }
 
-    static thread_local std::vector<int> y_order;
     static thread_local std::vector<int> rank_y;
-    const int m = compute_rank_y_ptr(xj, n, y_order, rank_y);
+    const int m = compute_rank_y_ptr(xj, n, orders.column(j), rank_y);
     for (int i = 0; i < j; ++i) {
       const double* xi = X.colptr(i);
       const double* ri = row_sums.colptr(i);
@@ -799,7 +821,7 @@ arma::mat bcdcor_matrix_cpp(const arma::mat& X) {
       double d = NA_REAL;
       if (std::isfinite(X2) && X2 > 0.0) {
         const double Sxy_pair = sum_cross_abs_prod_ranked_ptr(
-          xi, xj, n, rank_y.data(), m
+          xi, xj, n, rank_y.data(), m, orders.column(i)
         );
         const double row_dot_xy = dot_ptr(ri, rj, n);
         const double XY = u_centered_cov_stat(Sxy_pair, row_dot_xy, Si, Sj, n);
@@ -973,7 +995,8 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
     return finish();
   }
 
-  arma::mat row_sums(n, p, arma::fill::zeros);
+  DistanceOrders orders(n, p);
+  arma::mat row_sums(n, p, arma::fill::none);
   arma::vec totals(p, arma::fill::zeros);
   arma::vec self_uvar(p, arma::fill::zeros);
 
@@ -984,7 +1007,7 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
     const double* xj = X.colptr(j);
     double* rj = row_sums.colptr(j);
     double Sj = 0.0;
-    compute_row_sums_and_total_fast_ptr(xj, n, rj, Sj);
+    compute_row_sums_and_total_fast_ptr(xj, n, rj, Sj, orders.column(j));
     totals[j] = Sj;
 
     double sum_x = 0.0;
@@ -1024,9 +1047,8 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
       continue;
     }
 
-    static thread_local std::vector<int> y_order;
     static thread_local std::vector<int> rank_y;
-    const int m = compute_rank_y_ptr(xj, n, y_order, rank_y);
+    const int m = compute_rank_y_ptr(xj, n, orders.column(j), rank_y);
     for (int i = 0; i < j; ++i) {
       const double* xi = X.colptr(i);
       const double* ri = row_sums.colptr(i);
@@ -1036,7 +1058,7 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
       double raw = NA_REAL;
       if (std::isfinite(X2) && X2 > 0.0) {
         const double Sxy_pair = sum_cross_abs_prod_ranked_ptr(
-          xi, xj, n, rank_y.data(), m
+          xi, xj, n, rank_y.data(), m, orders.column(i)
         );
         const double row_dot_xy = dot_ptr(ri, rj, n);
         const double XY = u_centered_cov_stat(Sxy_pair, row_dot_xy, Si, Sj, n);

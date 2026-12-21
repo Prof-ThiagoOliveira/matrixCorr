@@ -449,3 +449,75 @@ test_that("dcor combines signed roots on the correlation scale using Algorithm 1
   expect_equal(dcor(cbind(x, y), estimator = "u", squared = TRUE)[1, 2], local_bcdcor(x, y))
   expect_identical(attr(dcor(cbind(x, y)), "estimator"), "v")
 })
+
+test_that("distance orders support tied columns, thread reuse and both centring conventions", {
+  set.seed(8851)
+  for (n in c(63L, 64L, 129L, 80L)) {
+    z <- cbind(a = sample(0:4, n, TRUE), b = rnorm(n), c = round(rnorm(n)),
+               d = sample(1:2, n, TRUE), e = seq_len(n))
+    original <- z + 0
+    v <- dcor(z)
+    u <- bcdcor(z)
+    expect_identical(v, dcor(z, output = "matrix"))
+    expect_identical(u, bcdcor(z, output = "matrix"))
+    expect_identical(v, dcor(z, n_threads = 2L))
+    expect_identical(u, bcdcor(z, n_threads = 2L))
+    expect_equal(unname(as.vector(dcor(z, squared = TRUE))), as.vector(v)^2, tolerance = 1e-10)
+    expect_equal(as.vector(bcdcor(z, p_value = TRUE)), as.vector(u), tolerance = 1e-10)
+    for (pair in combn(ncol(z), 2L, simplify = FALSE)) {
+      i <- pair[1L]
+      j <- pair[2L]
+      expect_equal(v[i, j], local_v_dcor(z[, i], z[, j]), tolerance = 1e-10)
+      expect_equal(u[i, j], local_bcdcor(z[, i], z[, j]), tolerance = 1e-10)
+    }
+    expect_identical(z, original)
+  }
+})
+
+test_that("distance defaults preserve scaling, names and argument checks", {
+  set.seed(359)
+  x <- cbind(a = rnorm(101), b = rnorm(101), c = rnorm(101))
+  z <- x
+  z[, 1] <- z[, 1] * 1e170
+  z[, 2] <- z[, 2] * 1e-170
+  for (f in list(dcor, bcdcor)) {
+    expect_equal(f(z), f(x), tolerance = 1e-10)
+    expect_identical(f(unname(x)), f(unname(x), na_method = "error"))
+    expect_identical(f(as.data.frame(x)), f(x))
+    expect_error(f(x, threshold = 1))
+    expect_error(f(x, diag = NA))
+    expect_error(f(x, n_threads = 0L))
+    expect_error(f(x, unused_argument = TRUE))
+    expect_error(f(replace(x, 1L, Inf)))
+  }
+})
+
+test_that("pairwise distance orders use the observations available for each pair", {
+  set.seed(916)
+  z <- matrix(rnorm(110 * 5), ncol = 5)
+  z[seq(1, 110, 3), 1L] <- NA_real_
+  z[seq(2, 110, 5), 3L] <- NA_real_
+  z[, 5L] <- round(z[, 5L])
+  for (f in list(dcor, bcdcor)) {
+    out <- f(z, na_method = "pairwise", n_threads = 2L)
+    for (ij in combn(ncol(z), 2L, simplify = FALSE)) {
+      pair <- z[, ij]
+      available <- pair[stats::complete.cases(pair), , drop = FALSE]
+      expected <- if (identical(f, dcor)) local_v_dcor else local_bcdcor
+      expect_equal(out[ij[1L], ij[2L]], expected(available[, 1L], available[, 2L]),
+                   tolerance = 1e-10)
+    }
+  }
+})
+
+test_that("dense distance metadata is independent of previous fits", {
+  set.seed(152)
+  x <- matrix(rnorm(1000 * 3), ncol = 3, dimnames = list(NULL, letters[1:3]))
+  old <- dcor(x, squared = TRUE)
+  attr(old, "psd_reason") <- "changed"
+  expect_identical(dcor(x, squared = TRUE), dcor(x, squared = TRUE, output = "matrix"))
+  for (z in list(unname(x[, 1:2]), x, x[, 3:1])) {
+    expect_identical(dcor(z), dcor(z, output = "matrix"))
+    expect_identical(bcdcor(z), bcdcor(z, output = "matrix"))
+  }
+})
