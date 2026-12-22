@@ -49,7 +49,7 @@
 #'   removes one subject at a time and uses the \eqn{t_{n-1}} quantile on the
 #'   Fisher scale. `"delta"` uses the large-sample U-statistic standard error of
 #'   Carrasco et al. (2013), which undercovers in finite samples even for
-#'   Gaussian data (about 92.5\% for a nominal 95\% interval with 60 subjects).
+#'   Gaussian data (about 92.5% for a nominal 95% interval with 60 subjects).
 #'
 #' @return
 #' If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} (estimates only).

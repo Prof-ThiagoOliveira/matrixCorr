@@ -113,7 +113,7 @@ frame with at least two numeric columns when \code{group2} is omitted.}
 column pairs are analysed.}
 
 \item{loa_multiplier}{Positive scalar; the multiple of the standard deviation used to
-define the LoA (default 1.96 for nominal 95\\% agreement). The confidence
+define the LoA (default 1.96 for nominal 95\% agreement). The confidence
 intervals always use \eqn{t_{n-1,\,1-\alpha/2}} regardless of this choice.}
 
 \item{mode}{Integer; 1 uses \code{group1 - group2}, 2 uses \code{group2 - group1}.}

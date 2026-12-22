@@ -183,7 +183,7 @@ intervals because it is usually more stable than a raw Wald interval near
 the boundaries. CI limits are not forcibly truncated to \eqn{[0, 1]}.
 
 The intervals are too narrow with few subjects. In simulations with 20
-subjects, nominal 95\\% intervals covered the true value in about 87\\% to 92\\%
+subjects, nominal 95\% intervals covered the true value in about 87\% to 92\%
 of samples. Plan for about 60 subjects or more when the interval is the main
 result.
 

@@ -92,8 +92,8 @@
 #' unordered nominal categories where all disagreements are equally serious.
 #'
 #' These large-sample intervals are unreliable when the sample is small and most
-#' ratings fall in one category. The coverage of a nominal 95\% interval can
-#' then fall well below 80\%, and an interval of zero width does not mean
+#' ratings fall in one category. The coverage of a nominal 95% interval can
+#' then fall well below 80%, and an interval of zero width does not mean
 #' that the estimate is exact. Report the category frequencies with the estimate
 #' in such samples.
 #'

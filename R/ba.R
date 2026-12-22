@@ -57,7 +57,7 @@
 #'   `group1` must be a numeric matrix or data frame and all unordered numeric
 #'   column pairs are analysed.
 #' @param loa_multiplier Positive scalar; the multiple of the standard deviation used to
-#'   define the LoA (default 1.96 for nominal 95\% agreement). The confidence
+#'   define the LoA (default 1.96 for nominal 95% agreement). The confidence
 #'   intervals always use \eqn{t_{n-1,\,1-\alpha/2}} regardless of this choice.
 #' @param mode Integer; 1 uses \code{group1 - group2}, 2 uses \code{group2 - group1}.
 #' @param conf_level Confidence level for CIs (default 0.95).

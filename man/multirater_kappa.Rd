@@ -190,8 +190,8 @@ The standard error is
 truncated to \eqn{[-1, 1]}.
 
 Both standard errors are unreliable when there are few items and most ratings
-fall in one category. The coverage of a nominal 95\\% interval can then be
-close to 80\\%.
+fall in one category. The coverage of a nominal 95\% interval can then be
+close to 80\%.
 
 If \code{ci_method = "asymptotic"}, the closed-form variance is available
 only for the standard non-exact Fleiss estimator
