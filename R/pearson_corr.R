@@ -129,8 +129,10 @@
 #' \tanh\!\bigl(z_{ij} + z_{1-\alpha/2}\operatorname{SE}(z_{ij})\bigr).
 #' }
 #' Confidence intervals are reported only when \eqn{n_{ij} > 3}. This standard
-#' error assumes bivariate normal data. With heavy tailed or skewed dependent
-#' data the intervals are too narrow, and a larger sample does not correct them.
+#' error assumes bivariate normal data. Its accuracy depends on the kurtosis of
+#' the joint distribution: with heavy tailed or skewed dependent data the
+#' intervals are too narrow, and a larger sample does not correct them, whereas
+#' with light tails (for example uniform margins) they can be too wide.
 #'
 #' With \code{ci_method = "jackknife"}, the standard error comes from the data.
 #' Let \eqn{z_{(k)}} be the transformed correlation without observation
@@ -142,8 +144,10 @@
 #' and the limits are \eqn{\tanh\{z \pm t_{n-1,\,1-\alpha/2}
 #' \operatorname{SE}_J(z)\}}. The estimate does not change. The interval needs
 #' finite fourth moments and is approximate in small samples. For independent
-#' skewed variables it can be too narrow, and the Fisher interval is
-#' then the better choice. \code{summary()} reports no p-value with this method,
+#' strongly skewed variables (for example lognormal) it is too narrow, and the
+#' shortfall persists in large samples, whereas the Fisher interval is accurate
+#' under independence. For dependent skewed variables the Fisher interval is
+#' too narrow and the jackknife is usually closer to nominal coverage. \code{summary()} reports no p-value with this method,
 #' because its test assumes bivariate normal data. Limits are \code{NA} when the correlation equals one
 #' in absolute value, or does so after one observation is removed.
 #'
@@ -449,7 +453,7 @@ pearson_corr <- function(data,
   bootstrap <- if (isTRUE(ci)) {
     .mc_bootstrap_settings(ci_method, n_boot, seed, !missing(n_boot), !missing(seed))
   }
-  .mc_corr_wrapper(
+  res <- .mc_corr_wrapper(
     data = data,
     dots = list(...),
     na_method = na_method,
@@ -492,6 +496,7 @@ pearson_corr <- function(data,
     allow_sparse = TRUE,
     pair_ci = if (isTRUE(ci)) .mc_pearson_pair_ci(ci_method, conf_level, bootstrap, n_threads)
   )
+  .mc_small_sample_na(res, NROW(data), "Pearson correlation")
 }
 
 # Interval limits for retained pairs of complete data, as the dense route

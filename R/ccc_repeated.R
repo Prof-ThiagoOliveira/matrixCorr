@@ -45,9 +45,11 @@
 #' @param n_threads Integer (\eqn{\geq} 1). Number of OpenMP threads to use for computation.
 #'   Defaults to \code{getOption("matrixCorr.threads", 1L)}.
 #' @param verbose Logical. If TRUE, prints diagnostic output (default FALSE).
-#' @param ci_method Interval method. `"delta"` (default) uses the large-sample
-#'   standard error. `"jackknife"` removes one subject at a time and gives
-#'   wider intervals with better coverage when there are few subjects.
+#' @param ci_method Interval method. `"jackknife"` (default since 1.0.1)
+#'   removes one subject at a time and uses the \eqn{t_{n-1}} quantile on the
+#'   Fisher scale. `"delta"` uses the large-sample U-statistic standard error of
+#'   Carrasco et al. (2013), which undercovers in finite samples even for
+#'   Gaussian data (about 92.5\% for a nominal 95\% interval with 60 subjects).
 #'
 #' @return
 #' If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} (estimates only).
@@ -62,8 +64,10 @@
 #' This function computes pairwise Lin's Concordance Correlation Coefficient
 #' (CCC) between methods in a repeated-measures design using a
 #' U-statistics-based nonparametric estimator described by
-#' Carrasco et al. (2013). It is computationally efficient and robust,
-#' particularly for large-scale or balanced longitudinal designs.
+#' Carrasco et al. (2013). With squared differences it is a moment estimator
+#' and is not robust to outlying readings; see [robust_ccc()] for a
+#' resistant alternative. With nonnegative diagonal weights it is
+#' computationally efficient for large balanced longitudinal designs.
 #'
 #' Lin's CCC is defined as
 #' \deqn{
@@ -113,10 +117,12 @@
 #'   back-transformed to the CCC scale.
 #' }
 #' The factor four applies because both U-statistics average over pairs of
-#' subjects. The package \pkg{cccrm} uses smaller factors for the within-subject
-#' term, so its standard errors are smaller although the estimates agree.
+#' subjects. \code{cccrm::cccUst()} (version 3.0.6) uses factors one and two
+#' for the within-subject variance and the covariance, whereas its internal
+#' \code{cccUst2()} uses two throughout; its standard errors are therefore too
+#' small although the estimates agree.
 #'
-#' These intervals are too narrow with few subjects. With
+#' The delta intervals are too narrow with few subjects. With
 #' `ci_method = "jackknife"`, the standard error on the Z-scale is
 #' \deqn{\sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}\bigl(Z_{(i)} - \bar Z\bigr)^2},}
 #' where \eqn{Z_{(i)}} is the transformed CCC without subject \eqn{i} and
@@ -163,7 +169,7 @@
 #' \doi{10.1016/j.cmpb.2012.09.002}
 #'
 #' @seealso \code{\link{ccc}}, \code{\link{ccc_rm_reml}},
-#' \code{\link{plot.ccc}}, \code{\link{print.ccc}}
+#' \code{\link{plot.ccc}}, \code{\link{print.mc_ccc}}
 #'
 #' @examples
 #' # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).
@@ -187,8 +193,8 @@ ccc_rm_ustat <- function(data,
                         verbose = FALSE,
                         Dmat = NULL,
                         delta = 1,
-                        ci_method = c("delta", "jackknife")) {
-  ci_method <- match_arg(ci_method, c("delta", "jackknife"), arg_name = "ci_method")
+                        ci_method = c("jackknife", "delta")) {
+  ci_method <- match_arg(ci_method, c("jackknife", "delta"), arg_name = "ci_method")
   df <- as.data.frame(data)
 
   req_cols <- c(response, subject, method)
@@ -241,7 +247,7 @@ ccc_rm_ustat <- function(data,
   }
 
   cccr_est <- matrix(1, L, L, dimnames = list(method_levels, method_levels))
-  n_obs <- n_subjects <- matrix(NA_integer_, L, L, dimnames = dimnames(cccr_est))
+  n_obs <- n_subjects <- pairwise_rows <- matrix(NA_integer_, L, L, dimnames = dimnames(cccr_est))
   cccr_lwr <- matrix(NA_real_, L, L, dimnames = list(method_levels, method_levels))
   cccr_upr <- matrix(NA_real_, L, L, dimnames = list(method_levels, method_levels))
 
@@ -341,6 +347,7 @@ ccc_rm_ustat <- function(data,
 
       n_obs[i, j] <- n_obs[j, i] <- length(pair_rows)
       n_subjects[i, j] <- n_subjects[j, i] <- ns
+      pairwise_rows[i, j] <- pairwise_rows[j, i] <- res$pairwise_rows
       cccr_est[i, j] <- cccr_est[j, i] <- res$CCC
       if (!ci) next
       if (!is.finite(res$CCC) || abs(res$CCC) >= 1) {
@@ -362,9 +369,9 @@ ccc_rm_ustat <- function(data,
 
   if (ci) {
     result <- structure(list(est = cccr_est, lwr.ci = cccr_lwr, upr.ci = cccr_upr),
-                        class = c("ccc", "ccc_ci"))
+                        class = c("mc_ccc", "ccc", "ccc_ci"))
   } else {
-    result <- structure(cccr_est, class = c("ccc", "matrix"))
+    result <- structure(cccr_est, class = c("mc_ccc", "ccc", "matrix"))
   }
   attr(result, "method") <- "Repeated-measures Lin's concordance"
   attr(result, "description") <- if (ci) {
@@ -375,8 +382,15 @@ ccc_rm_ustat <- function(data,
   attr(result, "package") <- "matrixCorr"
   attr(result, "n_obs") <- n_obs
   attr(result, "n_subjects") <- n_subjects
+  attr(result, "pairwise_rows") <- pairwise_rows
   if (ci) attr(result, "conf.level") <- conf_level
-  if (ci && identical(ci_method, "jackknife")) attr(result, "ci.method") <- "jackknife_fisher_z"
+  if (ci) {
+    attr(result, "ci.method") <- if (identical(ci_method, "jackknife")) {
+      "subject_jackknife_fisher_z"
+    } else {
+      "ustat_delta_fisher_z"
+    }
+  }
 
   return(result)
 }
@@ -2708,7 +2722,7 @@ summary.ccc_rm_reml <- function(object,
   )
 
   # Base CCC summary (handles CI and formatting choices)
-  base_summary <- summary.ccc(object, digits = digits,
+  base_summary <- summary.mc_ccc(object, digits = digits,
                               ci_digits = ci_digits, topn = topn,
                               max_vars = max_vars, width = width,
                               show_ci = show_ci)

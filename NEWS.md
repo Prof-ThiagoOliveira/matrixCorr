@@ -1,3 +1,51 @@
+# matrixCorr 1.0.1
+
+## Breaking changes
+
+* `ccc_rm_ustat()` now uses the subject jackknife (`ci_method = "jackknife"`)
+  by default. The U-statistic delta interval of Carrasco et al. (2013)
+  undercovers in finite samples, even for Gaussian data (about 92.5% for a
+  nominal 95% interval with 60 subjects); it remains available as
+  `ci_method = "delta"`. Interval labels are now `"subject_jackknife_fisher_z"`
+  and `"ustat_delta_fisher_z"` (previously the delta interval was labelled
+  `"lin_delta_fisher_z"`).
+* `pearson_corr()` and `spearman_rho()` return `NA` off-diagonal coefficients,
+  with a warning, when fewer than three observations are available, instead of
+  a meaningless +-1.
+* `estimate()` and `coef()` on an overall ICC table (`icc(scope = "overall")`)
+  return a named vector of the six coefficients, with the coefficient selected
+  by `model`, `type` and `unit` in the `"selected"` attribute. Previously the
+  vector was unnamed.
+* A constant column now has an `NA` diagonal entry in `kendall_tau()` and
+  `spearman_rho()`, as in `pearson_corr()`.
+
+## New features
+
+* `bicor()` gains `ci_method = "jackknife"`, a row-deletion jackknife interval
+  on the Fisher scale. The default Fisher interval uses the Pearson variance and
+  is too narrow for heavy-tailed data.
+* `ccc_rm_ustat()` records in the `"pairwise_rows"` attribute how many subjects
+  were evaluated pair by pair by the precision fallback.
+* `workflow_methods()` lists the estimator identifiers accepted by
+  `method_spec()` and `method_set()`.
+
+## Bug fixes
+
+* Objects from `ccc()`, `ccc_rm_ustat()` and `pbcor()` carry a first class
+  `"mc_ccc"` or `"mc_pbcor"`. Loading `cccrm` or `WRS2`, which register methods
+  for the classes `"ccc"` and `"pbcor"`, no longer breaks `print()` and
+  `summary()` for matrixCorr objects. matrixCorr now registers its `print()`
+  and `summary()` methods for the prefixed classes only, so loading matrixCorr
+  no longer replaces the `cccrm` and `WRS2` methods either.
+* A note, shown once per session, says that BLAS threads are not limited unless
+  `MATRIXCORR_ENABLE_BLAS_GUARD` is set, when more than one OpenMP thread is
+  requested.
+* `print()` for `ba()` and `ba_rm()` results no longer fails for fewer than six
+  pairs (the sample size overwrote the preview row limit).
+* `ba()` reports how many pairs with a missing value it removed.
+* With `n_threads > 1`, a once-per-session message explains how to avoid BLAS
+  oversubscription.
+
 # matrixCorr 1.0.0
 
 ## Breaking changes

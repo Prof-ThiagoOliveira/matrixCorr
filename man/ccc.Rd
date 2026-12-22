@@ -2,8 +2,8 @@
 % Please edit documentation in R/concordance_corr.R
 \name{ccc}
 \alias{ccc}
-\alias{print.ccc}
-\alias{summary.ccc}
+\alias{print.mc_ccc}
+\alias{summary.mc_ccc}
 \alias{print.summary.ccc}
 \alias{plot.ccc}
 \title{Pairwise Lin's concordance correlation coefficient}
@@ -21,7 +21,7 @@ ccc(
   ci_method = c("delta", "jackknife")
 )
 
-\method{print}{ccc}(
+\method{print}{mc_ccc}(
   x,
   digits = 4,
   ci_digits = 4,
@@ -33,7 +33,7 @@ ccc(
   ...
 )
 
-\method{summary}{ccc}(
+\method{summary}{mc_ccc}(
   object,
   digits = 4,
   ci_digits = 2,
@@ -162,7 +162,7 @@ If \code{ci = FALSE}, returns matrix of class \code{"ccc"}.
 If \code{ci = TRUE}, returns a list with elements: \code{est},
 \code{lwr.ci}, \code{upr.ci}.
 
-For \code{summary.ccc}, a data frame with columns
+For \code{summary.mc_ccc}, a data frame with columns
 \code{item1}, \code{item2}, \code{estimate}, and (optionally)
 \code{lwr}, \code{upr}, plus \code{n_complete} when available.
 }
@@ -296,7 +296,7 @@ between two methods of clinical measurement. \emph{The Lancet}, 327(8476),
 \doi{10.1016/S0140-6736(86)90837-8}
 }
 \seealso{
-\code{\link{print.ccc}}, \code{\link{plot.ccc}},
+\code{\link{print.mc_ccc}}, \code{\link{plot.ccc}},
 \code{\link{ba}}, \code{\link{prob_agree}}, and \code{\link{cia}}.
 See \code{\link{robust_ccc}} for MCD based robust concordance using joint
 reweighted location and scatter estimates.

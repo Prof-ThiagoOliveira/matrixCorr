@@ -6,7 +6,8 @@ test_that("complete Kendall matrices count tied groups independently of ordering
                ordinal = sample.int(7L, n, TRUE), constant = rep(3, n))
     x <- cbind(x, copy = x[, "ordinal"], tied = -x[, "ordinal"])
     expected <- suppressWarnings(stats::cor(x, method = "kendall"))
-    diag(expected) <- 1
+    # A constant column has no defined coefficient, not even with itself.
+    diag(expected) <- ifelse(apply(x, 2L, function(v) length(unique(v)) < 2L), NA, 1)
     fit <- kendall_tau(x, n_threads = 1L)
     expect_equal(as.numeric(fit), as.numeric(expected), tolerance = 1e-13)
     perm <- sample(ncol(x))
@@ -25,7 +26,7 @@ test_that("Kendall tree traversal agrees with direct counting for all ternary tr
   score <- crossprod(signs)
   ref <- score / sqrt(outer(diag(score), diag(score)))
   ref[is.nan(ref)] <- NA_real_
-  diag(ref) <- 1
+  diag(ref) <- ifelse(apply(x, 2L, function(v) length(unique(v)) < 2L), NA, 1)
   expect_equal(as.numeric(kendall_tau(x)), as.numeric(ref), tolerance = 1e-14)
 })
 

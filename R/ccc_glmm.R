@@ -1008,7 +1008,7 @@ summary.ccc_glmm <- function(object,
                              width = NULL,
                              show_ci = NULL,
                              ...) {
-  base <- summary.ccc(
+  base <- summary.mc_ccc(
     object,
     digits = digits,
     ci_digits = ci_digits,

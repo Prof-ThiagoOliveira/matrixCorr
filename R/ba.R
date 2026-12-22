@@ -194,6 +194,11 @@ ba <- function(group1,
   called.with <- length(group1)
   complete_pairs <- !is.na(group1) & !is.na(group2)
   n_pairs <- sum(complete_pairs)
+  if (n_pairs < called.with) {
+    cli::cli_inform(
+      "{.fn ba} removed {called.with - n_pairs} pair{?s} with a missing value; {n_pairs} complete pair{?s} remain."
+    )
+  }
   if (n_pairs < 2L) {
     abort_bad_arg("group1",
       message = "must provide at least two complete pairs with {.arg group2} after removing missing values (found {n_pairs}).",
@@ -498,7 +503,7 @@ print.ba <- function(x, digits = 3, ci_digits = 3,
   check_inherits(x, "ba")
   show_ci <- .mc_resolve_show_ci(show_ci, context = "print")
 
-  n   <- as.integer(x$based.on)
+  n_pairs <- as.integer(x$based.on)
   loa_multiplier <- as.numeric(x$loa_multiplier)
   cl  <- suppressWarnings(as.numeric(attr(x, "conf.level")))
   if (!is.finite(cl)) cl <- NA_real_
@@ -518,7 +523,7 @@ print.ba <- function(x, digits = 3, ci_digits = 3,
 
   .mc_print_named_digest(
     c(
-      based_on = n,
+      based_on = n_pairs,
       loa_rule = sprintf("mean +/- %.3g * SD", loa_multiplier),
       if (identical(show_ci, "yes") && is.finite(cl)) c(ci = sprintf("%g%%", 100 * cl)),
       sd_diff = formatC(sd_d, format = "f", digits = digits),

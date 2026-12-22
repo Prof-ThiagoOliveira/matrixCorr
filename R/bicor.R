@@ -39,8 +39,16 @@
 #'   and Tukey weights are multiplied by \code{w} before normalisation.
 #' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach approximate
 #'   Fisher-z confidence intervals for the off-diagonal biweight
-#'   mid-correlations. This confidence interval is provided as an additional
-#'   large-sample approximation.
+#'   mid-correlations. See \code{ci_method}.
+#' @param ci_method Interval used when \code{ci = TRUE}. \code{"fisher"}
+#'   (default) applies the Pearson variance \eqn{1/(n-3)} on the Fisher scale.
+#'   It ignores the efficiency loss of the biweight weights, so the interval is
+#'   too narrow, particularly for heavy-tailed data. \code{"jackknife"} deletes
+#'   one row at a time, recomputes the coefficient, and uses the jackknife
+#'   standard error on the Fisher scale with the \eqn{t_{n-1}} quantile. The
+#'   biweight midcorrelation is a smooth function of the data away from ties at
+#'   the median, so the row-deletion jackknife is consistent. It requires
+#'   complete data and costs \eqn{n} refits.
 #' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
 #'   \code{0.95}.
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads for the
@@ -226,6 +234,7 @@ bicor <- function(
     threshold        = 0,
     diag             = TRUE,
     c_const          = 9,
+    ci_method        = c("fisher", "jackknife"),
     max_p_outliers   = 1,
     pearson_fallback = c("hybrid", "none", "all"),
     mad_consistent   = FALSE,
@@ -233,6 +242,7 @@ bicor <- function(
     ...
 ) {
   sparse_threshold <- .mc_take_deprecated_args(list(...), "sparse_threshold")$sparse_threshold
+  ci_method <- match_arg(ci_method, c("fisher", "jackknife"), arg_name = "ci_method")
   output_missing <- missing(output)
   threshold_missing <- missing(threshold)
   if (!is.null(sparse_threshold)) {
@@ -478,6 +488,33 @@ bicor <- function(
       n_complete = diagnostics$n_complete,
       conf_level = conf_level
     )
+    if (identical(ci_method, "jackknife")) {
+      if (anyNA(numeric_data)) {
+        abort_bad_arg(
+          "ci_method",
+          message = "{.val jackknife} requires complete data."
+        )
+      }
+      n_rows <- nrow(numeric_data)
+      refit <- function(i) {
+        as.vector(unclass(bicor(
+          numeric_data[-i, , drop = FALSE],
+          na_method = "error", ci = FALSE, n_threads = n_threads,
+          c_const = c_const, max_p_outliers = max_p_outliers,
+          pearson_fallback = pearson_fallback, mad_consistent = mad_consistent,
+          w = if (is.null(w)) NULL else w[-i]
+        )))
+      }
+      without <- t(vapply(seq_len(n_rows), refit, numeric(length(res))))
+      se <- .mc_jackknife_se(
+        .mc_jackknife_z(as.vector(res)), .mc_jackknife_z(without), n_rows
+      )
+      limits <- .mc_jackknife_limits(as.matrix(res), matrix(se, nrow(res)), n_rows, conf_level)
+      off <- row(as.matrix(res)) != col(as.matrix(res))
+      ci_attr$lwr.ci[off] <- limits$lwr[off]
+      ci_attr$upr.ci[off] <- limits$upr[off]
+      ci_attr$ci.method <- "jackknife_fisher_z_bicor"
+    }
   }
   diagnostics <- .mc_merge_diagnostics(diagnostics, diagnostics_extra)
 

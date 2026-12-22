@@ -1522,3 +1522,20 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   }, logical(1L))
   df[, populated | names(df) %in% keep, drop = FALSE]
 }
+
+#' @rdname estimate
+#' @details For an overall ICC table (`scope = "overall"`), `estimate()` returns
+#'   the six coefficients as a named vector, with the coefficient implied by
+#'   `model`, `type` and `unit` recorded in the `"selected"` attribute.
+#' @export
+estimate.icc_overall <- function(x, ...) {
+  tab <- x[["coefficients", exact = TRUE]]
+  out <- stats::setNames(as.numeric(tab$estimate), tab$coefficient)
+  selected <- tab$coefficient[which(tab$selected %in% TRUE)]
+  attr(out, "selected") <- if (length(selected)) selected else NA_character_
+  out
+}
+
+#' @rdname estimate
+#' @export
+coef.icc_overall <- function(object, ...) estimate.icc_overall(object, ...)

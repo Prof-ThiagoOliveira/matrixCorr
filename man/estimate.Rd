@@ -79,6 +79,8 @@
 \alias{confint.rmcorr}
 \alias{confint.rmcorr_matrix}
 \alias{confint.weighted_kappa}
+\alias{estimate.icc_overall}
+\alias{coef.icc_overall}
 \title{Access MatrixCorr Estimates, Confidence Intervals, and Tidy Results}
 \usage{
 estimate(x, ...)
@@ -236,6 +238,10 @@ ci(x, ...)
 \method{confint}{rmcorr_matrix}(object, parm, level = NULL, ...)
 
 \method{confint}{weighted_kappa}(object, parm, level = NULL, ...)
+
+\method{estimate}{icc_overall}(x, ...)
+
+\method{coef}{icc_overall}(object, ...)
 }
 \arguments{
 \item{x, object}{A matrixCorr result, summary object, or scalar result.}
@@ -312,6 +318,11 @@ Lightweight accessors for matrixCorr result objects. These functions do not
 change the stored object structure; they just provide a stable way to extract the
 estimate matrix, confidence intervals, or a pairwise data frame without
 reading attributes directly.
+}
+\details{
+For an overall ICC table (\code{scope = "overall"}), \code{estimate()} returns
+the six coefficients as a named vector, with the coefficient implied by
+\code{model}, \code{type} and \code{unit} recorded in the \code{"selected"} attribute.
 }
 \examples{
 # Uncertainty in associations among black cherry tree measurements.

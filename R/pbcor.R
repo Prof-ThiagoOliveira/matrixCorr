@@ -414,9 +414,9 @@ pbcor <- function(data,
 }
 
 #' @rdname pbcor
-#' @method print pbcor
+#' @method print mc_pbcor
 #' @export
-print.pbcor <- function(x, digits = 4, n = NULL, topn = NULL,
+print.mc_pbcor <- function(x, digits = 4, n = NULL, topn = NULL,
                         max_vars = NULL, width = NULL,
                         show_ci = NULL, ...) {
   .mc_print_corr_matrix(

@@ -218,7 +218,7 @@ kendall_tau <- function(data,
       n_threads,
       {
         .mc_finalize_corr_result(
-          mat = kendall_matrix_cpp(input$data),
+          mat = .mc_constant_diag_na(kendall_matrix_cpp(input$data), input$data),
           class_name = "kendall_matrix",
           method = "kendall",
           description = "Pairwise Kendall's tau (auto tau-a/tau-b) correlation matrix",
@@ -294,7 +294,7 @@ kendall_tau <- function(data,
     n_threads,
     {
       if (!identical(na_cfg$na_method, "pairwise") && !isTRUE(ci)) {
-        result <- kendall_matrix_cpp(input$data)
+        result <- .mc_constant_diag_na(kendall_matrix_cpp(input$data), input$data)
       } else {
         pairwise <- kendall_matrix_pairwise_cpp(
           input$data,
@@ -302,7 +302,7 @@ kendall_tau <- function(data,
           conf_level = conf_level,
           ci_method = ci_method
         )
-        result <- pairwise$est
+        result <- .mc_constant_diag_na(pairwise$est, input$data)
         diagnostics <- list(
           n_complete = .mc_set_matrix_dimnames(pairwise$n_complete, input$colnames)
         )

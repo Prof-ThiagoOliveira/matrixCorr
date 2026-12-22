@@ -9,7 +9,7 @@ accuracy_panel <- function(n = 40L, seed = 1L, sd_method = 0.5) {
 
 test_that("the U-statistic CCC standard error agrees with the jackknife", {
   d <- accuracy_panel(n = 150L, seed = 11L)
-  fit <- ccc_rm_ustat(d, "y", "id", "method", "time", ci = TRUE)
+  fit <- ccc_rm_ustat(d, "y", "id", "method", "time", ci = TRUE, ci_method = "delta")
   limits <- confint(fit)
   # The interval is symmetric on the Fisher scale.
   se_z <- (atanh(limits$upr) - atanh(limits$lwr)) / (2 * stats::qnorm(0.975))

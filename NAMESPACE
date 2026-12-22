@@ -46,6 +46,7 @@ S3method(ci,rmcorr_matrix)
 S3method(ci,weighted_kappa)
 S3method(coef,ccc_glmm)
 S3method(coef,corr_result)
+S3method(coef,icc_overall)
 S3method(coef,sparseMatrix)
 S3method(confint,agreement_rm_avg)
 S3method(confint,agreement_rm_visit)
@@ -85,6 +86,7 @@ S3method(estimate,ba_repeated_matrix)
 S3method(estimate,ccc_glmm)
 S3method(estimate,corr_result)
 S3method(estimate,default)
+S3method(estimate,icc_overall)
 S3method(estimate,matrixCorr_fitset)
 S3method(estimate,partial_corr)
 S3method(estimate,sparseMatrix)
@@ -144,7 +146,6 @@ S3method(print,ba_repeated_matrix)
 S3method(print,bcdcor)
 S3method(print,bicor)
 S3method(print,biserial_corr)
-S3method(print,ccc)
 S3method(print,ccc_ci)
 S3method(print,ccc_glmm)
 S3method(print,chatterjee_xi)
@@ -171,9 +172,10 @@ S3method(print,matrixCorr_grouped_fit)
 S3method(print,matrixCorr_method_set)
 S3method(print,matrixCorr_spec)
 S3method(print,matrixCorr_tidy)
+S3method(print,mc_ccc)
+S3method(print,mc_pbcor)
 S3method(print,multirater_kappa)
 S3method(print,partial_corr)
-S3method(print,pbcor)
 S3method(print,pearson_corr)
 S3method(print,polychoric_corr)
 S3method(print,polyserial_corr)
@@ -239,7 +241,6 @@ S3method(summary,ba_repeated_matrix)
 S3method(summary,bcdcor)
 S3method(summary,bicor)
 S3method(summary,biserial_corr)
-S3method(summary,ccc)
 S3method(summary,ccc_glmm)
 S3method(summary,ccc_rm_reml)
 S3method(summary,chatterjee_xi_scalar)
@@ -260,6 +261,7 @@ S3method(summary,icc_rm_reml)
 S3method(summary,kendall_matrix)
 S3method(summary,krippendorff_alpha)
 S3method(summary,matrixCorr_fitset)
+S3method(summary,mc_ccc)
 S3method(summary,multirater_kappa)
 S3method(summary,partial_corr)
 S3method(summary,pbcor)
@@ -348,61 +350,52 @@ export(view_corr_shiny)
 export(view_rmcorr_shiny)
 export(weighted_kappa)
 export(wincor)
+export(workflow_methods)
 export(xi_corr)
 import(ggplot2)
 importFrom(Rcpp,evalCpp)
-importFrom(cli,
-  cli_abort,
-  cli_inform,
-  cli_warn
-)
+importFrom(cli,cli_abort)
+importFrom(cli,cli_inform)
+importFrom(cli,cli_warn)
 importFrom(generics,tidy)
-importFrom(ggplot2,
-  aes,
-  annotate,
-  coord_cartesian,
-  coord_fixed,
-  element_blank,
-  element_text,
-  facet_wrap,
-  geom_hline,
-  geom_point,
-  geom_smooth,
-  geom_text,
-  geom_tile,
-  ggplot,
-  labs,
-  scale_fill_gradient2,
-  theme,
-  theme_minimal
-)
-importFrom(graphics,
-  abline,
-  lines,
-  par,
-  plot,
-  rect
-)
-importFrom(rlang,
-  .data,
-  arg_match,
-  is_bool,
-  is_scalar_character,
-  is_scalar_integerish
-)
-importFrom(stats,
-  as.dist,
-  as.formula,
-  cor,
-  cov,
-  hclust,
-  model.matrix,
-  optimize,
-  plogis,
-  qlogis,
-  qnorm,
-  setNames,
-  var
-)
+importFrom(ggplot2,aes)
+importFrom(ggplot2,annotate)
+importFrom(ggplot2,coord_cartesian)
+importFrom(ggplot2,coord_fixed)
+importFrom(ggplot2,element_blank)
+importFrom(ggplot2,element_text)
+importFrom(ggplot2,facet_wrap)
+importFrom(ggplot2,geom_hline)
+importFrom(ggplot2,geom_point)
+importFrom(ggplot2,geom_smooth)
+importFrom(ggplot2,geom_text)
+importFrom(ggplot2,geom_tile)
+importFrom(ggplot2,ggplot)
+importFrom(ggplot2,labs)
+importFrom(ggplot2,scale_fill_gradient2)
+importFrom(ggplot2,theme)
+importFrom(ggplot2,theme_minimal)
+importFrom(graphics,abline)
+importFrom(graphics,lines)
+importFrom(graphics,par)
+importFrom(graphics,plot)
+importFrom(graphics,rect)
+importFrom(rlang,.data)
+importFrom(rlang,arg_match)
+importFrom(rlang,is_bool)
+importFrom(rlang,is_scalar_character)
+importFrom(rlang,is_scalar_integerish)
+importFrom(stats,as.dist)
+importFrom(stats,as.formula)
+importFrom(stats,cor)
+importFrom(stats,cov)
+importFrom(stats,hclust)
+importFrom(stats,model.matrix)
+importFrom(stats,optimize)
+importFrom(stats,plogis)
+importFrom(stats,qlogis)
+importFrom(stats,qnorm)
+importFrom(stats,setNames)
+importFrom(stats,var)
 importFrom(utils,capture.output)
 useDynLib(matrixCorr, .registration = TRUE)

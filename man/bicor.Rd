@@ -19,6 +19,7 @@ bicor(
   threshold = 0,
   diag = TRUE,
   c_const = 9,
+  ci_method = c("fisher", "jackknife"),
   max_p_outliers = 1,
   pearson_fallback = c("hybrid", "none", "all"),
   mad_consistent = FALSE,
@@ -94,8 +95,7 @@ estimator on the common complete sample.}
 
 \item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach approximate
 Fisher-z confidence intervals for the off-diagonal biweight
-mid-correlations. This confidence interval is provided as an additional
-large-sample approximation.}
+mid-correlations. See \code{ci_method}.}
 
 \item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
 \code{0.95}.}
@@ -129,6 +129,16 @@ with \code{output = "sparse"} or \code{"edge_list"}). Keep
 
 \item{c_const}{Positive numeric. Tukey biweight tuning constant applied to the
 \emph{raw} MAD; default \code{9} (Langfelder & Horvath's convention).}
+
+\item{ci_method}{Interval used when \code{ci = TRUE}. \code{"fisher"}
+(default) applies the Pearson variance \eqn{1/(n-3)} on the Fisher scale.
+It ignores the efficiency loss of the biweight weights, so the interval is
+too narrow, particularly for heavy-tailed data. \code{"jackknife"} deletes
+one row at a time, recomputes the coefficient, and uses the jackknife
+standard error on the Fisher scale with the \eqn{t_{n-1}} quantile. The
+biweight midcorrelation is a smooth function of the data away from ties at
+the median, so the row-deletion jackknife is consistent. It requires
+complete data and costs \eqn{n} refits.}
 
 \item{max_p_outliers}{Numeric in \code{(0, 1]}. Optional cap on the maximum
 proportion of outliers \emph{on each side}; if \code{< 1}, side-specific

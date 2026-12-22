@@ -284,6 +284,18 @@ List cccUst_rcpp(NumericVector y_vec,
     phi2_sum[i] = phi2_acc / (n - 1.0);
   }
 
+  // Number of subjects whose cross sum was evaluated pair by pair: all of them
+  // when the visit-sum route does not apply, otherwise those whose sum failed
+  // the precision check above.
+  int pairwise_rows = ns;
+  if (from_means) {
+    pairwise_rows = 0;
+    for (int i = 0; i < ns; ++i) {
+      const double others = cross[static_cast<std::size_t>(i)] - 2.0 * within_quad[i];
+      if (!(others > 1e-4 * bound[static_cast<std::size_t>(i)])) ++pairwise_rows;
+    }
+  }
+
   const double U = within_total / n;
   const double V = arma::accu(phi2_sum) / n;
   const double denom = n * (n - 1.0);
@@ -349,7 +361,8 @@ List cccUst_rcpp(NumericVector y_vec,
     Named("SE_CCC")  = std::sqrt(VarCCC),
     Named("Z")       = z,
     Named("SE_Z")    = seZ,
-    Named("without") = without
+    Named("without") = without,
+    Named("pairwise_rows") = pairwise_rows
   );
 }
 

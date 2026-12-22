@@ -34,9 +34,13 @@
     class_name <- "pearson_corr"
   } else {
     class_name <- "spearman_rho"
-    result <- .mc_structure_corr_matrix(spearman_matrix_cpp(mat), class_name, "spearman",
+    result <- .mc_structure_corr_matrix(.mc_constant_diag_na(spearman_matrix_cpp(mat), mat),
+      class_name, "spearman",
       "Pairwise Spearman's rank correlation matrix", dimnames = dn, symmetric = TRUE)
   }
-  .mc_finish_gram_fit(result, class_name, "error", nrow(mat),
+  out <- .mc_finish_gram_fit(result, class_name, "error", nrow(mat),
     list(output = "matrix", threshold = 0, diag = TRUE))
+  # The same small-sample rule as the public estimators.
+  .mc_small_sample_na(out, nrow(mat),
+    if (estimator == "pearson") "Pearson correlation" else "Spearman correlation")
 }

@@ -348,7 +348,8 @@
 
 # Interval labels that take their spread from the data rather than from a
 # normal theory standard error. Results with these labels report no p-value.
-.mc_resampling_ci_labels <- c("jackknife_fisher_z", "percentile_bootstrap", "bca_bootstrap")
+.mc_resampling_ci_labels <- c("jackknife_fisher_z", "subject_jackknife_fisher_z",
+                              "jackknife_fisher_z_bicor", "percentile_bootstrap", "bca_bootstrap")
 
 .mc_is_resampling_ci <- function(label) {
   is.character(label) && length(label) == 1L && label %in% .mc_resampling_ci_labels
@@ -994,4 +995,53 @@
     )
   }
   out
+}
+
+# With fewer than three observations a Pearson or rank correlation is +-1 for
+# any two distinct columns and carries no information, and no interval exists.
+# Off-diagonal coefficients and limits are set to NA with a warning, so a
+# workflow records the problem instead of reporting a perfect correlation.
+.mc_small_sample_na <- function(res, n_rows, label) {
+  if (is.na(n_rows) || n_rows >= 3L) return(res)
+  cli::cli_warn(
+    "{label} needs at least three complete observations; found {n_rows}. Off-diagonal coefficients are returned as NA."
+  )
+  if (is.matrix(res)) {
+    keep <- attributes(res)
+    m <- unclass(res)
+    off <- row(m) != col(m)
+    m[off] <- NA_real_
+    attributes(m) <- keep
+    res <- m
+    ci <- attr(res, "ci", exact = TRUE)
+    if (is.list(ci)) {
+      for (k in c("est", "lwr.ci", "upr.ci")) {
+        if (is.matrix(ci[[k]])) ci[[k]][off] <- NA_real_
+      }
+      attr(res, "ci") <- ci
+    }
+  } else if (is.data.frame(res) && "value" %in% names(res)) {
+    off <- as.character(res$row) != as.character(res$col)
+    res$value[off] <- NA_real_
+  }
+  res
+}
+
+# A constant column has no defined correlation, not even with itself. The
+# diagonal entry is set to NA, as for Pearson, and NaN entries become NA.
+.mc_constant_diag_na <- function(mat, x) {
+  x <- as.matrix(x)
+  constant <- vapply(seq_len(ncol(x)), function(j) {
+    v <- x[, j]
+    v <- v[is.finite(v)]
+    length(v) < 2L || all(v == v[1L])
+  }, logical(1))
+  keep <- attributes(mat)
+  m <- unclass(mat)
+  m[is.nan(m)] <- NA_real_
+  if (any(constant) && nrow(m) == ncol(m) && nrow(m) == length(constant)) {
+    m[cbind(which(constant), which(constant))] <- NA_real_
+  }
+  attributes(m) <- keep
+  m
 }

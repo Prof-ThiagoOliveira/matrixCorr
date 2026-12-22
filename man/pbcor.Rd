@@ -2,7 +2,7 @@
 % Please edit documentation in R/pbcor.R
 \name{pbcor}
 \alias{pbcor}
-\alias{print.pbcor}
+\alias{print.mc_pbcor}
 \alias{plot.pbcor}
 \alias{summary.pbcor}
 \alias{print.summary.pbcor}
@@ -23,7 +23,7 @@ pbcor(
   diag = TRUE
 )
 
-\method{print}{pbcor}(
+\method{print}{mc_pbcor}(
   x,
   digits = 4,
   n = NULL,

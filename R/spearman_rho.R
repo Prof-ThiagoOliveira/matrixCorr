@@ -197,7 +197,7 @@ spearman_rho <- function(data,
                          threshold = 0,
                          diag = TRUE,
                          ...) {
-  .mc_corr_wrapper(
+  res <- .mc_corr_wrapper(
     data = data,
     dots = list(...),
     na_method = na_method,
@@ -211,7 +211,7 @@ spearman_rho <- function(data,
     estimator_class = "spearman_rho",
     method = "spearman",
     description = "Pairwise Spearman's rank correlation matrix",
-    kernel_matrix = spearman_matrix_cpp,
+    kernel_matrix = function(x, ...) .mc_constant_diag_na(spearman_matrix_cpp(x, ...), x),
     kernel_pairwise = spearman_matrix_pairwise_cpp,
     kernel_threshold = spearman_threshold_triplets_cpp,
     min_n = 2L,
@@ -219,6 +219,7 @@ spearman_rho <- function(data,
     thresholded_output = TRUE,
     pair_ci = if (isTRUE(ci)) .mc_spearman_pair_ci(conf_level, n_threads)
   )
+  .mc_small_sample_na(res, NROW(data), "Spearman correlation")
 }
 
 # Jackknife empirical likelihood limits for retained pairs of complete data.

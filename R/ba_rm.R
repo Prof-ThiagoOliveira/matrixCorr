@@ -1164,7 +1164,7 @@ print.ba_repeated <- function(x, digits = 3, ci_digits = 3,
   check_inherits(x, "ba_repeated")
   show_ci <- .mc_resolve_show_ci(show_ci, context = "print")
   display_width <- width
-  n   <- as.integer(x$based.on)
+  n_pairs <- as.integer(x$based.on)
   loa_multiplier <- as.numeric(x$loa_multiplier)
   cl  <- suppressWarnings(as.numeric(attr(x, "conf.level")))
   if (!is.finite(cl)) cl <- NA_real_
@@ -1182,7 +1182,7 @@ print.ba_repeated <- function(x, digits = 3, ci_digits = 3,
 
   .mc_print_named_digest(
     c(
-      pairs = n,
+      pairs = n_pairs,
       loa_rule = sprintf("mean +/- %.3g * SD", loa_multiplier),
       if (identical(show_ci, "yes") && is.finite(cl)) c(ci = sprintf("%g%%", 100 * cl)),
       sd_single_pair = formatC(sd_d, format = "f", digits = digits),

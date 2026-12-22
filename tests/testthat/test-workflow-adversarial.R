@@ -10,8 +10,9 @@ panel <- function() {
 }
 
 test_that("distinct numeric values that print alike stay in different groups", {
-  g <- c(1, 1, 1 + 2^-52, 1 + 2^-52)
-  dat <- data.frame(x = c(1, 2, 3, 4), y = c(4, 1, 2, 5), g = g)
+  # Three rows per group: correlations need at least three observations.
+  g <- rep(c(1, 1 + 2^-52), each = 3L)
+  dat <- data.frame(x = 1:6, y = c(4, 1, 2, 5, 9, 3), g = g)
   fits <- fit_methods(dat, vars = c("x", "y"), methods = "pearson", group_by = "g")
   expect_s3_class(fits$pearson, "matrixCorr_grouped_fit")
   keys <- attr(fits$pearson, "keys")
@@ -19,19 +20,19 @@ test_that("distinct numeric values that print alike stay in different groups", {
   expect_false(identical(keys$g[[1L]], keys$g[[2L]]))
   first <- extract_fit(fits, name = "pearson", group = list(g = 1))
   second <- extract_fit(fits, name = "pearson", group = list(g = 1 + 2^-52))
-  expect_equal(first, pearson_corr(dat[1:2, c("x", "y")]))
-  expect_equal(second, pearson_corr(dat[3:4, c("x", "y")]))
+  expect_equal(first, pearson_corr(dat[1:3, c("x", "y")]))
+  expect_equal(second, pearson_corr(dat[4:6, c("x", "y")]))
   expect_false(isTRUE(all.equal(first, second)))
 })
 
 test_that("a character grouping value survives beside a factor of the same name", {
   left <- data.frame(
-    x = 1:4, y = 2:5,
-    gender = factor(c("F", "F", "M", "M"))
+    x = 1:6, y = c(2, 3, 5, 4, 6, 7),
+    gender = factor(rep(c("F", "M"), each = 3L))
   )
   right <- data.frame(
-    x = 1:4, y = 5:2,
-    gender = c("F", "F", "M", "M")
+    x = 1:6, y = c(6, 4, 5, 3, 1, 2),
+    gender = rep(c("F", "M"), each = 3L)
   )
   fits <- fit_methods(
     list(left = left, right = right),
@@ -329,7 +330,7 @@ test_that("task identities do not collide when a name contains the separator", {
   right <- matrixCorr:::.mc_cache_key(c("pearson\037pearson", "gender", "character=a", "b"))
   expect_false(identical(left, right))
   dat <- panel()
-  dat$g <- c("a\037b", "a\037b", "a", "a", "b", "b")
+  dat$g <- c("a\037b", "a\037b", "a\037b", "a", "a", "a")
   fits <- fit_methods(dat, vars = c("x", "y"), methods = "pearson", group_by = "g")
   ids <- vapply(attr(fits, "tasks"), `[[`, "", "task_id")
   expect_equal(length(unique(ids)), length(ids))

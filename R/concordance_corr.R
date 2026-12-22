@@ -141,7 +141,7 @@
 #'         If \code{ci = TRUE}, returns a list with elements: \code{est},
 #'         \code{lwr.ci}, \code{upr.ci}.
 #'
-#' @seealso \code{\link{print.ccc}}, \code{\link{plot.ccc}},
+#' @seealso \code{\link{print.mc_ccc}}, \code{\link{plot.ccc}},
 #' \code{\link{ba}}, \code{\link{prob_agree}}, and \code{\link{cia}}.
 #' See \code{\link{robust_ccc}} for MCD based robust concordance using joint
 #' reweighted location and scatter estimates.
@@ -319,7 +319,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
       }
       ccc_out <- structure(
         list(est = ccc_lin$est, lwr.ci = ccc_lin$lwr.ci, upr.ci = ccc_lin$upr.ci),
-        class = c("ccc", "ccc_ci"),
+        class = c("mc_ccc", "ccc", "ccc_ci"),
         method = "Lin's concordance",
         description = "Pairwise Lin's concordance with confidence intervals",
         package = "matrixCorr",
@@ -388,7 +388,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
 
     ccc_lin <- structure(
       ccc_lin,
-      class = c("ccc", "ccc_ci"),
+      class = c("mc_ccc", "ccc", "ccc_ci"),
       method = "Lin's concordance",
       description = "Pairwise Lin's concordance with confidence intervals",
       package = "matrixCorr",
@@ -564,7 +564,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
 
 
 #' @rdname ccc
-#' @method print ccc
+#' @method print mc_ccc
 #' @param digits Integer; decimals for CCC estimates (default 4).
 #' @param ci_digits Integer; decimals for CI bounds (default 4).
 #' @param n Optional row threshold for compact preview output.
@@ -575,7 +575,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param ... Passed to \code{\link[base]{print.data.frame}}.
 #' @export
-print.ccc <- function(x,
+print.mc_ccc <- function(x,
                       digits = 4,
                       ci_digits = 4,
                       n = NULL,
@@ -628,17 +628,17 @@ print.ccc <- function(x,
 }
 
 #' @rdname ccc
-#' @method summary ccc
+#' @method summary mc_ccc
 #' @param object A \code{"ccc"} or \code{"ccc_ci"} object to summarize.
 #' @param digits Integer; decimals for CCC estimates (default 4).
 #' @param ci_digits Integer; decimals for CI bounds (default 2).
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param ... Ignored.
-#' @return For \code{summary.ccc}, a data frame with columns
+#' @return For \code{summary.mc_ccc}, a data frame with columns
 #'   \code{item1}, \code{item2}, \code{estimate}, and (optionally)
 #'   \code{lwr}, \code{upr}, plus \code{n_complete} when available.
 #' @export
-summary.ccc <- function(object,
+summary.mc_ccc <- function(object,
                         digits = 4,
                         ci_digits = 2,
                         n = NULL,
@@ -731,8 +731,9 @@ summary.ccc <- function(object,
   df <- .mc_finalize_summary_df(df, class_name = "summary.ccc")
   attr(df, "overview") <- .mc_summary_corr_matrix(est, topn = topn)
   attr(df, "conf.level") <- if (is.finite(conf_level)) conf_level else NA_real_
-  if (identical(attr(object, "ci.method", exact = TRUE), "jackknife_fisher_z")) {
-    attr(df, "ci_method") <- "jackknife_fisher_z"
+  used_ci <- attr(object, "ci.method", exact = TRUE)
+  if (is.character(used_ci) && length(used_ci) == 1L) {
+    attr(df, "ci_method") <- used_ci
   }
   attr(df, "has_ci")     <- isTRUE(include_ci)
   attr(df, "digits")     <- digits
@@ -756,7 +757,7 @@ print.summary.ccc <- function(x, digits = NULL, n = NULL,
     max_vars = max_vars,
     width = width,
     show_ci = show_ci,
-    ci_method = .mc_printed_ci_method(x, "lin_delta_fisher_z"),
+    ci_method = .mc_coalesce(attr(x, "ci_method", exact = TRUE), "lin_delta_fisher_z"),
     ...
   )
   invisible(x)

@@ -436,7 +436,7 @@
   )
   cls <- unique(c(
     "corr_matrix",
-    estimator_class,
+    .mc_protected_classes(estimator_class),
     "corr_result",
     extra_classes,
     "matrix"
@@ -575,7 +575,7 @@
     abort_bad_arg("df", message = "must contain columns `row`, `col`, and `value`.")
   }
   out <- out[, c("row", "col", "value"), drop = FALSE]
-  class(out) <- c("corr_edge_list", estimator_class, "corr_result", "data.frame")
+  class(out) <- c("corr_edge_list", .mc_protected_classes(estimator_class), "corr_result", "data.frame")
   attr(out, "method") <- method
   attr(out, "description") <- description
   attr(out, "package") <- package_name
@@ -1414,3 +1414,17 @@
   out
 }
 
+
+# Class names that other packages also register S3 methods for. matrixCorr puts
+# a prefixed class first so that loading, for example, cccrm (class "ccc") or
+# WRS2 (class "pbcor") cannot replace the methods used for matrixCorr objects.
+.mc_colliding_classes <- c("ccc", "pbcor")
+
+.mc_protected_classes <- function(cls) {
+  out <- character()
+  for (k in cls) {
+    if (k %in% .mc_colliding_classes) out <- c(out, paste0("mc_", k))
+    out <- c(out, k)
+  }
+  unique(out)
+}

@@ -527,6 +527,7 @@ resolve_na_args <- function(na_method = "error",
 .mc_enter_omp_threads <- function(n_threads) {
   current <- as.integer(get_omp_threads())
   target <- as.integer(n_threads)
+  .mc_note_blas_threads(target)
   if (identical(current, target)) {
     return(NULL)
   }
@@ -588,3 +589,25 @@ inform_if_verbose <- function(...,
 }
 
 
+
+#' Note BLAS oversubscription once per session
+#'
+#' Thresholded scans call the BLAS from each OpenMP thread. A multithreaded
+#' BLAS then starts threads of its own inside every block. The BLAS guard that
+#' caps it is opt in, because probing the BLAS runtime has been unstable on
+#' some Linux builds, so the user is told how to avoid oversubscription.
+#' @keywords internal
+#' @noRd
+.mc_note_blas_threads <- function(n_threads) {
+  if (is.na(n_threads) || n_threads <= 1L) return(invisible(NULL))
+  if (nzchar(Sys.getenv("MATRIXCORR_ENABLE_BLAS_GUARD"))) return(invisible(NULL))
+  rlang::inform(
+    c(
+      "With `n_threads > 1`, set the BLAS to one thread to avoid oversubscription.",
+      i = "For example, set OPENBLAS_NUM_THREADS=1 before starting R, or MATRIXCORR_ENABLE_BLAS_GUARD=true."
+    ),
+    .frequency = "once",
+    .frequency_id = "matrixCorr_blas_threads"
+  )
+  invisible(NULL)
+}

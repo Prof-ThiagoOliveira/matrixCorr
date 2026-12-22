@@ -130,11 +130,15 @@ test_that("diagonal, dense, and threaded trajectory CCC calculations agree", {
   y <- x + matrix(rnorm(60, sd = 0.4), 20)
   nearly <- diag(3)
   nearly[1, 2] <- nearly[2, 1] <- 1e-300
+  # The dense weight matrix is evaluated pair by pair, so only the count of
+  # pairwise rows differs.
+  drop_count <- function(fit) fit[setdiff(names(fit), "pairwise_rows")]
   for (delta in c(0, 1, 2, 1.5)) {
-    expect_equal(ustat_kernel(x, y, nearly, delta), ustat_kernel(x, y, diag(3), delta),
+    expect_equal(drop_count(ustat_kernel(x, y, nearly, delta)),
+                 drop_count(ustat_kernel(x, y, diag(3), delta)), tolerance = 1e-12)
+    expect_equal(drop_count(ustat_kernel(round(x), round(y), nearly, delta)),
+                 drop_count(ustat_kernel(round(x), round(y), diag(3), delta)),
                  tolerance = 1e-12)
-    expect_equal(ustat_kernel(round(x), round(y), nearly, delta),
-                 ustat_kernel(round(x), round(y), diag(3), delta), tolerance = 1e-12)
   }
   constant <- matrix(1, 5, 2)
   expect_true(is.nan(ustat_kernel(constant, constant, diag(2))$CCC))

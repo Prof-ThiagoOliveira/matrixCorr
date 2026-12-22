@@ -16,7 +16,7 @@ ccc_rm_ustat(
   verbose = FALSE,
   Dmat = NULL,
   delta = 1,
-  ci_method = c("delta", "jackknife")
+  ci_method = c("jackknife", "delta")
 )
 }
 \arguments{
@@ -64,9 +64,11 @@ aggregation, analogous to a repeated-measures kappa-type distance.
 In most applications, \code{delta = 1} should be used because it matches
 the usual quadratic distance used in repeated-measures CCC.}
 
-\item{ci_method}{Interval method. \code{"delta"} (default) uses the large-sample
-standard error. \code{"jackknife"} removes one subject at a time and gives
-wider intervals with better coverage when there are few subjects.}
+\item{ci_method}{Interval method. \code{"jackknife"} (default since 1.0.1)
+removes one subject at a time and uses the \eqn{t_{n-1}} quantile on the
+Fisher scale. \code{"delta"} uses the large-sample U-statistic standard error of
+Carrasco et al. (2013), which undercovers in finite samples even for
+Gaussian data (about 92.5\\% for a nominal 95\\% interval with 60 subjects).}
 }
 \value{
 If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} (estimates only).
@@ -92,8 +94,10 @@ transformation
 This function computes pairwise Lin's Concordance Correlation Coefficient
 (CCC) between methods in a repeated-measures design using a
 U-statistics-based nonparametric estimator described by
-Carrasco et al. (2013). It is computationally efficient and robust,
-particularly for large-scale or balanced longitudinal designs.
+Carrasco et al. (2013). With squared differences it is a moment estimator
+and is not robust to outlying readings; see \code{\link[=robust_ccc]{robust_ccc()}} for a
+resistant alternative. With nonnegative diagonal weights it is
+computationally efficient for large balanced longitudinal designs.
 
 Lin's CCC is defined as
 \deqn{
@@ -145,10 +149,12 @@ their subject-level projections.
 back-transformed to the CCC scale.
 }
 The factor four applies because both U-statistics average over pairs of
-subjects. The package \pkg{cccrm} uses smaller factors for the within-subject
-term, so its standard errors are smaller although the estimates agree.
+subjects. \code{cccrm::cccUst()} (version 3.0.6) uses factors one and two
+for the within-subject variance and the covariance, whereas its internal
+\code{cccUst2()} uses two throughout; its standard errors are therefore too
+small although the estimates agree.
 
-These intervals are too narrow with few subjects. With
+The delta intervals are too narrow with few subjects. With
 \code{ci_method = "jackknife"}, the standard error on the Z-scale is
 \deqn{\sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}\bigl(Z_{(i)} - \bar Z\bigr)^2},}
 where \eqn{Z_{(i)}} is the transformed CCC without subject \eqn{i} and
@@ -209,7 +215,7 @@ using SAS and R. \emph{Computer Methods and Programs in Biomedicine},
 }
 \seealso{
 \code{\link{ccc}}, \code{\link{ccc_rm_reml}},
-\code{\link{plot.ccc}}, \code{\link{print.ccc}}
+\code{\link{plot.ccc}}, \code{\link{print.mc_ccc}}
 }
 \author{
 Thiago de Paula Oliveira
