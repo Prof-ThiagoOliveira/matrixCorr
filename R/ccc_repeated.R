@@ -45,7 +45,7 @@
 #' @param n_threads Integer (\eqn{\geq} 1). Number of OpenMP threads to use for computation.
 #'   Defaults to \code{getOption("matrixCorr.threads", 1L)}.
 #' @param verbose Logical. If TRUE, prints diagnostic output (default FALSE).
-#' @param ci_method Interval method. `"jackknife"` (default since 1.0.1)
+#' @param ci_method Interval method. `"jackknife"` (default since 1.0.0)
 #'   removes one subject at a time and uses the \eqn{t_{n-1}} quantile on the
 #'   Fisher scale. `"delta"` uses the large-sample U-statistic standard error of
 #'   Carrasco et al. (2013), which undercovers in finite samples even for

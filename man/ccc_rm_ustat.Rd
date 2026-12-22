@@ -64,7 +64,7 @@ aggregation, analogous to a repeated-measures kappa-type distance.
 In most applications, \code{delta = 1} should be used because it matches
 the usual quadratic distance used in repeated-measures CCC.}
 
-\item{ci_method}{Interval method. \code{"jackknife"} (default since 1.0.1)
+\item{ci_method}{Interval method. \code{"jackknife"} (default since 1.0.0)
 removes one subject at a time and uses the \eqn{t_{n-1}} quantile on the
 Fisher scale. \code{"delta"} uses the large-sample U-statistic standard error of
 Carrasco et al. (2013), which undercovers in finite samples even for
