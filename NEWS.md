@@ -36,8 +36,9 @@
   return a named vector of the six coefficients, with the coefficient selected
   by `model`, `type` and `unit` in the `"selected"` attribute. Previously the
   vector was unnamed.
-* A constant column now has an `NA` diagonal entry in `kendall_tau()` and
-  `spearman_rho()`, as in `pearson_corr()`.
+* A constant column now has an `NA` diagonal entry in `kendall_tau()`,
+  `spearman_rho()` and `bicor()`, in matrix and thresholded output, as in
+  `pearson_corr()`.
 
 ## New features
 
@@ -233,6 +234,14 @@
 
 ## Bug fixes
 
+* `rmcorr(ci = TRUE)` now says that `rmcorr()` has no `ci` argument. R
+  previously matched `ci` to `ci_method` and gave an unhelpful error.
+* The unused C++ default of the outlier cut-off in `skipped_corr()` is now
+  `sqrt(qchisq(0.975, 2))`, the value the R function passes.
+* The help pages say that the default Fieller interval of `kendall_tau()`
+  assumes no ties, cite the variances behind the `multirater_kappa()` test and
+  interval, and give the exact `cccrm` source lines for the `ccc_rm_ustat()`
+  comparison.
 * Objects from `ccc()`, `ccc_rm_ustat()` and `pbcor()` carry a first class
   `"mc_ccc"` or `"mc_pbcor"`. Loading `cccrm` or `WRS2`, which register methods
   for the classes `"ccc"` and `"pbcor"`, no longer breaks `print()` and

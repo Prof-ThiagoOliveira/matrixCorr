@@ -198,6 +198,16 @@ rmcorr <- function(data = NULL, response, subject,
                    n_boot = 999L,
                    seed = NULL,
                    ...) {
+  # R would partially match `ci` to `ci_method` and fail in match.arg().
+  if ("ci" %in% names(sys.call())) {
+    abort_bad_arg(
+      "ci",
+      message = paste0(
+        "is not an argument of rmcorr(). Use `ci_method` (\"auto\", ",
+        "\"fisher_z\", \"jackknife\", \"bootstrap\" or \"none\")."
+      )
+    )
+  }
   # legacy positional signature support: rmcorr(response, subject, ...)
   if (!missing(data) && missing(subject)) {
     data_nrow <- tryCatch(NROW(data), error = function(...) NA_integer_)

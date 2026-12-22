@@ -337,3 +337,12 @@ test_that("rmcorr matrix bootstrap disabled keeps off-diagonals undefined", {
   expect_equal(diag(out$conf_low), diag(estimates))
   expect_equal(diag(out$conf_high), diag(estimates))
 })
+
+test_that("rmcorr() rejects `ci` instead of matching it to `ci_method`", {
+  set.seed(12)
+  d <- data.frame(id = rep(1:6, each = 4), x = rnorm(24), y = rnorm(24))
+  expect_error(
+    rmcorr(d, response = c("x", "y"), subject = "id", ci = TRUE),
+    "ci_method"
+  )
+})

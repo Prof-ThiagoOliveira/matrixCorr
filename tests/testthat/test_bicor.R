@@ -136,14 +136,14 @@ test_that("fallback policy: 'none' and 'hybrid' produce NA for constant column; 
 
   # 'none' => NA for all correlations involving A; B~C remains exactly 1
   R_none <- bicor(M, pearson_fallback = "none")
-  expect_true(R_none["A","A"]==1)
+  expect_true(is.na(R_none["A","A"]))
   expect_true(all(is.na(R_none["A", c("B","C")])))
   expect_equal(R_none["B","C"], 1, tolerance = 1e-12)
 
   # 'hybrid' tries Pearson for zero-MAD column; but A has zero variance,
   # so it must still be NA. B~C remains exactly 1.
   R_hybr <- bicor(M, pearson_fallback = "hybrid")
-  expect_true(R_hybr["A","A"]==1)
+  expect_true(is.na(R_hybr["A","A"]))
   expect_true(all(is.na(R_hybr["A", c("B","C")])))
   expect_equal(R_hybr["B","C"], 1, tolerance = 1e-12)
 })
@@ -383,8 +383,8 @@ test_that("fallback = 'all' reproduces Pearson (including constant columns)", {
 
   to_na <- function(m) { m[is.nan(m)] <- NA_real_; m }
 
-  # Diagonal: ignore names on the vector
-  expect_equal(unname(diag(R_all)), rep(1, 3))
+  # Diagonal: a constant column is NA, as in pearson_corr()
+  expect_equal(unname(diag(R_all)), c(NA, 1, 1))
 
   # Off-diagonals: align NaN from bicor to NA as in base cor()
   R_all_na <- to_na(R_all)
@@ -493,3 +493,12 @@ test_that("plot methods do not error and return expected classes", {
 })
 
 
+
+test_that("a constant column has an NA diagonal, as in pearson_corr()", {
+  set.seed(11)
+  X <- cbind(a = rep(2, 20), b = rnorm(20), c = rnorm(20))
+  est <- suppressWarnings(unclass(estimate(bicor(X))))
+  expect_true(is.na(est["a", "a"]))
+  expect_true(all(is.na(est["a", c("b", "c")])))
+  expect_equal(unname(diag(est)[c("b", "c")]), c(1, 1))
+})

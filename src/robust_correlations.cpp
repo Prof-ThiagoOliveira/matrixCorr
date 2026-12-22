@@ -1205,7 +1205,7 @@ Rcpp::List skipcor_matrix_cpp(const arma::mat& X,
                               const int method_int = 0,
                               const bool stand = true,
                               const bool use_mad = false,
-                              const double gval = 2.717803,
+                              const double gval = 2.716203,  // sqrt(qchisq(0.975, 2))
                               const int min_n = 5,
                               const int n_threads = 1,
                               const bool return_masks = false,

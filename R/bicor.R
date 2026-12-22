@@ -297,6 +297,7 @@ bicor <- function(
       pearson_fallback = 1L,
       n_threads = n_threads
     )
+    res <- .mc_constant_diag_na(res, numeric_data)
     if (!is.null(colnames_data)) {
       dimnames(res) <- .mc_square_dimnames(colnames_data)
     }
@@ -408,6 +409,15 @@ bicor <- function(
       diag = output_cfg$diag,
       n_threads = n_threads
     )
+    # A constant column has no diagonal entry, as in matrix output.
+    constant <- which(apply(numeric_data, 2L, function(v) {
+      v <- v[is.finite(v)]
+      length(v) < 2L || all(v == v[1L])
+    }))
+    if (length(constant)) {
+      drop <- trip$i == trip$j & trip$i %in% constant
+      trip <- lapply(trip, function(v) v[!drop])
+    }
     psd_spec <- .mc_psd_gram_spec("bicor", na_method)
     return(.mc_finalize_triplets_output(
       triplets = trip,
@@ -470,6 +480,7 @@ bicor <- function(
       n_threads        = n_threads
     )
   }
+  res <- .mc_constant_diag_na(res, numeric_data)
   res <- .mc_set_matrix_dimnames(res, colnames_data)
 
   # --- names & metadata

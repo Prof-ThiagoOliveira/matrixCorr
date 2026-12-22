@@ -216,7 +216,11 @@ asymptotic standard error
 where \eqn{n} is the pairwise complete-case sample size. The interval is then
 mapped back with \code{tanh()} and clipped to \eqn{[-1, 1]} for numerical
 safety. This is the default Kendall CI and is intended to be the fast,
-production-oriented choice. Kendall tau is a pairwise concordance
+production-oriented choice.
+The constant 0.437 was derived for continuous data without ties
+(Fieller, Hartley and Pearson, 1957), so this interval ignores the variance
+change caused by ties. For tied or ordinal data use
+\code{ci_method = "brown_benedetti"}. Kendall tau is a pairwise concordance
 coefficient rather than a Gram matrix of one set of transformed columns, so
 the recorded \code{psd_status} is not a positive semidefiniteness guarantee
 even when the data are complete.

@@ -149,10 +149,12 @@ their subject-level projections.
 back-transformed to the CCC scale.
 }
 The factor four applies because both U-statistics average over pairs of
-subjects. \code{cccrm::cccUst()} (version 3.0.6) uses factors one and two
-for the within-subject variance and the covariance, whereas its internal
-\code{cccUst2()} uses two throughout; its standard errors are therefore too
-small although the estimates agree.
+subjects. \code{cccrm::cccUst()} (version 3.0.6, \code{R/cccUst.R} lines
+111 and 116) forms \eqn{C S C} with \eqn{C = \mathrm{diag}(1, 2)}, which
+multiplies the variance of the first U-statistic by one, the covariance by
+two and the variance of the second by four. Its unexported \code{cccUst2()}
+(line 218) uses \eqn{C = \mathrm{diag}(2, 2)}, giving four throughout. The
+estimates agree, but \code{cccUst()} standard errors are too small.
 
 The delta intervals are too narrow with few subjects. With
 \code{ci_method = "jackknife"}, the standard error on the Z-scale is

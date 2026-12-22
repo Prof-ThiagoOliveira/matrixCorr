@@ -109,6 +109,7 @@
 #' \deqn{ \widehat{\mathrm{Var}}_0(\hat\kappa)
 #'       \;=\;
 #'       \frac{2\,(S^2 - C)}{S^2\,m\,n\,(n-1)}. }
+#' (Fleiss, Nee and Landis, 1979).
 #' This variance is valid only when \eqn{\kappa = 0}, so it is used for the test
 #' statistic \eqn{\hat\kappa / \widehat{\mathrm{se}}_0} and its p-value. The
 #' reported standard error and CI use the linearised variance
@@ -118,7 +119,7 @@
 #'       \qquad
 #'       \kappa_i^\ast = \frac{P_i - P_e}{1 - P_e} -
 #'       2(1-\hat\kappa)\frac{P_{e,i} - P_e}{1 - P_e}, }
-#' where \eqn{P_i} is the agreement of item \eqn{i},
+#' (Gwet, 2014), where \eqn{P_i} is the agreement of item \eqn{i},
 #' \eqn{P_{e,i} = \sum_j p_j n_{ij}/n}, and \eqn{n_{ij}} counts the raters who
 #' assigned item \eqn{i} to category \eqn{j}. The statistic is therefore not the
 #' ratio of the estimate to the reported standard error. Limits are truncated
@@ -136,6 +137,13 @@
 #' @references
 #' Fleiss, J. L. (1971). Measuring nominal scale agreement among many raters.
 #' \emph{Psychological Bulletin}, 76(5), 378-382. \doi{10.1037/h0031619}
+#'
+#' Fleiss, J. L., Nee, J. C. M., & Landis, J. R. (1979). Large sample
+#' variance of kappa in the case of different sets of raters.
+#' \emph{Psychological Bulletin}, 86(5), 974-977. \doi{10.1037/0033-2909.86.5.974}
+#'
+#' Gwet, K. L. (2014). \emph{Handbook of Inter-Rater Reliability} (4th ed.).
+#' Advanced Analytics, LLC.
 #'
 #' Randolph, J. J. (2005). Free-Marginal Multirater Kappa (multirater
 #' \code{K[free]}): An Alternative to Fleiss' Fixed-Marginal Multirater Kappa.
