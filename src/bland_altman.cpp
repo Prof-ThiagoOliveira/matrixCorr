@@ -148,9 +148,6 @@ List ba_linear_cpp(NumericVector diffs, NumericVector x,
   const double s0 = std::sqrt(arma::dot(r, r) / static_cast<double>(n));
   if (!(s0 > 0.0) || !std::isfinite(s0))
     stop("ba_linear_cpp: the differences have no residual variation.");
-  arma::vec th = {ab[0], ab[1], std::log(s0), 0.0};
-  double ll = ba_linear_loglik(d, u, th);
-
   // Score, expected (Fisher) and observed information at theta.
   auto derivs = [&](const arma::vec& par, arma::vec& g, arma::mat& fisher, arma::mat& obs) {
     g.zeros(4);
@@ -180,42 +177,71 @@ List ba_linear_cpp(NumericVector diffs, NumericVector x,
   // Fisher scoring while far from the optimum, Newton-Raphson with the
   // observed information once it is positive definite. Each step is halved
   // until the log-likelihood does not decrease. Convergence is declared when
-  // the Newton decrement g' I^{-1} g falls below tol.
-  bool converged = false;
+  // the Newton decrement g' I^{-1} g falls below tol. Returns false if the
+  // log-likelihood becomes non-finite or the information is singular.
+  auto optimise = [&](arma::vec& th, double& ll, int& iter, bool& converged) -> bool {
+    ll = ba_linear_loglik(d, u, th);
+    if (!std::isfinite(ll)) return false;
+    converged = false;
+    iter = 0;
+    arma::vec grad(4);
+    arma::mat fisher(4, 4), obs(4, 4);
+    for (; iter < max_iter; ++iter) {
+      derivs(th, grad, fisher, obs);
+      arma::vec step;
+      arma::mat R;
+      const bool use_newton = iter >= 3 && arma::chol(R, obs);
+      if (!(use_newton && arma::solve(step, obs, grad, arma::solve_opts::no_approx))) {
+        if (!arma::solve(step, fisher, grad, arma::solve_opts::no_approx)) return false;
+      }
+      const double decrement = arma::dot(grad, step);
+      if (use_newton && decrement < tol) {
+        converged = true;
+        return true;
+      }
+      double scale = 1.0;
+      arma::vec cand = th + step;
+      double ll_new = ba_linear_loglik(d, u, cand);
+      int halvings = 0;
+      while ((!std::isfinite(ll_new) || ll_new < ll - 1e-12) && halvings < 50) {
+        scale *= 0.5;
+        cand = th + scale * step;
+        ll_new = ba_linear_loglik(d, u, cand);
+        ++halvings;
+      }
+      if (!std::isfinite(ll_new)) return false;
+      th = cand;
+      ll = ll_new;
+    }
+    return true;
+  };
+
+  // With few pairs the likelihood can have more than one maximum, so the fit
+  // starts from log-SD slopes 0, +/-1 and +/-3 and keeps the highest converged
+  // maximum.
+  const double g_starts[5] = {0.0, 1.0, -1.0, 3.0, -3.0};
+  arma::vec th;
+  double ll = R_NegInf;
   int iter = 0;
-  arma::vec grad(4);
-  arma::mat fisher(4, 4), obs(4, 4);
-  for (; iter < max_iter; ++iter) {
-    derivs(th, grad, fisher, obs);
-    arma::vec step;
-    double decrement = R_PosInf;
-    arma::mat R;
-    const bool use_newton = iter >= 3 && arma::chol(R, obs);
-    if (use_newton && arma::solve(step, obs, grad, arma::solve_opts::no_approx)) {
-      decrement = arma::dot(grad, step);
-    } else {
-      if (!arma::solve(step, fisher, grad, arma::solve_opts::no_approx))
-        stop("ba_linear_cpp: singular information matrix.");
-      decrement = arma::dot(grad, step);
+  bool converged = false;
+  bool found = false;
+  for (double g0 : g_starts) {
+    arma::vec th_s = {ab[0], ab[1], std::log(s0), g0};
+    double ll_s;
+    int iter_s;
+    bool conv_s;
+    if (!optimise(th_s, ll_s, iter_s, conv_s)) continue;
+    const bool better = !found || (conv_s && !converged) ||
+                        (conv_s == converged && ll_s > ll + 1e-9);
+    if (better) {
+      th = th_s;
+      ll = ll_s;
+      iter = iter_s;
+      converged = conv_s;
+      found = true;
     }
-    if (use_newton && decrement < tol) {
-      converged = true;
-      break;
-    }
-    double scale = 1.0;
-    arma::vec cand = th + step;
-    double ll_new = ba_linear_loglik(d, u, cand);
-    int halvings = 0;
-    while ((!std::isfinite(ll_new) || ll_new < ll - 1e-12) && halvings < 50) {
-      scale *= 0.5;
-      cand = th + scale * step;
-      ll_new = ba_linear_loglik(d, u, cand);
-      ++halvings;
-    }
-    if (!std::isfinite(ll_new)) stop("ba_linear_cpp: non-finite log-likelihood.");
-    th = cand;
-    ll = ll_new;
   }
+  if (!found) stop("ba_linear_cpp: non-finite log-likelihood or singular information matrix.");
 
   // Observed information (negative Hessian of the log-likelihood) and score.
   arma::mat H(4, 4, arma::fill::zeros);

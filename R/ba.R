@@ -51,20 +51,27 @@
 #' \deqn{d_i \sim N\{a + b x_i,\; \exp(c + g x_i)^2\},}
 #' where \eqn{x_i = (m_i - \bar m)/s_m} is the standardised paired mean. The
 #' conditional limits at a paired mean \eqn{m} are
-#' \eqn{a + b x \pm z \exp(c + g x)}. The fit uses Fisher scoring in 'C++',
-#' starting from least squares, and stops with an error if it does not reach a
-#' maximum. Point estimates are maximum likelihood and agree with
+#' \eqn{a + b x \pm z \exp(c + g x)}. The fit in 'C++' starts from least
+#' squares, uses Fisher scoring for the first iterations and then
+#' Newton-Raphson with the observed information, and declares convergence when
+#' the Newton decrement falls below \eqn{10^{-10}}. Because the likelihood can
+#' have more than one maximum with very few pairs, it starts from log-SD slopes
+#' of 0, \eqn{\pm 1} and \eqn{\pm 3} and keeps the highest maximum. Point
+#' estimates are maximum likelihood and agree with
 #' `nlme::gls()` using `varExp()`. Pointwise intervals for the conditional bias
 #' and limits use the delta method with the observed information, standard
 #' errors scaled by \eqn{\sqrt{n/(n-4)}} and a \eqn{t_{n-4}} quantile. They
 #' remain approximate: in simulations at nominal 95%, intervals for the
-#' conditional limits covered about 91% with 20 pairs, 92% with 30, 93% with 55
-#' and 95% with 200, and intervals for the conditional bias covered about 95%.
+#' conditional limits covered about 90% with 20 pairs, 92% with 30 and 94% with
+#' 55 or 200, and intervals for the conditional bias covered 94% to 95%.
 #' A likelihood-ratio test compares the model with constant bias and SD (two
-#' degrees of freedom), and Wald tests are given for each slope. At the 5%
-#' level the likelihood-ratio test rejected a true constant model in about 17%
-#' of samples with 10 pairs, 8% with 20, 7% with 30 and 6% with 55; `ba()`
-#' warns below 30 pairs. With few pairs the likelihood may have no finite
+#' degrees of freedom), and Wald tests (with the same scaled standard errors
+#' and \eqn{t_{n-4}} reference) are given for each coefficient. At the 5%
+#' level the likelihood-ratio test rejected a true constant model in about 19%
+#' of samples with 10 pairs, 10% with 20, 6% with 30 and 7% with 55; `ba()`
+#' warns below 30 pairs. With 10 pairs a higher maximum than the one returned
+#' existed in about 0.3% of simulated samples. With few pairs the likelihood
+#' may have no finite
 #' maximum, and `ba()` then stops with an error. Because the maximum-likelihood SD divides by \eqn{n}, the fitted limits
 #' are slightly narrower than unbiased ones in small samples.
 #' The original Bland-Altman proposal regresses absolute residuals on the mean
@@ -412,7 +419,8 @@ ba <- function(group1,
   sigma0 <- sqrt(mean((diffs - mean(diffs))^2))
   loglik0 <- -n / 2 * (log(2 * pi * sigma0^2) + 1)
   lrt <- 2 * (fit$loglik - loglik0)
-  se <- sqrt(diag(vcov))
+  # Same small-sample scaling and t reference as the conditional intervals.
+  se <- sqrt(n / (n - 4)) * sqrt(diag(vcov))
   z <- theta / se
   coefficients <- data.frame(
     term = c("intercept", "slope", "log_sd_intercept", "log_sd_slope"),
@@ -420,7 +428,7 @@ ba <- function(group1,
     estimate = unname(theta),
     se = unname(se),
     statistic = unname(z),
-    p_value = unname(2 * stats::pnorm(-abs(z))),
+    p_value = unname(2 * stats::pt(-abs(z), df = n - 4)),
     stringsAsFactors = FALSE
   )
   original <- c(
@@ -972,7 +980,7 @@ print.summary.ba <- function(x, digits = NULL, n = NULL,
     term = coefs$term,
     estimate = formatC(coefs$estimate, format = "f", digits = 4),
     se = formatC(coefs$se, format = "f", digits = 4),
-    z = formatC(coefs$statistic, format = "f", digits = 2),
+    t = formatC(coefs$statistic, format = "f", digits = 2),
     p_value = format.pval(coefs$p_value, digits = 3),
     check.names = FALSE
   )
