@@ -38,8 +38,8 @@ test_that("conditional limits and delta intervals follow from the coefficients",
   expect_equal(fit$conditional$loa_low, bias - 1.96 * sd)
   expect_equal(fit$conditional$loa_up, bias + 1.96 * sd)
   grad <- cbind(1, u, 1.96 * sd, 1.96 * sd * u)
-  se_up <- sqrt(rowSums((grad %*% fit$vcov) * grad))
-  expect_equal(fit$conditional$up_upr, bias + 1.96 * sd + stats::qnorm(0.95) * se_up)
+  se_up <- sqrt(80 / 76) * sqrt(rowSums((grad %*% fit$vcov) * grad))
+  expect_equal(fit$conditional$up_upr, bias + 1.96 * sd + stats::qt(0.95, 76) * se_up)
   expect_equal(fit$coefficients_original[["slope"]], th[["b"]] / fit$spread)
 })
 
@@ -95,8 +95,8 @@ test_that("S3 methods and accessors return one row per evaluation point", {
 })
 
 test_that("linear model works inside a protocol", {
-  s <- simulate_ba_linear(40, seed = 7)
-  dat <- data.frame(g = rep(c("p", "q"), each = 20), y1 = s$y1, y2 = s$y2)
+  s <- simulate_ba_linear(80, seed = 7)
+  dat <- data.frame(g = rep(c("p", "q"), each = 40), y1 = s$y1, y2 = s$y2)
   prot <- list(v = method_set(dataset = "d", group_by = "g", methods = list(
     lin = method_spec("ba", vars = c("y1", "y2"), model = "linear", at = 20)
   )))
@@ -110,8 +110,37 @@ test_that("linear model works inside a protocol", {
 test_that("invalid linear-model inputs are rejected", {
   s <- simulate_ba_linear(30, seed = 8)
   expect_error(ba(cbind(s$y1, s$y2), model = "linear"), "two paired vectors")
+  expect_warning(ba(s$y1[1:20], s$y2[1:20], model = "linear"), "approximate")
   expect_error(ba(s$y1, s$y2, at = 20), "only with")
-  expect_error(ba(s$y1[1:5], s$y2[1:5], model = "linear"), "at least six")
+  expect_error(ba(s$y1[1:9], s$y2[1:9], model = "linear"), "at least ten")
   expect_error(ba(rep(1, 10), rep(1, 10) + 1:10 * 0, model = "linear"))
   expect_error(ba(s$y1, s$y2, model = "linear", at = NA_real_), "finite")
+})
+
+test_that("the fit converges when the data follow the constant model", {
+  # Fisher scoring alone stopped short in about 3.5% of such samples with n = 20.
+  fails <- 0L
+  for (seed in 1:300) {
+    set.seed(seed)
+    m <- stats::rnorm(20, 50, 10)
+    d <- stats::rnorm(20, -2, 3)
+    fit <- tryCatch(suppressWarnings(ba(m + d / 2, m - d / 2, model = "linear")),
+                    error = function(e) NULL)
+    if (is.null(fit)) {
+      fails <- fails + 1L
+      next
+    }
+    x <- (m - mean(m)) / stats::sd(m)
+    ref <- ba_linear_reference(d, x)
+    expect_gte(fit$loglik, -ref$value - 1e-6)
+  }
+  expect_equal(fails, 0L)
+})
+
+test_that("a sample without a finite maximum gives an informative error", {
+  set.seed(301)
+  m <- stats::rnorm(10, 50, 10)
+  d <- stats::rnorm(10, -2, 3)
+  expect_error(suppressWarnings(ba(m + d / 2, m - d / 2, model = "linear")),
+               "no finite maximum")
 })

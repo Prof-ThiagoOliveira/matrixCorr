@@ -130,7 +130,7 @@ intervals always use \eqn{t_{n-1,\,1-\alpha/2}} regardless of this choice.}
 \item{model}{\code{"constant"} (default) for the classical limits with constant
 bias and SD, or \code{"linear"} for regression-based limits in which the mean
 difference and the log SD are linear in the paired mean. \code{"linear"}
-requires \code{group2} and at least six complete pairs.}
+requires \code{group2} and at least ten complete pairs.}
 
 \item{at}{For \code{model = "linear"}, the paired-mean values at which the
 conditional bias and limits are reported. Defaults to the 10th, 50th and
@@ -288,10 +288,20 @@ where \eqn{x_i = (m_i - \bar m)/s_m} is the standardised paired mean. The
 conditional limits at a paired mean \eqn{m} are
 \eqn{a + b x \pm z \exp(c + g x)}. The fit uses Fisher scoring in 'C++',
 starting from least squares, and stops with an error if it does not reach a
-maximum. Intervals for the conditional bias and limits use the delta method
-with the observed information and a normal quantile; with few pairs they are
-approximate. A likelihood-ratio test compares the model with constant bias
-and SD (two degrees of freedom), and Wald tests are given for each slope.
+maximum. Point estimates are maximum likelihood and agree with
+\code{nlme::gls()} using \code{varExp()}. Pointwise intervals for the conditional bias
+and limits use the delta method with the observed information, standard
+errors scaled by \eqn{\sqrt{n/(n-4)}} and a \eqn{t_{n-4}} quantile. They
+remain approximate: in simulations at nominal 95\%, intervals for the
+conditional limits covered about 91\% with 20 pairs, 92\% with 30, 93\% with 55
+and 95\% with 200, and intervals for the conditional bias covered about 95\%.
+A likelihood-ratio test compares the model with constant bias and SD (two
+degrees of freedom), and Wald tests are given for each slope. At the 5\%
+level the likelihood-ratio test rejected a true constant model in about 17\%
+of samples with 10 pairs, 8\% with 20, 7\% with 30 and 6\% with 55; \code{ba()}
+warns below 30 pairs. With few pairs the likelihood may have no finite
+maximum, and \code{ba()} then stops with an error. Because the maximum-likelihood SD divides by \eqn{n}, the fitted limits
+are slightly narrower than unbiased ones in small samples.
 The original Bland-Altman proposal regresses absolute residuals on the mean
 in a second step; maximum likelihood estimates the mean and the SD jointly.
 

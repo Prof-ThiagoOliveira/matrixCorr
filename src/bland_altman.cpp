@@ -132,7 +132,7 @@ static double ba_linear_loglik(const arma::vec& d, const arma::vec& x,
 
 // [[Rcpp::export]]
 List ba_linear_cpp(NumericVector diffs, NumericVector x,
-                   int max_iter = 200, double tol = 1e-10) {
+                   int max_iter = 500, double tol = 1e-10) {
   const arma::uword n = diffs.size();
   if (n != static_cast<arma::uword>(x.size()) || n < 5)
     stop("ba_linear_cpp: need matching vectors with at least five pairs.");
@@ -151,28 +151,57 @@ List ba_linear_cpp(NumericVector diffs, NumericVector x,
   arma::vec th = {ab[0], ab[1], std::log(s0), 0.0};
   double ll = ba_linear_loglik(d, u, th);
 
+  // Score, expected (Fisher) and observed information at theta.
+  auto derivs = [&](const arma::vec& par, arma::vec& g, arma::mat& fisher, arma::mat& obs) {
+    g.zeros(4);
+    fisher.zeros(4, 4);
+    obs.zeros(4, 4);
+    for (arma::uword i = 0; i < n; ++i) {
+      const double eta = par[2] + par[3] * u[i];
+      const double w = std::exp(-2.0 * eta);
+      const double e = d[i] - par[0] - par[1] * u[i];
+      const double xi = u[i];
+      const double s2 = e * e * w;
+      g[0] += e * w;
+      g[1] += xi * e * w;
+      g[2] += s2 - 1.0;
+      g[3] += xi * (s2 - 1.0);
+      fisher(0, 0) += w;  fisher(0, 1) += xi * w;  fisher(1, 1) += xi * xi * w;
+      fisher(2, 2) += 2.0; fisher(2, 3) += 2.0 * xi; fisher(3, 3) += 2.0 * xi * xi;
+      obs(0, 0) += w;  obs(0, 1) += xi * w;  obs(1, 1) += xi * xi * w;
+      obs(0, 2) += 2.0 * e * w;  obs(0, 3) += 2.0 * xi * e * w;
+      obs(1, 2) += 2.0 * xi * e * w;  obs(1, 3) += 2.0 * xi * xi * e * w;
+      obs(2, 2) += 2.0 * s2;  obs(2, 3) += 2.0 * xi * s2;  obs(3, 3) += 2.0 * xi * xi * s2;
+    }
+    fisher = arma::symmatu(fisher);
+    obs = arma::symmatu(obs);
+  };
+
+  // Fisher scoring while far from the optimum, Newton-Raphson with the
+  // observed information once it is positive definite. Each step is halved
+  // until the log-likelihood does not decrease. Convergence is declared when
+  // the Newton decrement g' I^{-1} g falls below tol.
   bool converged = false;
   int iter = 0;
+  arma::vec grad(4);
+  arma::mat fisher(4, 4), obs(4, 4);
   for (; iter < max_iter; ++iter) {
-    arma::vec grad(4, arma::fill::zeros);
-    arma::mat info(4, 4, arma::fill::zeros);
-    for (arma::uword i = 0; i < n; ++i) {
-      const double eta = th[2] + th[3] * u[i];
-      const double w = std::exp(-2.0 * eta);
-      const double e = d[i] - th[0] - th[1] * u[i];
-      const double xi = u[i];
-      grad[0] += e * w;
-      grad[1] += xi * e * w;
-      grad[2] += e * e * w - 1.0;
-      grad[3] += xi * (e * e * w - 1.0);
-      info(0, 0) += w;       info(0, 1) += xi * w;       info(1, 1) += xi * xi * w;
-      info(2, 2) += 2.0;     info(2, 3) += 2.0 * xi;     info(3, 3) += 2.0 * xi * xi;
-    }
-    info(1, 0) = info(0, 1);
-    info(3, 2) = info(2, 3);
+    derivs(th, grad, fisher, obs);
     arma::vec step;
-    if (!arma::solve(step, info, grad, arma::solve_opts::no_approx))
-      stop("ba_linear_cpp: singular information matrix.");
+    double decrement = R_PosInf;
+    arma::mat R;
+    const bool use_newton = iter >= 3 && arma::chol(R, obs);
+    if (use_newton && arma::solve(step, obs, grad, arma::solve_opts::no_approx)) {
+      decrement = arma::dot(grad, step);
+    } else {
+      if (!arma::solve(step, fisher, grad, arma::solve_opts::no_approx))
+        stop("ba_linear_cpp: singular information matrix.");
+      decrement = arma::dot(grad, step);
+    }
+    if (use_newton && decrement < tol) {
+      converged = true;
+      break;
+    }
     double scale = 1.0;
     arma::vec cand = th + step;
     double ll_new = ba_linear_loglik(d, u, cand);
@@ -184,14 +213,8 @@ List ba_linear_cpp(NumericVector diffs, NumericVector x,
       ++halvings;
     }
     if (!std::isfinite(ll_new)) stop("ba_linear_cpp: non-finite log-likelihood.");
-    const double change = arma::max(arma::abs(cand - th) / (1.0 + arma::abs(th)));
     th = cand;
     ll = ll_new;
-    if (change < tol) {
-      converged = true;
-      ++iter;
-      break;
-    }
   }
 
   // Observed information (negative Hessian of the log-likelihood) and score.
