@@ -19,7 +19,9 @@ ba(
   mode = 1L,
   conf_level = 0.95,
   n_threads = getOption("matrixCorr.threads", 1L),
-  verbose = FALSE
+  verbose = FALSE,
+  model = c("constant", "linear"),
+  at = NULL
 )
 
 \method{print}{ba}(
@@ -125,6 +127,16 @@ intervals always use \eqn{t_{n-1,\,1-\alpha/2}} regardless of this choice.}
 
 \item{verbose}{Logical; if TRUE, prints how many OpenMP threads are used.}
 
+\item{model}{\code{"constant"} (default) for the classical limits with constant
+bias and SD, or \code{"linear"} for regression-based limits in which the mean
+difference and the log SD are linear in the paired mean. \code{"linear"}
+requires \code{group2} and at least six complete pairs.}
+
+\item{at}{For \code{model = "linear"}, the paired-mean values at which the
+conditional bias and limits are reported. Defaults to the 10th, 50th and
+90th percentiles of the observed paired means. Must be \code{NULL} for the
+constant model.}
+
 \item{x}{A \code{"ba_matrix"} object.}
 
 \item{digits}{Number of digits for estimates (default 3).}
@@ -193,6 +205,16 @@ If \code{group1} and \code{group2} are both supplied, an object of class
 \item \code{loa_multiplier}, \code{critical.diff}
 }
 
+With \code{model = "linear"}, the object also contains \code{model}, \code{at},
+\code{conditional} (a data frame with the conditional bias, SD, limits and their
+intervals at each \code{at} value), \code{coefficients} (estimates, standard errors and
+Wald tests on the standardised scale), \code{coefficients_original} (the same
+model on the original paired-mean scale), \code{vcov}, \code{center}, \code{spread},
+\code{loglik} and \code{lrt}. The scalar fields \code{mean.diffs}, \code{lower.limit},
+\code{upper.limit} and \code{CI.lines} then hold the conditional values at the mean of
+the paired means; \code{summary()}, \code{tidy()}, \code{estimate()} and \code{confint()} return
+one row per \code{at} value.
+
 If \code{group2} is omitted and \code{group1} is a wide numeric matrix or data frame,
 an object of class \code{"ba_matrix"} with pairwise components:
 \itemize{
@@ -257,6 +279,30 @@ at any sample size. Missing values are
 removed pairwise (rows with an \code{NA} in either input are dropped before
 calling the C++ backend).
 
+\strong{Regression-based limits (\code{model = "linear"}).} When bias or spread
+changes with the size of the measurement, constant limits can be misleading.
+With \code{model = "linear"}, \code{ba()} fits the regression-based limits of Bland and
+Altman (1999, section 3.2) by maximum likelihood,
+\deqn{d_i \sim N\{a + b x_i,\; \exp(c + g x_i)^2\},}
+where \eqn{x_i = (m_i - \bar m)/s_m} is the standardised paired mean. The
+conditional limits at a paired mean \eqn{m} are
+\eqn{a + b x \pm z \exp(c + g x)}. The fit uses Fisher scoring in 'C++',
+starting from least squares, and stops with an error if it does not reach a
+maximum. Intervals for the conditional bias and limits use the delta method
+with the observed information and a normal quantile; with few pairs they are
+approximate. A likelihood-ratio test compares the model with constant bias
+and SD (two degrees of freedom), and Wald tests are given for each slope.
+The original Bland-Altman proposal regresses absolute residuals on the mean
+in a second step; maximum likelihood estimates the mean and the SD jointly.
+
+A slope of the difference on the paired mean does not by itself identify a
+biased method. Because \eqn{\mathrm{Cov}(D, M) = [\mathrm{Var}(X) -
+\mathrm{Var}(Y)]/2}, unequal method variances also produce a slope.
+Separating proportional from differential bias requires repeated readings
+by at least one method. The linear model is available for two paired
+vectors only, and it estimates a smooth trend: it describes how agreement
+varies over the observed range and should not be extrapolated.
+
 Probability of agreement, available through \code{\link{prob_agree}}, is a
 tolerance-based companion to Bland-Altman analysis. Bland-Altman reports bias
 and limits of agreement for paired differences. \code{prob_agree()} instead uses
@@ -275,6 +321,11 @@ meters <- unclass(stats::xtabs(flow ~ subject + meter, data = first))
 fit <- ba(meters)
 tidy(fit)
 plot(fit)
+
+# Regression-based limits: bias and SD as linear functions of the mean.
+linear <- ba(meters[, 1], meters[, 2], model = "linear")
+summary(linear)
+plot(linear)
 
 }
 \references{

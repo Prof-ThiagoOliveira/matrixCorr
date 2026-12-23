@@ -124,6 +124,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// ba_linear_cpp
+List ba_linear_cpp(NumericVector diffs, NumericVector x, int max_iter, double tol);
+RcppExport SEXP _matrixCorr_ba_linear_cpp(SEXP diffsSEXP, SEXP xSEXP, SEXP max_iterSEXP, SEXP tolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type diffs(diffsSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type max_iter(max_iterSEXP);
+    Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
+    rcpp_result_gen = Rcpp::wrap(ba_linear_cpp(diffs, x, max_iter, tol));
+    return rcpp_result_gen;
+END_RCPP
+}
 // ba_openmp_threads
 int ba_openmp_threads();
 RcppExport SEXP _matrixCorr_ba_openmp_threads() {
@@ -1849,6 +1863,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_bicor_matrix_weighted_cpp", (DL_FUNC) &_matrixCorr_bicor_matrix_weighted_cpp, 6},
     {"_matrixCorr_bicor_matrix_weighted_pairwise_cpp", (DL_FUNC) &_matrixCorr_bicor_matrix_weighted_pairwise_cpp, 7},
     {"_matrixCorr_bland_altman_cpp", (DL_FUNC) &_matrixCorr_bland_altman_cpp, 6},
+    {"_matrixCorr_ba_linear_cpp", (DL_FUNC) &_matrixCorr_ba_linear_cpp, 4},
     {"_matrixCorr_ba_openmp_threads", (DL_FUNC) &_matrixCorr_ba_openmp_threads, 0},
     {"_matrixCorr_ba_rm_slope_scale_cpp", (DL_FUNC) &_matrixCorr_ba_rm_slope_scale_cpp, 1},
     {"_matrixCorr_ba_rm_complete_pairs_cpp", (DL_FUNC) &_matrixCorr_ba_rm_complete_pairs_cpp, 4},

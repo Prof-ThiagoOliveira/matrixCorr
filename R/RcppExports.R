@@ -29,6 +29,10 @@ bland_altman_cpp <- function(group1, group2, loa_multiplier = 1.96, mode = 1L, c
     .Call(`_matrixCorr_bland_altman_cpp`, group1, group2, loa_multiplier, mode, conf_level, n_threads)
 }
 
+ba_linear_cpp <- function(diffs, x, max_iter = 200L, tol = 1e-10) {
+    .Call(`_matrixCorr_ba_linear_cpp`, diffs, x, max_iter, tol)
+}
+
 ba_openmp_threads <- function() {
     .Call(`_matrixCorr_ba_openmp_threads`)
 }

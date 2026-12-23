@@ -114,6 +114,121 @@ List bland_altman_cpp(NumericVector group1,
   );
 }
 
+// Regression-based Bland-Altman model fitted by maximum likelihood:
+//   d_i ~ N(a + b x_i, exp(c + g x_i)^2),
+// where x is the standardised paired mean. Fisher scoring with step halving
+// on the log-likelihood; the observed information is returned at the optimum.
+static double ba_linear_loglik(const arma::vec& d, const arma::vec& x,
+                               const arma::vec& th) {
+  const double log2pi = std::log(2.0 * M_PI);
+  double ll = 0.0;
+  for (arma::uword i = 0; i < d.n_elem; ++i) {
+    const double eta = th[2] + th[3] * x[i];
+    const double e = d[i] - th[0] - th[1] * x[i];
+    ll += -eta - 0.5 * e * e * std::exp(-2.0 * eta) - 0.5 * log2pi;
+  }
+  return ll;
+}
+
+// [[Rcpp::export]]
+List ba_linear_cpp(NumericVector diffs, NumericVector x,
+                   int max_iter = 200, double tol = 1e-10) {
+  const arma::uword n = diffs.size();
+  if (n != static_cast<arma::uword>(x.size()) || n < 5)
+    stop("ba_linear_cpp: need matching vectors with at least five pairs.");
+  arma::vec d(diffs.begin(), n, false, true);
+  arma::vec u(x.begin(), n, false, true);
+
+  // Start: least squares for the mean, constant log SD.
+  arma::mat X(n, 2);
+  X.col(0).ones();
+  X.col(1) = u;
+  arma::vec ab = arma::solve(X, d);
+  arma::vec r = d - X * ab;
+  const double s0 = std::sqrt(arma::dot(r, r) / static_cast<double>(n));
+  if (!(s0 > 0.0) || !std::isfinite(s0))
+    stop("ba_linear_cpp: the differences have no residual variation.");
+  arma::vec th = {ab[0], ab[1], std::log(s0), 0.0};
+  double ll = ba_linear_loglik(d, u, th);
+
+  bool converged = false;
+  int iter = 0;
+  for (; iter < max_iter; ++iter) {
+    arma::vec grad(4, arma::fill::zeros);
+    arma::mat info(4, 4, arma::fill::zeros);
+    for (arma::uword i = 0; i < n; ++i) {
+      const double eta = th[2] + th[3] * u[i];
+      const double w = std::exp(-2.0 * eta);
+      const double e = d[i] - th[0] - th[1] * u[i];
+      const double xi = u[i];
+      grad[0] += e * w;
+      grad[1] += xi * e * w;
+      grad[2] += e * e * w - 1.0;
+      grad[3] += xi * (e * e * w - 1.0);
+      info(0, 0) += w;       info(0, 1) += xi * w;       info(1, 1) += xi * xi * w;
+      info(2, 2) += 2.0;     info(2, 3) += 2.0 * xi;     info(3, 3) += 2.0 * xi * xi;
+    }
+    info(1, 0) = info(0, 1);
+    info(3, 2) = info(2, 3);
+    arma::vec step;
+    if (!arma::solve(step, info, grad, arma::solve_opts::no_approx))
+      stop("ba_linear_cpp: singular information matrix.");
+    double scale = 1.0;
+    arma::vec cand = th + step;
+    double ll_new = ba_linear_loglik(d, u, cand);
+    int halvings = 0;
+    while ((!std::isfinite(ll_new) || ll_new < ll - 1e-12) && halvings < 50) {
+      scale *= 0.5;
+      cand = th + scale * step;
+      ll_new = ba_linear_loglik(d, u, cand);
+      ++halvings;
+    }
+    if (!std::isfinite(ll_new)) stop("ba_linear_cpp: non-finite log-likelihood.");
+    const double change = arma::max(arma::abs(cand - th) / (1.0 + arma::abs(th)));
+    th = cand;
+    ll = ll_new;
+    if (change < tol) {
+      converged = true;
+      ++iter;
+      break;
+    }
+  }
+
+  // Observed information (negative Hessian of the log-likelihood) and score.
+  arma::mat H(4, 4, arma::fill::zeros);
+  arma::vec score(4, arma::fill::zeros);
+  for (arma::uword i = 0; i < n; ++i) {
+    const double eta = th[2] + th[3] * u[i];
+    const double w = std::exp(-2.0 * eta);
+    const double e = d[i] - th[0] - th[1] * u[i];
+    const double xi = u[i];
+    score[0] += e * w;
+    score[1] += xi * e * w;
+    score[2] += e * e * w - 1.0;
+    score[3] += xi * (e * e * w - 1.0);
+    H(0, 0) += w;
+    H(0, 1) += xi * w;
+    H(1, 1) += xi * xi * w;
+    H(0, 2) += 2.0 * e * w;
+    H(0, 3) += 2.0 * xi * e * w;
+    H(1, 2) += 2.0 * xi * e * w;
+    H(1, 3) += 2.0 * xi * xi * e * w;
+    H(2, 2) += 2.0 * e * e * w;
+    H(2, 3) += 2.0 * xi * e * e * w;
+    H(3, 3) += 2.0 * xi * xi * e * e * w;
+  }
+  H = arma::symmatu(H);
+
+  return List::create(
+    _["par"] = NumericVector(th.begin(), th.end()),
+    _["loglik"] = ll,
+    _["information"] = H,
+    _["score"] = NumericVector(score.begin(), score.end()),
+    _["iterations"] = iter,
+    _["converged"] = converged
+  );
+}
+
 // [[Rcpp::export]]
 int ba_openmp_threads() {
   int n = 1;

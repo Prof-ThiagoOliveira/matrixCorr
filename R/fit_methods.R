@@ -2065,6 +2065,23 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   if (inherits(x, "ba_matrix") || inherits(x, "ba_repeated_matrix")) {
     return(.mc_ba_matrix_components(x))
   }
+  if (inherits(x, "ba") && .mc_ba_is_linear(x)) {
+    cond <- x[["conditional", exact = TRUE]]
+    return(data.frame(
+      at = cond$at,
+      bias = cond$bias,
+      loa_lower = cond$loa_low,
+      loa_upper = cond$loa_up,
+      bias_lwr = cond$bias_lwr,
+      bias_upr = cond$bias_upr,
+      lo_lwr = cond$lo_lwr,
+      lo_upr = cond$lo_upr,
+      up_lwr = cond$up_lwr,
+      up_upr = cond$up_upr,
+      n_obs = .mc_num1(x[["n_obs", exact = TRUE]]),
+      stringsAsFactors = FALSE
+    ))
+  }
   if (is.null(x[["mean.diffs", exact = TRUE]]) ||
         is.null(x[["lower.limit", exact = TRUE]]) ||
         is.null(x[["upper.limit", exact = TRUE]])) {
@@ -2184,7 +2201,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
       item1 <- items[[1L]]
       item2 <- items[[2L]]
     }
-    data.frame(
+    piece <- data.frame(
       statistic = c("bias", "loa_lower", "loa_upper"),
       item1 = item1,
       item2 = item2,
@@ -2196,6 +2213,10 @@ print.matrixCorr_failed_fit <- function(x, ...) {
       n_subjects = NA_real_,
       stringsAsFactors = FALSE
     )
+    if ("at" %in% names(row)) {
+      piece$at <- row$at
+    }
+    piece
   })
   do.call(rbind, pieces)
 }

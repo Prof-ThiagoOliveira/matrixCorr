@@ -42,6 +42,16 @@
 
 ## New features
 
+* `ba(model = "linear")` fits regression-based limits of agreement (Bland and
+  Altman 1999, section 3.2) by maximum likelihood in C++: the mean difference
+  and the log SD are linear in the paired mean. It reports conditional bias and
+  limits at chosen paired means (`at`), delta-method intervals, Wald tests for
+  both slopes and a likelihood-ratio test against constant limits. `print()`,
+  `summary()`, `plot()`, `tidy()`, `estimate()`, `confint()`, `ci()` and
+  protocols (`method_spec("ba", model = "linear")`) support it. Estimates agree
+  with `nlme::gls()` using `varExp()`, `gamlss::gamlss()` and
+  `glmmTMB::glmmTMB()` with a dispersion formula.
+
 * `method_set()` shares a dataset, measurement columns, grouping, design
   roles and estimator defaults across selected methods in `fit_methods()`.
   Each method can override the shared settings. Individual fit names stay

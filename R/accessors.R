@@ -1258,7 +1258,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
 .mc_ba_estimate_columns <- function(df) {
   keep <- intersect(
     c(
-      "item1", "item2", "n_obs", "bias", "sd_loa", "loa_low", "loa_up",
+      "item1", "item2", "at", "n_obs", "bias", "sd_loa", "loa_low", "loa_up",
       "width", "loa_multiplier", "sigma2_subject", "sigma2_resid",
       "residual_model", "ar1_rho"
     ),
@@ -1275,7 +1275,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
 .mc_confint_ba <- function(df, level = NULL) {
   df <- .mc_tidy_summary_df(df)
   keep <- intersect(
-    c("item1", "item2", "bias_lwr", "bias_upr", "lo_lwr", "lo_upr", "up_lwr", "up_upr"),
+    c("item1", "item2", "at", "bias_lwr", "bias_upr", "lo_lwr", "lo_upr", "up_lwr", "up_upr"),
     names(df)
   )
   if (!all(c("bias_lwr", "bias_upr", "lo_lwr", "lo_upr", "up_lwr", "up_upr") %in% names(df))) {
@@ -1291,6 +1291,16 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
 }
 
 .mc_ba_lines_ci_payload <- function(x) {
+  if (inherits(x, "ba") && .mc_ba_is_linear(x)) {
+    cond <- x[["conditional", exact = TRUE]]
+    return(list(
+      bias = cbind(at = cond$at, lwr = cond$bias_lwr, upr = cond$bias_upr),
+      loa_low = cbind(at = cond$at, lwr = cond$lo_lwr, upr = cond$lo_upr),
+      loa_up = cbind(at = cond$at, lwr = cond$up_lwr, upr = cond$up_upr),
+      conf.level = attr(x, "conf.level", exact = TRUE),
+      ci.method = attr(x, "ci.method", exact = TRUE)
+    ))
+  }
   ci_lines <- x[["CI.lines", exact = TRUE]]
   if (is.null(ci_lines)) {
     ci_lines <- x[["ci", exact = TRUE]]

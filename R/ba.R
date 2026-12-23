@@ -44,6 +44,30 @@
 #' removed pairwise (rows with an \code{NA} in either input are dropped before
 #' calling the C++ backend).
 #'
+#' \strong{Regression-based limits (`model = "linear"`).} When bias or spread
+#' changes with the size of the measurement, constant limits can be misleading.
+#' With `model = "linear"`, `ba()` fits the regression-based limits of Bland and
+#' Altman (1999, section 3.2) by maximum likelihood,
+#' \deqn{d_i \sim N\{a + b x_i,\; \exp(c + g x_i)^2\},}
+#' where \eqn{x_i = (m_i - \bar m)/s_m} is the standardised paired mean. The
+#' conditional limits at a paired mean \eqn{m} are
+#' \eqn{a + b x \pm z \exp(c + g x)}. The fit uses Fisher scoring in 'C++',
+#' starting from least squares, and stops with an error if it does not reach a
+#' maximum. Intervals for the conditional bias and limits use the delta method
+#' with the observed information and a normal quantile; with few pairs they are
+#' approximate. A likelihood-ratio test compares the model with constant bias
+#' and SD (two degrees of freedom), and Wald tests are given for each slope.
+#' The original Bland-Altman proposal regresses absolute residuals on the mean
+#' in a second step; maximum likelihood estimates the mean and the SD jointly.
+#'
+#' A slope of the difference on the paired mean does not by itself identify a
+#' biased method. Because \eqn{\mathrm{Cov}(D, M) = [\mathrm{Var}(X) -
+#' \mathrm{Var}(Y)]/2}, unequal method variances also produce a slope.
+#' Separating proportional from differential bias requires repeated readings
+#' by at least one method. The linear model is available for two paired
+#' vectors only, and it estimates a smooth trend: it describes how agreement
+#' varies over the observed range and should not be extrapolated.
+#'
 #' Probability of agreement, available through \code{\link{prob_agree}}, is a
 #' tolerance-based companion to Bland-Altman analysis. Bland-Altman reports bias
 #' and limits of agreement for paired differences. `prob_agree()` instead uses
@@ -64,6 +88,14 @@
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 #'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param verbose Logical; if TRUE, prints how many OpenMP threads are used.
+#' @param model `"constant"` (default) for the classical limits with constant
+#'   bias and SD, or `"linear"` for regression-based limits in which the mean
+#'   difference and the log SD are linear in the paired mean. `"linear"`
+#'   requires `group2` and at least six complete pairs.
+#' @param at For `model = "linear"`, the paired-mean values at which the
+#'   conditional bias and limits are reported. Defaults to the 10th, 50th and
+#'   90th percentiles of the observed paired means. Must be `NULL` for the
+#'   constant model.
 #'
 #' @return
 #' If `group1` and `group2` are both supplied, an object of class
@@ -78,6 +110,16 @@
 #'   \item \code{CI.lines}: named numeric vector for CIs of those lines
 #'   \item \code{loa_multiplier}, \code{critical.diff}
 #' }
+#'
+#' With `model = "linear"`, the object also contains `model`, `at`,
+#' `conditional` (a data frame with the conditional bias, SD, limits and their
+#' intervals at each `at` value), `coefficients` (estimates, standard errors and
+#' Wald tests on the standardised scale), `coefficients_original` (the same
+#' model on the original paired-mean scale), `vcov`, `center`, `spread`,
+#' `loglik` and `lrt`. The scalar fields `mean.diffs`, `lower.limit`,
+#' `upper.limit` and `CI.lines` then hold the conditional values at the mean of
+#' the paired means; `summary()`, `tidy()`, `estimate()` and `confint()` return
+#' one row per `at` value.
 #'
 #' If `group2` is omitted and `group1` is a wide numeric matrix or data frame,
 #' an object of class \code{"ba_matrix"} with pairwise components:
@@ -115,6 +157,11 @@
 #' tidy(fit)
 #' plot(fit)
 #'
+#' # Regression-based limits: bias and SD as linear functions of the mean.
+#' linear <- ba(meters[, 1], meters[, 2], model = "linear")
+#' summary(linear)
+#' plot(linear)
+#'
 #' @references
 #' Bland JM, Altman DG (1986). Statistical methods for assessing agreement
 #' between two methods of clinical measurement. \emph{The Lancet}, 327(8476),
@@ -134,7 +181,28 @@ ba <- function(group1,
                mode = 1L,
                conf_level = 0.95,
                n_threads = getOption("matrixCorr.threads", 1L),
-               verbose = FALSE) {
+               verbose = FALSE,
+               model = c("constant", "linear"),
+               at = NULL) {
+  model <- match.arg(model)
+  if (identical(model, "linear")) {
+    if (missing(group2)) {
+      abort_bad_arg("model",
+        message = "{.val linear} needs two paired vectors in {.arg group1} and {.arg group2}."
+      )
+    }
+    return(.mc_ba_fit_linear(
+      group1 = group1,
+      group2 = group2,
+      loa_multiplier = loa_multiplier,
+      mode = mode,
+      conf_level = conf_level,
+      at = at
+    ))
+  }
+  if (!is.null(at)) {
+    abort_bad_arg("at", message = "is used only with {.code model = \"linear\"}.")
+  }
   if (missing(group2)) {
     return(.mc_ba_fit_matrix(
       data = group1,
@@ -243,6 +311,178 @@ ba <- function(group1,
   attr(ba_out, "called.with") <- length(group1)
   ba_out
 }
+
+# Regression-based limits (Bland and Altman 1999, section 3.2) fitted by
+# maximum likelihood: D ~ N(a + b x, exp(c + g x)^2), with x the paired mean
+# standardised by its sample mean and SD. Returns a "ba" object whose scalar
+# fields hold the conditional values at the mean of the paired means.
+.mc_ba_fit_linear <- function(group1, group2, loa_multiplier, mode,
+                              conf_level, at) {
+  if (!is.numeric(group1) || !is.numeric(group2)) {
+    abort_bad_arg("group1", message = "and {.arg group2} must be numeric vectors.")
+  }
+  check_same_length(group1, group2, arg_x = "group1", arg_y = "group2")
+  if (!is.numeric(loa_multiplier) || length(loa_multiplier) != 1L ||
+      !is.finite(loa_multiplier) || loa_multiplier <= 0) {
+    abort_bad_arg("loa_multiplier", message = "`{arg}` must be a positive scalar.")
+  }
+  if (!rlang::is_scalar_integerish(mode) || !(as.integer(mode) %in% c(1L, 2L))) {
+    abort_bad_arg("mode", message = "must be 1 or 2.")
+  }
+  mode <- as.integer(mode)
+  if (!is.numeric(conf_level) || length(conf_level) != 1L ||
+      !is.finite(conf_level) || conf_level <= 0 || conf_level >= 1) {
+    abort_bad_arg("conf_level", message = "`conf_level` must be in (0, 1).")
+  }
+  keep <- is.finite(group1) & is.finite(group2)
+  n_drop <- sum(!keep)
+  if (n_drop > 0L) {
+    cli::cli_inform(
+      "{.fn ba} removed {n_drop} pair{?s} with a missing or non-finite value; {sum(keep)} complete pair{?s} remain."
+    )
+  }
+  g1 <- as.numeric(group1[keep])
+  g2 <- as.numeric(group2[keep])
+  n <- length(g1)
+  if (n < 6L) {
+    abort_bad_arg("group1",
+      message = "must provide at least six complete pairs for {.code model = \"linear\"} (found {n}).",
+      n_pairs = n
+    )
+  }
+  means <- (g1 + g2) / 2
+  diffs <- if (identical(mode, 1L)) g1 - g2 else g2 - g1
+  center <- mean(means)
+  spread <- stats::sd(means)
+  if (!is.finite(spread) || spread <= 0) {
+    abort_bad_arg("group1", message = "has no variation in the paired means, so a slope cannot be estimated.")
+  }
+  if (is.null(at)) {
+    at <- as.numeric(stats::quantile(means, c(0.1, 0.5, 0.9), names = FALSE))
+  }
+  if (!is.numeric(at) || !length(at) || any(!is.finite(at))) {
+    abort_bad_arg("at", message = "must be a numeric vector of finite paired-mean values.")
+  }
+  at <- as.numeric(at)
+
+  fit <- ba_linear_cpp(diffs, (means - center) / spread)
+  theta <- stats::setNames(as.numeric(fit$par), c("a", "b", "c", "g"))
+  info <- fit$information
+  ev <- eigen(info, symmetric = TRUE, only.values = TRUE)$values
+  if (!isTRUE(fit$converged) || any(!is.finite(ev)) || min(ev) <= 0) {
+    cli::cli_abort(c(
+      "The regression-based Bland-Altman model did not converge to a maximum.",
+      "i" = "Check for outlying pairs or use {.code model = \"constant\"}."
+    ))
+  }
+  vcov <- solve(info)
+  dimnames(vcov) <- list(names(theta), names(theta))
+
+  conditional <- .mc_ba_linear_conditional(theta, vcov, at, center, spread,
+                                           loa_multiplier, conf_level)
+  centre_row <- .mc_ba_linear_conditional(theta, vcov, center, center, spread,
+                                          loa_multiplier, conf_level)
+
+  # Constant-variance, constant-mean ML fit for the likelihood-ratio test.
+  sigma0 <- sqrt(mean((diffs - mean(diffs))^2))
+  loglik0 <- -n / 2 * (log(2 * pi * sigma0^2) + 1)
+  lrt <- 2 * (fit$loglik - loglik0)
+  se <- sqrt(diag(vcov))
+  z <- theta / se
+  coefficients <- data.frame(
+    term = c("intercept", "slope", "log_sd_intercept", "log_sd_slope"),
+    scale = c("standardised", "standardised", "standardised", "standardised"),
+    estimate = unname(theta),
+    se = unname(se),
+    statistic = unname(z),
+    p_value = unname(2 * stats::pnorm(-abs(z))),
+    stringsAsFactors = FALSE
+  )
+  original <- c(
+    intercept = unname(theta[["a"]] - theta[["b"]] * center / spread),
+    slope = unname(theta[["b"]] / spread),
+    log_sd_intercept = unname(theta[["c"]] - theta[["g"]] * center / spread),
+    log_sd_slope = unname(theta[["g"]] / spread)
+  )
+
+  ci_lines <- c(
+    lower.limit.ci.lower = centre_row$lo_lwr,
+    lower.limit.ci.upper = centre_row$lo_upr,
+    mean.diff.ci.lower = centre_row$bias_lwr,
+    mean.diff.ci.upper = centre_row$bias_upr,
+    upper.limit.ci.lower = centre_row$up_lwr,
+    upper.limit.ci.upper = centre_row$up_upr
+  )
+  out <- structure(
+    list(
+      means = means,
+      diffs = diffs,
+      n_obs = as.integer(n),
+      lower.limit = centre_row$loa_low,
+      mean.diffs = centre_row$bias,
+      upper.limit = centre_row$loa_up,
+      loa_multiplier = as.numeric(loa_multiplier),
+      critical.diff = as.numeric(loa_multiplier) * centre_row$sd_loa,
+      ci = ci_lines,
+      mode = mode,
+      model = "linear",
+      at = at,
+      conditional = conditional,
+      coefficients = coefficients,
+      coefficients_original = original,
+      vcov = vcov,
+      center = center,
+      spread = spread,
+      loglik = as.numeric(fit$loglik),
+      lrt = c(statistic = lrt, df = 2, p_value = stats::pchisq(lrt, 2, lower.tail = FALSE)),
+      iterations = as.integer(fit$iterations)
+    ),
+    class = "ba"
+  )
+  attr(out, "method") <- "Bland-Altman (regression-based limits)"
+  attr(out, "description") <- "Mean difference and limits of agreement as functions of the paired mean"
+  attr(out, "package") <- "matrixCorr"
+  attr(out, "conf.level") <- conf_level
+  attr(out, "ci.method") <- "delta (observed information)"
+  attr(out, "called.with") <- length(group1)
+  out
+}
+
+# Conditional bias, SD and limits at paired-mean values `at`, with Wald
+# intervals from the delta method on (a, b, c, g).
+.mc_ba_linear_conditional <- function(theta, vcov, at, center, spread,
+                                      loa_multiplier, conf_level) {
+  u <- (at - center) / spread
+  bias <- theta[["a"]] + theta[["b"]] * u
+  sd <- exp(theta[["c"]] + theta[["g"]] * u)
+  q <- stats::qnorm(1 - (1 - conf_level) / 2)
+  se_of <- function(grad) sqrt(rowSums((grad %*% vcov) * grad))
+  zero <- rep(0, length(u))
+  g_bias <- cbind(1, u, zero, zero)
+  g_low <- cbind(1, u, -loa_multiplier * sd, -loa_multiplier * sd * u)
+  g_up <- cbind(1, u, loa_multiplier * sd, loa_multiplier * sd * u)
+  se_bias <- se_of(g_bias)
+  se_low <- se_of(g_low)
+  se_up <- se_of(g_up)
+  low <- bias - loa_multiplier * sd
+  up <- bias + loa_multiplier * sd
+  data.frame(
+    at = at,
+    bias = bias,
+    sd_loa = sd,
+    loa_low = low,
+    loa_up = up,
+    bias_lwr = bias - q * se_bias,
+    bias_upr = bias + q * se_bias,
+    lo_lwr = low - q * se_low,
+    lo_upr = low + q * se_low,
+    up_lwr = up - q * se_up,
+    up_upr = up + q * se_up,
+    row.names = NULL
+  )
+}
+
+.mc_ba_is_linear <- function(x) identical(unclass(x)$model, "linear")
 
 .mc_ba_fit_matrix <- function(data,
                               loa_multiplier,
@@ -502,6 +742,11 @@ print.ba <- function(x, digits = 3, ci_digits = 3,
                      show_ci = NULL, ...) {
   check_inherits(x, "ba")
   show_ci <- .mc_resolve_show_ci(show_ci, context = "print")
+  if (.mc_ba_is_linear(x)) {
+    return(.mc_print_ba_linear(x, digits = digits, ci_digits = ci_digits,
+                               show_ci = show_ci, n = n, topn = topn,
+                               max_vars = max_vars, width = width, ...))
+  }
 
   n_pairs <- as.integer(x$based.on)
   loa_multiplier <- as.numeric(x$loa_multiplier)
@@ -565,6 +810,52 @@ print.ba <- function(x, digits = 3, ci_digits = 3,
   invisible(x)
 }
 
+.mc_print_ba_linear <- function(x, digits, ci_digits, show_ci, n, topn,
+                                max_vars, width, ...) {
+  cl <- suppressWarnings(as.numeric(attr(x, "conf.level")))
+  lrt <- x$lrt
+  .mc_print_named_digest(
+    c(
+      based_on = as.integer(x$based.on),
+      model = "regression-based (mean and log SD linear in the paired mean)",
+      loa_rule = sprintf("mean(x) +/- %.3g * SD(x)", as.numeric(x$loa_multiplier)),
+      if (identical(show_ci, "yes") && is.finite(cl)) c(ci = sprintf("%g%% (delta method)", 100 * cl)),
+      lrt_p = format.pval(lrt[["p_value"]], digits = 3)
+    ),
+    header = "Bland-Altman preview:"
+  )
+  cat("\n")
+  cond <- x$conditional
+  fmt <- function(v, d) formatC(v, format = "f", digits = d)
+  k <- nrow(cond)
+  idx <- rep(seq_len(k), each = 3L)
+  df <- data.frame(
+    at = fmt(cond$at[idx], digits),
+    quantity = rep(c("Mean difference", "Lower LoA", "Upper LoA"), times = k),
+    estimate = fmt(as.vector(rbind(cond$bias, cond$loa_low, cond$loa_up)), digits),
+    lwr = fmt(as.vector(rbind(cond$bias_lwr, cond$lo_lwr, cond$up_lwr)), ci_digits),
+    upr = fmt(as.vector(rbind(cond$bias_upr, cond$lo_upr, cond$up_upr)), ci_digits),
+    check.names = FALSE,
+    row.names = NULL
+  )
+  if (!identical(show_ci, "yes")) {
+    df$lwr <- NULL
+    df$upr <- NULL
+  }
+  .mc_print_preview_table(
+    df,
+    n = .mc_coalesce(n, .mc_display_option("print_max_rows", 20L)),
+    topn = .mc_coalesce(topn, .mc_display_option("print_topn", 5L)),
+    max_vars = .mc_coalesce(max_vars, .mc_display_option("print_max_vars", NULL)),
+    width = .mc_coalesce(width, getOption("width", 80L)),
+    context = "print",
+    full_hint = TRUE,
+    summary_hint = TRUE,
+    ...
+  )
+  invisible(x)
+}
+
 #' @rdname ba
 #' @method summary ba
 #' @param object A \code{"ba"} object.
@@ -574,6 +865,9 @@ summary.ba <- function(object,
                        ci_digits = 3,
                        ...) {
   check_inherits(object, "ba")
+  if (.mc_ba_is_linear(object)) {
+    return(.mc_summary_ba_linear(object, digits = digits, ci_digits = ci_digits))
+  }
 
   cil <- function(nm) as.numeric(object$CI.lines[[nm]])
 
@@ -610,13 +904,17 @@ print.summary.ba <- function(x, digits = NULL, n = NULL,
                              width = NULL, show_ci = NULL, ...) {
   cl <- suppressWarnings(as.numeric(attr(x, "conf.level")))
   show_ci <- .mc_resolve_show_ci(show_ci, context = "summary")
-  header <- .mc_header_with_ci("Bland-Altman (two methods)", cl, show_ci)
+  linear <- "at" %in% names(x)
+  header <- .mc_header_with_ci(
+    if (linear) "Bland-Altman, regression-based limits (two methods)" else "Bland-Altman (two methods)",
+    cl, show_ci
+  )
   .mc_print_sectioned_table(
     x,
     sections = list(
       list(
-        title = "Agreement estimates",
-        cols = c("n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier")
+        title = if (linear) "Conditional agreement estimates" else "Agreement estimates",
+        cols = c(if (linear) "at", "n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier")
       ),
       list(
         title = "Confidence intervals",
@@ -632,7 +930,58 @@ print.summary.ba <- function(x, digits = NULL, n = NULL,
     print_overview = FALSE,
     ...
   )
+  coefs <- attr(x, "coefficients", exact = TRUE)
+  if (linear && is.data.frame(coefs)) {
+    .mc_ba_print_linear_tests(coefs, attr(x, "lrt", exact = TRUE))
+  }
   invisible(x)
+}
+
+.mc_ba_print_linear_tests <- function(coefs, lrt) {
+  cat("\nModel: difference ~ N(a + b x, exp(c + g x)^2), x = standardised paired mean\n")
+  shown <- data.frame(
+    term = coefs$term,
+    estimate = formatC(coefs$estimate, format = "f", digits = 4),
+    se = formatC(coefs$se, format = "f", digits = 4),
+    z = formatC(coefs$statistic, format = "f", digits = 2),
+    p_value = format.pval(coefs$p_value, digits = 3),
+    check.names = FALSE
+  )
+  print(shown, row.names = FALSE, right = TRUE)
+  if (length(lrt) == 3L && all(is.finite(lrt))) {
+    cat(sprintf("Likelihood-ratio test against constant bias and SD: chi-squared = %.3f, df = %d, p = %s\n",
+                lrt[["statistic"]], as.integer(lrt[["df"]]), format.pval(lrt[["p_value"]], digits = 3)))
+  }
+  cat("A slope can also reflect unequal method variances: Cov(D, M) = [Var(X) - Var(Y)] / 2.\n")
+  invisible(NULL)
+}
+
+.mc_summary_ba_linear <- function(object, digits = 3, ci_digits = 3) {
+  cond <- object$conditional
+  out <- data.frame(
+    at = round(cond$at, digits),
+    n_obs = as.integer(object$based.on),
+    bias = round(cond$bias, digits),
+    sd_loa = round(cond$sd_loa, digits),
+    loa_low = round(cond$loa_low, digits),
+    loa_up = round(cond$loa_up, digits),
+    width = round(cond$loa_up - cond$loa_low, digits),
+    loa_multiplier = round(as.numeric(object$loa_multiplier), digits),
+    bias_lwr = round(cond$bias_lwr, ci_digits),
+    bias_upr = round(cond$bias_upr, ci_digits),
+    lo_lwr = round(cond$lo_lwr, ci_digits),
+    lo_upr = round(cond$lo_upr, ci_digits),
+    up_lwr = round(cond$up_lwr, ci_digits),
+    up_upr = round(cond$up_upr, ci_digits),
+    check.names = FALSE
+  )
+  out <- .mc_finalize_summary_df(out, class_name = "summary.ba")
+  attr(out, "conf.level") <- suppressWarnings(as.numeric(attr(object, "conf.level")))
+  attr(out, "digits") <- digits
+  attr(out, "ci_digits") <- ci_digits
+  attr(out, "coefficients") <- object$coefficients
+  attr(out, "lrt") <- object$lrt
+  out
 }
 
 #' @rdname ba
@@ -670,6 +1019,12 @@ plot.ba <- function(x,
   check_inherits(x, "ba")
   check_bool(show_value, arg = "show_value")
   smoother <- match.arg(smoother)
+  if (.mc_ba_is_linear(x)) {
+    return(.mc_plot_ba_linear(x, title = title, subtitle = subtitle,
+                              point_alpha = point_alpha, point_size = point_size,
+                              line_size = line_size, shade_ci = shade_ci,
+                              shade_alpha = shade_alpha, smoother = smoother, ...))
+  }
 
   means <- as.numeric(x$means)
   diffs <- as.numeric(x$diffs)
@@ -791,6 +1146,83 @@ plot.ba <- function(x,
                   x = "Mean of methods", y = "Difference between methods")
 
   p
+}
+
+.mc_plot_ba_linear <- function(x, title, subtitle, point_alpha, point_size,
+                               line_size, shade_ci, shade_alpha, smoother, ...) {
+  means <- as.numeric(x$means)
+  diffs <- as.numeric(x$diffs)
+  grid <- seq(min(means), max(means), length.out = 200L)
+  cl <- suppressWarnings(as.numeric(attr(x, "conf.level")))
+  band <- .mc_ba_linear_conditional(
+    stats::setNames(x$coefficients$estimate, c("a", "b", "c", "g")), x$vcov,
+    grid, x$center, x$spread, as.numeric(x$loa_multiplier),
+    if (is.finite(cl)) cl else 0.95
+  )
+  if (is.null(subtitle)) {
+    subtitle <- sprintf(
+      "n = %d; limits vary with the paired mean (LRT p = %s)%s",
+      as.integer(x$based.on), format.pval(x$lrt[["p_value"]], digits = 3),
+      if (isTRUE(shade_ci) && is.finite(cl)) sprintf("; %g%% CI shaded", 100 * cl) else ""
+    )
+  }
+  y_rng <- range(c(diffs, band$lo_lwr, band$up_upr), na.rm = TRUE)
+  pairs <- list(c("bias_lwr", "bias_upr"), c("lo_lwr", "lo_upr"), c("up_lwr", "up_upr"))
+
+  if (!requireNamespace("ggplot2", quietly = TRUE)) {
+    plot(means, diffs, xlab = "Mean of methods", ylab = "Difference between methods",
+         main = title, sub = subtitle, pch = 16, cex = point_size / 2.2,
+         col = grDevices::gray(0.2, alpha = point_alpha), ylim = y_rng, ...)
+    if (isTRUE(shade_ci)) {
+      shade <- grDevices::gray(0.2, alpha = shade_alpha)
+      for (pair in pairs) {
+        graphics::polygon(c(grid, rev(grid)), c(band[[pair[1]]], rev(band[[pair[2]]])),
+                          border = NA, col = shade)
+      }
+    }
+    abline(h = 0, col = "grey70", lty = 3)
+    lines(grid, band$bias, lwd = line_size * 1.4)
+    lines(grid, band$loa_low, lwd = line_size * 1.2)
+    lines(grid, band$loa_up, lwd = line_size * 1.2)
+    if (smoother != "none") {
+      fit <- if (smoother == "lm") stats::lm(diffs ~ means) else stats::loess(diffs ~ means)
+      lines(grid, stats::predict(fit, newdata = data.frame(means = grid)), col = "grey40")
+    }
+    return(invisible(NULL))
+  }
+
+  df <- data.frame(means = means, diffs = diffs)
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$means, y = .data$diffs))
+  if (isTRUE(shade_ci)) {
+    for (pair in pairs) {
+      ribbon <- data.frame(means = grid, lo = band[[pair[1]]], hi = band[[pair[2]]])
+      p <- p + ggplot2::geom_ribbon(
+        data = ribbon,
+        ggplot2::aes(x = .data$means, ymin = .data$lo, ymax = .data$hi),
+        inherit.aes = FALSE, alpha = shade_alpha
+      )
+    }
+  }
+  curves <- data.frame(means = rep(grid, 3L),
+                       value = c(band$bias, band$loa_low, band$loa_up),
+                       line = rep(c("bias", "lower", "upper"), each = length(grid)))
+  p <- p +
+    ggplot2::geom_point(alpha = point_alpha, size = point_size) +
+    ggplot2::geom_hline(yintercept = 0, linewidth = 0.4, linetype = "dotted", color = "grey40") +
+    ggplot2::geom_line(data = curves,
+                       ggplot2::aes(x = .data$means, y = .data$value, group = .data$line),
+                       inherit.aes = FALSE, linewidth = line_size)
+  if (smoother == "lm") {
+    p <- p + ggplot2::geom_smooth(method = "lm", se = FALSE, linewidth = 0.7)
+  } else if (smoother == "loess") {
+    p <- p + ggplot2::geom_smooth(method = "loess", se = FALSE, linewidth = 0.7, span = 0.9)
+  }
+  p +
+    ggplot2::coord_cartesian(ylim = y_rng, expand = TRUE) +
+    ggplot2::theme_minimal(base_size = 12) +
+    ggplot2::theme(panel.grid = ggplot2::element_blank(), ...) +
+    ggplot2::labs(title = title, subtitle = subtitle,
+                  x = "Mean of methods", y = "Difference between methods")
 }
 
 #' @rdname ba
