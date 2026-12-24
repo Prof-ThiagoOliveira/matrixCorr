@@ -204,6 +204,13 @@ ci.corr_result <- function(x, ...) {
   out
 }
 
+# Interval method label for results that do not store one: Student t for
+# ba(), Wald for ba_rm() and Fisher z for a two-variable rmcorr().
+.mc_ci_fill_method <- function(out, method) {
+  if (is.list(out) && is.null(out[["ci.method", exact = TRUE]])) out$ci.method <- method
+  out
+}
+
 #' @rdname estimate
 #' @export
 ci.default <- function(x, ...) {
@@ -212,19 +219,19 @@ ci.default <- function(x, ...) {
 
 #' @rdname estimate
 #' @export
-ci.ba <- function(x, ...) .mc_ci_payload(x)
+ci.ba <- function(x, ...) .mc_ci_fill_method(.mc_ci_payload(x), "student_t")
 
 #' @rdname estimate
 #' @export
-ci.ba_matrix <- function(x, ...) .mc_ci_payload(x)
+ci.ba_matrix <- function(x, ...) .mc_ci_fill_method(.mc_ci_payload(x), "student_t")
 
 #' @rdname estimate
 #' @export
-ci.ba_repeated <- function(x, ...) .mc_ci_payload(x)
+ci.ba_repeated <- function(x, ...) .mc_ci_fill_method(.mc_ci_payload(x), "wald")
 
 #' @rdname estimate
 #' @export
-ci.ba_repeated_matrix <- function(x, ...) .mc_ci_payload(x)
+ci.ba_repeated_matrix <- function(x, ...) .mc_ci_fill_method(.mc_ci_payload(x), "wald")
 
 #' @rdname estimate
 #' @export
@@ -288,7 +295,9 @@ ci.prob_agree <- function(x, ...) .mc_ci_payload(x)
 
 #' @rdname estimate
 #' @export
-ci.rmcorr <- function(x, ...) .mc_ci_payload(x)
+ci.rmcorr <- function(x, ...) {
+  .mc_ci_fill_method(.mc_ci_payload(x), x[["ci_method", exact = TRUE]] %||% "fisher_z")
+}
 
 #' @rdname estimate
 #' @export

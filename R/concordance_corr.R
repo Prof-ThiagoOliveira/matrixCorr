@@ -31,7 +31,8 @@
 #' C_b \;=\; \frac{2 \sigma_X \sigma_Y}
 #'                {\sigma_X^2 + \sigma_Y^2 + (\mu_X - \mu_Y)^2}.
 #' }
-#' Hence \eqn{|\rho_c| \le |r| \le 1}, \eqn{\rho_c = r} iff
+#' Because \eqn{0 < C_b \le 1} whenever \eqn{\sigma_X, \sigma_Y > 0},
+#' \eqn{|\rho_c| \le |r| \le 1}, \eqn{\rho_c = r} iff
 #' \eqn{\mu_X=\mu_Y} and \eqn{\sigma_X=\sigma_Y}, and \eqn{\rho_c=1} iff, in
 #' addition, \eqn{r=1}. CCC is symmetric in \eqn{(X,Y)} and penalises both
 #' location and scale differences; unlike Pearson's \eqn{r}, it is not invariant

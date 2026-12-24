@@ -18,6 +18,7 @@
 ^\.tmp_R_lib$
 ^\.tmp_install_lib$
 ^_problems$
+^tests/testthat/_problems$
 ^.*\.Rcheck$
 ^artifact\.zip$
 ^matrixCorr_[0-9.-]+\.tar\.gz$

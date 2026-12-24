@@ -244,6 +244,16 @@
 
 ## Bug fixes
 
+* A two-method `ba_rm()` result stores the method levels in `methods`.
+  `summary()`, `tidy()` and `plot()` name the methods and show the difference
+  as the second level minus the first, instead of "method 1" and "method 2".
+* `print()` of a `fit_methods()` `tidy()` table shows the `at` column of
+  regression-based limits, so the rows at each paired mean can be told apart.
+* `ci()` reports `ci.method` for `ba()` (`"student_t"`), `ba_rm()`
+  (`"wald"`) and a two-variable `rmcorr()` (`"fisher_z"` by default).
+* A 2 x 2 result with unit diagonal, such as `ccc_rm_ustat()` for two methods,
+  prints as positive semidefinite instead of "unknown".
+
 * `rmcorr(ci = TRUE)` now says that `rmcorr()` has no `ci` argument. R
   previously matched `ci` to `ci_method` and gave an unhelpful error.
 * The unused C++ default of the outlier cut-off in `skipped_corr()` is now

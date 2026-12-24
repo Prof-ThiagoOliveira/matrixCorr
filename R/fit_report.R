@@ -1239,6 +1239,9 @@ print.matrixCorr_tidy <- function(x, ..., digits = 4L) {
   groups <- intersect(groups, names(df))
   groups <- groups[vapply(groups, function(nm) !all(is.na(df[[nm]])), logical(1))]
   core <- c(core, groups)
+  if ("at" %in% names(df) && any(!is.na(df$at))) {
+    core <- c(core, "at")
+  }
   if (any(is.finite(df$lwr) | is.finite(df$upr))) {
     core <- c(core, "lwr", "upr")
   }

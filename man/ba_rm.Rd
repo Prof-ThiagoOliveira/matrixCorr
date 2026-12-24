@@ -264,6 +264,9 @@ Either a \code{"ba_repeated"} object (exactly two methods) or a
 \eqn{(y_1 + y_2)/2} used for plotting helpers.
 \item \code{diffs}: numeric vector of paired differences
 \eqn{y_2 - y_1} used for plotting helpers.
+\item \code{methods}: the two method levels; the differences are the
+second level minus the first, as labelled by \code{print()},
+\code{summary()} and \code{plot()}.
 \item \code{n_obs}: integer number of complete subject-time pairs used.
 \item \code{based.on}: compatibility alias for \code{n_obs}.
 \item \code{mean.diffs}: scalar model-based BA centre. When

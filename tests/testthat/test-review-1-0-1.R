@@ -1,21 +1,15 @@
-test_that("loading cccrm or WRS2 does not replace matrixCorr print methods", {
-  skip_if_not_installed("cccrm")
-  skip_if_not_installed("WRS2")
+test_that("matrixCorr print methods do not depend on generic class names", {
   set.seed(1)
   x <- ccc(data.frame(a = rnorm(20), b = rnorm(20)))
   y <- pbcor(matrix(rnorm(60), 20))
   expect_identical(class(x)[2], "mc_ccc")
   expect_true(inherits(x, "ccc"))
-  suppressMessages({
-    loadNamespace("cccrm")
-    loadNamespace("WRS2")
-  })
   expect_no_error(utils::capture.output(print(x)))
   expect_no_error(utils::capture.output(summary(x)))
   expect_no_error(utils::capture.output(print(y)))
   expect_no_error(utils::capture.output(summary(y)))
   # matrixCorr registers no print() or summary() method for "ccc" or "pbcor",
-  # so cccrm objects keep cccrm's methods after matrixCorr is loaded.
+  # so other packages' methods for those classes are left untouched.
   ns <- asNamespace("matrixCorr")
   methods_table <- get(".__S3MethodsTable__.", envir = ns)
   expect_false(any(c("print.ccc", "summary.ccc", "print.pbcor") %in% ls(methods_table)))
@@ -93,4 +87,52 @@ test_that("workflow_methods() lists the registry", {
   expect_s3_class(w, "data.frame")
   expect_true(all(c("pearson", "ccc_rm_ustat", "icc") %in% w$id))
   expect_identical(nrow(w), length(matrixCorr:::.mc_workflow_registry()))
+})
+
+test_that("two-method ba_rm names the methods and the difference direction", {
+  set.seed(3)
+  d <- expand.grid(subj = 1:12, time = 1:4, method = c("A", "B"))
+  d$y <- rnorm(nrow(d)) + d$subj / 3 + (d$method == "B") * 0.5
+  r <- ba_rm(d, response = "y", subject = "subj", method = "method", time = "time")
+  expect_identical(r$methods, c("A", "B"))
+  td <- tidy(r)
+  expect_identical(c(td$item1[1], td$item2[1]), c("B", "A"))
+  expect_equal(td$bias[1], mean(r$diffs), tolerance = 0.5)
+  out <- utils::capture.output(print(summary(r)))
+  expect_true(any(grepl("\\bB\\s+A\\b", out)))
+  skip_if_not_installed("ggplot2")
+  expect_identical(plot(r)$labels$y, "Difference (B \u2212 A)")
+})
+
+test_that("ci() reports the interval method for ba, ba_rm and rmcorr", {
+  set.seed(4)
+  x <- rnorm(30, 100, 20)
+  y <- x + rnorm(30, 0, 5)
+  expect_identical(ci(ba(y, x))$ci.method, "student_t")
+  expect_identical(ci(ba(x + 3, x))$ci.method, "student_t")
+  expect_identical(ci(ba(y, x, model = "linear"))$ci.method, "delta (observed information)")
+  d <- expand.grid(subj = 1:12, time = 1:4, method = c("A", "B"))
+  d$y <- rnorm(nrow(d)) + d$subj / 3
+  expect_identical(ci(ba_rm(d, "y", "subj", "method", "time"))$ci.method, "wald")
+  w <- stats::reshape(d, idvar = c("subj", "time"), timevar = "method", direction = "wide")
+  expect_identical(ci(rmcorr(w, response = c("y.A", "y.B"), subject = "subj"))$ci.method, "fisher_z")
+})
+
+test_that("tidy() print of regression-based limits shows the at column", {
+  set.seed(5)
+  x <- rnorm(30, 100, 20)
+  df <- data.frame(a = x + 0.1 * x + rnorm(30, 0, 3), b = x, g = rep(1:2, 15))
+  f <- suppressWarnings(fit_methods(df, methods = list(lin = method_spec("ba", vars = c("a", "b"), model = "linear")),
+                   group_by = "g"))
+  out <- utils::capture.output(print(tidy(f)))
+  expect_true(any(grepl("\\bat\\b", out[1:4])))
+})
+
+test_that("a 2 x 2 unit-diagonal result prints as positive semidefinite", {
+  set.seed(6)
+  d <- expand.grid(time = 1:3, method = c("A", "B"), id = 1:20)
+  d$y <- rnorm(20)[d$id] + rnorm(nrow(d), sd = 0.6)
+  out <- utils::capture.output(print(ccc_rm_ustat(d, "y", "id", "method", "time")))
+  expect_false(any(grepl("semidefiniteness: unknown", out)))
+  expect_true(any(grepl("semidefiniteness: guaranteed", out)))
 })

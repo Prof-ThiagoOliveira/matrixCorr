@@ -95,6 +95,9 @@
 #'   \eqn{(y_1 + y_2)/2} used for plotting helpers.
 #'   \item \code{diffs}: numeric vector of paired differences
 #'   \eqn{y_2 - y_1} used for plotting helpers.
+#'   \item \code{methods}: the two method levels; the differences are the
+#'   second level minus the first, as labelled by \code{print()},
+#'   \code{summary()} and \code{plot()}.
 #'   \item \code{n_obs}: integer number of complete subject-time pairs used.
 #'   \item \code{based.on}: compatibility alias for \code{n_obs}.
 #'   \item \code{mean.diffs}: scalar model-based BA centre. When
@@ -709,6 +712,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       duplicates = duplicates,
       pair_label = paste("methods", paste(mlev, collapse = " and "))
     )
+    res1$methods <- mlev
     attr(res1, "conf.level") <- conf_level
     return(res1)
   }
@@ -1300,6 +1304,13 @@ print.ba_repeated_matrix <- function(x,
   invisible(x)
 }
 
+# Labels of a two-method fit in "row - column" order: the difference is the
+# second method level minus the first.
+.ba_rm_pair_labels <- function(object) {
+  m <- object$methods
+  if (length(m) == 2L) c(as.character(m[2L]), as.character(m[1L])) else c("method 2", "method 1")
+}
+
 #' @method summary ba_repeated
 #' @export
 summary.ba_repeated <- function(object,
@@ -1309,10 +1320,11 @@ summary.ba_repeated <- function(object,
   check_inherits(object, "ba_repeated")
   cl <- suppressWarnings(as.numeric(attr(object, "conf.level")))
   n  <- as.integer(object$based.on)
+  lab <- .ba_rm_pair_labels(object)
 
   ba_repeated <- data.frame(
-    method1   = "method 1",
-    method2   = "method 2",
+    method1   = lab[1L],
+    method2   = lab[2L],
     bias      = round(num_or_na_ba(object$mean.diffs), digits),
     sd_loa    = round(num_or_na_ba(object$critical.diff) / num_or_na_ba(object$loa_multiplier), digits),
     loa_low   = round(num_or_na_ba(object$lower.limit), digits),
@@ -1440,7 +1452,7 @@ print.summary.ba_repeated <- function(x, digits = NULL, n = NULL,
     sections = list(
       list(
         title = "Agreement estimates",
-        cols = c("method1", "method2", "n_obs", "bias", "sd_loa",
+        cols = c("item1", "item2", "method1", "method2", "n_obs", "bias", "sd_loa",
                  "loa_low", "loa_up", "width", "slope")
       ),
       list(
@@ -1478,7 +1490,7 @@ print.summary.ba_repeated_matrix <- function(x, digits = NULL, n = NULL,
     sections = list(
       list(
         title = "Agreement estimates",
-        cols = c("method1", "method2", "n_obs", "bias", "sd_loa",
+        cols = c("item1", "item2", "method1", "method2", "n_obs", "bias", "sd_loa",
                  "loa_low", "loa_up", "width", "slope")
       ),
       list(
@@ -1669,7 +1681,7 @@ plot.ba_repeated <- function(x,
     ggplot2::theme(panel.grid = ggplot2::element_blank(), ...) +
     ggplot2::labs(title = title, subtitle = subtitle,
                   x = if (show_points) "Pair mean" else NULL,
-                  y = "Difference (method 2 \u2212 method 1)")
+                  y = paste0("Difference (", paste(.ba_rm_pair_labels(x), collapse = " \u2212 "), ")"))
 }
 
 #' @rdname ba_rm

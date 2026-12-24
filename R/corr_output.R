@@ -318,6 +318,10 @@
 .mc_psd_print_lines <- function(x) {
   status <- .mc_psd_one(attr(x, "psd_status", exact = TRUE)) %||% "unknown"
   reason <- .mc_psd_one(attr(x, "psd_reason", exact = TRUE))
+  if (identical(status, "unknown") && .mc_is_unit_2x2(x)) {
+    status <- "guaranteed"
+    reason <- "A 2 x 2 matrix with unit diagonal and an off-diagonal value in [-1, 1] is positive semidefinite."
+  }
   if (is.null(reason)) {
     reason <- if (identical(status, "unknown")) {
       "No structural positive semidefiniteness classification is recorded for this object."
@@ -337,6 +341,16 @@
     paste0("Positive semidefiniteness: ", label),
     paste0("Reason: ", reason)
   )
+}
+
+# TRUE for a finite 2 x 2 matrix with unit diagonal and |off-diagonal| <= 1,
+# which is positive semidefinite whatever the estimator.
+.mc_is_unit_2x2 <- function(x) {
+  m <- if (is.matrix(x)) x else if (is.list(x)) x[["est", exact = TRUE]] else NULL
+  if (!is.matrix(m) || !identical(dim(m), c(2L, 2L))) return(FALSE)
+  m <- suppressWarnings(matrix(as.numeric(m), 2L))
+  all(is.finite(m)) && all(abs(diag(m) - 1) < 1e-12) &&
+    abs(m[1L, 2L]) <= 1 && abs(m[1L, 2L] - m[2L, 1L]) < 1e-12
 }
 
 .mc_copy_psd_attrs <- function(to, from) {
