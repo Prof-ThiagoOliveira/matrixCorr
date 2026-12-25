@@ -50,7 +50,8 @@ test_that("unsigned estimands keep slightly negative values on a one sided scale
   off <- M[row(M) != col(M)]
   expect_true(any(off < 0))
   expect_identical(info$scale$type, "unsigned")
-  expect_equal(info$scale$bounds, c(min(off), 1))
+  # The lower bound starts on the slider's 0.05 grid, below the smallest value.
+  expect_equal(info$scale$bounds, c(floor(min(off) / 0.05) * 0.05, 1))
   res <- matrixCorr:::.mc_viewer_filter(info, viewer_input(info), use_plotly = FALSE)
   expect_true(any(grepl("no direction", res$status_messages, fixed = TRUE)))
 })

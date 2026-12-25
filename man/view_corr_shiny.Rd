@@ -10,10 +10,12 @@ view_corr_shiny(x, title = NULL, default_max_vars = 40L, data = NULL)
 \item{x}{A correlation result, a numeric matrix, or a named list of those
 objects. Each element must be square with matching row/column names.}
 
-\item{title}{Optional character title shown at the top of the gadget.}
+\item{title}{Optional single character string shown at the top of the app
+and in the browser tab.}
 
-\item{default_max_vars}{Integer; maximum number of variables pre-selected
-when the app opens. Defaults to 40 so very wide matrices start collapsed.}
+\item{default_max_vars}{Whole number of at least 2, or \code{Inf}; maximum
+number of variables pre-selected when the app opens. Defaults to 40 so very
+wide matrices start collapsed.}
 
 \item{data}{Optional data frame or matrix holding the raw variables, with
 columns named like the variables of the result. When supplied, clicking a

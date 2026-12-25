@@ -244,6 +244,38 @@
 
 ## Bug fixes
 
+* `view_corr_shiny()` and `view_rmcorr_shiny()`:
+  - A heatmap click selects its pair once. Changing other controls no longer
+    repeats the last click, and clicks on the diagonal are ignored. Without
+    plotly, a click anywhere inside a cell selects it.
+  - With "Use absolute values", the hover and the matrix download show
+    absolute values, and the range slider maps between the signed and absolute
+    scales. The option is not offered for estimands without direction.
+  - The Code tab writes the significance filter as a rule on the stored
+    intervals or p-values, so it stays short for wide matrices, and it rebuilds
+    plain matrices without dimnames.
+  - Heatmap PDFs use `cairo_pdf()` when available, so Greek symbols are drawn.
+  - Values without a fixed range, such as covariances, use a colour scale
+    centred on zero when they take both signs, and cell labels switch to white
+    on dark fills.
+  - `default_max_vars` must be a whole number of at least 2 (or `Inf`) and
+    `title` a single string, which also names the browser tab. Selecting no
+    variables asks for two instead of showing all of them.
+  - Matrices whose row names differ from their column names are rejected, a
+    list's empty or repeated names are completed and made unique, and skipped
+    elements are reported with the reason. `view_rmcorr_shiny()` reports why a
+    single object cannot be shown, such as a fit without `keep_data = TRUE`.
+  - `view_corr_shiny()` has row and column choosers for the selected pair,
+    keeps the variable subset when switching between results, and hides the
+    result picker and the Compare tab for a single result.
+  - The pair download follows the search and sort of the Pairs tab, the reset
+    button also resets the palette and the Pairs settings, variables without a
+    stored pair are reported separately from the range filter, the slider of a
+    data-driven range starts on its step grid, and p-values are formatted the
+    same way throughout. Scatterplots of partial correlations note that they
+    show the raw data, and the meta panel names the test behind stored
+    p-values.
+
 * A two-method `ba_rm()` result stores the method levels in `methods`.
   `summary()`, `tidy()` and `plot()` name the methods and show the difference
   as the second level minus the first, instead of "method 1" and "method 2".

@@ -7,9 +7,11 @@
 #'
 #' @param x An object of class \code{"rmcorr_matrix"} or a named list of such
 #'   objects.
-#' @param title Optional character title shown at the top of the gadget.
-#' @param default_max_vars Integer; maximum number of variables pre-selected
-#'   in the heatmap view when the app opens. Defaults to 40.
+#' @param title Optional single character string shown at the top of the app
+#'   and in the browser tab.
+#' @param default_max_vars Whole number of at least 2, or `Inf`; maximum
+#'   number of variables pre-selected in the heatmap view when the app opens.
+#'   Defaults to 40.
 #'
 #' @return Invisibly returns \code{NULL}; the function is called for its side
 #'   effect of launching a Shiny gadget.
@@ -49,13 +51,14 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
     cli::cli_abort("Package {.pkg shinyWidgets} is required for {.fn view_rmcorr_shiny}.")
   }
 
+  default_max_vars <- .mc_check_max_vars(default_max_vars)
+  app_title <- .mc_check_title(title, "matrixCorr repeated-measures correlation viewer")
   prepared <- .mc_prepare_rmcorr_inputs(x)
   if (!length(prepared)) {
     cli::cli_abort("{.fn view_rmcorr_shiny} did not find a usable {.cls rmcorr_matrix} object.")
   }
 
   use_plotly <- .mc_has_namespace("plotly")
-  app_title <- title %||% "matrixCorr repeated-measures correlation viewer"
   logo_src <- .mc_register_logo_resource(.mc_logo_path())
   plotly_source <- "matrixcorr-rmcorr-heatmap"
   first <- prepared[[1L]]
@@ -68,6 +71,7 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   }
 
   ui <- shiny::fluidPage(
+    title = app_title,
     .mc_viewer_head(),
     shiny::div(
       class = "mc-app-shell",
@@ -88,14 +92,14 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
           width = 4,
           .mc_control_section(
             title = "Data",
-            shinyWidgets::pickerInput(
+            .mc_hide_if(!is_list, shinyWidgets::pickerInput(
               inputId = "matrix_choice",
               label = "Repeated-measures correlation object",
               choices = names(prepared),
               selected = names(prepared)[[1L]],
               multiple = FALSE,
               options = list(`live-search` = TRUE)
-            ),
+            )),
             shinyWidgets::pickerInput(
               inputId = "var_choice",
               label = "Heatmap variables",
@@ -156,7 +160,7 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
               ),
               .mc_pairs_tab(first),
               .mc_distribution_tab(),
-              .mc_compare_tab(prepared),
+              if (is_list) .mc_compare_tab(prepared),
               .mc_code_tab(),
               shiny::tabPanel(
                 title = "Pair Plot",
@@ -186,8 +190,9 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
 
   server <- function(input, output, session) {
     current_info <- shiny::reactive({
-      prepared[[input$matrix_choice]]
+      prepared[[input$matrix_choice %||% names(prepared)[[1L]]]]
     })
+    .mc_abs_flag_output(output, current_info)
 
     reset_pair <- function(info) {
       vars <- colnames(info$matrix)
@@ -198,23 +203,24 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
 
     shiny::observeEvent(input$matrix_choice, {
       info <- current_info()
-      .mc_viewer_reset_controls(session, info, default_max_vars, use_plotly)
+      .mc_viewer_reset_controls(session, info, default_max_vars, use_plotly,
+                                keep_vars = shiny::isolate(input$var_choice))
       .mc_viewer_update_choices(session, info, prepared, input$matrix_choice)
       reset_pair(info)
     }, ignoreNULL = FALSE)
 
     shiny::observeEvent(input$reset_controls, {
       info <- current_info()
-      .mc_viewer_reset_controls(session, info, default_max_vars, use_plotly)
+      .mc_viewer_reset_controls(session, info, default_max_vars, use_plotly, full = TRUE)
       .mc_viewer_update_choices(session, info, prepared, input$matrix_choice)
       reset_pair(info)
-      shiny::updateCheckboxInput(session, "pair_show_legend", value = FALSE)
     })
 
     shiny::observeEvent(input$use_abs, {
       .mc_viewer_update_sliders(session, current_info(), isTRUE(input$use_abs),
                                 range_value = input$corr_range,
-                                threshold_value = input$threshold)
+                                threshold_value = input$threshold,
+                                remap = TRUE)
     }, ignoreInit = TRUE)
 
     filtered_heatmap <- shiny::reactive({
@@ -232,28 +238,13 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
       .mc_rmcorr_view_pair_fit(info, x_var = x_var, y_var = y_var)
     })
 
-    heatmap_click_pair <- shiny::reactive({
-      res <- filtered_heatmap()
-      if (use_plotly) {
-        .mc_plotly_click_pair(
-          .mc_plotly_fn("event_data")("plotly_click", source = plotly_source),
-          vars = colnames(res$matrix)
-        )
-      } else {
-        .mc_static_click_pair(
-          .mc_heatmap_df(if (res$use_abs) abs(res$matrix) else res$matrix),
-          input$heatmap_click
-        )
-      }
-    })
-
-    # A click on cell [row, column] selects X = row and Y = column, the
-    # orientation of the stored estimate.
-    shiny::observeEvent(heatmap_click_pair(), {
-      pair <- heatmap_click_pair()
-      if (is.null(pair) || length(pair) != 2L) {
-        return()
-      }
+    # A new click on cell [row, column] selects X = row and Y = column, the
+    # orientation of the stored estimate. Changes of the other controls do not
+    # repeat the last click.
+    click_event <- .mc_click_event(input, use_plotly, plotly_source)
+    shiny::observeEvent(click_event(), {
+      pair <- .mc_click_pair(click_event(), shiny::isolate(filtered_heatmap()), use_plotly)
+      if (is.null(pair)) return()
       shiny::updateSelectInput(session, "pair_x", selected = pair[[2L]])
       shiny::updateSelectInput(session, "pair_y", selected = pair[[1L]])
       shiny::updateTabsetPanel(session, "rmcorr_view", selected = "Pair Plot")
@@ -275,9 +266,10 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
       .mc_status_notices(filtered_heatmap()$status_messages)
     })
 
-    .mc_viewer_downloads(output, input, filtered_heatmap, default_name = "matrixCorr-rmcorr")
+    .mc_viewer_downloads(output, input, filtered_heatmap,
+                         default_name = if (is.na(obj_expr)) "matrixCorr-rmcorr" else obj_expr)
     .mc_viewer_pairs_outputs(output, input, filtered_heatmap)
-    .mc_viewer_compare_outputs(output, input, filtered_heatmap, prepared)
+    if (is_list) .mc_viewer_compare_outputs(output, input, filtered_heatmap, prepared)
     .mc_viewer_code_output(output, input, filtered_heatmap, obj_expr, is_list)
 
     output$heatmap <- .mc_viewer_render_heatmap(filtered_heatmap, input, use_plotly, plotly_source)
@@ -285,7 +277,7 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
 
     output$pair_plot <- shiny::renderPlot({
       print(plot(pair_fit(), show_legend = isTRUE(input$pair_show_legend)))
-    })
+    }, alt = "Repeated-measures correlation fit for the selected pair")
 
     output$pair_meta <- shiny::renderUI({
       .mc_meta_grid(.mc_rmcorr_pair_summary(current_info(), input$pair_x, input$pair_y, pair_fit()))
@@ -297,38 +289,38 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
 }
 
 .mc_prepare_rmcorr_inputs <- function(x) {
-  objects <-
-    if (is.list(x) && !is.matrix(x) && !inherits(x, "Matrix") &&
-        !inherits(x, "rmcorr_matrix")) {
-      if (is.null(names(x))) {
-        names(x) <- paste0("rmcorr ", seq_along(x))
-      }
-      x
-    } else {
-      list(default = x)
-    }
-
+  single <- !(is.list(x) && !is.matrix(x) && !inherits(x, "Matrix") &&
+                !inherits(x, "rmcorr_matrix") && !inherits(x, "rmcorr"))
+  # A single object reports why it cannot be shown.
+  if (single) return(list(default = .mc_parse_rmcorr_object(x, label = "default")))
+  if (!length(x)) return(list())
+  labels <- .mc_list_labels(x, "rmcorr")
   out <- list()
   skipped <- character()
-  for (nm in names(objects)) {
-    parsed <- try(.mc_parse_rmcorr_object(objects[[nm]], label = nm), silent = TRUE)
+  for (i in seq_along(x)) {
+    parsed <- try(.mc_parse_rmcorr_object(x[[i]], label = labels[[i]]), silent = TRUE)
     if (inherits(parsed, "try-error")) {
-      skipped <- c(skipped, nm)
+      skipped <- c(skipped, sprintf("%s (%s)", labels[[i]], .mc_try_message(parsed)))
     } else {
-      out[[parsed$name]] <- parsed
+      out[[labels[[i]]]] <- parsed
     }
   }
   if (length(out) && length(skipped)) {
-    cli::cli_warn(
-      "The viewer skipped {.val {skipped}}, which {?is/are} not an {.cls rmcorr_matrix} with retained data."
-    )
+    cli::cli_warn(c("The viewer skipped {length(skipped)} element{?s} of {.arg x}:",
+                    stats::setNames(skipped, rep("*", length(skipped)))))
   }
   out
 }
 
 .mc_parse_rmcorr_object <- function(obj, label) {
+  if (inherits(obj, "rmcorr")) {
+    cli::cli_abort(c(
+      "{.fn view_rmcorr_shiny} needs an {.cls rmcorr_matrix}, not a single {.cls rmcorr} pair.",
+      "i" = "Call {.fn rmcorr} with three or more responses and {.code keep_data = TRUE}, or use {.fn plot} for one pair."
+    ))
+  }
   if (!inherits(obj, "rmcorr_matrix")) {
-    cli::cli_abort("Unsupported object class.")
+    cli::cli_abort("Expected an {.cls rmcorr_matrix} object, not {.cls {class(obj)[[1L]]}}.")
   }
 
   mat <- as.matrix(obj)

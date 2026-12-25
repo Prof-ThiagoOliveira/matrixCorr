@@ -10,10 +10,12 @@ view_rmcorr_shiny(x, title = NULL, default_max_vars = 40L)
 \item{x}{An object of class \code{"rmcorr_matrix"} or a named list of such
 objects.}
 
-\item{title}{Optional character title shown at the top of the gadget.}
+\item{title}{Optional single character string shown at the top of the app
+and in the browser tab.}
 
-\item{default_max_vars}{Integer; maximum number of variables pre-selected
-in the heatmap view when the app opens. Defaults to 40.}
+\item{default_max_vars}{Whole number of at least 2, or \code{Inf}; maximum
+number of variables pre-selected in the heatmap view when the app opens.
+Defaults to 40.}
 }
 \value{
 Invisibly returns \code{NULL}; the function is called for its side
