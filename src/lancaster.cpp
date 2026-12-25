@@ -46,10 +46,15 @@ bool center_and_normalize(Values& values) {
   const auto range = std::minmax_element(values.begin(), values.end());
   if (*range.first == *range.second) return false;
   const int exponent = std::ilogb(std::max(std::abs(*range.first), std::abs(*range.second)));
-  const double origin = std::scalbn(values.front(), -exponent);
+  // Scaling by a power of two is exact, so multiplying by a representable
+  // factor gives the same values as scalbn without a library call per value.
+  const bool direct = exponent > -1000 && exponent < 1000;
+  const double factor = direct ? std::ldexp(1.0, -exponent) : 0.0;
+  auto scale = [&](double x) { return direct ? x * factor : std::scalbn(x, -exponent); };
+  const double origin = scale(values.front());
   long double sum = 0;
   for (double& x : values) {
-    x = std::scalbn(x, -exponent) - origin;
+    x = scale(x) - origin;
     sum += x;
   }
   const long double mean = sum / values.size();

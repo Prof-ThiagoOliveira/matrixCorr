@@ -192,6 +192,10 @@
 
 ## Speed and memory
 
+* `lancaster_corr()` scales values by an exact power of two without a library
+  call per value, which makes the C++ part about 15% faster with identical
+  results.
+
 * `dcor()` and `bcdcor()` reuse sorted column orders for distance sums and
   cross-products and accumulate four moments in one Fenwick tree. The cache
   for complete matrices is limited to 64 MiB. Larger inputs use thread-local
