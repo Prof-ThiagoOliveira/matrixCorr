@@ -244,6 +244,10 @@
 
 ## Bug fixes
 
+* `icc()` and `ccc(ci = TRUE)` record, like `ccc()`, that positive
+  semidefiniteness does not apply to them (`psd_status = "not_applicable"`),
+  and print it.
+
 * `view_corr_shiny()` and `view_rmcorr_shiny()`:
   - A heatmap click selects its pair once. Changing other controls no longer
     repeats the last click, and clicks on the diagonal are ignored. Without

@@ -326,6 +326,9 @@ icc <- function(data,
   attr(out, "k") <- 2L
   attr(out, "conf.level") <- conf_level
   attr(out, "ci.method") <- if (isTRUE(ci)) "anova_f" else NULL
+  out <- .mc_mark_psd_not_applicable(
+    out, "The result is a reliability matrix, not a joint correlation matrix."
+  )
   attr(out, "diagnostics") <- .mc_merge_diagnostics(
     list(n_complete = fit$n_complete),
     diagnostics_extra

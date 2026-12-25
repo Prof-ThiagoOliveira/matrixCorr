@@ -303,6 +303,17 @@
   extra_attrs
 }
 
+# Records that positive semidefiniteness does not apply, as for agreement and
+# reliability matrices that bypass the shared output path.
+.mc_mark_psd_not_applicable <- function(x, reason) {
+  attr(x, "psd_status") <- "not_applicable"
+  attr(x, "psd_reason") <- reason
+  attr(x, "psd_basis_status") <- "not_applicable"
+  attr(x, "psd_basis_reason") <- reason
+  attr(x, "psd_values_altered") <- FALSE
+  x
+}
+
 .mc_stamp_psd <- function(x, status, reason, output, threshold, diag) {
   .mc_set_attrs(
     x,

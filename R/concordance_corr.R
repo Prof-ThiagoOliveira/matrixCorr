@@ -328,6 +328,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
         ci.method = ci_label,
         diagnostics = diag_payload
       )
+      ccc_out <- .mc_mark_psd_not_applicable(ccc_out, .mc_ccc_psd_reason)
       if (identical(output_cfg$output, "matrix")) {
         return(ccc_out)
       }
@@ -397,6 +398,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
       ci.method = ci_label,
       diagnostics = diag_payload
     )
+    ccc_lin <- .mc_mark_psd_not_applicable(ccc_lin, .mc_ccc_psd_reason)
     if (!identical(output_cfg$output, "matrix")) {
       ci_attr <- list(
         est = .mc_set_matrix_dimnames(unclass(ccc_lin$est), colnames_data),
@@ -854,3 +856,5 @@ plot.ccc <- function(x,
 }
 
 
+
+.mc_ccc_psd_reason <- "The result is an agreement matrix, not a joint correlation matrix."

@@ -226,3 +226,12 @@ test_that("p-values are formatted one by one", {
   expect_identical(matrixCorr:::.mc_format_p(c(0.5, 0.0123, NA, 1e-20)),
                    c("0.5", "0.0123", "", "<1e-16"))
 })
+
+test_that("agreement and reliability matrices record that PSD does not apply", {
+  set.seed(1)
+  X <- matrix(rnorm(300), 60, dimnames = list(NULL, letters[1:5]))
+  for (fit in list(ccc(X), ccc(X, ci = TRUE), icc(X), icc(X, ci = TRUE))) {
+    expect_identical(attr(fit, "psd_status", exact = TRUE), "not_applicable")
+  }
+  expect_match(attr(icc(X), "psd_reason", exact = TRUE), "reliability matrix", fixed = TRUE)
+})
