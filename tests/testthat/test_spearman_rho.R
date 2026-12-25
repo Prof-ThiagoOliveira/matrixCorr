@@ -305,3 +305,18 @@ test_that("spearman_rho CI-aware print, summary, and plot follow the CI contract
   expect_match(paste(txt_summary, collapse = "\n"), "\\bn\\b")
   expect_s3_class(p, "ggplot")
 })
+
+test_that("radix ranks match base ranks above and below the switch-over", {
+  set.seed(11)
+  for (n in c(511L, 512L, 2000L)) {
+    x <- cbind(rnorm(n), round(rnorm(n), 1), sample(1:3, n, TRUE),
+               c(-0, 0, rep(c(1e-310, -1e300, 1e300, -5e-324), length.out = n - 2L)))
+    ref <- stats::cor(apply(x, 2L, rank), method = "pearson")
+    expect_equal(unclass(spearman_rho(x))[, ], ref, tolerance = 1e-14,
+                 ignore_attr = TRUE)
+    x[sample(length(x), n %/% 10L)] <- NA
+    ref <- stats::cor(x, method = "spearman", use = "pairwise.complete.obs")
+    expect_equal(unclass(spearman_rho(x, na_method = "pairwise"))[, ], ref,
+                 tolerance = 1e-14, ignore_attr = TRUE)
+  }
+})

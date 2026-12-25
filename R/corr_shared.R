@@ -1031,11 +1031,15 @@
 # diagonal entry is set to NA, as for Pearson, and NaN entries become NA.
 .mc_constant_diag_na <- function(mat, x) {
   x <- as.matrix(x)
-  constant <- vapply(seq_len(ncol(x)), function(j) {
-    v <- x[, j]
-    v <- v[is.finite(v)]
-    length(v) < 2L || all(v == v[1L])
-  }, logical(1))
+  constant <- if (is.double(x)) {
+    constant_columns_cpp(x)
+  } else {
+    vapply(seq_len(ncol(x)), function(j) {
+      v <- x[, j]
+      v <- v[is.finite(v)]
+      length(v) < 2L || all(v == v[1L])
+    }, logical(1))
+  }
   keep <- attributes(mat)
   m <- unclass(mat)
   m[is.nan(m)] <- NA_real_

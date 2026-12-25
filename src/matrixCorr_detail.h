@@ -6,6 +6,8 @@
 #include <vector>
 #include <numeric>
 #include <limits>
+#include <cstdint>
+#include <cstring>
 #include "matrixCorr_omp.h"
 #include "centered_crossproducts.h"
 
@@ -334,8 +336,62 @@ inline void rank_vector_eps(const arma::vec& x,
   }
 }
 
+// Average ranks with exact ties by an LSD radix sort on order-preserving
+// 64-bit keys. Ranks are integers or half-integers, so they equal those of
+// rank_vector_eps() exactly. Returns false, leaving out untouched, when x holds
+// a NaN, so the caller keeps the comparison-sort behaviour for that case.
+inline bool rank_vector_radix(const double* x, double* out, const arma::uword n) {
+  if (n > static_cast<arma::uword>(std::numeric_limits<std::uint32_t>::max()))
+    return false;
+  static thread_local std::vector<std::uint64_t> key, key_tmp;
+  static thread_local std::vector<std::uint32_t> pos, pos_tmp;
+  key.resize(n); key_tmp.resize(n); pos.resize(n); pos_tmp.resize(n);
+  for (arma::uword i = 0; i < n; ++i) {
+    double v = x[i];
+    if (v != v) return false;
+    if (v == 0.0) v = 0.0;  // -0 and +0 compare equal, so they share a key
+    std::uint64_t u;
+    std::memcpy(&u, &v, sizeof(u));
+    key[i] = (u >> 63) ? ~u : (u | 0x8000000000000000ULL);
+    pos[i] = static_cast<std::uint32_t>(i);
+  }
+  constexpr int bits = 11;
+  constexpr std::uint64_t mask = (1u << bits) - 1u;
+  std::uint32_t count[1u << bits];
+  for (int shift = 0; shift < 64; shift += bits) {
+    std::memset(count, 0, sizeof(count));
+    for (arma::uword i = 0; i < n; ++i) ++count[(key[i] >> shift) & mask];
+    if (count[(key[0] >> shift) & mask] == n) continue;  // digit shared by all
+    std::uint32_t start = 0;
+    for (std::uint32_t d = 0; d <= mask; ++d) {
+      const std::uint32_t c = count[d];
+      count[d] = start;
+      start += c;
+    }
+    for (arma::uword i = 0; i < n; ++i) {
+      const std::uint32_t at = count[(key[i] >> shift) & mask]++;
+      key_tmp[at] = key[i];
+      pos_tmp[at] = pos[i];
+    }
+    key.swap(key_tmp);
+    pos.swap(pos_tmp);
+  }
+  arma::uword i = 0;
+  while (i < n) {
+    arma::uword j = i + 1;
+    while (j < n && key[j] == key[i]) ++j;
+    const double avg_rank = 0.5 * static_cast<double>(i + j - 1) + 1.0;
+    for (arma::uword k = i; k < j; ++k) out[pos[k]] = avg_rank;
+    i = j;
+  }
+  return true;
+}
+
 // exact ties only
 inline void rank_vector(const arma::vec& x, arma::vec& out) {
+  // The radix sort's fixed cost per pass pays off from a few hundred values.
+  if (x.n_elem >= 512u && rank_vector_radix(x.memptr(), out.memptr(), x.n_elem))
+    return;
   rank_vector_eps(x, out, /*abs_eps=*/0.0, /*rel_eps=*/0.0, /*stable=*/false);
 }
 

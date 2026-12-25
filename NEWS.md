@@ -192,6 +192,10 @@
 
 ## Speed and memory
 
+* Spearman ranks of 512 or more values use a radix sort, which gives the same
+  ranks and makes `spearman_rho()` about 1.3 to 2 times faster on complete and
+  pairwise data and in its intervals. `spearman_rho()`, `kendall_tau()` and
+  `bicor()` also check for constant columns in C++.
 * `lancaster_corr()` scales values by an exact power of two without a library
   call per value, which makes the C++ part about 15% faster with identical
   results.

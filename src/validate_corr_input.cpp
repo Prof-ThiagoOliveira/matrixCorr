@@ -5,6 +5,7 @@
 #include <atomic>
 #include <vector>
 #include <algorithm>
+#include <cmath>
 using namespace Rcpp;
 
 namespace {
@@ -286,4 +287,36 @@ Rcpp::List complete_case_matrix_cpp(Rcpp::NumericMatrix x) {
       Rcpp::_["n_original"] = nr,
       Rcpp::_["n_complete"] = n_complete
    );
+}
+
+// Columns whose finite values number fewer than two or are all equal; the C++
+// form of the column test in .mc_constant_diag_na(), without copying columns.
+// [[Rcpp::export]]
+Rcpp::LogicalVector constant_columns_cpp(const Rcpp::NumericMatrix& x) {
+   const R_xlen_t nr = x.nrow();
+   const R_xlen_t nc = x.ncol();
+   Rcpp::LogicalVector constant(nc);
+   for (R_xlen_t j = 0; j < nc; ++j) {
+      const double* col = &x[j * nr];
+      R_xlen_t i = 0;
+      while (i < nr && !std::isfinite(col[i])) ++i;
+      if (i == nr) {
+         constant[j] = TRUE;
+         continue;
+      }
+      const double first = col[i];
+      R_xlen_t finite = 1;
+      bool same = true;
+      for (++i; i < nr; ++i) {
+         const double v = col[i];
+         if (!std::isfinite(v)) continue;
+         ++finite;
+         if (v != first) {
+            same = false;
+            break;
+         }
+      }
+      constant[j] = finite < 2 || same;
+   }
+   return constant;
 }
