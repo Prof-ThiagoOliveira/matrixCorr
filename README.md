@@ -227,8 +227,8 @@ summary(fits)
 ```
 
 Use the diagnostic summary to inspect the analytical sample. The plot
-puts every coefficient on one axis, grouped by family, with pointwise
-intervals.
+puts every coefficient on one axis, grouped by family, and prints each
+estimate beside its 95% confidence interval.
 
 ``` r
 results <- tidy(fits)

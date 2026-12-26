@@ -12,8 +12,10 @@
   dataset = NULL,
   grouping = NULL,
   group = NULL,
-  type = c("auto", "estimates", "agreement", "matrix", "native"),
-  max_rows = 30L,
+  type = c("auto", "estimates", "profile", "agreement", "bland_altman", "matrix",
+    "native"),
+  max_rows = 20L,
+  values = NULL,
   ...
 )
 }
@@ -25,18 +27,22 @@
 
 \item{group}{Named list of grouping values. Native plots require a single fit.}
 
-\item{type}{One of \code{"auto"}, \code{"estimates"}, \code{"agreement"}, \code{"matrix"} or
-\code{"native"}. \code{"auto"} draws the native plot when the selection holds one
-fit, the forest table when it has at most \code{max_rows} estimate rows,
-lower-triangle heatmaps (one per specification and group) for longer
-selections of symmetric pairwise coefficients, and otherwise one row per
-specification with a point for each pair. \code{"estimates"} always draws the
-forest table or, beyond \code{max_rows}, the row-per-specification overview.
-\code{"agreement"} keeps only the bias and limits of agreement, each with its
-own interval when available. \code{"matrix"} draws the heatmaps.
-Overall ICC plots display only the requested coefficient.}
+\item{type}{One of \code{"auto"}, \code{"estimates"}, \code{"profile"}, \code{"agreement"},
+\code{"bland_altman"}, \code{"matrix"} or \code{"native"}. \code{"auto"} chooses as described
+above. \code{"estimates"} always draws the forest table. \code{"profile"} draws the
+estimates against an ordered grouping column, or against the levels of any
+grouping column when none is ordered. \code{"agreement"} draws the bias and
+limits of agreement as a forest table, and \code{"bland_altman"} draws the
+differences against the means with the bias and limits. \code{"matrix"} draws
+heatmaps, with the full matrix for directional coefficients. \code{"native"}
+calls the plot method of one fit. Overall ICC plots display only the
+requested coefficient.}
 
-\item{max_rows}{Largest number of estimate rows drawn as a forest table.}
+\item{max_rows}{Largest number of forest rows before \code{"auto"} switches to
+heatmaps.}
+
+\item{values}{Print each estimate and its interval beside the forest table.
+\code{NULL}, the default, prints them when they fit, for at most 15 rows.}
 
 \item{...}{Arguments forwarded to the native plot.}
 }
@@ -44,13 +50,26 @@ Overall ICC plots display only the requested coefficient.}
 A ggplot, or the result of the native plot method.
 }
 \description{
-Draws the selected fits in one figure. With a single selected fit the
-default is that fit's own plot. Otherwise the estimates form a forest
-table. All unit-free coefficients share one axis, and agreement
-differences get one panel per measurement unit below it. A specification
-with several rows (groups, pairs or scenarios) has a bold header followed
-by indented rows. Colour marks a grouping column with two or three levels;
-without one, it marks estimators that share the same rows. Failed and
-undefined tasks keep their rows, labelled in grey. Confidence intervals
-are pointwise.
+Draws the selected fits in one figure suited to the results. A single fit
+uses its own plot when that plot shows more than its estimates, namely the
+observed differences of a Bland-Altman fit or a heatmap of three or more
+variables. Estimates indexed by an ordered grouping column with at least
+four values, such as visit dates, are drawn against that column. A
+selection of Bland-Altman fits that keep their pairs is drawn as
+differences against means, one panel per fit and group. Other selections
+form a forest table in which all unit-free coefficients share one axis and
+agreement differences get one panel per measurement unit, with each
+estimate printed beside its interval when space allows. Selections with
+more than \code{max_rows} rows of pairwise coefficients become one heatmap per
+specification and group. Confidence intervals are drawn for each estimate.
+}
+\details{
+Failed and undefined estimates are written in their row and named
+in the caption; they are never drawn as points. Advice that does not
+describe the figure, such as the availability of a profile or the
+diagnostics summary, is given once per session as a message. A numeric
+grouping column with four or more values is treated as ordered; convert
+numeric codes to a factor to draw them as categories. At a width of 7
+inches a forest table needs about 0.17 inches per row plus about 0.9
+inches for titles, axis and caption.
 }

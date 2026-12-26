@@ -1100,7 +1100,7 @@ tidy.matrixCorr_fitset <- function(x,
   .mc_tidy_selection_table(x, tasks, max_rows)
 }
 
-.mc_tidy_selection_table <- function(x, tasks, max_rows = NULL) {
+.mc_tidy_selection_table <- function(x, tasks, max_rows = NULL, warn_failed = TRUE) {
   if (!length(tasks)) abort_bad_arg("type", message = "no agreement tasks match this selection.")
   specs <- vapply(tasks, `[[`, "", "specification")
   positions <- split(seq_along(tasks), specs)
@@ -1151,7 +1151,7 @@ tidy.matrixCorr_fitset <- function(x,
     abort_bad_arg("name", message = "no successful estimate matches this selection.")
   }
   failed <- Filter(function(task) identical(task$status, "failed"), tasks)
-  if (length(failed)) {
+  if (length(failed) && warn_failed) {
     cli::cli_warn(c(
       "{length(failed)} failed task(s) are omitted from this table.",
       "x" = "{failed[[1L]]$specification}: {failed[[1L]]$error}",

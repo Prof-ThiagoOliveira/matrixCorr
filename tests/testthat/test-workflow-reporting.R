@@ -438,8 +438,9 @@ test_that("diagnostics distinguish undefined, empty thresholded and failed tasks
   expect_match(dg$diagnostic[2], "undefined estimate")
   expect_match(dg$diagnostic[3], "empty thresholded result")
   expect_true(all(dg$status[dg$name == "failed"] == "failed"))
-  expect_warning(p <- plot(fits, type = "estimates"), "failed task")
-  expect_match(p$labels$caption, "failed task")
+  # The figure keeps failed tasks, so tidy()'s warning is not repeated.
+  expect_no_warning(p <- suppressMessages(plot(fits, type = "estimates")))
+  expect_match(p$labels$caption, "Estimation failed")
 })
 
 test_that("workflow edge reporting uses only stored entries", {
@@ -478,8 +479,8 @@ test_that("wide comparison plots show each estimate without creating pair facets
   fits <- fit_methods(x, c("pearson", "ccc", "xi"))
   p <- plot(fits, type = "estimates")
   expect_equal(nrow(p$data), 4L * choose(ncol(x), 2L))
-  expect_true(attr(p$data, "overview"))
-  expect_equal(attr(p$data, "n_rows"), 3L)
-  expect_match(p$labels$caption, "one measurement pair")
   expect_no_error(ggplot2::ggplot_build(p))
+  heat <- plot(fits)
+  expect_true(all(c(".x", ".y") %in% names(heat$data)))
+  expect_no_error(ggplot2::ggplot_build(heat))
 })

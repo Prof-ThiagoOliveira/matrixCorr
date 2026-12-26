@@ -11,7 +11,7 @@ vignette: >
 library(matrixCorr)
 ```
 
-```{r iris-workflow, fig.height=2.4, fig.width=7}
+```{r iris-workflow, fig.height=1.1, fig.width=7}
 iris_fits <- fit_methods(
   iris, vars = c("Sepal.Length", "Petal.Length"),
   methods = c("pearson", "spearman")
@@ -160,25 +160,30 @@ visit has a header with one row per date, colour separates the two
 plantings, and the repeated Bland-Altman limits have their own panel in
 centimetres.
 
-```{r maize-estimates, fig.width=7.5, fig.height=8.5}
+```{r maize-estimates, fig.width=7, fig.height=6.7}
 plot(fits)
 ```
 
-```{r maize-visit-estimates, fig.width=7.5, fig.height=6}
+Selecting the fits by visit draws each coefficient against the visit date,
+with one line per planting, so that changes over the season are visible.
+
+```{r maize-visit-profile, fig.width=7, fig.height=3.8}
 plot(fits, grouping = "visit")
 ```
 
-```{r maize-agreement, fig.width=7, fig.height=2.4}
+The agreement plot prints the bias and the 95% limits of agreement of each
+planting. Bars span the limits and the point marks the bias.
+
+```{r maize-agreement, fig.width=7, fig.height=1.2}
 plot(fits, type = "agreement", grouping = "planting")
 ```
 
-The shaded bar spans the limits of agreement, the circle marks the bias,
-and thin lines give the confidence interval of each. The limits themselves describe the distribution of
-differences in centimetres. To inspect the magnitude of differences and
-possible changes in dispersion, use a native plot for one cohort.
+The limits describe the distribution of differences in centimetres. To
+inspect how the differences change with the size of the plants, draw them
+against the means, one panel per planting.
 
-```{r maize-agreement-native, fig.width=7, fig.height=5}
-plot(fits, name = "repeated_ba", grouping = "planting", group = list(planting = 1L))
+```{r maize-bland-altman, fig.width=7, fig.height=2.6}
+plot(fits, type = "bland_altman", grouping = "planting")
 ```
 
 Pooled Pearson was 0.977 and the within-plot coefficients exceeded 0.98 in
@@ -254,17 +259,18 @@ visits. The protocol aligns the long readings by plot and visit for
 
 Six variables give 15 pairs in each of these two association analyses.
 Each pair has its own row, sorted by the first estimator, and colour
-identifies the estimator. A selection with more than `max_rows` (30) pairs
-of symmetric coefficients is drawn instead as one lower-triangle heatmap per
-specification.
+identifies the estimator. A selection with more than `max_rows` (20) rows
+of pairwise coefficients is drawn instead as one heatmap per specification,
+with the lower triangle for symmetric coefficients and the full matrix for
+directional ones.
 
-```{r wide-estimates, fig.width=7, fig.height=5}
+```{r wide-estimates, fig.width=7, fig.height=3.9}
 cars <- mtcars[c("mpg", "disp", "hp", "drat", "wt", "qsec")]
 car_fits <- fit_methods(cars, methods = c("pearson", "spearman"))
 plot(car_fits)
 ```
 
-```{r wide-heatmaps, fig.width=8, fig.height=4}
+```{r wide-heatmaps, fig.width=7, fig.height=3.3}
 plot(fit_methods(mtcars, methods = c("pearson", "spearman")))
 ```
 
