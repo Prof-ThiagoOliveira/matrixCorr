@@ -838,8 +838,11 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
       filename = function() stem("heatmap", device),
       content = function(file) {
         p <- .mc_viewer_heatmap_plot(filtered(), input, use_plotly = FALSE)
-        # cairo_pdf draws the Greek symbols of the legends.
-        dev <- if (identical(device, "pdf") && isTRUE(capabilities("cairo"))) grDevices::cairo_pdf else device
+        # cairo_pdf draws the Greek symbols of the legends. Fall back to pdf()
+        # when cairo is reported but cannot open a device (macOS without X11).
+        dev <- if (identical(device, "pdf")) {
+          if (.mc_cairo_pdf_works()) grDevices::cairo_pdf else grDevices::pdf
+        } else device
         ggplot2::ggsave(file, plot = p, device = dev, width = 8, height = 7, dpi = 300, bg = "white")
       }
     )
@@ -2596,4 +2599,18 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
   out <- gsub("[^A-Za-z0-9_-]+", "-", x)
   out <- gsub("(^-+|-+$)", "", out)
   if (!nzchar(out)) "matrixCorr" else out
+}
+
+# TRUE when grDevices::cairo_pdf() can open a device. capabilities("cairo") can
+# be TRUE while the cairo library fails to load, as on macOS without XQuartz.
+.mc_cairo_pdf_works <- function() {
+  if (!isTRUE(capabilities("cairo"))) return(FALSE)
+  tmp <- tempfile(fileext = ".pdf")
+  on.exit(unlink(tmp), add = TRUE)
+  ok <- tryCatch(suppressWarnings({
+    grDevices::cairo_pdf(tmp)
+    grDevices::dev.off()
+    TRUE
+  }), error = function(e) FALSE)
+  isTRUE(ok) && file.exists(tmp)
 }

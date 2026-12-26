@@ -276,6 +276,11 @@ test_that("the viewer server builds every output for each kind of estimand", {
     expect_true(all(c("lwr", "upr") %in% names(pairs)))
     expect_gt(file.size(output$download_plot), 0)
     expect_gt(file.size(output$download_plot_pdf), 0)
+    # Without a working cairo the PDF falls back to grDevices::pdf().
+    testthat::with_mocked_bindings(
+      expect_gt(file.size(output$download_plot_pdf), 0),
+      .mc_cairo_pdf_works = function() FALSE
+    )
     session$setInputs(matrix_choice = "Xi", corr_range = NULL, mask_diag = TRUE,
                       cluster_mode = "abs")
     expect_match(output$dist_summary, "Directed pairs shown", fixed = TRUE)

@@ -257,6 +257,8 @@
   and print it.
 
 * `view_corr_shiny()` and `view_rmcorr_shiny()`:
+  - The PDF download falls back to `grDevices::pdf()` when cairo is reported
+    but cannot open a device, as on macOS without XQuartz.
   - A heatmap click selects its pair once. Changing other controls no longer
     repeats the last click, and clicks on the diagonal are ignored. Without
     plotly, a click anywhere inside a cell selects it.
