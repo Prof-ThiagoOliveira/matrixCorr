@@ -1,8 +1,8 @@
 ---
-title: "6. Repeated-Measures Workflows"
+title: "7. Repeated-Measures Workflows"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{6. Repeated-Measures Workflows}
+  %\VignetteIndexEntry{7. Repeated-Measures Workflows}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---

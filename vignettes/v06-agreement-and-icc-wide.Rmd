@@ -1,8 +1,8 @@
 ---
-title: "5. Agreement and ICC for Wide Data"
+title: "6. Agreement and ICC for Wide Data"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{5. Agreement and ICC for Wide Data}
+  %\VignetteIndexEntry{6. Agreement and ICC for Wide Data}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---

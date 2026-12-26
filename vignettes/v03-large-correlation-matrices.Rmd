@@ -1,8 +1,8 @@
 ---
-title: "8. Large Correlation Matrices"
+title: "3. Large Correlation Matrices"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{8. Large Correlation Matrices}
+  %\VignetteIndexEntry{3. Large Correlation Matrices}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---

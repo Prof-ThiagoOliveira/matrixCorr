@@ -154,7 +154,7 @@ head(edges)
 ```
 
 The [large matrices
-vignette](vignettes/v08-large-correlation-matrices.Rmd) explains the
+vignette](vignettes/v03-large-correlation-matrices.Rmd) explains the
 three selection rules, correlations between two sets of columns, sparse
 input and shrinkage partial correlations when variables outnumber rows.
 
@@ -252,7 +252,7 @@ plot(fits, type = "estimates")
 <img src="man/figures/README-unified-workflow-plot-1.png" alt="" width="100%" />
 
 The [unified workflow
-vignette](vignettes/v07-unified-statistical-workflows.Rmd) applies one
+vignette](vignettes/v08-unified-statistical-workflows.Rmd) applies one
 protocol to two years of UAV and hand measurements of maize height. It
 combines within-plot and visit-specific association, concordance,
 reliability, and limits of agreement.
@@ -399,22 +399,22 @@ guide.
 - `vignette("v02-wide-correlation-workflows", package = "matrixCorr")`
   covers Pearson, Spearman, Kendall, distance correlation, and the
   general wide-data matrix workflow.
-- `vignette("v03-robust-and-highdim-correlation", package = "matrixCorr")`
-  covers robust estimators, shrinkage, and high-dimensional settings.
-- `vignette("v04-latent-and-mixed-scale-correlation", package = "matrixCorr")`
-  covers tetrachoric, polychoric, polyserial, and biserial correlation.
-- `vignette("v05-agreement-and-icc-wide", package = "matrixCorr")`
-  covers Bland-Altman analysis, concordance, and intraclass correlation
-  for wide data.
-- `vignette("v06-repeated-measures-workflows", package = "matrixCorr")`
-  covers repeated-measures correlation, repeated agreement, and repeated
-  reliability workflows.
-- `vignette("v07-unified-statistical-workflows", package = "matrixCorr")`
-  covers reusable protocols combining multiple estimators, datasets,
-  design roles, and grouping schemes.
-- `vignette("v08-large-correlation-matrices", package = "matrixCorr")`
+- `vignette("v03-large-correlation-matrices", package = "matrixCorr")`
   covers sparse and edge-list output, selection by size or significance,
   correlations between two sets of columns, and sparse input.
+- `vignette("v04-robust-and-highdim-correlation", package = "matrixCorr")`
+  covers robust estimators, shrinkage, and high-dimensional settings.
+- `vignette("v05-latent-and-mixed-scale-correlation", package = "matrixCorr")`
+  covers tetrachoric, polychoric, polyserial, and biserial correlation.
+- `vignette("v06-agreement-and-icc-wide", package = "matrixCorr")`
+  covers Bland-Altman analysis, concordance, and intraclass correlation
+  for wide data.
+- `vignette("v07-repeated-measures-workflows", package = "matrixCorr")`
+  covers repeated-measures correlation, repeated agreement, and repeated
+  reliability workflows.
+- `vignette("v08-unified-statistical-workflows", package = "matrixCorr")`
+  covers reusable protocols combining multiple estimators, datasets,
+  design roles, and grouping schemes.
 
 If you want a compact overview of the available estimators, start with
 the introduction vignette and then move to the workflow family that

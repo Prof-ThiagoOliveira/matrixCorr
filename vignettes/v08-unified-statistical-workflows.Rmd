@@ -1,8 +1,8 @@
 ---
-title: "7. Unified statistical workflows with matrixCorr"
+title: "8. Unified statistical workflows with matrixCorr"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{7. Unified statistical workflows with matrixCorr}
+  %\VignetteIndexEntry{8. Unified statistical workflows with matrixCorr}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---

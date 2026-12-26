@@ -1,8 +1,8 @@
 ---
-title: "4. Latent and Mixed-Scale Correlation"
+title: "5. Latent and Mixed-Scale Correlation"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{4. Latent and Mixed-Scale Correlation}
+  %\VignetteIndexEntry{5. Latent and Mixed-Scale Correlation}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---

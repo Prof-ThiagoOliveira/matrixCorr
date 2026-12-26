@@ -215,9 +215,9 @@ inspected, while still being able to tune how much output is shown by default.
 The remaining vignettes focus on specific workflow families. Specifically
 
 - `vignette("v02-wide-correlation-workflows", package = "matrixCorr")`
-- `vignette("v03-robust-and-highdim-correlation", package = "matrixCorr")`
-- `vignette("v04-latent-and-mixed-scale-correlation", package = "matrixCorr")`
-- `vignette("v05-agreement-and-icc-wide", package = "matrixCorr")`
-- `vignette("v06-repeated-measures-workflows", package = "matrixCorr")`
-- `vignette("v07-unified-statistical-workflows", package = "matrixCorr")`
-- `vignette("v08-large-correlation-matrices", package = "matrixCorr")`
+- `vignette("v03-large-correlation-matrices", package = "matrixCorr")`
+- `vignette("v04-robust-and-highdim-correlation", package = "matrixCorr")`
+- `vignette("v05-latent-and-mixed-scale-correlation", package = "matrixCorr")`
+- `vignette("v06-agreement-and-icc-wide", package = "matrixCorr")`
+- `vignette("v07-repeated-measures-workflows", package = "matrixCorr")`
+- `vignette("v08-unified-statistical-workflows", package = "matrixCorr")`
