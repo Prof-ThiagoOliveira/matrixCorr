@@ -163,13 +163,13 @@ fits <- fit_methods(
 summary(fits)
 ```
 
-Use the diagnostic summary to inspect the analytical sample. Comparative
-plots keep association and concordance in distinct panels.
+Use the diagnostic summary to inspect the analytical sample. The plot puts
+every coefficient on one axis, grouped by family, with pointwise intervals.
 
-```{r unified-workflow-plot, fig.width=7, fig.height=4.5}
+```{r unified-workflow-plot, fig.width=7, fig.height=2.8}
 results <- tidy(fits)
 summary(fits, type = "diagnostics")
-plot(fits, type = "estimates")
+plot(fits)
 ```
 
 The [unified workflow vignette](vignettes/v08-unified-statistical-workflows.Rmd)

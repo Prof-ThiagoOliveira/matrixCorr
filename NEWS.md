@@ -62,6 +62,14 @@
   grouping and several datasets. `summary()`, `tidy()`, `estimate()`, `ci()`,
   and `plot()` inspect the results. See the vignette "Unified statistical
   workflows with matrixCorr".
+* `plot()` of a workflow draws a forest table by default. All unit-free
+  coefficients share one axis, agreement differences have one panel per
+  measurement unit, and specifications with several groups, pairs or
+  scenarios get a header with one row each. Colour marks a grouping column
+  with two or three levels, or estimators that share rows. Failed and
+  undefined tasks keep their rows. A single fit gives its native plot, and
+  more than `max_rows` pairwise coefficients give one lower-triangle heatmap
+  per specification and group (`type = "matrix"`).
 * The new vignette "Large correlation matrices" shows sparse and edge-list
   output, selection of pairs by size or significance, correlations between
   two sets of columns, sparse input, and shrinkage partial correlations when

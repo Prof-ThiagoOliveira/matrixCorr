@@ -466,8 +466,10 @@ test_that("repeated agreement projects CCC and differences by statistic and sche
   agreement <- plot(fits, type = "agreement")
   expect_true(all(agreement$data$item1 == "b" & agreement$data$item2 == "a"))
   expect_true(all(agreement$data$measurement_unit == "cm"))
-  expect_equal(nlevels(agreement$data$.facet), 2L)
-  expect_equal(nlevels(plot(fits, type = "estimates")$data$.facet), 4L)
+  expect_equal(attr(agreement$data, "n_rows"), 2L)
+  both <- plot(fits, type = "estimates")
+  expect_equal(attr(both$data, "n_rows"), 4L)
+  expect_length(attr(both$data, "sections"), 2L)
 })
 
 test_that("wide comparison plots show each estimate without creating pair facets", {
@@ -476,7 +478,8 @@ test_that("wide comparison plots show each estimate without creating pair facets
   fits <- fit_methods(x, c("pearson", "ccc", "xi"))
   p <- plot(fits, type = "estimates")
   expect_equal(nrow(p$data), 4L * choose(ncol(x), 2L))
-  expect_equal(nlevels(p$data$.facet), 3L)
+  expect_true(attr(p$data, "overview"))
+  expect_equal(attr(p$data, "n_rows"), 3L)
   expect_match(p$labels$caption, "one measurement pair")
   expect_no_error(ggplot2::ggplot_build(p))
 })

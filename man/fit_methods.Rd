@@ -77,9 +77,9 @@ by \code{\link[=summary]{summary()}}. The default summary reports estimates.
 \code{\link[=tidy]{tidy()}} returns the rectangular estimates. \code{\link[=estimate]{estimate()}} and \code{\link[=ci]{ci()}}
 return the native extractions. For overall ICC they return the requested
 coefficient and its interval. The original fitted object retains all six
-coefficients. \code{\link[=plot]{plot()}} dispatches to the native plot by default.
-Use \code{type = "estimates"} for comparative plots and \code{type = "agreement"}
-for bias and limits of agreement.
+coefficients. \code{\link[=plot]{plot()}} draws the native plot of a single fit and
+otherwise compares the estimates in one figure; see
+\code{\link[=plot.matrixCorr_fitset]{plot.matrixCorr_fitset()}}.
 }
 \description{
 \code{fit_methods()} binds data to a statistical protocol, expands grouping

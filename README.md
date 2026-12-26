@@ -226,8 +226,9 @@ summary(fits)
 #> CCC        reference   method      -0.1085   -0.3953   0.1975
 ```
 
-Use the diagnostic summary to inspect the analytical sample. Comparative
-plots keep association and concordance in distinct panels.
+Use the diagnostic summary to inspect the analytical sample. The plot
+puts every coefficient on one axis, grouped by family, with pointwise
+intervals.
 
 ``` r
 results <- tidy(fits)
@@ -246,7 +247,7 @@ summary(fits, type = "diagnostics")
 #>      error complete-case           1           1    1    40
 #>      error complete-case           1           1    1    40
 #>      error complete-case           1           1    1    40
-plot(fits, type = "estimates")
+plot(fits)
 ```
 
 <img src="man/figures/README-unified-workflow-plot-1.png" alt="" width="100%" />

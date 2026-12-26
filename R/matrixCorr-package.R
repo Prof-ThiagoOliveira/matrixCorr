@@ -49,5 +49,6 @@ utils::globalVariables(c(
   "Tetrachoric", "Polychoric", "Polyserial", "Biserial",
   "diffs", "hi_l", "hi_u", "lab", "lo_l", "lo_u", "loaL",
   "loaU", "md", "md_l", "md_u", "means", "j", "k",
-  ".axis", ".facet", ".series", "estimate", "lwr", "upr", "pair"
+  ".axis", ".facet", ".series", "estimate", "lwr", "upr", "pair",
+  ".yd", ".colour", ".sec", ".x", ".y", ".panel", "x", "y", "lower", "upper"
 ))
