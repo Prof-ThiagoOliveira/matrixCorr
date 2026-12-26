@@ -62,6 +62,10 @@
   grouping and several datasets. `summary()`, `tidy()`, `estimate()`, `ci()`,
   and `plot()` inspect the results. See the vignette "Unified statistical
   workflows with matrixCorr".
+* The new vignette "Large correlation matrices" shows sparse and edge-list
+  output, selection of pairs by size or significance, correlations between
+  two sets of columns, sparse input, and shrinkage partial correlations when
+  variables outnumber rows.
 * `agreement_rm_avg()` and `agreement_rm_visit()` estimate the CCC, bias, and
   limits of agreement for subject averages and for single visits.
 * `ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()`

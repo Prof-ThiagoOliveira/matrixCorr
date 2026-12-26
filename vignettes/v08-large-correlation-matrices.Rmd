@@ -1,0 +1,227 @@
+---
+title: "8. Large Correlation Matrices"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{8. Large Correlation Matrices}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  warning = FALSE,
+  message = FALSE
+)
+```
+
+## Scope
+
+With $p$ variables a correlation matrix has $p(p-1)/2$ distinct pairs. At
+20,000 genes that is about 200 million coefficients and 3 GB as a dense
+matrix of doubles, although an analysis usually keeps only a small fraction of
+them. This vignette shows how `matrixCorr` returns only the pairs you keep.
+It covers
+
+- the `output` argument, which returns a sparse matrix or an edge list;
+- three rules for choosing the pairs, `threshold`, `threshold_p` and
+  `threshold_fdr`;
+- correlations between two sets of columns with `y`, and sparse input;
+- shrinkage partial correlations when variables outnumber rows;
+- threads.
+
+The examples use small simulated data so that they run quickly. The same
+calls apply unchanged to large data.
+
+```{r}
+library(matrixCorr)
+
+set.seed(2026)
+n <- 80
+p <- 40
+factor_1 <- rnorm(n)
+factor_2 <- rnorm(n)
+X <- matrix(rnorm(n * p), n, p)
+X[, 1:10] <- X[, 1:10] + factor_1
+X[, 11:20] <- X[, 11:20] + 0.6 * factor_2
+colnames(X) <- sprintf("g%02d", seq_len(p))
+```
+
+Variables 1 to 10 share a strong common factor, variables 11 to 20 a weaker
+one, and the remaining 20 variables are independent noise.
+
+## Output representations
+
+By default every estimator returns a dense matrix. With
+`output = "sparse"` or `output = "edge_list"` and a positive `threshold`, it
+keeps only the coefficients with $|r|\geq$ `threshold`.
+
+```{r}
+edges <- pearson_corr(X, output = "edge_list", threshold = 0.4, diag = FALSE)
+head(edges)
+nrow(edges)
+```
+
+The edge list is a data frame with columns `row`, `col` and `value`, with
+each pair listed once. It suits filtering, joins and network software. The
+sparse form is a symmetric `Matrix` object that keeps the matrix layout.
+
+```{r}
+sparse <- pearson_corr(X, output = "sparse", threshold = 0.4)
+class(sparse)
+Matrix::nnzero(sparse)
+```
+
+The threshold changes what is stored, not the coefficients. The retained
+values equal the corresponding entries of the dense matrix.
+
+```{r}
+dense <- pearson_corr(X)
+all.equal(edges$value, dense[cbind(edges$row, edges$col)],
+          check.attributes = FALSE)
+```
+
+With complete data and a positive threshold, nine estimators filter each
+block of coefficients as it is computed and never allocate the $p\times p$
+matrix. They are `pearson_corr()`, `spearman_rho()`, `bicor()`, `pbcor()`,
+`wincor()`, `ccc()`, `cohen_kappa()`, `weighted_kappa()` and `gwet_ac()`.
+Other matrix estimators accept the same arguments but compute the full matrix
+before filtering it, so they save memory in the result only.
+
+## Choosing which pairs to keep
+
+`pearson_corr()` offers three selection rules, and only one may be given in a
+call.
+
+- `threshold` keeps pairs by effect size, $|r|\geq\tau$.
+- `threshold_p` keeps pairs whose two-sided $t$ test p-value is at most the
+  given level, separately for each pair.
+- `threshold_fdr` keeps the pairs selected by the Benjamini and Hochberg
+  procedure at the given false discovery rate over all pairs.
+
+```{r}
+by_size <- pearson_corr(X, output = "edge_list", threshold = 0.4,
+                        diag = FALSE)
+by_p <- pearson_corr(X, output = "edge_list", threshold_p = 0.01,
+                     diag = FALSE)
+by_fdr <- pearson_corr(X, output = "edge_list", threshold_fdr = 0.05,
+                       diag = FALSE)
+
+c(size = nrow(by_size), p_value = nrow(by_p), fdr = nrow(by_fdr))
+attr(by_fdr, "n_tests")
+```
+
+A significance rule is a threshold on $|r|$ that depends on the number of
+rows. For a test at level $\alpha$ the cutoff is
+$t/\sqrt{n-2+t^2}$, with $t$ the $1-\alpha/2$ quantile of the $t$
+distribution on $n-2$ degrees of freedom, so it falls roughly as
+$1/\sqrt n$.
+
+```{r}
+cutoff <- function(n, alpha = 0.05) {
+  t <- qt(1 - alpha / 2, n - 2)
+  t / sqrt(n - 2 + t^2)
+}
+round(sapply(c(30, 100, 464, 5000), cutoff), 3)
+```
+
+With 30 rows a test at level 0.05 keeps $|r|\geq0.36$, and with 5,000 rows it
+keeps $|r|\geq0.03$. In large samples a significance rule therefore keeps
+many weak correlations, which may be of little practical interest. Use
+`threshold` when the question concerns the size of the association, and
+`threshold_p` or `threshold_fdr` when it concerns evidence that a
+correlation is not zero.
+
+The significance rules need `output = "sparse"` or `"edge_list"`, complete
+data and at least three rows. `threshold_fdr` does not store all the p-values.
+It counts the coefficients in narrow bins on a first pass, finds the cutoff
+from the counts, and then selects the pairs on a second pass, so it takes
+roughly twice as long as `threshold`. Benjamini and Hochberg proved control of
+the false discovery rate for independent or positively dependent tests.
+Correlations that share variables need not satisfy this.
+
+## Two sets of columns
+
+The argument `y` gives the correlations between the columns of `data` and the
+columns of `y`, for example between genes and clinical measurements. The
+result has one row for each column of `data` and one column for each column of
+`y`, and no pair within either set is computed.
+
+```{r}
+clinical <- cbind(score = factor_1 + rnorm(n), age = rnorm(n))
+cross <- pearson_corr(X, clinical, output = "edge_list", threshold = 0.4)
+head(cross)
+```
+
+With `threshold_p` or `threshold_fdr`, the family of tests is then the
+$p_x p_y$ pairs between the two sets.
+
+## Sparse input
+
+`pearson_corr()` accepts a sparse `dgCMatrix` without converting it to a dense
+matrix. This helps with count data such as single-cell expression, in which
+most entries are zero.
+
+```{r}
+counts <- Matrix::rsparsematrix(200, 30, density = 0.1,
+                                rand.x = function(k) rpois(k, 5) + 1)
+for (j in 2:5) counts[, j] <- counts[, j] + counts[, 1]
+colnames(counts) <- sprintf("c%02d", 1:30)
+class(counts)
+sparse_edges <- pearson_corr(counts, output = "edge_list", threshold = 0.3,
+                             diag = FALSE)
+sparse_edges
+```
+
+Columns 2 to 5 contain column 1, so the retained pairs are those among the
+first five columns.
+
+## Partial correlations with more variables than rows
+
+When $p>n$ the sample correlation matrix cannot be inverted. With
+`method = "shrink"`, `pcorr()` inverts the shrinkage correlation
+$(1-\lambda)\mathbf R+\lambda\mathbf I$ instead, with $\lambda$ estimated from
+the data unless `shrinkage` is supplied. An edge list with a threshold then
+avoids storing the dense $p\times p$ result.
+
+```{r}
+wide <- matrix(rnorm(40 * 120), 40, 120)
+for (b in 0:3) {
+  block <- b * 5 + 1:5
+  wide[, block] <- wide[, block] + 2 * rnorm(40)
+}
+colnames(wide) <- sprintf("v%03d", 1:120)
+partial <- pcorr(wide, method = "shrink", output = "edge_list",
+                 threshold = 0.05, diag = FALSE)
+attr(partial, "shrinkage")
+nrow(partial)
+head(partial[order(-abs(partial$value)), ])
+```
+
+With 40 rows and 120 variables the estimated $\lambda$ is large, so the
+partial correlations are small, and a threshold should be chosen on that
+scale rather than on the scale of ordinary correlations.
+
+## Threads
+
+On builds with OpenMP, `n_threads` shares the column blocks between threads.
+The retained pairs of each block are joined in block order, so the result does
+not depend on the number of threads.
+
+```{r, eval = FALSE}
+options(matrixCorr.threads = 4)
+pearson_corr(X, output = "edge_list", threshold = 0.4)
+```
+
+## Practical guidance
+
+- Use a dense matrix when $p$ is small or when you need matrix algebra.
+- Use `output = "edge_list"` with a positive threshold for screens and
+  networks, and `output = "sparse"` when later code expects a matrix.
+- Choose `threshold` to select by the size of the correlation. Choose
+  `threshold_fdr` to select by evidence against zero correlation, and keep
+  in mind that with many rows it also keeps weak correlations.
+- Estimate uncertainty for the retained pairs on separate data, or with
+  `ci = TRUE` on the selected variables, rather than reading it from the
+  screen itself.

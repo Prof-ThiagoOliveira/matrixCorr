@@ -31,8 +31,13 @@ Estimators can be used individually or combined in a unified statistical workflo
 with `fit_methods()` and `method_spec()`. Results follow a common S3 interface
 with inspection, extraction and visualisation methods.
 
-Performance-critical paths are implemented in C++ with BLAS/OpenMP and
-memory-aware symmetric updates. The package accepts base matrices and data frames.
+Performance-critical paths are implemented in C++ with BLAS and OpenMP. For
+large matrices, thresholded results are filtered block by block as they are
+computed, so a screen of many variables never stores the full matrix. The
+package accepts base matrices, data frames and sparse `Matrix` input.
+
+Version 1.0.0 renames several arguments and changes some defaults; see
+[NEWS](NEWS.md) before upgrading from an earlier release.
 
 ## Installation
 
@@ -69,12 +74,37 @@ correlation, HSIC/kernel dependence, partial correlation, shrinkage
 correlation, latent correlation, and the robust estimators `pbcor()`,
 `wincor()`, and `skipped_corr()`.
 
+Confidence intervals use the shared `ci_method` argument. Besides the
+default analytical intervals, Pearson, CCC, partial, biweight and
+repeated-measures correlations offer a jackknife interval that deletes one
+independent unit at a time (`ci_method = "jackknife"`).
+
 `hsic()` computes pairwise kernel dependence matrices with Gaussian, linear,
 Laplace, and polynomial kernels. It defaults to the package's normalised
 kCor-style output; use `normalise = FALSE` to return raw HSIC estimates, and
 `p_value = TRUE` for permutation-based independence tests.
 
-### 2. Agreement with wide data
+### 2. Large matrices
+
+With many variables, keep only the pairs you need. `output = "edge_list"` or
+`"sparse"` with a `threshold` returns the retained coefficients without
+storing the full matrix; `threshold_p` and `threshold_fdr` select pairs by
+significance instead of size.
+
+```{r}
+set.seed(2)
+G <- matrix(rnorm(100 * 200), 100, 200)
+G[, 1:5] <- G[, 1:5] + rnorm(100)
+edges <- pearson_corr(G, output = "edge_list", threshold = 0.4, diag = FALSE)
+nrow(edges)
+head(edges)
+```
+
+The [large matrices vignette](vignettes/v08-large-correlation-matrices.Rmd)
+explains the three selection rules, correlations between two sets of columns,
+sparse input and shrinkage partial correlations when variables outnumber rows.
+
+### 3. Agreement with wide data
 
 For wide data with discordant outliers, `robust_ccc()` replaces the classical
 means, variances, and covariance in Lin's coefficient with joint, reweighted
@@ -104,7 +134,7 @@ reasonable model and resistance to contamination is required. It is not a
 distribution-free replacement for `ccc()`; `alpha` controls the robustness and
 efficiency trade-off.
 
-### 3. Unified statistical workflows
+### 4. Unified statistical workflows
 
 Use `fit_methods()` to run several estimators under a shared protocol.
 Use `method_set()` to share settings across part of that protocol. For
@@ -147,7 +177,7 @@ applies one protocol to two years of UAV and hand measurements of maize
 height. It combines within-plot and visit-specific association,
 concordance, reliability, and limits of agreement.
 
-### 4. Agreement with repeated measures
+### 5. Agreement with repeated measures
 
 ```{r}
 set.seed(6)
@@ -216,25 +246,25 @@ explicitly.
 | Area | Functions and tools |
 | --- | --- |
 | General correlations | `pearson_corr()`, `spearman_rho()`, `kendall_tau()` |
-| Robust correlations | `bicor()`, `pbcor()`, `wincor()`, `skipped_corr()` |
+| Robust correlations | `bicor()`, `pbcor()`, `wincor()`, `skipped_corr()`, with `skipped_corr_masks()` to see which points each pair excluded |
 | Lancaster correlation | `lancaster_corr()` for rank- and moment-based dependence, confidence intervals, and permutation tests |
 | Distance correlation | `dcor()`, `bcdcor()`, `robust_dcor()` |
 | Kernel dependence | `hsic()` for raw biased/unbiased HSIC, normalised kCor-style dependence, kernel bandwidth rules, and permutation p-values |
-| Partial correlation | `pcorr()` |
+| Partial correlation | `pcorr()` with sample, OAS, ridge, graphical lasso or shrinkage (`method = "shrink"`) estimates |
 | Directed dependence | `xi_corr()` for Chatterjee rank correlation, with directed/asymmetric matrices and m-out-of-n bootstrap confidence intervals |
 | Latent categorical/ordinal correlations | `tetrachoric()`, `polychoric()`, `polyserial()`, `biserial()` |
-| Repeated-measures correlation | `rmcorr()` |
+| Repeated-measures correlation | `rmcorr()`, with the weighted form for unbalanced data (`estimator = "weighted"` or `rmcorr_weighted()`) |
 | Shrinkage for $p >> n$ | `shrinkage_corr()` |
 | Agreement: two-rater categorical ratings | `cohen_kappa()` and `gwet_ac()` for nominal AC1/AC2 agreement, `weighted_kappa()` for ordered categories |
 | Agreement: multi-rater and panel reliability | `multirater_kappa()`, `gwet_ac()` for panel AC1/AC2 agreement, `krippendorff_alpha()` |
-| Agreement: Bland-Altman | Two-method or pairwise wide-input `ba()`, repeated-measures `ba_rm()` |
+| Agreement: Bland-Altman | Two-method or pairwise wide-input `ba()`, regression-based limits with `ba(model = "linear")`, repeated-measures `ba_rm()` |
 | Agreement: individual agreement | Replicated long-format `cia()`, repeated-measures `cia_rm()` |
 | Agreement: probability of agreement | `prob_agree()` |
 | Agreement: concordance | Pairwise Lin's CCC `ccc()`, MCD-based robust CCC `robust_ccc()`, repeated-measures LMM/REML `ccc_rm_reml()`, Poisson GLMM count-data CCC `ccc_glmm()`, non-parametric `ccc_rm_ustat()` |
 | Agreement: repeated-measures CCC and limits of agreement | Subject averages `agreement_rm_avg()`, single readings at matched visits `agreement_rm_visit()` |
 | Agreement: intraclass correlation | Wide-data `icc()` with pairwise and overall scope, repeated-measures REML `icc_rm_reml()` |
-| Unified statistical workflows | `method_spec()`, `method_set()`, `fit_methods()` for multiple estimators, datasets, and grouping schemes, with common result inspection |
-| Interactive viewers | Matrix-style Shiny viewers, including the repeated-measures correlation viewer `view_rmcorr_shiny()` |
+| Unified statistical workflows | `method_spec()`, `method_set()`, `fit_methods()`, and `workflow_methods()` to list the estimator identifiers, for multiple estimators, datasets, and grouping schemes, with common result inspection |
+| Interactive viewers | `view_corr_shiny()` for any matrix estimator, each estimand on its own scale, and `view_rmcorr_shiny()` for repeated-measures correlation |
 
 ## Computational settings
 
@@ -274,6 +304,9 @@ README is intentionally brief; the vignettes are the main user guide.
 - `vignette("v07-unified-statistical-workflows", package = "matrixCorr")`
   covers reusable protocols combining multiple estimators, datasets, design
   roles, and grouping schemes.
+- `vignette("v08-large-correlation-matrices", package = "matrixCorr")`
+  covers sparse and edge-list output, selection by size or significance,
+  correlations between two sets of columns, and sparse input.
 
 If you want a compact overview of the available estimators, start with the
 introduction vignette and then move to the workflow family that matches your
