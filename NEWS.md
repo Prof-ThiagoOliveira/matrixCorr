@@ -79,9 +79,9 @@
   limits of agreement for subject averages and for single visits.
 * `ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()`
   support continuous-time AR(1) residuals.
-* `pearson_corr()`, `ccc()`, `pcorr()`, `rmcorr()`, and `ccc_rm_ustat()` accept
-  `ci_method = "jackknife"` for confidence intervals that do not assume normal
-  data. `cia()` and `cia_rm()` accept `inference = "jackknife"`, which improves
+* `pearson_corr()`, `ccc()`, `pcorr()`, `rmcorr()`, `icc()`, and
+  `ccc_rm_ustat()` accept `ci_method = "jackknife"` for confidence intervals
+  that do not assume normal data. `cia()` and `cia_rm()` accept `inference = "jackknife"`, which improves
   coverage with few subjects.
 * `pearson_corr()` accepts `ci_method = "bca"` and `ci_method = "percentile"`
   for bootstrap intervals, with `n_boot` and `seed`.

@@ -75,13 +75,39 @@
 #'   to complete cases across all columns because the overall ANOVA requires a
 #'   common wide matrix.
 #'
-#' When `ci = TRUE`, confidence intervals are obtained from the classical
-#' F-based ANOVA formulas corresponding to the selected coefficient. These
-#' formulas assume normal subject effects and errors, and skewed subject effects
-#' make the intervals too narrow at any sample size. For
-#' `scope = "pairwise"`, non-estimable off-diagonal pairs return `NA`. For
+#' When `ci = TRUE`, `ci_method = "anova"` gives the classical F-based ANOVA
+#' intervals for the selected coefficient. These formulas assume normal subject
+#' effects and errors. Heavy tails or skewness make the intervals too narrow,
+#' and a larger sample does not correct them.
+#'
+#' With `ci_method = "jackknife"`, the standard error comes from the data. Every
+#' single-measure ICC for \eqn{k} raters can be written as
+#' \eqn{(Q - 1)/(Q + k - 1)}, where \eqn{Q} is a ratio of variance estimates
+#' (the F ratio for the consistency forms). Let \eqn{z = \log(Q)/2}, let
+#' \eqn{z_{(i)}} be its value without subject \eqn{i}, and \eqn{\bar z} the mean
+#' of these \eqn{n} values. Then
+#' \deqn{
+#' \operatorname{SE}_J(z) = \sqrt{\frac{n - 1}{n}
+#'   \sum_{i=1}^{n} \bigl(z_{(i)} - \bar z\bigr)^2},
+#' }
+#' and the limits \eqn{z \pm t_{n-1,\,1-\alpha/2} \operatorname{SE}_J(z)} are
+#' transformed back to the ICC scale. With two raters, \eqn{z} is the Fisher z
+#' transform of the ICC. The estimate does not change. The interval treats the
+#' subjects as a random sample and the raters as fixed, so it does not include
+#' the variation between raters drawn from a larger population. It needs finite
+#' fourth moments and more than three subjects, and it can still be too narrow
+#' with outliers or in small samples from strongly skewed distributions. Limits
+#' are `NA` when a variance estimate in the ratio is zero or negative, also
+#' after one subject is removed. The F tests in the overall table do not change.
+#'
+#' For `scope = "pairwise"`, non-estimable off-diagonal pairs return `NA`. For
 #' `scope = "overall"`, the coefficient table includes interval columns for all
 #' six standard rows.
+#'
+#' Pairwise `tidy()` keeps undefined pairs and their complete observation counts.
+#' If confidence intervals were requested, their columns are retained even when
+#' the bounds are undefined. Sums of squares in the overall ANOVA are reported
+#' in the original measurement units squared.
 #'
 #' @param data A numeric matrix or data frame with at least two numeric columns.
 #' @param model Character scalar selecting the classical ICC model.
@@ -114,11 +140,10 @@
 #'   deletion once across all analysed columns before ICC estimation.
 #' @param n_threads Integer number of OpenMP threads.
 #' @param verbose Logical; if `TRUE`, report how many threads are requested.
-#'
-#' Pairwise `tidy()` keeps undefined pairs and their complete observation counts.
-#' If confidence intervals were requested, their columns are retained even when
-#' the bounds are undefined. Sums of squares in the overall ANOVA are reported
-#' in the original measurement units squared.
+#' @param ci_method Character; interval used when `ci = TRUE`. `"anova"`
+#'   (default) uses the classical F-based formulas, which assume normal data.
+#'   `"jackknife"` deletes one subject at a time and suits data with heavy tails
+#'   or skewness. See Details.
 #'
 #' @return
 #' For `scope = "pairwise"`, if `ci = FALSE`, a symmetric matrix of class
@@ -168,6 +193,9 @@
 #' summary(fit_icc_overall)
 #' confint(fit_icc_overall)
 #'
+#' # Interval that does not assume normal data
+#' confint(icc(dat, scope = "overall", ci = TRUE, ci_method = "jackknife"))
+#'
 #' @export
 icc <- function(data,
                 model = c("oneway", "twoway_random", "twoway_mixed"),
@@ -179,7 +207,9 @@ icc <- function(data,
                 conf_level = 0.95,
                 n_threads = getOption("matrixCorr.threads", 1L),
                 verbose = FALSE,
+                ci_method = c("anova", "jackknife"),
                 ...) {
+  ci_method <- match_arg(ci_method, c("anova", "jackknife"), arg_name = "ci_method")
   model <- match.arg(model)
   type <- match.arg(type)
   unit <- match.arg(unit)
@@ -224,6 +254,8 @@ icc <- function(data,
   form_code <- .mc_icc_form_code(model, type)
   average_unit <- identical(unit, "average")
   selected_coefficient <- .mc_icc_selected_coefficient(model, type, unit)
+  jackknife <- isTRUE(ci) && identical(ci_method, "jackknife")
+  ci_label <- if (jackknife) "jackknife_log_ratio" else if (isTRUE(ci)) "anova_f"
 
   if (identical(scope, "overall")) {
     if (na_cfg$check_na || identical(na_cfg$na_method, "complete")) {
@@ -252,6 +284,9 @@ icc <- function(data,
     )
 
     coefficients <- fit$coefficients
+    if (jackknife) {
+      coefficients[c("lwr", "upr")] <- icc_overall_jackknife_cpp(mat, conf_level = conf_level)
+    }
     coefficients$selected <- coefficients$coefficient == selected_coefficient
     anova <- fit$anova
 
@@ -274,7 +309,7 @@ icc <- function(data,
     attr(out, "selected_coefficient") <- selected_coefficient
     attr(out, "selected_row") <- coefficients[coefficients$selected, , drop = FALSE]
     attr(out, "conf.level") <- conf_level
-    attr(out, "ci.method") <- if (isTRUE(ci)) "anova_f" else NULL
+    attr(out, "ci.method") <- ci_label
     attr(out, "diagnostics") <- .mc_merge_diagnostics(list(
       n_complete = nrow(mat),
       n_subjects = fit$n_subjects,
@@ -292,10 +327,23 @@ icc <- function(data,
     form_code = form_code,
     average_unit = average_unit,
     pairwise_complete = identical(na_cfg$na_method, "pairwise"),
-    return_ci = ci,
+    return_ci = ci && !jackknife,
     conf_level = conf_level,
     n_threads = n_threads
   )
+  if (jackknife) {
+    limits <- icc_jackknife_cpp(
+      mat,
+      form_code = form_code,
+      average_unit = average_unit,
+      conf_level = conf_level,
+      n_threads = n_threads
+    )
+    fit[c("lwr.ci", "upr.ci")] <- lapply(limits, function(x) {
+      x[is.na(fit$est)] <- NA_real_
+      x
+    })
+  }
 
   fit$est <- `dimnames<-`(fit$est, list(colnames_data, colnames_data))
   fit$n_complete <- `dimnames<-`(fit$n_complete, list(colnames_data, colnames_data))
@@ -325,7 +373,7 @@ icc <- function(data,
   attr(out, "unit") <- unit
   attr(out, "k") <- 2L
   attr(out, "conf.level") <- conf_level
-  attr(out, "ci.method") <- if (isTRUE(ci)) "anova_f" else NULL
+  attr(out, "ci.method") <- ci_label
   out <- .mc_mark_psd_not_applicable(
     out, "The result is a reliability matrix, not a joint correlation matrix."
   )
@@ -669,6 +717,7 @@ summary.icc_overall <- function(object,
   attr(out, "anova") <- anova
   attr(out, "mean_squares") <- object$mean_squares
   attr(out, "conf.level") <- attr(object, "conf.level", exact = TRUE)
+  attr(out, "ci_method") <- attr(object, "ci.method", exact = TRUE)
   attr(out, "has_ci") <- all(c("lwr", "upr") %in% names(coeff))
   attr(out, "digits") <- digits
   attr(out, "ci_digits") <- ci_digits
@@ -723,6 +772,9 @@ print.summary.icc_overall <- function(x,
       ms_rater = formatC(unname(ms["ms_rater"]), format = "f", digits = digits),
       ms_error = formatC(unname(ms["ms_error"]), format = "f", digits = digits)
     )
+  }
+  if (.mc_is_resampling_ci(attr(x, "ci_method", exact = TRUE)) && !identical(show_ci, "no")) {
+    digest <- c(digest, ci_method = attr(x, "ci_method", exact = TRUE))
   }
   digest <- digest[!is.na(digest) & nzchar(digest)]
   .mc_print_named_digest(digest, header = "Overall intraclass correlation summary")

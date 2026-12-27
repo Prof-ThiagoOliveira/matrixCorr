@@ -349,7 +349,7 @@
 # Interval labels that take their spread from the data rather than from a
 # normal theory standard error. Results with these labels report no p-value.
 .mc_resampling_ci_labels <- c("jackknife_fisher_z", "subject_jackknife_fisher_z",
-                              "jackknife_fisher_z_bicor", "percentile_bootstrap", "bca_bootstrap")
+                              "jackknife_fisher_z_bicor", "jackknife_log_ratio", "percentile_bootstrap", "bca_bootstrap")
 
 .mc_is_resampling_ci <- function(label) {
   is.character(label) && length(label) == 1L && label %in% .mc_resampling_ci_labels

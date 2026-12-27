@@ -114,8 +114,8 @@ correlation, latent correlation, and the robust estimators `pbcor()`,
 
 Confidence intervals use the shared `ci_method` argument. Besides the
 default analytical intervals, Pearson, CCC, partial, biweight and
-repeated-measures correlations offer a jackknife interval that deletes
-one independent unit at a time (`ci_method = "jackknife"`).
+repeated-measures correlations and the ICC offer a jackknife interval that
+deletes one independent unit at a time (`ci_method = "jackknife"`).
 
 `hsic()` computes pairwise kernel dependence matrices with Gaussian,
 linear, Laplace, and polynomial kernels. It defaults to the package’s

@@ -587,3 +587,222 @@ Rcpp::List icc_overall_cpp(const arma::mat& input,
     Rcpp::_["n_raters"] = static_cast<int>(k)
   );
 }
+
+namespace {
+
+// Delete-one-subject jackknife for the ICCs of n subjects rated by k raters.
+// Every single-measure ICC equals (Q - 1) / (Q + k - 1) for a ratio Q of
+// variance estimates, so the standard error is computed on log(Q) / 2. For two
+// raters this is the Fisher z scale. Deleting one subject changes the ANOVA
+// sums of squares by a term that depends on that subject only.
+class IccJackknife {
+public:
+  // Columns hold the ratings of the same subjects without missing values.
+  void load(const std::vector<std::vector<double>>& columns) {
+    k_ = columns.size();
+    n_ = columns[0].size();
+    subject_.assign(n_, 0.0);
+    residual_.resize(n_ * k_);
+    rater_.resize(k_);
+    const double count = static_cast<double>(n_), raters = static_cast<double>(k_);
+    double grand = 0.0;
+    for (std::size_t j = 0; j < k_; ++j) {
+      // Two passes, so each column sums to zero even when its mean is large
+      // relative to its spread; the downdates rely on it.
+      const double origin = columns[j][0];
+      double centre = 0.0;
+      for (std::size_t i = 0; i < n_; ++i) residual_[i + j * n_] = columns[j][i] - origin;
+      for (int pass = 0; pass < 2; ++pass) {
+        double mean = 0.0;
+        for (std::size_t i = 0; i < n_; ++i) mean += residual_[i + j * n_];
+        mean /= count;
+        for (std::size_t i = 0; i < n_; ++i) residual_[i + j * n_] -= mean;
+        centre += mean;
+      }
+      rater_[j] = (origin - columns[0][0]) + centre;
+      grand += rater_[j] / raters;
+      for (std::size_t i = 0; i < n_; ++i) subject_[i] += residual_[i + j * n_] / raters;
+    }
+    ssc_ = ssr_ = sse_ = 0.0;
+    for (std::size_t j = 0; j < k_; ++j) {
+      rater_[j] -= grand;
+      ssc_ += count * rater_[j] * rater_[j];
+      for (std::size_t i = 0; i < n_; ++i) {
+        residual_[i + j * n_] -= subject_[i];
+        sse_ += residual_[i + j * n_] * residual_[i + j * n_];
+      }
+    }
+    for (const double value : subject_) ssr_ += raters * value * value;
+  }
+
+  // Centre and standard error of log(Q) / 2 for forms `first` to `last`.
+  void compute(double centre[3], double se[3], const int first, const int last) const {
+    double mean[3] = {0.0, 0.0, 0.0}, squares[3] = {0.0, 0.0, 0.0};
+    const double count = static_cast<double>(n_), rest = count - 1.0;
+    const double raters = static_cast<double>(k_), inflate = count / rest;
+    for (int form = first; form <= last; ++form) {
+      centre[form] = half_log_ratio(ssr_, sse_, ssc_, count, form);
+      se[form] = NA_REAL;
+    }
+    if (n_ <= 3u) return;
+    for (std::size_t i = 0; i < n_; ++i) {
+      double own = 0.0, ssc = 0.0;
+      for (std::size_t j = 0; j < k_; ++j) {
+        const double error = residual_[i + j * n_];
+        const double effect = rater_[j] - error / rest;
+        own += error * error;
+        ssc += rest * effect * effect;
+      }
+      double ssr = ssr_ - inflate * raters * subject_[i] * subject_[i];
+      double sse = sse_ - inflate * own;
+      // Subtraction loses precision when this subject dominates a sum.
+      if (ssr <= kCancel * ssr_) ssr = raters * squares_without(subject_.data(), i);
+      if (sse <= kCancel * sse_) {
+        sse = 0.0;
+        for (std::size_t j = 0; j < k_; ++j) sse += squares_without(residual_.data() + j * n_, i);
+      }
+      for (int form = first; form <= last; ++form) {
+        // An undefined value stays undefined through the running sums.
+        const double value = half_log_ratio(ssr, sse, ssc, rest, form);
+        const double step = value - mean[form];
+        mean[form] += step / static_cast<double>(i + 1u);
+        squares[form] += step * (value - mean[form]);
+      }
+    }
+    for (int form = first; form <= last; ++form) {
+      if (std::isfinite(squares[form])) se[form] = std::sqrt(rest / count * squares[form]);
+    }
+  }
+
+private:
+  static constexpr double kCancel = 1e-8;
+  static constexpr double kBoundary = 1e-12;
+  std::size_t n_ = 0u, k_ = 0u;
+  std::vector<double> subject_, residual_, rater_;
+  double ssr_ = 0.0, sse_ = 0.0, ssc_ = 0.0;
+
+  // Sum of squares around the mean without element `skip` of a vector that
+  // sums to zero.
+  double squares_without(const double* values, const std::size_t skip) const {
+    const double mean = -values[skip] / (static_cast<double>(n_) - 1.0);
+    double out = 0.0;
+    for (std::size_t i = 0; i < n_; ++i) {
+      if (i != skip) out += (values[i] - mean) * (values[i] - mean);
+    }
+    return out;
+  }
+
+  double half_log_ratio(const double ssr, const double sse, const double ssc,
+                        const double count, const int form) const {
+    const double df_rater = static_cast<double>(k_) - 1.0;
+    double upper = ssr / (count - 1.0), lower;
+    if (form == ICC_FORM_1) {
+      lower = (ssc + sse) / (count * df_rater);
+    } else {
+      lower = sse / ((count - 1.0) * df_rater);
+      if (form == ICC_FORM_2) {
+        const double shift = (ssc / df_rater - lower) / count;
+        upper += shift;
+        lower += shift;
+      }
+    }
+    // The coefficient is at a limit of its range when either term vanishes.
+    if (!(upper > kBoundary * lower) || !(lower > kBoundary * upper)) return NA_REAL;
+    return 0.5 * std::log(upper / lower);
+  }
+};
+
+// Single-measure or average-measure ICC from log(Q) / 2.
+inline double icc_from_half_log(const double z, const double k, const bool average) {
+  if (!std::isfinite(z)) return NA_REAL;
+  return average ? -std::expm1(-2.0 * z)
+                 : 1.0 - k / (std::exp(2.0 * z) + k - 1.0);
+}
+
+} // namespace
+
+// Jackknife limits for every pair of columns, from the rows where both are
+// finite.
+// [[Rcpp::export]]
+Rcpp::List icc_jackknife_cpp(const arma::mat& input, const int form_code,
+                             const bool average_unit, const double conf_level,
+                             const int n_threads = 1) {
+  arma::mat scaled;
+  const arma::mat& X = icc_scale(input, scaled) == 0 ? input : scaled;
+  const arma::uword n = X.n_rows, p = X.n_cols;
+  arma::mat centre(p, p), se(p, p);
+  arma::Mat<int> count(p, p, arma::fill::zeros);
+  centre.fill(NA_REAL);
+  se.fill(NA_REAL);
+
+#ifdef _OPENMP
+#pragma omp parallel num_threads(std::max(1, n_threads))
+#endif
+  {
+    IccJackknife jackknife;
+    std::vector<std::vector<double>> pair(2);
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic)
+#endif
+    for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
+      const arma::uword first = static_cast<arma::uword>(j);
+      for (arma::uword second = first + 1u; second < p; ++second) {
+        pair[0].clear();
+        pair[1].clear();
+        for (arma::uword i = 0; i < n; ++i) {
+          if (std::isfinite(X(i, first)) && std::isfinite(X(i, second))) {
+            pair[0].push_back(X(i, first));
+            pair[1].push_back(X(i, second));
+          }
+        }
+        count(first, second) = static_cast<int>(pair[0].size());
+        if (pair[0].size() <= 3u) continue;
+        double z[3], spread[3];
+        jackknife.load(pair);
+        jackknife.compute(z, spread, form_code, form_code);
+        centre(first, second) = z[form_code];
+        se(first, second) = spread[form_code];
+      }
+    }
+  }
+
+  arma::mat lwr(p, p), upr(p, p);
+  lwr.fill(NA_REAL);
+  upr.fill(NA_REAL);
+  // The quantile function of R is not thread safe.
+  for (arma::uword k = 1; k < p; ++k) {
+    for (arma::uword j = 0; j < k; ++j) {
+      if (!std::isfinite(centre(j, k)) || !std::isfinite(se(j, k))) continue;
+      const double half = R::qt((1.0 - conf_level) / 2.0, count(j, k) - 1.0, 0, 0) * se(j, k);
+      lwr(j, k) = lwr(k, j) = icc_from_half_log(centre(j, k) - half, 2.0, average_unit);
+      upr(j, k) = upr(k, j) = icc_from_half_log(centre(j, k) + half, 2.0, average_unit);
+    }
+  }
+  lwr.diag().fill(1.0);
+  upr.diag().fill(1.0);
+  return Rcpp::List::create(Rcpp::_["lwr.ci"] = lwr, Rcpp::_["upr.ci"] = upr);
+}
+
+// Jackknife limits for the six coefficients of the overall table.
+// [[Rcpp::export]]
+Rcpp::List icc_overall_jackknife_cpp(const arma::mat& input, const double conf_level) {
+  arma::mat scaled;
+  const arma::mat& X = icc_scale(input, scaled) == 0 ? input : scaled;
+  std::vector<std::vector<double>> columns(X.n_cols);
+  for (arma::uword j = 0; j < X.n_cols; ++j) columns[j].assign(X.begin_col(j), X.end_col(j));
+  double z[3], se[3];
+  IccJackknife jackknife;
+  jackknife.load(columns);
+  jackknife.compute(z, se, ICC_FORM_1, ICC_FORM_3);
+  const double k = static_cast<double>(X.n_cols);
+  Rcpp::NumericVector lwr(6, NA_REAL), upr(6, NA_REAL);
+  for (int form = 0; form < 3; ++form) {
+    if (!std::isfinite(z[form]) || !std::isfinite(se[form])) continue;
+    const double half = R::qt((1.0 - conf_level) / 2.0, X.n_rows - 1.0, 0, 0) * se[form];
+    for (int average = 0; average < 2; ++average) {
+      lwr[form + 3 * average] = icc_from_half_log(z[form] - half, k, average == 1);
+      upr[form + 3 * average] = icc_from_half_log(z[form] + half, k, average == 1);
+    }
+  }
+  return Rcpp::List::create(Rcpp::_["lwr"] = lwr, Rcpp::_["upr"] = upr);
+}

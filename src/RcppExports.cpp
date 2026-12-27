@@ -958,6 +958,33 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// icc_jackknife_cpp
+Rcpp::List icc_jackknife_cpp(const arma::mat& input, const int form_code, const bool average_unit, const double conf_level, const int n_threads);
+RcppExport SEXP _matrixCorr_icc_jackknife_cpp(SEXP inputSEXP, SEXP form_codeSEXP, SEXP average_unitSEXP, SEXP conf_levelSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type input(inputSEXP);
+    Rcpp::traits::input_parameter< const int >::type form_code(form_codeSEXP);
+    Rcpp::traits::input_parameter< const bool >::type average_unit(average_unitSEXP);
+    Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(icc_jackknife_cpp(input, form_code, average_unit, conf_level, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// icc_overall_jackknife_cpp
+Rcpp::List icc_overall_jackknife_cpp(const arma::mat& input, const double conf_level);
+RcppExport SEXP _matrixCorr_icc_overall_jackknife_cpp(SEXP inputSEXP, SEXP conf_levelSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type input(inputSEXP);
+    Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
+    rcpp_result_gen = Rcpp::wrap(icc_overall_jackknife_cpp(input, conf_level));
+    return rcpp_result_gen;
+END_RCPP
+}
 // pair_jackknife_se_cpp
 arma::mat pair_jackknife_se_cpp(Rcpp::NumericMatrix data, const bool concordance);
 RcppExport SEXP _matrixCorr_pair_jackknife_se_cpp(SEXP dataSEXP, SEXP concordanceSEXP) {
@@ -1927,6 +1954,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_hsic_matrix_pairwise_cpp", (DL_FUNC) &_matrixCorr_hsic_matrix_pairwise_cpp, 8},
     {"_matrixCorr_icc_matrix_cpp", (DL_FUNC) &_matrixCorr_icc_matrix_cpp, 7},
     {"_matrixCorr_icc_overall_cpp", (DL_FUNC) &_matrixCorr_icc_overall_cpp, 3},
+    {"_matrixCorr_icc_jackknife_cpp", (DL_FUNC) &_matrixCorr_icc_jackknife_cpp, 5},
+    {"_matrixCorr_icc_overall_jackknife_cpp", (DL_FUNC) &_matrixCorr_icc_overall_jackknife_cpp, 2},
     {"_matrixCorr_pair_jackknife_se_cpp", (DL_FUNC) &_matrixCorr_pair_jackknife_se_cpp, 2},
     {"_matrixCorr_partial_jackknife_se_cpp", (DL_FUNC) &_matrixCorr_partial_jackknife_se_cpp, 1},
     {"_matrixCorr_pair_bootstrap_ci_cpp", (DL_FUNC) &_matrixCorr_pair_bootstrap_ci_cpp, 6},

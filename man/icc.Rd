@@ -22,6 +22,7 @@ icc(
   conf_level = 0.95,
   n_threads = getOption("matrixCorr.threads", 1L),
   verbose = FALSE,
+  ci_method = c("anova", "jackknife"),
   ...
 )
 
@@ -137,12 +138,12 @@ deletion once across all analysed columns before ICC estimation.}
 
 \item{n_threads}{Integer number of OpenMP threads.}
 
-\item{verbose}{Logical; if \code{TRUE}, report how many threads are requested.
+\item{verbose}{Logical; if \code{TRUE}, report how many threads are requested.}
 
-Pairwise \code{tidy()} keeps undefined pairs and their complete observation counts.
-If confidence intervals were requested, their columns are retained even when
-the bounds are undefined. Sums of squares in the overall ANOVA are reported
-in the original measurement units squared.}
+\item{ci_method}{Character; interval used when \code{ci = TRUE}. \code{"anova"}
+(default) uses the classical F-based formulas, which assume normal data.
+\code{"jackknife"} deletes one subject at a time and suits data with heavy tails
+or skewness. See Details.}
 
 \item{...}{Passed to the underlying print helper.}
 
@@ -269,13 +270,39 @@ to complete cases across all columns because the overall ANOVA requires a
 common wide matrix.
 }
 
-When \code{ci = TRUE}, confidence intervals are obtained from the classical
-F-based ANOVA formulas corresponding to the selected coefficient. These
-formulas assume normal subject effects and errors, and skewed subject effects
-make the intervals too narrow at any sample size. For
-\code{scope = "pairwise"}, non-estimable off-diagonal pairs return \code{NA}. For
+When \code{ci = TRUE}, \code{ci_method = "anova"} gives the classical F-based ANOVA
+intervals for the selected coefficient. These formulas assume normal subject
+effects and errors. Heavy tails or skewness make the intervals too narrow,
+and a larger sample does not correct them.
+
+With \code{ci_method = "jackknife"}, the standard error comes from the data. Every
+single-measure ICC for \eqn{k} raters can be written as
+\eqn{(Q - 1)/(Q + k - 1)}, where \eqn{Q} is a ratio of variance estimates
+(the F ratio for the consistency forms). Let \eqn{z = \log(Q)/2}, let
+\eqn{z_{(i)}} be its value without subject \eqn{i}, and \eqn{\bar z} the mean
+of these \eqn{n} values. Then
+\deqn{
+\operatorname{SE}_J(z) = \sqrt{\frac{n - 1}{n}
+  \sum_{i=1}^{n} \bigl(z_{(i)} - \bar z\bigr)^2},
+}
+and the limits \eqn{z \pm t_{n-1,\,1-\alpha/2} \operatorname{SE}_J(z)} are
+transformed back to the ICC scale. With two raters, \eqn{z} is the Fisher z
+transform of the ICC. The estimate does not change. The interval treats the
+subjects as a random sample and the raters as fixed, so it does not include
+the variation between raters drawn from a larger population. It needs finite
+fourth moments and more than three subjects, and it can still be too narrow
+with outliers or in small samples from strongly skewed distributions. Limits
+are \code{NA} when a variance estimate in the ratio is zero or negative, also
+after one subject is removed. The F tests in the overall table do not change.
+
+For \code{scope = "pairwise"}, non-estimable off-diagonal pairs return \code{NA}. For
 \code{scope = "overall"}, the coefficient table includes interval columns for all
 six standard rows.
+
+Pairwise \code{tidy()} keeps undefined pairs and their complete observation counts.
+If confidence intervals were requested, their columns are retained even when
+the bounds are undefined. Sums of squares in the overall ANOVA are reported
+in the original measurement units squared.
 }
 \examples{
 # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).
@@ -300,6 +327,9 @@ fit_icc_overall <- icc(dat, scope = "overall", ci = TRUE)
 print(fit_icc_overall)
 summary(fit_icc_overall)
 confint(fit_icc_overall)
+
+# Interval that does not assume normal data
+confint(icc(dat, scope = "overall", ci = TRUE, ci_method = "jackknife"))
 
 }
 \references{
