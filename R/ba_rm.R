@@ -526,9 +526,9 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   if ("ar_rho" %in% names(renamed_args$values)) ar_rho <- renamed_args$values$ar_rho
   legacy_args <- .mc_take_deprecated_args(renamed_args$dots, "use_ar1")
 
-  duplicates <- match.arg(duplicates)
+  duplicates <- .mc_match_arg(duplicates)
   ar_missing <- missing(ar)
-  ar <- match.arg(ar)
+  ar <- .mc_match_arg(ar)
   if (!is.null(legacy_args$use_ar1)) {
     check_bool(legacy_args$use_ar1, arg = "use_ar1")
     if (ar_missing) {
@@ -786,6 +786,8 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     )
   }
 
+  pair_warnings <- .mc_pair_warnings()
+  on.exit(pair_warnings$flush(), add = TRUE)
   for (j in 1:(mm - 1L)) for (k in (j + 1L):mm) {
     lev_j <- methods[j]; lev_k <- methods[k]
     idx_j <- idx_by_method[[j]]
@@ -799,7 +801,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
 
     pair_label <- paste("methods", lev_j, "and", lev_k)
     fit_info <- tryCatch(
-      .fit_ba_rm_pair_model(
+      pair_warnings$collect(label = pair_label, .fit_ba_rm_pair_model(
         response = pair_y, subject = pair_s, method12 = pair_m12, time = pair_t,
         n_threads = n_threads,
         include_slope = include_slope, use_ar1 = use_ar1, ar1_rho = ar_rho,
@@ -807,7 +809,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
         loa_multiplier = loa_multiplier, pair_label = pair_label,
         elapsed = elapsed_valid[idx_pair], decay = decay,
         duplicates = duplicates
-      ),
+      )),
       error = identity
     )
 
@@ -980,10 +982,10 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   if (!length(dup)) return(invisible(NULL))
   i <- which(keep)[dup[1L]]
   abort_bad_arg("duplicates", message = paste0(
-    "Duplicate subject-time-method rows are not supported. Subject '",
-    subject[i], "', time '", time[i], "', method '", method[i],
-    "' appears more than once. Aggregate replicates to one value per key, ",
-    "or set `duplicates` to \"last\", \"first\", or \"mean\"."
+    "Duplicate subject-time-method rows are not supported. Subject ",
+    "'{subject[i]}', time '{time[i]}', method '{method[i]}' appears more ",
+    "than once. Aggregate replicates to one value per key, or set ",
+    "`duplicates` to \"last\", \"first\", or \"mean\"."
   ))
 }
 
@@ -1251,7 +1253,7 @@ print.ba_repeated_matrix <- function(x,
                                      style = c("pairs","matrices"),
                                      ...) {
   check_inherits(x, "ba_repeated_matrix")
-  style <- match.arg(style)
+  style <- .mc_match_arg(style)
   show_ci <- .mc_resolve_show_ci(show_ci, context = "print")
   cl <- suppressWarnings(as.numeric(attr(x, "conf.level")))
   has_ci <- all(c("mean_ci_low","mean_ci_high",
@@ -1585,7 +1587,7 @@ plot.ba_repeated <- function(x,
                              ...) {
   check_inherits(x, "ba_repeated")
   check_bool(show_value, arg = "show_value")
-  smoother <- match.arg(smoother)
+  smoother <- .mc_match_arg(smoother)
 
   # Prefer pre-computed points if present
   has_pts <- !is.null(x$means) && !is.null(x$diffs)
@@ -1716,8 +1718,8 @@ plot.ba_repeated_matrix <- function(
 ) {
   check_inherits(x, "ba_repeated_matrix")
   check_bool(show_value, arg = "show_value")
-  facet_scales <- match.arg(facet_scales)
-  smoother <- match.arg(smoother)
+  facet_scales <- .mc_match_arg(facet_scales)
+  smoother <- .mc_match_arg(smoother)
   methods <- x$methods
   m <- length(methods)
   lab_pair <- function(i,j) paste(methods[i], "\u2212", methods[j])

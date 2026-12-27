@@ -733,7 +733,7 @@
 }
 
 .mc_abort_ambiguous_pairs <- function() {
-  cli::cli_abort(
+  .mc_abort(
     c(
       "Duplicate variable names have no positional pair mapping.",
       "i" = "Pair identity cannot be recovered by matching labels.",
@@ -744,7 +744,7 @@
 }
 
 .mc_abort_stale_pair_pos <- function() {
-  cli::cli_abort(
+  .mc_abort(
     "Stored positional pair mapping does not cover these rows or no longer matches their labels and dimensions.",
     class = c("matrixCorr_stale_pair_pos", "matrixCorr_error")
   )
@@ -855,7 +855,7 @@
                                          symmetric = TRUE,
                                          package_name = "matrixCorr",
                                          extra_attrs = list()) {
-  output <- match.arg(output)
+  output <- .mc_match_arg(output)
   source_dim <- as.integer(source_dim)
 
   meta <- list(

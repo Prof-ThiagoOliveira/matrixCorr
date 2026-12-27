@@ -281,6 +281,8 @@ ccc_rm_ustat <- function(data,
   )
 
   # Loop over all method pairs
+  pair_warnings <- .mc_pair_warnings()
+  on.exit(pair_warnings$flush(), add = TRUE)
   for (i in 1:(L - 1)) {
     for (j in (i + 1):L) {
       m1 <- method_levels[i]
@@ -289,7 +291,7 @@ ccc_rm_ustat <- function(data,
       pair_rows <- c(rows_by_method[[i]], rows_by_method[[j]])
       pair_rows <- pair_rows[complete_mask[pair_rows]]
       if (!length(pair_rows)) {
-        cli::cli_abort(
+        .mc_abort(
           c(
             "No complete observations for method pair {.val {m1}} vs {.val {m2}}.",
             "i" = "Ensure each subject has both methods observed at the same time points."
@@ -302,7 +304,7 @@ ccc_rm_ustat <- function(data,
       met_i <- as.integer(method_code[pair_rows] == j)
       uid <- sort(unique(sid))
       if (!length(uid)) {
-        cli::cli_abort(
+        .mc_abort(
           "No subjects available for method pair {.val {m1}} vs {.val {m2}}."
         )
       }
@@ -316,13 +318,13 @@ ccc_rm_ustat <- function(data,
       complete_subj <- (rows_by_subj == (ntime * 2L)) & (uniq_by_subj == (ntime * 2L))
       ns_complete <- sum(complete_subj)
       if (!ns_complete) {
-        cli::cli_abort(
+        .mc_abort(
           "All subjects have incomplete method/time coverage for {.val {m1}} vs {.val {m2}}."
         )
       }
 
       if (ns_complete < 2L) {
-        cli::cli_abort(
+        .mc_abort(
           c(
             "At least two subjects with complete observations are required for {.val {m1}} vs {.val {m2}}.",
             "i" = "Provide additional subjects or relax filtering so each retained subject has both methods at all time points."
@@ -353,7 +355,7 @@ ccc_rm_ustat <- function(data,
       cccr_est[i, j] <- cccr_est[j, i] <- res$CCC
       if (!ci) next
       if (!is.finite(res$CCC) || abs(res$CCC) >= 1) {
-        cli::cli_warn("Fisher inference for {.val {m1}} and {.val {m2}} requires a finite coefficient strictly between -1 and 1. Returning NA limits.")
+        pair_warnings$add("Fisher inference for {.val {m1}} and {.val {m2}} requires a finite coefficient strictly between -1 and 1. Returning NA limits.")
         next
       }
       limits <- if (identical(ci_method, "jackknife")) {
@@ -486,8 +488,8 @@ ccc_rm_ustat <- function(data,
 #'   fitted variance components and \eqn{S_B} for each fit. Default \code{FALSE}.
 #' @param digits Integer \eqn{(\ge 0)}. Number of decimal places to use in the
 #'   printed summary when \code{verbose = TRUE}. Default \code{4}.
-#' @param use_message Logical. When \code{verbose = TRUE}, verbose summaries
-#'   are emitted with \pkg{cli} messages.
+#' @param use_message Kept for compatibility and has no effect. Verbose
+#'   summaries are always \pkg{cli} messages.
 #'
 #' @param ar Character. Residual correlation structure: \code{"none"} (iid,
 #'   default), \code{"ar1"} within contiguous visit runs, or \code{"car1"}
@@ -1172,8 +1174,8 @@ NULL
                                         slope_var = NULL, slope_Z = NULL,
                                         include_subj_time = NULL,
                                         vc_select = c("auto", "none")) {
-  slope <- match.arg(slope)
-  vc_select <- match.arg(vc_select)
+  slope <- .mc_match_arg(slope)
+  vc_select <- .mc_match_arg(vc_select)
 
   if (!is.numeric(df[[response]]) || any(!is.finite(df[[response]]))) {
     abort_bad_arg("response",
@@ -1256,13 +1258,13 @@ ccc_rm_reml <- function(data, response, subject,
   renamed_args <- .mc_take_renamed_args("ccc_rm_reml", list(...), given = c(if (!missing(ci_method)) "ci_method"))
   if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
 
-  ar         <- match.arg(ar)
-  slope      <- match.arg(slope)
-  Dmat_type  <- match.arg(Dmat_type)
-  vc_select    <- match.arg(vc_select)
+  ar         <- .mc_match_arg(ar)
+  slope      <- .mc_match_arg(slope)
+  Dmat_type  <- .mc_match_arg(Dmat_type)
+  vc_select    <- .mc_match_arg(vc_select)
   .mc_take_deprecated_args(renamed_args$dots, c("vc_alpha", "vc_test_order"))
   .mc_warn_unused_vc_args(vc_select, include_subj_method, include_subj_time)
-  ci_method <- match.arg(ci_method)
+  ci_method <- .mc_match_arg(ci_method)
   ci_mode_int <- switch(ci_method, raw = 0L, logit = 1L, auto = 2L, fisher = 3L)
 
   check_bool(interaction, arg = "interaction")
@@ -1300,7 +1302,7 @@ ccc_rm_reml <- function(data, response, subject,
   df <- as.data.frame(data)
   elapsed_values <- .mc_car1_elapsed(df, elapsed, decay, ar)
   if (ar == "car1" && (is.null(time) || slope != "none")) {
-    cli::cli_abort("Continuous-time CCC requires visit identity and supports the random-intercept components with decay in place of ar_rho.")
+    .mc_abort("Continuous-time CCC requires visit identity and supports the random-intercept components with decay in place of ar_rho.")
   }
 
   req_cols <- c(response, subject, method, time, slope_var)
@@ -1339,7 +1341,7 @@ ccc_rm_reml <- function(data, response, subject,
                         NULL)
 
   if (is.null(method) || nlevels(df[[method]]) < 2L) {
-    cli::cli_abort(
+    .mc_abort(
       c(
         "At least two method levels are required to compute pairwise CCC.",
         "i" = "Supply {.arg method} with >= 2 levels; the overall CCC is not computed."
@@ -1526,7 +1528,7 @@ num_or_na_vec <- function(x) {
                         ar_rho = NA_real_,
                         engine_name = "ccc_rm_reml",
                         se_label = "SE(CCC)") {
-  ar <- match.arg(ar)
+  ar <- .mc_match_arg(ar)
 
   fmt <- function(x) {
     if (is.null(x)) return("NA")
@@ -1587,12 +1589,8 @@ num_or_na_vec <- function(x) {
   out <- c(out,
            "--------------------------------------------------------------------------")
 
-  msg <- paste(out, collapse = "\n")
-  if (isTRUE(use_message)) {
-    cli::cli_inform(msg)
-  } else {
-    message(msg)
-  }
+  # One line per item; cli would otherwise join and refill the summary.
+  cli::cli_inform(.mc_literal(out))
 }
 
 #' @title build_LDZ
@@ -1640,25 +1638,25 @@ NULL
 #' @noRd
 .validate_vc_index_codes <- function(x, arg, expected_max = NULL, allow_empty = FALSE) {
   if (!is.integer(x)) {
-    cli::cli_abort("{.arg {arg}} must be an integer vector before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg {arg}} must be an integer vector before calling {.fn ccc_vc_cpp}.")
   }
   if (!length(x)) {
     if (allow_empty) return(invisible(NULL))
-    cli::cli_abort("{.arg {arg}} must not be empty before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg {arg}} must not be empty before calling {.fn ccc_vc_cpp}.")
   }
   if (anyNA(x)) {
-    cli::cli_abort("{.arg {arg}} must not contain missing values before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg {arg}} must not contain missing values before calling {.fn ccc_vc_cpp}.")
   }
   if (any(!is.finite(as.numeric(x))) || any(x <= 0L)) {
-    cli::cli_abort("{.arg {arg}} must contain only positive finite integer codes before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg {arg}} must contain only positive finite integer codes before calling {.fn ccc_vc_cpp}.")
   }
 
   u <- sort.int(unique(x), method = "quick")
   if (!identical(u, seq_len(max(x)))) {
-    cli::cli_abort("{.arg {arg}} must use contiguous 1..K integer codes before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg {arg}} must use contiguous 1..K integer codes before calling {.fn ccc_vc_cpp}.")
   }
   if (!is.null(expected_max) && max(x) != expected_max) {
-    cli::cli_abort("{.arg {arg}} codes must have maximum {.val {expected_max}} before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg {arg}} codes must have maximum {.val {expected_max}} before calling {.fn ccc_vc_cpp}.")
   }
 }
 
@@ -1668,88 +1666,88 @@ NULL
                                      include_subj_time = TRUE,
                                      time_weights = NULL) {
   if (!is.matrix(Xr) || !is.numeric(Xr)) {
-    cli::cli_abort("{.arg Xr} must be a numeric matrix before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg Xr} must be a numeric matrix before calling {.fn ccc_vc_cpp}.")
   }
   if (!is.numeric(yr) || is.matrix(yr)) {
-    cli::cli_abort("{.arg yr} must be a numeric vector before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg yr} must be a numeric vector before calling {.fn ccc_vc_cpp}.")
   }
   if (any(!is.finite(Xr))) {
-    cli::cli_abort("{.arg Xr} must contain only finite numeric values before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg Xr} must contain only finite numeric values before calling {.fn ccc_vc_cpp}.")
   }
   if (any(!is.finite(yr))) {
-    cli::cli_abort("{.arg yr} must contain only finite numeric values before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg yr} must contain only finite numeric values before calling {.fn ccc_vc_cpp}.")
   }
   if (nrow(Xr) != length(yr)) {
-    cli::cli_abort("{.arg Xr} row count must match {.arg yr} length before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg Xr} row count must match {.arg yr} length before calling {.fn ccc_vc_cpp}.")
   }
 
   .validate_vc_index_codes(subject, "subject")
   .validate_vc_index_codes(method_int, "method", expected_max = nm)
   if (length(subject) != length(yr)) {
-    cli::cli_abort("{.arg subject} length must match {.arg yr} before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg subject} length must match {.arg yr} before calling {.fn ccc_vc_cpp}.")
   }
   if (length(method_int) != length(yr)) {
-    cli::cli_abort("{.arg method} length must match {.arg yr} before calling {.fn ccc_vc_cpp}.")
+    .mc_abort("{.arg method} length must match {.arg yr} before calling {.fn ccc_vc_cpp}.")
   }
 
   has_time <- length(time_int) > 0L
   if (has_time) {
     .validate_vc_index_codes(time_int, "time", expected_max = nt)
     if (length(time_int) != length(yr)) {
-      cli::cli_abort("{.arg time} length must match {.arg yr} before calling {.fn ccc_vc_cpp}.")
+      .mc_abort("{.arg time} length must match {.arg yr} before calling {.fn ccc_vc_cpp}.")
     }
   } else {
     if (isTRUE(include_subj_time)) {
-      cli::cli_abort("A subject-time random component requires a non-empty {.arg time} vector.")
+      .mc_abort("A subject-time random component requires a non-empty {.arg time} vector.")
     }
     if (!(nt %in% c(0L, 1L))) {
-      cli::cli_abort("When {.arg time} is absent, {.arg nt} must be 0 or 1.")
+      .mc_abort("When {.arg time} is absent, {.arg nt} must be 0 or 1.")
     }
   }
 
   if (!is.null(Lr)) {
     if (!is.matrix(Lr) || !is.numeric(Lr)) {
-      cli::cli_abort("{.arg Lr} must be a numeric matrix or {.code NULL}.")
+      .mc_abort("{.arg Lr} must be a numeric matrix or {.code NULL}.")
     }
     if (any(!is.finite(Lr))) {
-      cli::cli_abort("{.arg Lr} must contain only finite numeric values.")
+      .mc_abort("{.arg Lr} must contain only finite numeric values.")
     }
     if (nrow(Lr) != ncol(Xr)) {
-      cli::cli_abort("{.arg Lr} must have {.val {ncol(Xr)}} rows.")
+      .mc_abort("{.arg Lr} must have {.val {ncol(Xr)}} rows.")
     }
     if (ncol(Lr) <= 0L) {
-      cli::cli_abort("{.arg Lr} must have at least one column when supplied.")
+      .mc_abort("{.arg Lr} must have at least one column when supplied.")
     }
   } else if (nm > 0L) {
-    cli::cli_abort("{.arg Lr} must be present when method contrasts are used.")
+    .mc_abort("{.arg Lr} must be present when method contrasts are used.")
   }
 
   if (!is.null(auxDr)) {
     if (!is.matrix(auxDr) || !is.numeric(auxDr)) {
-      cli::cli_abort("{.arg auxDr} must be a numeric matrix or {.code NULL}.")
+      .mc_abort("{.arg auxDr} must be a numeric matrix or {.code NULL}.")
     }
     if (any(!is.finite(auxDr))) {
-      cli::cli_abort("{.arg auxDr} must contain only finite numeric values.")
+      .mc_abort("{.arg auxDr} must contain only finite numeric values.")
     }
     if (is.null(Lr)) {
-      cli::cli_abort("{.arg auxDr} cannot be supplied without {.arg Lr}.")
+      .mc_abort("{.arg auxDr} cannot be supplied without {.arg Lr}.")
     }
     if (!identical(dim(auxDr), c(ncol(Lr), ncol(Lr)))) {
-      cli::cli_abort("{.arg auxDr} must be a square matrix with dimension {.val {ncol(Lr)}}.")
+      .mc_abort("{.arg auxDr} must be a square matrix with dimension {.val {ncol(Lr)}}.")
     }
   } else if (!is.null(Lr)) {
-    cli::cli_abort("{.arg auxDr} must be present when {.arg Lr} is supplied.")
+    .mc_abort("{.arg auxDr} must be present when {.arg Lr} is supplied.")
   }
 
   if (!is.null(Zr)) {
     if (!is.matrix(Zr) || !is.numeric(Zr)) {
-      cli::cli_abort("{.arg Zr} must be a numeric matrix or {.code NULL}.")
+      .mc_abort("{.arg Zr} must be a numeric matrix or {.code NULL}.")
     }
     if (any(!is.finite(Zr))) {
-      cli::cli_abort("{.arg Zr} must contain only finite numeric values.")
+      .mc_abort("{.arg Zr} must contain only finite numeric values.")
     }
     if (nrow(Zr) != nrow(Xr)) {
-      cli::cli_abort("{.arg Zr} must have {.val {nrow(Xr)}} rows.")
+      .mc_abort("{.arg Zr} must have {.val {nrow(Xr)}} rows.")
     }
     if (ncol(Zr) == 0L) {
       Zr <- NULL
@@ -1758,13 +1756,13 @@ NULL
 
   if (!is.null(time_weights)) {
     if (!has_time) {
-      cli::cli_abort("{.arg time_weights} requires a non-empty {.arg time} vector.")
+      .mc_abort("{.arg time_weights} requires a non-empty {.arg time} vector.")
     }
     if (!is.numeric(time_weights) || anyNA(time_weights) || any(!is.finite(time_weights)) || any(time_weights < 0)) {
-      cli::cli_abort("{.arg time_weights} must contain only finite non-negative values.")
+      .mc_abort("{.arg time_weights} must contain only finite non-negative values.")
     }
     if (length(time_weights) != nt) {
-      cli::cli_abort("{.arg time_weights} length must match {.arg nt}.")
+      .mc_abort("{.arg time_weights} length must match {.arg nt}.")
     }
   }
 
@@ -1886,7 +1884,7 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
   }
   grid <- seq(atanh(rho_lo), atanh(rho_hi), length.out = 17L)
   values <- vapply(grid, objective, 0.0)
-  if (!any(values < 1e100)) cli::cli_abort("The discrete AR(1) likelihood could not be evaluated.")
+  if (!any(values < 1e100)) .mc_abort("The discrete AR(1) likelihood could not be evaluated.")
   best <- which.min(values)
   local <- stats::optimize(objective, grid[pmax(1L, pmin(length(grid), best + c(-1L, 1L)))],
                     tol = 1e-5)
@@ -2026,15 +2024,15 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   interaction_requested <- !is.null(time) &&
     grepl(":", paste(deparse(fml), collapse = ""), fixed = TRUE)
 
-  Dmat_type <- match.arg(Dmat_type)
+  Dmat_type <- .mc_match_arg(Dmat_type)
   eval_single_visit <- Dmat_type %in% c("typical-visit","weighted-sq")
-  vc_select <- match.arg(vc_select)
+  vc_select <- .mc_match_arg(vc_select)
 
   df[[method]] <- droplevels(df[[method]])
   method_levels <- levels(df[[method]])
   Lm <- length(method_levels)
   if (return_pair_fit && (Lm != 2L || is.null(time))) {
-    cli::cli_abort("The joint schedule fit requires two methods and a visit column.")
+    .mc_abort("The joint schedule fit requires two methods and a visit column.")
   }
 
   if (is.null(time) && identical(out_class, "ccc_rm_reml")) {
@@ -2095,6 +2093,8 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   ar1_pval_mat     <- matrix(NA_real_,    Lm, Lm, dimnames = list(method_levels, method_levels))
   ar1_reco_mat     <- matrix(NA,          Lm, Lm, dimnames = list(method_levels, method_levels))
 
+  pair_warnings <- .mc_pair_warnings()
+  on.exit(pair_warnings$flush(), add = TRUE)
   for (i in 1:(Lm - 1L)) {
     for (j in (i + 1L):Lm) {
       m1 <- method_levels[i]; m2 <- method_levels[j]
@@ -2140,7 +2140,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
           } else if (nrow(Dfull) == length(lev_time_sub) && ncol(Dfull) == length(lev_time_sub)) {
             Dsub <- Dfull
           } else {
-            cli::cli_abort(
+            .mc_abort(
               c(
                 "Dmat has incompatible dimension for present time levels in a pairwise fit.",
                 "i" = "Provide a square matrix matching either all time levels in {.arg data} or the present pairwise subset."
@@ -2197,7 +2197,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         # Retain the original row space for testing extrapolated contrasts.
         design_qr <- qr(Xp)
         if (design_qr$rank >= nrow(Xp)) {
-          cli::cli_abort("The joint model has no residual degrees of freedom.")
+          .mc_abort("The joint model has no residual degrees of freedom.")
         }
         columns <- sort(design_qr$pivot[seq_len(design_qr$rank)])
         row_basis <- if (length(columns) < ncol(Xp)) {
@@ -2263,7 +2263,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
         if (!return_pair_fit && inc_subj_method_eff &&
             !.mc_shared_subject(subj_int, method_int)) {
           est_mat[i, j] <- est_mat[j, i] <- NA_real_
-          cli::cli_warn("Agreement for {.val {m1}} and {.val {m2}} is not identifiable because the methods share no subjects. Returning NA.")
+          pair_warnings$add("Agreement for {.val {m1}} and {.val {m2}} is not identifiable because the methods share no subjects. Returning NA.")
           next
         }
 
@@ -2300,7 +2300,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
           } else "conditional on estimated rho"
           ar1_profiles[i, j] <- ar1_profiles[j, i] <- list(er$profile)
           if (er$profile$status != "ok") {
-            cli::cli_warn("Discrete AR(1) profile for {m1} and {m2}: {er$profile$status}.")
+            pair_warnings$add("Discrete AR(1) profile for {m1} and {m2}: {er$profile$status}.")
           }
           er$rho
         } else ar_rho
@@ -2309,13 +2309,13 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
           elapsed_pair <- elapsed[idx]
           visit_pair <- as.integer(time_fac)
           if (anyDuplicated(data.frame(subj_int, method_int, visit_pair))) {
-            cli::cli_abort("Duplicate subject-method-visit rows are not supported for continuous-time agreement.")
+            .mc_abort("Duplicate subject-method-visit rows are not supported for continuous-time agreement.")
           }
-          value <- .mc_car1_joint(Xp, y_sub, subj_int, method_int, visit_pair, elapsed_pair,
+          value <- pair_warnings$collect(label = paste(m1, "and", m2), .mc_car1_joint(Xp, y_sub, subj_int, method_int, visit_pair, elapsed_pair,
                                   decay, inc_subj_method_eff, inc_subj_time_eff && has_time_levels,
                                   max_iter, tol, ci,
                                   estimator = if (isTRUE(return_pair_fit)) "agreement_rm" else vc_engine_name,
-                                  pair = sprintf("methods %s and %s", m1, m2))
+                                  pair = sprintf("methods %s and %s", m1, m2)))
           if (!return_pair_fit) value <- .mc_car1_legacy_ccc(
             value, Xp, subj_int, method_int, visit_pair, elapsed_pair, Laux,
             time_weights_kappa, eval_single_visit, ci, conf_level, ci_mode_int, sb_zero_tol
@@ -2347,25 +2347,25 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
               )
             }
             if (return_pair_fit) {
-              cli::cli_abort("Could not fit the joint repeated-measures model.", parent = e)
+              .mc_abort("Could not fit the joint repeated-measures model.", parent = e)
             }
-            cli::cli_warn(
+            pair_warnings$add(
               "ccc_vc_cpp failed for pair ({.val {m1}}, {.val {m2}}): {conditionMessage(e)}"
             )
             NULL
           }
         )
         if (isFALSE(ans[["converged"]])) {
-          cli::cli_warn(c(
+          pair_warnings$add(
             "The REML fit for methods {.val {m1}} and {.val {m2}} did not converge in {max_iter} iteration{?s}.",
-            "i" = "Estimates and intervals are unreliable. Increase {.arg max_iter}."
-          ))
+            hint = "Estimates and intervals are unreliable. Increase {.arg max_iter}."
+          )
         }
         if (return_pair_fit) {
           return(list(fit = ans, design = Xp, rows = idx, target_design = target_design))
         }
         if (isFALSE(ans[["target_identifiable"]])) {
-          cli::cli_warn("Agreement for {.val {m1}} and {.val {m2}} is not identifiable from the fitted variance components. Returning NA.")
+          pair_warnings$add("Agreement for {.val {m1}} and {.val {m2}} is not identifiable from the fitted variance components. Returning NA.")
         }
         ans <- infer_ci_method(ans, ci_mode_int, conf_level)
       }
@@ -2543,7 +2543,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
 #' @keywords internal
 .Dmat_build_kernel <- function(nt, type = c("time-avg","typical-visit","weighted-avg","weighted-sq"),
                                w = NULL, rescale = TRUE) {
-  type <- match.arg(type)
+  type <- .mc_match_arg(type)
   if (nt < 2) return(NULL)
   if (type %in% c("weighted-avg","weighted-sq")) {
     if (is.null(w)) w <- rep(1/nt, nt)

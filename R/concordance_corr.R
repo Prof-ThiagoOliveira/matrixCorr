@@ -69,8 +69,9 @@
 #' \code{na_method = "pairwise"}, the matrix result is computed and the limits
 #' of the retained pairs are kept.
 #'
-#'If either variable has zero variance, \eqn{\rho_c} is
-#' undefined and \code{NA} is returned for that pair (including the diagonal).
+#' A constant variable has \eqn{\rho_c = 0} with any other variable, because
+#' the covariance is zero. The coefficient is undefined, and missing in the
+#' result, only when both variables are constant and equal.
 #'
 #' Missing-data handling follows the same contract as \code{\link{pearson_corr}}
 #' and \code{\link{spearman_rho}}. With \code{na_method = "error"} (default),

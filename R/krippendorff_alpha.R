@@ -420,7 +420,7 @@ krippendorff_alpha <- function(data,
 .mc_resolve_agreement_levels <- function(prepared,
                                          levels = NULL,
                                          level = c("nominal", "ordinal", "interval", "ratio")) {
-  level <- match.arg(level)
+  level <- .mc_match_arg(level)
   observed <- unlist(lapply(prepared, function(z) z$key[!is.na(z$key)]), use.names = FALSE)
 
   if (!is.null(levels)) {
@@ -505,8 +505,8 @@ krippendorff_alpha <- function(data,
                                           level = c("nominal", "ordinal", "interval", "ratio"),
                                           na_method = c("error", "complete", "available"),
                                           min_raters = 2L) {
-  level <- match.arg(level)
-  na_method <- match.arg(na_method)
+  level <- .mc_match_arg(level)
+  na_method <- .mc_match_arg(na_method)
   if (!is.data.frame(data) && !is.matrix(data)) {
     abort_bad_arg("data", message = "must be a matrix or data frame when {.arg input} is {.val ratings}.")
   }
@@ -609,7 +609,7 @@ krippendorff_alpha <- function(data,
                                          levels = NULL,
                                          level = c("nominal", "ordinal", "interval", "ratio"),
                                          min_raters = 2L) {
-  level <- match.arg(level)
+  level <- .mc_match_arg(level)
   if (!is.data.frame(data) && !is.matrix(data)) {
     abort_bad_arg("data", message = "must be a matrix or data frame when {.arg input} is {.val counts}.")
   }
@@ -765,7 +765,7 @@ krippendorff_alpha <- function(data,
 .mc_krippendorff_delta2 <- function(categories,
                                     level = c("nominal", "ordinal", "interval", "ratio"),
                                     coincidence_margins = NULL) {
-  level <- match.arg(level)
+  level <- .mc_match_arg(level)
   K <- length(categories)
   if (K > 46340L) abort_bad_arg("levels", message = "has too many categories for a disagreement matrix.")
   out <- matrix(0, nrow = K, ncol = K, dimnames = list(as.character(categories), as.character(categories)))
@@ -1128,9 +1128,9 @@ plot.krippendorff_alpha <- function(x,
                                     type = c("estimate", "item_disagreement", "category_proportion", "coincidence"),
                                     ...) {
   check_inherits(x, "krippendorff_alpha")
-  type <- match.arg(type)
+  type <- .mc_match_arg(type)
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+    .mc_abort("Package {.pkg ggplot2} is required for plotting.")
   }
 
   diag_attr <- attr(x, "diagnostics", exact = TRUE)

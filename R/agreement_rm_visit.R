@@ -85,7 +85,7 @@ agreement_rm_visit <- function(data, response, subject, method, time,
                                include_subj_method = NULL, include_subj_time = NULL,
                                ci = FALSE, conf_level = 0.95,
                                ar = c("none", "car1"), elapsed = NULL, decay = NA_real_) {
-  ar <- match.arg(ar)
+  ar <- .mc_match_arg(ar)
   check_prob_scalar(loa_level, arg = "loa_level", open_ends = TRUE)
   check_bool(ci, arg = "ci")
   check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
@@ -99,7 +99,7 @@ agreement_rm_visit <- function(data, response, subject, method, time,
   if (is.null(visits)) {
     visits <- visit_levels[counts > 0L]
     if (!length(visits)) {
-      cli::cli_abort("No visit has jointly observed readings from both methods on a subject.")
+      .mc_abort("No visit has jointly observed readings from both methods on a subject.")
     }
   }
   selected <- .mc_rm_visit_selection(visits, weights, visit_levels, "visits")

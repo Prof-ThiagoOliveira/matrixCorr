@@ -120,9 +120,9 @@ lancaster_corr <- function(data, method = c("rank", "moment"),
                            output = c("matrix", "sparse", "edge_list"),
                            threshold = 0, diag = TRUE,
                            ci_method = c("conservative", "regular")) {
-  method <- match.arg(method)
-  na_method <- match.arg(na_method)
-  ci_method <- match.arg(ci_method)
+  method <- .mc_match_arg(method)
+  na_method <- .mc_match_arg(na_method)
+  ci_method <- .mc_match_arg(ci_method)
   check_bool(ci, arg = "ci")
   check_bool(p_value, arg = "p_value")
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")

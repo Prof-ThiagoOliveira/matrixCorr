@@ -22,7 +22,8 @@ variables exceeds the sample size.
 Estimators can be used individually or combined in a unified statistical
 workflow with `fit_methods()` and `method_spec()`. Results follow a
 common S3 interface with inspection, extraction and visualisation
-methods.
+methods. Errors, warnings and messages are formatted with `cli`, and an
+error names the function that was called and the argument to correct.
 
 Performance-critical paths are implemented in C++ with BLAS and OpenMP.
 For large matrices, thresholded results are filtered block by block as
@@ -114,8 +115,8 @@ correlation, latent correlation, and the robust estimators `pbcor()`,
 
 Confidence intervals use the shared `ci_method` argument. Besides the
 default analytical intervals, Pearson, CCC, partial, biweight and
-repeated-measures correlations and the ICC offer a jackknife interval that
-deletes one independent unit at a time (`ci_method = "jackknife"`).
+repeated-measures correlations and the ICC offer a jackknife interval
+that deletes one independent unit at a time (`ci_method = "jackknife"`).
 
 `hsic()` computes pairwise kernel dependence matrices with Gaussian,
 linear, Laplace, and polynomial kernels. It defaults to the package’s
@@ -425,8 +426,8 @@ matches your data layout and scientific question.
 
 Contributions from researchers wishing to extend the available
 estimators are welcome, as are issues and pull requests. Please see
-`CONTRIBUTING.md` for guidelines and `cran-comments.md`/`DESCRIPTION`
-for package metadata.
+[CONTRIBUTING](CONTRIBUTING.md) for the development setup, the pull
+request checklist and the conventions for errors and warnings.
 
 ## License
 

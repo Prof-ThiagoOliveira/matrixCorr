@@ -1,44 +1,86 @@
-# Contributing to AbacusIndexTesting
+# Contributing to matrixCorr
 
-Thank you for taking the time to contribute!  We welcome bug reports,
-feature requests, documentation fixes, and pull requests.
+Thank you for taking the time to contribute. Bug reports, feature requests,
+documentation fixes, and pull requests are welcome.
 
 ## 1. Report a bug or request a feature
 
-Use the *New issue* button and choose the appropriate template:
+Open an issue at
+<https://github.com/Prof-ThiagoOliveira/matrixCorr/issues/new/choose> and
+choose a template.
 
-* **Bug report** – reproducible error or unexpected behaviour.
-* **Feature request** – enhancement or new function.
-* **Question** – general usage question.
+* **Bug report** for an error or unexpected result. Please include a small
+  reproducible example and the output of `sessionInfo()`.
+* **Feature request** for an enhancement or a new estimator. Please cite the
+  reference that defines the method.
+
+Questions about using the package are welcome in
+[Discussions](https://github.com/Prof-ThiagoOliveira/matrixCorr/discussions).
 
 ## 2. Set up your development environment
 
+You need R 4.4.0 or later and a C++ compiler (Rtools on Windows, the Xcode
+command line tools on macOS).
+
 ```r
-# clone your fork, then:
-install.packages(c('devtools', 'roxygen2', 'testthat'))
-devtools::load_all()       # load package code
-devtools::test()           # run the full test suite
+# clone your fork, open R in its folder, then:
+install.packages(c("devtools", "roxygen2", "testthat"))
+devtools::install_deps(dependencies = TRUE)
+devtools::load_all()   # compile and load the package
+devtools::test()       # run the full test suite
 ```
 
-## 3. Pull-request checklist
+After changing an exported C++ function, run `Rcpp::compileAttributes()`.
+After changing a roxygen comment, run `devtools::document()`. Do not edit
+`R/RcppExports.R`, `src/RcppExports.cpp`, `NAMESPACE`, or `man/` by hand.
 
-- [ ] `R CMD check` passes (0 ERROR, 0 WARNING, ≤ 1 NOTE).
-- [ ] New code is documented (Rd + examples).
-- [ ] Unit tests cover the new behaviour.
-- [ ] NEWS.md entry added.
+`devtools::load_all()` can leave object files compiled without optimisation in
+`src/`. Remove `src/*.o` and `src/*.so` before you install the package or time
+it.
 
-Please keep pull requests focused; open a new issue for any large redesigns.
+## 3. Pull request checklist
+
+- [ ] `R CMD check` passes with 0 errors and 0 warnings. GitHub Actions also
+      runs it on Linux, Windows, and macOS.
+- [ ] New functions and arguments are documented, with runnable examples.
+- [ ] Unit tests cover the new behaviour. A new estimator is checked against a
+      published result, an independent implementation, or a direct formula.
+- [ ] `NEWS.md` describes the changes that users will notice.
+- [ ] `README.Rmd` is edited and knitted again if the README changes.
+
+Please keep pull requests focused, and open an issue first for a large
+redesign.
 
 ## 4. Code style
 
-* Base R + {data.table}.
+* Use base R in `R/` and Rcpp with RcppArmadillo in `src/`. Please discuss a
+  new package dependency in an issue first.
 * Follow the tidyverse style guide for naming and spacing.
-* No trailing whitespace; max 100 characters per line.
+* Leave no trailing whitespace, and keep new lines to 100 characters.
+* Estimators share argument names, such as `na_method`, `ci`, `ci_method`,
+  `conf_level`, `n_threads`, `output`, and `threshold`. Reuse them.
 
-## 5. License
+## 5. Errors, warnings, and messages
 
-By contributing, you agree that your code will be released under the
-package's GPL (>= 3) license.
+Every condition that a user can see goes through cli.
+
+* Use `abort_bad_arg()` or a `check_*()` helper from `R/utils.R` for a problem
+  with an argument, and `.mc_abort()` for any other error. Both report the
+  function that the user called.
+* Use `.mc_match_arg()` for an argument with fixed choices.
+* Use `cli::cli_warn()` for warnings and `cli::cli_inform()` for messages. In
+  a loop over method pairs, collect the warnings with `.mc_pair_warnings()`.
+* Interpolate values, as in `"{.val {name}}"`. Do not paste them into the
+  text, because cli evaluates braces.
+* `Rcpp::stop()` is fine in C++. The R wrappers turn it into a cli error.
+
+`tests/testthat/test-cli-conditions.R` fails when base `stop()`, `warning()`,
+`message()`, or `match.arg()` is used in the package.
+
+## 6. License
+
+By contributing, you agree that your code will be released under the GPL
+(>= 3) license of the package.
 
 ## Internal result infrastructure
 

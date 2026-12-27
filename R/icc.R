@@ -210,10 +210,10 @@ icc <- function(data,
                 ci_method = c("anova", "jackknife"),
                 ...) {
   ci_method <- match_arg(ci_method, c("anova", "jackknife"), arg_name = "ci_method")
-  model <- match.arg(model)
-  type <- match.arg(type)
-  unit <- match.arg(unit)
-  scope <- match.arg(scope)
+  model <- .mc_match_arg(model)
+  type <- .mc_match_arg(type)
+  unit <- .mc_match_arg(unit)
+  scope <- .mc_match_arg(scope)
   legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
   na_cfg <- resolve_na_args(
     na_method = na_method,
@@ -1073,8 +1073,8 @@ print.summary.icc_overall <- function(x,
 #'   fitted variance components and \eqn{S_B} for each fit. Default \code{FALSE}.
 #' @param digits Integer \eqn{(\ge 0)}. Number of decimal places to use in the
 #'   printed summary when \code{verbose = TRUE}. Default \code{4}.
-#' @param use_message Logical. When \code{verbose = TRUE}, verbose summaries
-#'   are emitted with \pkg{cli} messages.
+#' @param use_message Kept for compatibility and has no effect. Verbose
+#'   summaries are always \pkg{cli} messages.
 #'
 #' @param ar Character. Residual correlation structure: \code{"none"} (iid) or
 #'   \code{"ar1"} for subject-level AR(1) correlation within contiguous time
@@ -1196,14 +1196,14 @@ icc_rm_reml <- function(data, response, subject,
                         sb_zero_tol = 0, ...) {
   renamed_args <- .mc_take_renamed_args("icc_rm_reml", list(...), given = c(if (!missing(ci_method)) "ci_method"))
   if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
-  type <- match.arg(type)
-  ar <- match.arg(ar)
-  slope <- match.arg(slope)
-  Dmat_type <- match.arg(Dmat_type)
-  vc_select <- match.arg(vc_select)
+  type <- .mc_match_arg(type)
+  ar <- .mc_match_arg(ar)
+  slope <- .mc_match_arg(slope)
+  Dmat_type <- .mc_match_arg(Dmat_type)
+  vc_select <- .mc_match_arg(vc_select)
   .mc_take_deprecated_args(renamed_args$dots, c("vc_alpha", "vc_test_order"))
   .mc_warn_unused_vc_args(vc_select, include_subj_method, include_subj_time)
-  ci_method <- match.arg(ci_method)
+  ci_method <- .mc_match_arg(ci_method)
   ci_mode_int <- switch(ci_method, raw = 0L, logit = 1L, auto = 2L)
 
   check_bool(interaction, arg = "interaction")
@@ -1274,7 +1274,7 @@ icc_rm_reml <- function(data, response, subject,
   )
 
   if (is.null(method) || nlevels(df[[method]]) < 2L) {
-    cli::cli_abort(
+    .mc_abort(
       c(
         "At least two method levels are required to compute pairwise intraclass correlation.",
         "i" = "Supply {.arg method} with >= 2 levels; the overall coefficient is not computed."

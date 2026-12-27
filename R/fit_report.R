@@ -20,9 +20,7 @@
     if (length(unknown)) {
       abort_bad_arg(
         arg,
-        message = paste0(
-          "{.val ", unknown[[1L]], "} does not match a ", what, " in this workflow."
-        )
+        message = "{.val {unknown[[1L]]}} does not match a {what} in this workflow."
       )
     }
     invisible(NULL)
@@ -435,7 +433,7 @@ summary.matrixCorr_fitset <- function(object,
                                        type = c("results", "design", "diagnostics"),
                                        digits = 4L,
                                        ...) {
-  type <- match.arg(type)
+  type <- .mc_match_arg(type)
   digits <- .mc_display_digits(digits)
   tasks <- .mc_select_tasks(
     object,
@@ -1015,7 +1013,7 @@ print.summary.matrixCorr_fitset <- function(x, ..., digits = NULL) {
 #' @export
 `[.summary.matrixCorr_fitset` <- function(x, i, j, drop = FALSE) {
   if (!is.data.frame(x)) {
-    cli::cli_abort(
+    .mc_abort(
       c(
         "This summary is the estimate report.",
         "i" = "Use {.code type = \"design\"} or {.code type = \"diagnostics\"} for a table."
@@ -1118,12 +1116,12 @@ tidy.matrixCorr_fitset <- function(x,
   pieces <- Map(function(task, fit) {
     if (!identical(task$status, "success")) return(NULL)
     if (!is.null(fit) && .mc_is_large_result(fit)) {
+      n_pairs <- .mc_reported_pairs(fit)
       abort_bad_arg(
         "x",
         message = paste0(
-          "this result has ", .mc_reported_pairs(fit),
-          " pairs. summary() describes it without expanding every pair. ",
-          "The native object remains in the workflow."
+          "this result has {n_pairs} pairs. summary() describes it ",
+          "without expanding every pair. The native object remains in the workflow."
         )
       )
     }
@@ -1144,7 +1142,7 @@ tidy.matrixCorr_fitset <- function(x,
         "name",
         message = paste0(
           "no successful estimate matches this selection. ",
-          failed[[1L]]$specification, ": ", failed[[1L]]$error
+          "{failed[[1L]]$specification}: {failed[[1L]]$error}"
         )
       )
     }
@@ -1153,7 +1151,7 @@ tidy.matrixCorr_fitset <- function(x,
   failed <- Filter(function(task) identical(task$status, "failed"), tasks)
   if (length(failed) && warn_failed) {
     cli::cli_warn(c(
-      "{length(failed)} failed task(s) are omitted from this table.",
+      "{length(failed)} failed task{?s} {?is/are} omitted from this table.",
       "x" = "{failed[[1L]]$specification}: {failed[[1L]]$error}",
       "i" = "summary(fits, type = \"diagnostics\") identifies them."
     ))
@@ -1166,8 +1164,8 @@ tidy.matrixCorr_fitset <- function(x,
       attr(out, "truncated") <- TRUE
       attr(out, "omitted_rows") <- omitted
       cli::cli_warn(c(
-        "tidy() returned the first {max_rows} row(s).",
-        "i" = "{omitted} further row(s) were omitted because {.arg max_rows} was set."
+        "tidy() returned the first {max_rows} row{?s}.",
+        "i" = "{omitted} further row{?s} {?was/were} omitted because {.arg max_rows} was set."
       ))
     }
   }
@@ -1342,7 +1340,7 @@ ci.matrixCorr_fitset <- function(x,
         if (grepl("does not expose a tidy matrixCorr representation", conditionMessage(e), fixed = TRUE)) {
           return(NULL)
         }
-        stop(e)
+        rlang::cnd_signal(e)
       })
       if (is.data.frame(native) && all(c("lwr", "upr") %in% names(native))) {
         keep <- intersect(c("item1", "item2", "estimate", "lwr", "upr"), names(native))
@@ -1362,7 +1360,7 @@ ci.matrixCorr_fitset <- function(x,
       if (grepl(absent, conditionMessage(e), fixed = TRUE)) {
         return(structure(list(), class = "matrixCorr_absent_extraction"))
       }
-      stop(e)
+      rlang::cnd_signal(e)
     }
   )
 }
@@ -1385,7 +1383,7 @@ ci.matrixCorr_fitset <- function(x,
       .mc_extract_tasks(x[[nm]], mine, extract),
       matrixCorr_workflow_error = function(e) {
         if (length(specs) == 1L) {
-          stop(e)
+          rlang::cnd_signal(e)
         }
         structure(
           list(message = conditionMessage(e)),
@@ -1407,11 +1405,11 @@ ci.matrixCorr_fitset <- function(x,
   successful <- Filter(function(task) identical(task$status, "success"), tasks)
   if (!length(successful)) {
     if (length(failed)) {
-      cli::cli_abort(
+      .mc_abort(
         c(
           "This estimation task failed.",
           setNames(vapply(failed, function(task) {
-            paste0(task$specification, " (", task$group_label, "): ", task$error)
+            .mc_literal(paste0(task$specification, " (", task$group_label, "): ", task$error))
           }, character(1)), rep("x", length(failed)))
         ),
         class = "matrixCorr_workflow_error"
@@ -1421,7 +1419,7 @@ ci.matrixCorr_fitset <- function(x,
   }
   if (length(failed)) {
     cli::cli_warn(c(
-      "{length(failed)} failed task(s) are omitted from this extraction.",
+      "{length(failed)} failed task{?s} {?is/are} omitted from this extraction.",
       "i" = "summary(fits, type = \"diagnostics\") identifies them."
     ))
   }

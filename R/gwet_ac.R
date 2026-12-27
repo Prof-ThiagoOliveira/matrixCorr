@@ -1286,7 +1286,7 @@ plot.gwet_ac <- function(x,
   if (inherits(x, "agreement_result") && is.data.frame(x)) {
     return(plot.multirater_kappa(
       .mc_as_multirater_plot_input(x),
-      type = match.arg(type),
+      type = .mc_match_arg(type),
       bins = bins,
       ...
     ))
@@ -1295,7 +1295,7 @@ plot.gwet_ac <- function(x,
   check_inherits(x, "gwet_ac")
   check_bool(show_value, arg = "show_value")
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+    .mc_abort("Package {.pkg ggplot2} is required for plotting.")
   }
 
   ci_attr <- attr(x, "ci", exact = TRUE)

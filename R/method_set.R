@@ -122,7 +122,7 @@ print.matrixCorr_method_set <- function(x, ...) {
     } else if (!is.null(value)) {
       if (!is.null(args[[key]]) && !is.null(set$design[[role]]) &&
           !identical(args[[key]], set$design[[role]])) {
-        abort_bad_arg("design", message = paste0("conflicting set columns for {.val ", role, "}."))
+        abort_bad_arg("design", message = "conflicting set columns for {.val {role}}.")
       }
       shared[[role]] <- value
       defaults[[key]] <- NULL

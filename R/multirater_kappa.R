@@ -881,10 +881,10 @@ plot.multirater_kappa <- function(x,
                                   bins = 30L,
                                   ...) {
   check_inherits(x, "multirater_kappa")
-  type <- match.arg(type)
+  type <- .mc_match_arg(type)
   bins <- check_scalar_int_pos(bins, arg = "bins")
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+    .mc_abort("Package {.pkg ggplot2} is required for plotting.")
   }
 
   diag_attr <- attr(x, "diagnostics", exact = TRUE)

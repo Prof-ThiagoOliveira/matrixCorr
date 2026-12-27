@@ -26,7 +26,7 @@ NULL
 
 .mc_resolve_show_ci <- function(show_ci,
                                 context = c("print", "summary")) {
-  context <- match.arg(context)
+  context <- .mc_match_arg(context)
   .mc_validate_yes_no(
     show_ci,
     arg = "show_ci",
@@ -72,7 +72,7 @@ NULL
                                      max_vars = NULL,
                                      width = NULL,
                                      show_ci = NULL) {
-  context <- match.arg(context)
+  context <- .mc_match_arg(context)
   topn_supplied <- !is.null(topn)
   defaults <- if (identical(context, "print")) {
     list(
@@ -260,7 +260,7 @@ NULL
                                context = c("print", "summary"),
                                full_hint = TRUE,
                                summary_hint = FALSE) {
-  context <- match.arg(context)
+  context <- .mc_match_arg(context)
   lines <- character()
   truncated <- (row_omitted > 0L) || (col_omitted > 0L)
   if (row_omitted > 0L) {
@@ -301,7 +301,7 @@ NULL
                                     full_hint = TRUE,
                                     summary_hint = FALSE,
                                     ...) {
-  context <- match.arg(context)
+  context <- .mc_match_arg(context)
   preview <- .mc_build_table_preview(df, n = n, topn = topn, max_vars = max_vars, width = width)
   print.data.frame(preview$data, row.names = FALSE, right = FALSE, ...)
   foot <- .mc_display_footer(
@@ -325,7 +325,7 @@ NULL
                                      full_hint = TRUE,
                                      summary_hint = FALSE,
                                      ...) {
-  context <- match.arg(context)
+  context <- .mc_match_arg(context)
   preview <- .mc_build_matrix_preview(
     m,
     digits = digits,

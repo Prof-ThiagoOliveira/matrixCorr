@@ -365,9 +365,9 @@ xi_corr <- function(data,
       }
     }
   }
-  ci_method <- match.arg(ci_method)
-  bias_correction <- match.arg(bias_correction)
-  tie_method <- match.arg(tie_method)
+  ci_method <- .mc_match_arg(ci_method)
+  bias_correction <- .mc_match_arg(bias_correction)
+  tie_method <- .mc_match_arg(tie_method)
   if (!is.null(seed)) {
     seed <- check_scalar_int_pos(seed, arg = "seed")
   }

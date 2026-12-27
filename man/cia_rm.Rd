@@ -107,8 +107,8 @@ intervals that are closer to the nominal coverage with few subjects.}
 
 \item{digits}{Integer print precision carried on the returned object.}
 
-\item{use_message}{Logical; if \code{TRUE}, use package messaging helpers when
-\code{verbose = TRUE}.}
+\item{use_message}{Kept for compatibility and has no effect. Verbose
+output always uses \pkg{cli} messages.}
 
 \item{homogeneous}{Logical; if \code{TRUE}, also compute the pooled/common CIA
 from the reduced model without method-time interaction.}

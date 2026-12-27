@@ -359,7 +359,7 @@ pbcor <- function(data,
                        upper = 0.5,
                        closed_lower = TRUE,
                        closed_upper = FALSE)
-  na_method <- match.arg(na_method)
+  na_method <- .mc_match_arg(na_method)
   desc <- paste0(
     "Percentage bend correlation; beta = ", beta,
     "; NA mode = ", na_method, "."

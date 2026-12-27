@@ -107,17 +107,17 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
   obj_expr <- .mc_object_label(substitute(x))
 
   if (!requireNamespace("shiny", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg shiny} is required for {.fn view_corr_shiny}.")
+    .mc_abort("Package {.pkg shiny} is required for {.fn view_corr_shiny}.")
   }
   if (!requireNamespace("shinyWidgets", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg shinyWidgets} is required for {.fn view_corr_shiny}.")
+    .mc_abort("Package {.pkg shinyWidgets} is required for {.fn view_corr_shiny}.")
   }
 
   default_max_vars <- .mc_check_max_vars(default_max_vars)
   app_title <- .mc_check_title(title, "matrixCorr correlation viewer")
   prepared <- .mc_prepare_corr_inputs(x)
   if (length(prepared) == 0L) {
-    cli::cli_abort("{.fn view_corr_shiny} did not find a usable correlation matrix.")
+    .mc_abort("{.fn view_corr_shiny} did not find a usable correlation matrix.")
   }
   data <- .mc_viewer_data(data, prepared)
   is_list <- !identical(names(prepared), "default")
@@ -943,7 +943,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
   }
   if (length(out) && length(skipped)) {
     cli::cli_warn(c("The viewer skipped {length(skipped)} element{?s} of {.arg x}:",
-                    stats::setNames(skipped, rep("*", length(skipped)))))
+                    stats::setNames(.mc_literal(skipped), rep("*", length(skipped)))))
   }
   out
 }
@@ -1003,11 +1003,11 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
       attr(obj, "method", exact = TRUE) %||%
       label
   } else {
-    cli::cli_abort("Unsupported object class.")
+    .mc_abort("Unsupported object class.")
   }
   mat <- as.matrix(mat)
   if (nrow(mat) != ncol(mat)) {
-    cli::cli_abort("Correlation matrices must be square.")
+    .mc_abort("Correlation matrices must be square.")
   }
   if (identical(attr(obj, "output", exact = TRUE), "sparse")) {
     mat <- .mc_sparse_retained(obj, mat)
@@ -1025,7 +1025,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
     colnames(mat) <- rn
     names_fix <- "columns_from_rows"
   } else if (!identical(rn, cn)) {
-    cli::cli_abort("The row and column names of a coefficient matrix must be the same.")
+    .mc_abort("The row and column names of a coefficient matrix must be the same.")
   }
   if (is.null(desc)) {
     desc <- attr(obj, "description", exact = TRUE) %||%
@@ -1350,7 +1350,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
 
 .mc_reorder_matrix <- function(mat, mode = c("abs", "signed"), method = "complete",
                                symmetric = TRUE) {
-  mode <- match.arg(mode, c("abs", "signed"))
+  mode <- .mc_match_arg(mode, c("abs", "signed"))
   allowed_methods <- c(
     complete = "complete",
     average  = "average",
@@ -1361,7 +1361,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
     median   = "median",
     centroid = "centroid"
   )
-  method_key <- match.arg(tolower(method), names(allowed_methods))
+  method_key <- .mc_match_arg(tolower(method), names(allowed_methods), arg_name = "method")
   method <- allowed_methods[[method_key]]
   messages <- if (method %in% c("ward.D", "ward.D2", "centroid", "median")) {
     paste(
@@ -2436,7 +2436,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
 
 .mc_plotly_fn <- function(name) {
   if (!.mc_has_namespace("plotly")) {
-    cli::cli_abort("Package {.pkg plotly} is required for {.arg use_plotly} = TRUE.")
+    .mc_abort("Package {.pkg plotly} is required for {.arg use_plotly} = TRUE.")
   }
   getExportedValue("plotly", name)
 }
@@ -2462,7 +2462,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
 }
 
 .mc_header_badge <- function(text, tone = c("neutral", "accent")) {
-  tone <- match.arg(tone)
+  tone <- .mc_match_arg(tone)
   shiny::tags$span(class = paste("mc-header-badge", paste0("mc-header-badge-", tone)), text)
 }
 

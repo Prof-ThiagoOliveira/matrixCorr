@@ -242,7 +242,7 @@ robust_ccc <- function(data,
   if (!is.null(seed)) {
     seed <- check_scalar_int_pos(seed, arg = "seed")
   }
-  na_method <- match.arg(na_method)
+  na_method <- .mc_match_arg(na_method)
 
   desc <- paste0(
     "MCD robust concordance; alpha = ", alpha,

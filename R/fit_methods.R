@@ -185,7 +185,7 @@ fit_methods <- function(data,
                         defaults = NULL,
                         on_error = c("stop", "continue"),
                         seed = NULL) {
-  on_error <- match.arg(on_error)
+  on_error <- .mc_match_arg(on_error)
   vars <- .mc_validate_vars(vars)
   design <- .mc_design_list(design)
   .mc_reject_group_name_collisions(group_by)
@@ -292,7 +292,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     if (!is.null(grouping) || !is.null(group)) {
       abort_bad_arg(
         "grouping",
-        message = paste0("specification {.val ", name, "} has a single fitted object.")
+        message = "specification {.val {name}} has a single fitted object."
       )
     }
     return(fit)
@@ -314,7 +314,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       if (!nm %in% names(keys)) {
         abort_bad_arg(
           "group",
-          message = paste0("column {.val ", nm, "} is not a grouping column of this specification.")
+          message = "column {.val {nm}} is not a grouping column of this specification."
         )
       }
       equal <- .mc_value_equal(keys[[nm]], group[[nm]])
@@ -329,10 +329,10 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   if (length(chosen) == 1L) {
     out <- chosen[[1L]]
     if (inherits(out, "matrixCorr_failed_fit")) {
-      cli::cli_abort(
+      .mc_abort(
         c(
           "This estimation task failed.",
-          "x" = out$message
+          "x" = .mc_literal(out$message)
         ),
         class = "matrixCorr_workflow_error"
       )
@@ -353,7 +353,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' @noRd
 .mc_grouped_df_error <- function() {
-  cli::cli_abort(
+  .mc_abort(
     c(
       "The data are already grouped.",
       "x" = "{.fn fit_methods} does not inherit grouping from a grouped data frame.",
@@ -390,7 +390,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     if (!is.data.frame(element) && !is.matrix(element)) {
       abort_bad_arg(
         "data",
-        message = paste0("element {.val ", nm, "} must be a data frame or a numeric matrix.")
+        message = "element {.val {nm}} must be a data frame or a numeric matrix."
       )
     }
   }
@@ -412,8 +412,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     abort_bad_arg(
       "defaults",
       message = paste0(
-        "{.arg ", blocked[[1L]],
-        "} is supplied by the workflow from {.arg data} and {.arg vars}."
+        "{.arg {blocked[[1L]]}} is supplied by the workflow from {.arg data} and ",
+        "{.arg vars}."
       )
     )
   }
@@ -422,10 +422,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   if (length(unknown)) {
     abort_bad_arg(
       "defaults",
-      message = paste0(
-        "{.val ", unknown[[1L]],
-        "} is not an argument of any supported estimator."
-      )
+      message = "{.val {unknown[[1L]]}} is not an argument of any supported estimator."
     )
   }
   defaults
@@ -549,7 +546,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   }
   ids <- vapply(tasks, `[[`, "", "task_id")
   if (anyDuplicated(ids)) {
-    cli::cli_abort(
+    .mc_abort(
       "Two estimation tasks resolved to the same identity.",
       class = c("matrixCorr_workflow_config", "matrixCorr_error")
     )
@@ -571,12 +568,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   if (is.null(spec$dataset) || !spec$dataset %in% names(registry$objects)) {
     abort_bad_arg(
       "dataset",
-      message = paste0(
-        "specification {.val ", spec$name,
-        "} must name one of: ",
-        paste0("{.val ", names(registry$objects), "}", collapse = ", "),
-        "."
-      )
+      message = "specification {.val {spec$name}} must name one of: {.val {mc_full_list(names(registry$objects))}}."
     )
   }
   spec$dataset
@@ -642,7 +634,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   if (length(missing)) {
     abort_bad_arg(
       arg,
-      message = paste0("column {.val ", missing[[1L]], "} is not in the dataset.")
+      message = "column {.val {missing[[1L]]}} is not in the dataset."
     )
   }
   invisible(NULL)
@@ -707,8 +699,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       abort_bad_arg(
         "vars",
         message = paste0(
-          "specification {.val ", spec$name,
-          "} needs at least two response columns for {.fn rmcorr}."
+          "specification {.val {spec$name}} needs at least two response columns ",
+          "for {.fn rmcorr}."
         )
       )
     }
@@ -716,8 +708,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       abort_bad_arg(
         "design",
         message = paste0(
-          "specification {.val ", spec$name,
-          "} needs one {.val response} column for {.fn ", entry$fun, "}."
+          "specification {.val {spec$name}} needs one {.val response} column for ",
+          "{.fn {entry$fun}}."
         )
       )
     }
@@ -735,10 +727,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   if (!is.null(args$response)) {
     abort_bad_arg(
       "response",
-      message = paste0(
-        "is not a measurement argument of {.fn ", entry$fun,
-        "}. Set {.arg vars}."
-      )
+      message = "is not a measurement argument of {.fn {entry$fun}}. Set {.arg vars}."
     )
   }
   chosen <- NULL
@@ -787,8 +776,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       abort_bad_arg(
         "vars",
         message = paste0(
-          "specification {.val ", spec$name,
-          "} has fewer than two measurement columns after design and grouping columns are excluded."
+          "specification {.val {spec$name}} has fewer than two measurement columns ",
+          "after design and grouping columns are excluded."
         )
       )
     }
@@ -802,8 +791,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       abort_bad_arg(
         "vars",
         message = paste0(
-          "specification {.val ", spec$estimator,
-          "} needs at least one numeric and one discrete column."
+          "specification {.val {spec$estimator}} needs at least one numeric and ",
+          "one discrete column."
         ),
         .hint = "Name discrete columns that are stored as numbers in {.arg y}."
       )
@@ -848,8 +837,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     abort_bad_arg(
       "design",
       message = paste0(
-        "specification {.val ", spec$name,
-        "} names two different response selections."
+        "specification {.val {spec$name}} names two different response ",
+        "selections."
       )
     )
   }
@@ -862,8 +851,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     abort_bad_arg(
       "design",
       message = paste0(
-        "specification {.val ", spec$name,
-        "} inherits different {.arg vars} and {.arg design$response} selections."
+        "specification {.val {spec$name}} inherits different {.arg vars} and ",
+        "{.arg design$response} selections."
       )
     )
   }
@@ -891,9 +880,9 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     abort_bad_arg(
       "vars",
       message = paste0(
-        "column {.val ", hit[[1L]],
-        "} is also a design or grouping column. ",
-        "Name the measurements explicitly without it, or remove it from the design or grouping."
+        "column {.val {hit[[1L]]}} is also a design or grouping column. Name the ",
+        "measurements explicitly without it, or remove it from the design or ",
+        "grouping."
       )
     )
   }
@@ -930,8 +919,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     abort_bad_arg(
       "group_by",
       message = paste0(
-        "{sum(!present)} record{?s} have a missing grouping value. ",
-        "They are not dropped and they are not fitted as their own group."
+        "{sum(!present)} record{?s} have a missing grouping value. They are not ",
+        "dropped and they are not fitted as their own group."
       )
     )
   }
@@ -1013,10 +1002,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
       abort_bad_arg(
         "design",
         message = paste0(
-          "specification {.val ", specification,
-          "} sets {.arg ", arg_name, "} to {.val ", paste(given, collapse = ", "),
-          "} and design role {.val ", role, "} to {.val ",
-          paste(stated, collapse = ", "), "}."
+          "specification {.val {specification}} sets {.arg {arg_name}} to {.val {paste(given, collapse = ', ')}} ",
+          "and design role {.val {role}} to {.val {paste(stated, collapse = ', ')}}."
         )
       )
     }
@@ -1027,10 +1014,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     if (is.null(chosen) && role %in% entry$required) {
       abort_bad_arg(
         "design",
-        message = paste0(
-          "specification {.val ", specification,
-          "} requires design role {.val ", role, "}."
-        )
+        message = "specification {.val {specification}} requires design role {.val {role}}."
       )
     }
     if (!is.null(chosen)) {
@@ -1051,8 +1035,8 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     abort_bad_arg(
       "vars",
       message = paste0(
-        "specification {.val ", specification,
-        "} needs at least two measurement columns."
+        "specification {.val {specification}} needs at least two measurement ",
+        "columns."
       )
     )
   }
@@ -1361,7 +1345,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
     args <- c(list(data = sliced), task$structural, task$args)
     label <- paste0(task$fun, "(data, ", paste(names(task$structural), collapse = ", "), ")")
   } else {
-    cli::cli_abort("Unsupported estimator role.", class = "matrixCorr_error")
+    .mc_abort("Unsupported estimator role.", class = "matrixCorr_error")
   }
   fn <- get(task$fun, mode = "function", inherits = TRUE)
   list(run = function() do.call(fn, args), label = label)
@@ -1390,7 +1374,7 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 #' @noRd
 .mc_task_abort <- function(task, error) {
   dataset <- if (is.na(task$dataset)) "(single dataset)" else task$dataset
-  cli::cli_abort(
+  .mc_abort(
     c(
       "matrixCorr workflow error.",
       "i" = "Specification: {.val {task$specification}}.",
@@ -1538,19 +1522,17 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
   keys <- sub(" \\(group:.*$", "", messages)
   counts <- table(keys)
   shown_keys <- names(counts)[seq_len(min(8L, length(counts)))]
-  shown <- paste0(shown_keys, " [", as.integer(counts[shown_keys]), " task(s)]")
+  n_tasks <- as.integer(counts[shown_keys])
+  shown <- paste0(shown_keys, " [", n_tasks, ifelse(n_tasks == 1L, " task]", " tasks]"))
   bullets <- c(
-    paste0(
-      length(flagged),
-      " estimation task(s) produced warnings. summary(fits, type = \"diagnostics\") identifies the tasks."
-    ),
-    setNames(shown, rep("!", length(shown)))
+    "{length(flagged)} estimation task{?s} produced warnings. summary(fits, type = \"diagnostics\") identifies the tasks.",
+    setNames(.mc_literal(shown), rep("!", length(shown)))
   )
   unique_msgs <- names(counts)
   if (length(unique_msgs) > length(shown)) {
     bullets <- c(
       bullets,
-      "i" = paste0(length(unique_msgs) - length(shown), " further distinct warning(s) are stored on the tasks.")
+      "i" = "{length(unique_msgs) - length(shown)} further distinct warning{?s} {?is/are} stored on the tasks."
     )
   }
   cli::cli_warn(bullets)
@@ -1798,7 +1780,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
 
 #' @noRd
 .mc_reject_replacement <- function() {
-  cli::cli_abort(
+  .mc_abort(
     c(
       "A workflow result cannot be edited in place.",
       "i" = "Changing one fit would leave its specification and diagnostics behind. Refit with {.fn fit_methods}."
@@ -2225,8 +2207,9 @@ print.matrixCorr_failed_fit <- function(x, ...) {
 .mc_harmonise_tidy <- function(native, task) {
   if (!is.data.frame(native) || !"estimate" %in% names(native) ||
       !is.numeric(native$estimate)) {
-    stop(sprintf("Malformed native tidy result for specification '%s' (%s): expected a numeric estimate column.",
-                 task$specification, task$estimator), call. = FALSE)
+    abort_internal(
+      "Malformed native tidy result for specification {.val {task$specification}} ({task$estimator}): expected a numeric estimate column."
+    )
   }
   n <- nrow(native)
   if ("statistic" %in% names(native) && is.numeric(native$statistic)) {

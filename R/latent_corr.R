@@ -61,7 +61,7 @@
 .mc_extract_discrete_columns <- function(data, kind = c("ordinal", "binary"),
                                          arg = as.character(substitute(data)),
                                          min_cols = 1L) {
-  kind <- match.arg(kind)
+  kind <- .mc_match_arg(kind)
   want_binary <- identical(kind, "binary")
 
   if (is.null(dim(data)) && is.atomic(data)) {
@@ -249,7 +249,7 @@
 }
 
 .mc_new_metric_matrix <- function(template, mode = c("double", "integer")) {
-  mode <- match.arg(mode)
+  mode <- .mc_match_arg(mode)
   matrix(
     if (identical(mode, "integer")) NA_integer_ else NA_real_,
     nrow = nrow(template),
@@ -366,7 +366,7 @@
 
 .mc_fast_ordinal_table <- function(x, y, n_x, n_y) {
   if (as.double(n_x) * n_y > .Machine$integer.max) {
-    cli::cli_abort("Too many categories for a contingency table.")
+    .mc_abort("Too many categories for a contingency table.")
   }
   matrix(
     tabulate(as.integer(x) + (as.integer(y) - 1L) * as.integer(n_x),

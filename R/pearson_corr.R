@@ -417,7 +417,7 @@ pearson_corr <- function(data,
                          arg_name = "ci_method")
   unused <- c("n_boot", "seed")[c(!missing(n_boot), !missing(seed))]
   if (!isTRUE(ci) && length(unused)) {
-    cli::cli_warn("{.arg {unused}} {?has/have} no effect unless {.arg ci} is {.val TRUE}.")
+    cli::cli_warn("{.arg {unused}} {?has/have} no effect unless {.arg ci} is {.code TRUE}.")
   }
   threshold_rule <- .mc_pearson_significance_rule(
     threshold_p, threshold_fdr, threshold, output, n_threads
@@ -567,8 +567,8 @@ pearson_corr <- function(data,
     x <- .mc_check_sparse_input(x, na_cfg$na_method, arg = "data")
     y <- .mc_check_sparse_input(y, na_cfg$na_method, arg = "y")
   } else {
-    x <- validate_corr_input(x, check_na = na_cfg$check_na, min_cols = 1L)
-    y <- validate_corr_input(y, check_na = na_cfg$check_na, min_cols = 1L)
+    x <- validate_corr_input(x, check_na = na_cfg$check_na, min_cols = 1L, arg = "data")
+    y <- validate_corr_input(y, check_na = na_cfg$check_na, min_cols = 1L, arg = "y")
   }
   if (nrow(x) != nrow(y)) {
     abort_bad_arg("y", message = "must have the same number of rows as {.arg data}; got {nrow(y)} and {nrow(x)}.")
@@ -741,7 +741,7 @@ pearson_corr <- function(data,
                                           output, n_threads) {
   if (is.null(threshold_p) && is.null(threshold_fdr)) return(NULL)
   if (!is.null(threshold_p) && !is.null(threshold_fdr)) {
-    cli::cli_abort("Use only one of {.arg threshold_p} and {.arg threshold_fdr}.")
+    .mc_abort("Use only one of {.arg threshold_p} and {.arg threshold_fdr}.")
   }
   arg <- if (is.null(threshold_p)) "threshold_fdr" else "threshold_p"
   alpha <- if (is.null(threshold_p)) threshold_fdr else threshold_p

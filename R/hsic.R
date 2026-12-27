@@ -189,10 +189,10 @@ hsic <- function(data,
   )
   check_bool(normalise, arg = "normalise")
   check_bool(p_value, arg = "p_value")
+  if (!is.null(seed)) seed <- check_scalar_int_pos(seed, arg = "seed")
   if (isTRUE(p_value)) {
     n_perm <- check_scalar_int_pos(n_perm, arg = "n_perm")
-    seed <- if (is.null(seed)) sample.int(.Machine$integer.max, 1L) else
-      check_scalar_int_pos(seed, arg = "seed")
+    if (is.null(seed)) seed <- sample.int(.Machine$integer.max, 1L)
   }
   output_cfg <- .mc_validate_output_args(
     output = output,
@@ -264,7 +264,7 @@ hsic <- function(data,
       estimator_code = estimator_code,
       return_inference = isTRUE(p_value),
       B = if (isTRUE(p_value)) as.integer(n_perm) else 1L,
-      seed = if (is.null(seed)) NULL else as.integer(seed)
+      seed = seed
     )
     hsic_matrix <- pairwise$est
     raw_hsic <- pairwise$raw
@@ -488,7 +488,7 @@ plot.hsic <- function(x,
   check_inherits(x, "hsic")
   check_bool(show_value, arg = "show_value")
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+    .mc_abort("Package {.pkg ggplot2} is required for plotting.")
   }
 
   mat <- as.matrix(x)

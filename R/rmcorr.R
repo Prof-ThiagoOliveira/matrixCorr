@@ -228,8 +228,8 @@ rmcorr <- function(data = NULL, response, subject,
     }
   }
 
-  estimator <- match.arg(estimator)
-  ci_method <- match.arg(ci_method)
+  estimator <- .mc_match_arg(estimator)
+  ci_method <- .mc_match_arg(ci_method)
   n_boot <- .mc_rmcorr_check_n_boot(n_boot)
   if (!is.null(seed)) {
     seed <- check_scalar_int_pos(seed, arg = "seed")
@@ -817,7 +817,7 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
       if (length(missing_cols) > 0L) {
         abort_bad_arg(
           "data",
-          message = "is missing required column(s): {paste(missing_cols, collapse = ', ')}.",
+          message = "is missing required column{cli::qty(length(missing_cols))}{?s}: {paste(missing_cols, collapse = ', ')}.",
           missing_cols = missing_cols
         )
       }
@@ -1304,11 +1304,11 @@ plot.rmcorr <- function(x,
   check_inherits(x, "rmcorr")
   check_bool(show_value, arg = "show_value")
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+    .mc_abort("Package {.pkg ggplot2} is required for plotting.")
   }
   payload <- .mc_rmcorr_pair_plot_payload(x)
   if (is.null(payload)) {
-    cli::cli_abort(
+    .mc_abort(
       c(
         "The repeated-measures correlation fit does not retain plotting data.",
         "i" = "Refit with {.code keep_data = TRUE} to enable {.fn plot} for pairwise repeated-measures correlations."
@@ -1316,7 +1316,7 @@ plot.rmcorr <- function(x,
     )
   }
   if (!nrow(payload$data_long) || !isTRUE(x$valid)) {
-    cli::cli_abort("The repeated-measures correlation fit is not valid for plotting.")
+    .mc_abort("The repeated-measures correlation fit is not valid for plotting.")
   }
 
   title <- title %||% sprintf(

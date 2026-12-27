@@ -158,7 +158,7 @@ prob_agree <- function(data,
                        max_iter = 50L,
                        tol = 1e-8,
                        verbose = FALSE) {
-  link <- match.arg(link)
+  link <- .mc_match_arg(link)
   check_bool(ci, arg = "ci")
   check_bool(verbose, arg = "verbose")
   check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
@@ -226,11 +226,13 @@ prob_agree <- function(data,
     ci = ci, ci_method = as.integer(ci), conf_level = conf_level,
     max_iter = max_iter, tol = tol
   )
+  pair_warnings <- .mc_pair_warnings()
+  on.exit(pair_warnings$flush(), add = TRUE)
   for (j in seq_len(ncol(pair_mat))) {
     pair <- pair_mat[, j]
     raw <- curves[[j]]
     if (!all(raw$converged)) {
-      cli::cli_warn(
+      pair_warnings$add(
         "The reliability curve for {.val {pair[!raw$converged]}} did not converge in {max_iter} iteration{?s}."
       )
     }
@@ -323,8 +325,8 @@ prob_agree <- function(data,
 }
 
 .pa_tolerance <- function(delta, limits, n) {
-  if (!is.null(delta) && !is.null(limits)) cli::cli_abort("{.arg delta} and {.arg limits} are mutually exclusive.")
-  if (is.null(delta) && is.null(limits)) cli::cli_abort("A practical tolerance must be supplied via {.arg delta} or {.arg limits}.")
+  if (!is.null(delta) && !is.null(limits)) .mc_abort("{.arg delta} and {.arg limits} are mutually exclusive.")
+  if (is.null(delta) && is.null(limits)) .mc_abort("A practical tolerance must be supplied via {.arg delta} or {.arg limits}.")
   if (!is.null(delta)) {
     delta <- as.numeric(delta)
     delta_input <- delta
@@ -452,8 +454,8 @@ plot.prob_agree <- function(x,
                             style = c("auto", "curve", "facet", "heatmap"),
                             show_ci = NULL,
                             ...) {
-  if (!requireNamespace("ggplot2", quietly = TRUE)) cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
-  style <- match.arg(style)
+  if (!requireNamespace("ggplot2", quietly = TRUE)) .mc_abort("Package {.pkg ggplot2} is required for plotting.")
+  style <- .mc_match_arg(style)
   predictor <- attr(x, "predictor", exact = TRUE) %||% names(x)[[2L]]
   df <- as.data.frame(x)
   df <- df[order(df[[predictor]]), , drop = FALSE]

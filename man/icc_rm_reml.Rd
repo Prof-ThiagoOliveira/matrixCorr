@@ -116,8 +116,8 @@ fitted variance components and \eqn{S_B} for each fit. Default \code{FALSE}.}
 \item{digits}{Integer \eqn{(\ge 0)}. Number of decimal places to use in the
 printed summary when \code{verbose = TRUE}. Default \code{4}.}
 
-\item{use_message}{Logical. When \code{verbose = TRUE}, verbose summaries
-are emitted with \pkg{cli} messages.}
+\item{use_message}{Kept for compatibility and has no effect. Verbose
+summaries are always \pkg{cli} messages.}
 
 \item{interaction}{Logical. Include \code{method:time} interaction?
 (default \code{FALSE}).}

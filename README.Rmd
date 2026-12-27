@@ -29,7 +29,9 @@ and shrinkage for settings where the number of variables exceeds the sample size
 
 Estimators can be used individually or combined in a unified statistical workflow
 with `fit_methods()` and `method_spec()`. Results follow a common S3 interface
-with inspection, extraction and visualisation methods.
+with inspection, extraction and visualisation methods. Errors, warnings and
+messages are formatted with `cli`, and an error names the function that was
+called and the argument to correct.
 
 Performance-critical paths are implemented in C++ with BLAS and OpenMP. For
 large matrices, thresholded results are filtered block by block as they are
@@ -316,8 +318,9 @@ data layout and scientific question.
 ## Contributing
 
 Contributions from researchers wishing to extend the available estimators are
-welcome, as are issues and pull requests. Please see `CONTRIBUTING.md` for
-guidelines and `cran-comments.md`/`DESCRIPTION` for package metadata.
+welcome, as are issues and pull requests. Please see
+[CONTRIBUTING](CONTRIBUTING.md) for the development setup, the pull request
+checklist and the conventions for errors and warnings.
 
 ## License
 

@@ -265,10 +265,10 @@ skipped_corr <- function(data,
     threshold = threshold,
     diag = diag
   )
-  method <- match.arg(method)
-  na_method <- match.arg(na_method)
-  outlier_rule <- match.arg(outlier_rule)
-  p_adjust <- match.arg(p_adjust)
+  method <- .mc_match_arg(method)
+  na_method <- .mc_match_arg(na_method)
+  outlier_rule <- .mc_match_arg(outlier_rule)
+  p_adjust <- .mc_match_arg(p_adjust)
   check_bool(stand, arg = "stand")
   check_bool(return_masks, arg = "return_masks")
   check_bool(ci, arg = "ci")
@@ -296,7 +296,7 @@ skipped_corr <- function(data,
     fwe_level <- 0.05
     n_mc <- 10L
   }
-  if (isTRUE(do_inference) && !is.null(seed)) {
+  if (!is.null(seed)) {
     seed <- check_scalar_int_pos(seed, arg = "seed")
   } else {
     seed <- NULL
@@ -637,7 +637,7 @@ print.skipped_corr <- function(x,
     arg = "show_ci",
     default = .mc_display_option("print_show_ci", "yes")
   )
-  show_p <- match.arg(show_p)
+  show_p <- .mc_match_arg(show_p)
   .mc_print_corr_matrix(
     x,
     header = "Skipped correlation matrix",
@@ -758,7 +758,7 @@ plot.skipped_corr <- function(x,
     arg = "show_ci",
     default = .mc_display_option("summary_show_ci", "yes")
   )
-  show_p <- match.arg(show_p)
+  show_p <- .mc_match_arg(show_p)
   check_inherits(object, "skipped_corr")
 
   ci <- .mc_skipcor_ci_attr(object)

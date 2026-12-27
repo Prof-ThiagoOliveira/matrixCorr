@@ -78,12 +78,13 @@ NULL
 
 .mc_deprecate <- function(old, details = NULL) {
   new <- .mc_deprecated$functions[[old]]
-  msg <- paste0(
-    "`", old, "()` is deprecated; use `", new, "()` instead. It will be removed on ",
-    format(.mc_deprecated$removal_date), ".",
-    if (!is.null(details)) paste0(" ", details) else ""
+  cli::cli_warn(
+    c(
+      "{.fn {old}} is deprecated; use {.fn {new}} instead. It will be removed on {format(.mc_deprecated$removal_date)}.",
+      "i" = if (!is.null(details)) .mc_literal(details)
+    ),
+    class = c("matrixCorr_warning", "deprecatedWarning")
   )
-  .Deprecated(new = new, package = "matrixCorr", msg = msg)
   invisible(NULL)
 }
 
@@ -255,7 +256,7 @@ partial_correlation <- function(data,
 
   pcorr(
     data = data,
-    method = match.arg(method),
+    method = .mc_match_arg(method),
     lambda = lambda,
     return_cov_precision = return_cov_precision,
     ci = ci,
@@ -290,7 +291,10 @@ ccc_lmm_reml <- function(data, response, rind,
                          include_subj_time = NULL,
                          sb_zero_tol = 0, ...) {
   .mc_deprecate("ccc_lmm_reml")
-  ci_mode <- match.arg(ci_mode)
+  if ("subject" %in% names(list(...))) {
+    abort_bad_arg("subject", message = "is named {.arg rind} in {.fn ccc_lmm_reml}.")
+  }
+  ci_mode <- .mc_match_arg(ci_mode)
 
   ccc_rm_reml(
     data = data,
@@ -311,7 +315,7 @@ ccc_lmm_reml <- function(data, response, rind,
     verbose = verbose,
     digits = digits,
     use_message = use_message,
-    ar = match.arg(ar),
+    ar = .mc_match_arg(ar),
     ar_rho = ar_rho,
     slope = slope,
     slope_var = slope_var,

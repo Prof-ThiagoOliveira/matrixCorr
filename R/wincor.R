@@ -208,7 +208,7 @@ wincor <- function(data,
                    output = c("matrix", "sparse", "edge_list"),
                    threshold = 0,
                    diag = TRUE) {
-  na_method <- match.arg(na_method)
+  na_method <- .mc_match_arg(na_method)
   check_scalar_numeric(tr,
                        arg = "tr",
                        lower = 0,

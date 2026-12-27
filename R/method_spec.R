@@ -204,7 +204,7 @@
                                independent_ci = c("no", "argument", "always"),
                                dimensionless = TRUE,
                                cross = FALSE) {
-  independent_ci <- match.arg(independent_ci)
+  independent_ci <- .mc_match_arg(independent_ci)
   # cross marks a matrix estimator whose `y` names a second set of columns.
   list(
     id = id,
@@ -267,6 +267,10 @@
 }
 
 #' @noRd
+# cli shortens long vectors; the lists of supported names are shown in full.
+mc_full_list <- function(x) cli::cli_vec(x, list("vec-trunc" = Inf))
+
+#' @noRd
 .mc_match_estimator <- function(estimator) {
   if (!is.character(estimator) || length(estimator) != 1L ||
         !nzchar(estimator) || is.na(estimator)) {
@@ -284,10 +288,8 @@
     abort_bad_arg(
       "estimator",
       message = paste0(
-        "{.val ", estimator, "} is not a supported workflow estimator. ",
-        "Supported estimators: ",
-        paste0("{.val ", names(registry), "}", collapse = ", "),
-        "."
+        "{.val {estimator}} is not a supported workflow estimator. Supported ",
+        "estimators: {.val {mc_full_list(names(registry))}}."
       ),
       .hint = paste(
         "Aliases:",
@@ -336,10 +338,7 @@
   if (length(unknown)) {
     abort_bad_arg(
       arg,
-      message = paste0(
-        "{.val ", unknown[[1L]], "} is not an argument of {.fn ",
-        entry$fun, "}."
-      ),
+      message = "{.val {unknown[[1L]]}} is not an argument of {.fn {entry$fun}}.",
       .hint = "Shared defaults that do not apply to an estimator are skipped. An argument supplied for that estimator is not."
     )
   }
@@ -348,8 +347,8 @@
     abort_bad_arg(
       arg,
       message = paste0(
-        "{.arg ", blocked[[1L]],
-        "} is supplied by the workflow from {.arg data} and {.arg vars}."
+        "{.arg {blocked[[1L]]}} is supplied by the workflow from {.arg data} and ",
+        "{.arg vars}."
       )
     )
   }
@@ -375,8 +374,8 @@
     abort_bad_arg(
       "native_args",
       message = paste0(
-        "{.val ", extra[[1L]],
-        "} does not collide with the specification constructor. Pass it in {.arg ...}."
+        "{.val {extra[[1L]]}} does not collide with the specification ",
+        "constructor. Pass it in {.arg ...}."
       )
     )
   }
@@ -432,10 +431,8 @@
     abort_bad_arg(
       "design",
       message = paste0(
-        "role {.val ", unknown[[1L]],
-        "} is not used by a supported estimator. Supported roles: ",
-        paste0("{.val ", .mc_design_roles(), "}", collapse = ", "),
-        "."
+        "role {.val {unknown[[1L]]}} is not used by a supported estimator. ",
+        "Supported roles: {.val {mc_full_list(.mc_design_roles())}}."
       )
     )
   }
@@ -446,19 +443,19 @@
     if (!is.character(value) || !length(value) || anyNA(value) || any(!nzchar(value))) {
       abort_bad_arg(
         "design",
-        message = paste0("role {.val ", role, "} must name one or more columns.")
+        message = "role {.val {role}} must name one or more columns."
       )
     }
     if (!role %in% c("response", "key") && length(value) != 1L) {
       abort_bad_arg(
         "design",
-        message = paste0("role {.val ", role, "} must name exactly one column.")
+        message = "role {.val {role}} must name exactly one column."
       )
     }
     if (anyDuplicated(value)) {
       abort_bad_arg(
         "design",
-        message = paste0("role {.val ", role, "} repeats a column name.")
+        message = "role {.val {role}} repeats a column name."
       )
     }
     out[[role]] <- value
@@ -513,8 +510,8 @@
         abort_bad_arg(
           arg,
           message = paste0(
-            "scheme {.val ", nm,
-            "} is NULL. Use {.code character(0)} to request no grouping."
+            "scheme {.val {nm}} is NULL. Use {.code character(0)} to request no ",
+            "grouping."
           )
         )
       }
@@ -523,8 +520,8 @@
         abort_bad_arg(
           arg,
           message = paste0(
-            "scheme {.val ", nm,
-            "} must be a character vector of column names, or {.code character(0)}."
+            "scheme {.val {nm}} must be a character vector of column names, or ",
+            "{.code character(0)}."
           )
         )
       }
@@ -642,9 +639,7 @@ method_spec <- function(estimator,
   if (length(overlap)) {
     abort_bad_arg(
       "native_args",
-      message = paste0(
-        "{.val ", overlap[[1L]], "} is already supplied as an estimator argument."
-      )
+      message = "{.val {overlap[[1L]]}} is already supplied as an estimator argument."
     )
   }
   args <- c(args, native_args)
@@ -652,7 +647,7 @@ method_spec <- function(estimator,
     if (!is.null(args[[nm]]) && !identical(args[[nm]], implied[[nm]])) {
       abort_bad_arg(
         "native_args",
-        message = paste0("{.val ", nm, "} contradicts the estimator name, which sets it to {.val ", implied[[nm]], "}.")
+        message = "{.val {nm}} contradicts the estimator name, which sets it to {.val {implied[[nm]]}}."
       )
     }
     args[[nm]] <- implied[[nm]]
@@ -694,8 +689,8 @@ method_spec <- function(estimator,
     abort_bad_arg(
       "group_by",
       message = paste0(
-        "column {.val ", hit[[1L]],
-        "} collides with a column in the workflow result. Rename it in the data before grouping."
+        "column {.val {hit[[1L]]}} collides with a column in the workflow ",
+        "result. Rename it in the data before grouping."
       )
     )
   }
@@ -789,8 +784,8 @@ print.matrixCorr_spec <- function(x, ...) {
     abort_bad_arg(
       "methods",
       message = paste0(
-        "reuses the specification name {.val ", dup,
-        "}. Name each specification once."
+        "reuses the specification name {.val {dup}}. Name each specification ",
+        "once."
       )
     )
   }
@@ -803,10 +798,7 @@ print.matrixCorr_spec <- function(x, ...) {
     if (!is.null(entry$name) && !identical(entry$name, nm)) {
       abort_bad_arg(
         "methods",
-        message = paste0(
-          "specification {.val ", entry$name,
-          "} is stored under the name {.val ", nm, "}."
-        )
+        message = "specification {.val {entry$name}} is stored under the name {.val {nm}}."
       )
     }
     entry$name <- nm
@@ -852,8 +844,8 @@ print.matrixCorr_spec <- function(x, ...) {
   abort_bad_arg(
     "methods",
     message = paste0(
-      "element {.val ", nm,
-      "} must be a {.fn method_spec} or a list of estimator arguments."
+      "element {.val {nm}} must be a {.fn method_spec} or a list of estimator ",
+      "arguments."
     )
   )
 }

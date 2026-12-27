@@ -15,14 +15,117 @@ NULL
 #' @noRd
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
+#' Frame of the matrixCorr function that the user called
+#'
+#' The first package function on the call stack, so an error raised in an
+#' internal helper is reported against the function the user knows.
+#' @keywords internal
+#' @noRd
+.mc_user_frame <- function() {
+  ns <- topenv(environment())
+  for (i in seq_len(sys.nframe())) {
+    if (identical(topenv(environment(sys.function(i)) %||% emptyenv()), ns)) {
+      return(sys.frame(i))
+    }
+  }
+  NULL
+}
+
+#' Escape braces so that cli shows text exactly as it is
+#'
+#' Names and stored messages can contain braces, which cli would evaluate.
+#' @keywords internal
+#' @noRd
+.mc_literal <- function(x) {
+  gsub("}", "}}", gsub("{", "{{", x, fixed = TRUE), fixed = TRUE)
+}
+
+#' Raise a cli error against the function the user called
+#' @keywords internal
+#' @noRd
+.mc_abort <- function(message, ...,
+                      class = character(),
+                      call = .mc_user_frame(),
+                      .envir = parent.frame()) {
+  cli::cli_abort(
+    message,
+    ...,
+    class = unique(c(class, "matrixCorr_error")),
+    call = call,
+    .envir = .envir
+  )
+}
+
+#' Raise compiled-code errors as cli errors
+#'
+#' Every wrapper in RcppExports.R is evaluated here (see zzz_cpp_errors.R).
+#' @keywords internal
+#' @noRd
+.mc_cpp <- function(expr) {
+  tryCatch(expr, `C++Error` = function(cnd) {
+    msg <- conditionMessage(cnd)
+    .mc_abort("{msg}", class = "matrixCorr_backend_error")
+  })
+}
+
+#' Collect the warnings of a loop over method pairs into one warning
+#'
+#' `add()` stores a cli message and `collect()` the warnings raised by an
+#' expression. `flush()` raises one warning, unchanged when there is only one.
+#' @keywords internal
+#' @noRd
+.mc_pair_warnings <- function(max_shown = 8L) {
+  items <- list()
+  add <- function(message, hint = NULL, .envir = parent.frame()) {
+    items[[length(items) + 1L]] <<- list(
+      text = cli::format_inline(message, .envir = .envir, keep_whitespace = TRUE),
+      hint = hint
+    )
+    invisible(NULL)
+  }
+  collect <- function(expr, label) {
+    withCallingHandlers(expr, warning = function(cnd) {
+      text <- conditionMessage(cnd)
+      if (!grepl(label, text, fixed = TRUE)) text <- paste0(label, ": ", text)
+      items[[length(items) + 1L]] <<- list(text = text, cnd = cnd)
+      invokeRestart("muffleWarning")
+    })
+  }
+  flush <- function() {
+    found <- items
+    items <<- list()
+    n <- length(found)
+    if (!n) return(invisible(NULL))
+    if (n == 1L && !is.null(found[[1L]]$cnd)) {
+      rlang::cnd_signal(found[[1L]]$cnd)
+      return(invisible(NULL))
+    }
+    text <- .mc_literal(vapply(found, `[[`, "", "text"))
+    hints <- unique(unlist(lapply(found, `[[`, "hint")))
+    bullets <- if (n == 1L) text else {
+      shown <- utils::head(text, max_shown)
+      c("The fits of the method pairs gave {n} warnings.",
+        stats::setNames(shown, rep("!", length(shown))),
+        if (n > max_shown) c("i" = "{n - max_shown} further warning{?s} {?is/are} not shown."))
+    }
+    cli::cli_warn(
+      c(bullets, if (length(hints)) stats::setNames(hints, rep("i", length(hints)))),
+      class = "matrixCorr_warning"
+    )
+    invisible(NULL)
+  }
+  list(add = add, collect = collect, flush = flush)
+}
+
 #' Abort for internal errors (should not happen)
 #' @keywords internal
 abort_internal <- function(message, ...,
                            .class = character()) {
-  cli::cli_abort(
+  .mc_abort(
     message,
     ...,
-    class = c(.class, "matrixCorr_error", "matrixCorr_internal_error")
+    class = c(.class, "matrixCorr_error", "matrixCorr_internal_error"),
+    .envir = parent.frame()
   )
 }
 
@@ -31,7 +134,7 @@ abort_internal <- function(message, ...,
 .mc_abort_condition <- function(cnd,
                                 .class = character()) {
   msg <- conditionMessage(cnd)
-  cli::cli_abort(
+  .mc_abort(
     "{msg}",
     msg = msg,
     parent = cnd,
@@ -52,7 +155,7 @@ abort_internal <- function(message, ...,
   } else {
     paste(unique(as.character(pair)), collapse = ", ")
   }
-  cli::cli_abort(
+  .mc_abort(
     c(
       paste(
         "The requested {.val {structure}} residual structure could not be fitted",
@@ -95,7 +198,7 @@ abort_bad_arg <- function(arg,
     bullets <- c(bullets, "i" = .hint)
   }
 
-  cli::cli_abort(
+  .mc_abort(
     bullets,
     arg = arg,
     ...,
@@ -203,7 +306,7 @@ check_required_cols <- function(df,
   missing <- setdiff(cols, names(df))
   if (length(missing) > 0L) {
     abort_bad_arg(df_arg,
-      message = "is missing required column(s): {paste(missing, collapse = ', ')}.",
+      message = "is missing required column{cli::qty(length(missing))}{?s}: {paste(missing, collapse = ', ')}.",
       .hint   = "Check spelling and ensure all required variables are present.",
       missing = missing
     )
@@ -217,7 +320,7 @@ check_same_length <- function(x, y,
                               arg_x = as.character(substitute(x)),
                               arg_y = as.character(substitute(y))) {
   if (length(x) != length(y)) {
-    cli::cli_abort(
+    .mc_abort(
       c(
         "Length mismatch: {.arg {arg_x}} and {.arg {arg_y}} must have the same length.",
         "x" = "{.arg {arg_x}} has length {length(x)}.",
@@ -341,7 +444,7 @@ check_ar1_rho <- function(x,
   if (!is.numeric(x) || length(x) != 1L || !is.finite(x) ||
       x <= -bound || x >= bound) {
     abort_bad_arg(arg,
-      message = "`{arg}` must be in (-{bound}, {bound}).",
+      message = "must be in (-{bound}, {bound}).",
       bound = bound
     )
   }
@@ -377,8 +480,7 @@ check_inherits <- function(x,
                            arg = as.character(substitute(x))) {
   if (!inherits(x, class)) {
     abort_bad_arg(arg,
-      message = "must inherit from class{?es}: {cli::qty(class)}{class*?{, }{ and }}.",
-      class = class
+      message = "must be an object of class {.or {.val {class}}}."
     )
   }
   invisible(x)
@@ -395,7 +497,51 @@ match_arg <- function(arg,
       identical(match(arg, values, nomatch = 0L) > 0L, TRUE)) {
     return(arg)
   }
-  rlang::arg_match(arg = arg, values = values, multiple = FALSE, error_arg = arg_name)
+  tryCatch(
+    rlang::arg_match(arg = arg, values = values, multiple = FALSE, error_arg = arg_name),
+    error = function(cnd) .mc_abort_choice(arg, values, arg_name)
+  )
+}
+
+#' Report a value that is not one of the allowed choices
+#' @keywords internal
+#' @noRd
+.mc_abort_choice <- function(value, choices, arg_name) {
+  if (is.character(value) && length(value) == 1L) {
+    abort_bad_arg(arg_name,
+      message = "must be one of {.or {.val {choices}}}, not {.val {value}}."
+    )
+  }
+  abort_bad_arg(arg_name,
+    message = "must be a single character string, one of {.or {.val {choices}}}."
+  )
+}
+
+#' Match an argument to its choices, with cli errors
+#'
+#' Accepts what base match.arg() accepts, including unique abbreviations. The
+#' choices default to those in the signature of the calling function.
+#' @keywords internal
+#' @noRd
+.mc_match_arg <- function(arg, choices, several.ok = FALSE,
+                          arg_name = paste(deparse(substitute(arg)), collapse = "")) {
+  if (missing(choices)) {
+    parent <- sys.parent()
+    formal <- formals(sys.function(parent))
+    choices <- eval(formal[[as.character(substitute(arg))]], envir = sys.frame(parent))
+  }
+  if (is.null(arg)) return(choices[1L])
+  if (!is.character(arg)) .mc_abort_choice(arg, choices, arg_name)
+  if (!several.ok) {
+    if (identical(arg, choices)) return(arg[1L])
+    if (length(arg) == 1L && arg %in% choices) return(arg)
+    if (length(arg) != 1L) .mc_abort_choice(arg, choices, arg_name)
+  } else if (!length(arg)) {
+    .mc_abort_choice(arg, choices, arg_name)
+  }
+  hit <- pmatch(arg, choices, nomatch = 0L, duplicates.ok = TRUE)
+  if (all(hit == 0L)) .mc_abort_choice(arg[1L], choices, arg_name)
+  choices[hit[hit > 0L]]
 }
 
 #' Validate the package-wide missing-data method selector
@@ -431,7 +577,7 @@ resolve_na_args <- function(na_method = "error",
                             arg_check_na = "check_na",
                             allowed = c("error", "pairwise"),
                             warn = TRUE) {
-  allowed <- match.arg(allowed, c("error", "pairwise", "complete"), several.ok = TRUE)
+  allowed <- .mc_match_arg(allowed, c("error", "pairwise", "complete"), several.ok = TRUE)
   if (is.null(check_na) && isTRUE(na_method_missing)) {
     return(list(
       na_method = "error",
@@ -571,7 +717,7 @@ resolve_na_args <- function(na_method = "error",
   if (length(unknown)) {
     abort_bad_arg(
       dots_arg,
-      message = "contains unsupported argument(s): {paste(unknown, collapse = ', ')}."
+      message = "contains unsupported argument{cli::qty(length(unknown))}{?s}: {paste(unknown, collapse = ', ')}."
     )
   }
   dots
@@ -601,9 +747,9 @@ inform_if_verbose <- function(...,
 .mc_note_blas_threads <- function(n_threads) {
   if (is.na(n_threads) || n_threads <= 1L) return(invisible(NULL))
   if (nzchar(Sys.getenv("MATRIXCORR_ENABLE_BLAS_GUARD"))) return(invisible(NULL))
-  rlang::inform(
+  cli::cli_inform(
     c(
-      "With `n_threads > 1`, set the BLAS to one thread to avoid oversubscription.",
+      "With {.code n_threads > 1}, set the BLAS to one thread to avoid oversubscription.",
       i = "For example, set OPENBLAS_NUM_THREADS=1 before starting R, or MATRIXCORR_ENABLE_BLAS_GUARD=true."
     ),
     .frequency = "once",

@@ -24,6 +24,7 @@
 #'   reject inputs containing \code{NA}/\code{NaN}/\code{Inf}. Set to
 #'   \code{FALSE} when an upstream routine (e.g., pairwise-complete kernels)
 #'   will handle missingness per pair.
+#' @param arg Name of the argument reported in errors.
 #' @param min_cols Smallest number of numeric columns accepted, 2 by default.
 #'
 #' @return A numeric matrix (type \code{double}) with column names preserved.
@@ -33,8 +34,14 @@
 #' @author Thiago de Paula Oliveira
 #' @keywords internal
 #' @name matrixCorr-internal
-validate_corr_input <- function(data, check_na = TRUE, min_cols = 2L) {
+validate_corr_input <- function(data, check_na = TRUE, min_cols = 2L, arg = "data") {
   check_bool(check_na)
-  validate_corr_input_cpp(data, check_na, as.integer(min_cols))
+  tryCatch(
+    validate_corr_input_cpp(data, check_na, as.integer(min_cols)),
+    matrixCorr_backend_error = function(cnd) {
+      msg <- conditionMessage(cnd)
+      abort_bad_arg(arg, message = "{msg}")
+    }
+  )
 }
 

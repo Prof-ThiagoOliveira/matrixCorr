@@ -245,7 +245,7 @@ kendall_tau <- function(data,
   } else if (!is.logical(ci) || length(ci) != 1L || is.na(ci)) {
     check_bool(ci, arg = "ci")
   }
-  ci_method <- match.arg(ci_method)
+  ci_method <- .mc_match_arg(ci_method)
   if (isTRUE(ci)) {
     check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
   }

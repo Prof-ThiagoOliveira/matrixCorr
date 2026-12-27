@@ -393,6 +393,6 @@ test_that("rectangular latent methods keep legacy interface without output argum
     g2 = Z[, 4] > -0.2
   )
 
-  expect_error(polyserial(X, Y_ord, output = "sparse"), "unsupported argument\\(s\\): output")
-  expect_error(biserial(X, Y_bin, output = "sparse"), "unsupported argument\\(s\\): output")
+  expect_error(polyserial(X, Y_ord, output = "sparse"), "unsupported argument: output")
+  expect_error(biserial(X, Y_bin, output = "sparse"), "unsupported argument: output")
 })

@@ -192,7 +192,7 @@ dcor <- function(data,
                  estimator = c("v", "u", "improved"),
                  n_boot = 1000L,
                  bandwidth = NULL) {
-  estimator <- if (missing(estimator) || identical(estimator, "v")) "v" else match.arg(estimator)
+  estimator <- if (missing(estimator) || identical(estimator, "v")) "v" else .mc_match_arg(estimator)
   check_bool(squared, arg = "squared")
   if (estimator == "v" && ...length() == 0L && missing(na_method) &&
       isFALSE(p_value) && missing(output) && missing(threshold) && missing(diag)) {
@@ -255,11 +255,11 @@ dcor <- function(data,
       }
       if (estimator == "improved") {
         n_boot <- check_scalar_int_pos(n_boot, arg = "n_boot")
-        if (n_boot < 2L) cli::cli_abort("{.arg n_boot} must be at least two.")
+        if (n_boot < 2L) .mc_abort("{.arg n_boot} must be at least two.")
         p <- ncol(input$data)
         if (!is.null(bandwidth) && (!is.numeric(bandwidth) ||
             !length(bandwidth) %in% c(1L, p) || any(!is.finite(bandwidth) | bandwidth <= 0))) {
-          cli::cli_abort("{.arg bandwidth} must be positive and finite, shared or one per column.")
+          .mc_abort("{.arg bandwidth} must be positive and finite, shared or one per column.")
         }
         if (!is.null(bandwidth)) bandwidth <- rep_len(bandwidth, p)
         lambda <- matrix(NA_real_, p, p, dimnames = input$dimnames)
@@ -683,7 +683,7 @@ plot.dcor <-
     check_inherits(x, "dcor")
     check_bool(show_value, arg = "show_value")
     if (!requireNamespace("ggplot2", quietly = TRUE)) {
-      cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+      .mc_abort("Package {.pkg ggplot2} is required for plotting.")
     }
 
     mat <- as.matrix(x)
@@ -795,7 +795,7 @@ plot.bcdcor <-
     check_inherits(x, "bcdcor")
     check_bool(show_value, arg = "show_value")
     if (!requireNamespace("ggplot2", quietly = TRUE)) {
-      cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+      .mc_abort("Package {.pkg ggplot2} is required for plotting.")
     }
 
     mat <- as.matrix(x)

@@ -248,8 +248,8 @@ plot.shrinkage_corr <- function(
   }
   theme_args$show_values <- NULL
   check_bool(show_value, arg = "show_value")
-  triangle <- match.arg(triangle)
-  palette  <- match.arg(palette)
+  triangle <- .mc_match_arg(triangle)
+  palette  <- .mc_match_arg(palette)
 
   mat <- as.matrix(x)
   p   <- ncol(mat)
@@ -285,7 +285,7 @@ plot.shrinkage_corr <- function(
     )
   } else {
     if (!requireNamespace("viridisLite", quietly = TRUE)) {
-      cli::cli_abort("Package {.pkg viridisLite} is required for {.arg palette} = \"viridis\".")
+      .mc_abort("Package {.pkg viridisLite} is required for {.arg palette} = \"viridis\".")
     }
     fill_scale <- ggplot2::scale_fill_gradientn(
       colours = viridisLite::viridis(256, option = "B"),

@@ -86,7 +86,7 @@
 
   sd <- sqrt(moments$difference_variance)
   if (any(sd <= 0)) {
-    cli::cli_abort("Delta confidence intervals require positive difference variances.")
+    .mc_abort("Delta confidence intervals require positive difference variances.")
   }
   d_sd <- (dv - 2 * dc) / (2 * sd)
   quantile_gradient <- function(q) {
@@ -112,7 +112,7 @@
       result$fit$car1$inference <- "unavailable"
       return(result)
     }
-    cli::cli_abort("A confidence interval gradient is outside the identifiable covariance subspace.")
+    .mc_abort("A confidence interval gradient is outside the identifiable covariance subspace.")
   }
   fixed_part <- fixed %*% t(chol(inference$fixed_vcov))
   variance_part <- variance %*% inference$variance_factor
@@ -123,7 +123,7 @@
       result$fit$car1$inference <- "unavailable"
       return(result)
     }
-    cli::cli_abort("The delta confidence intervals could not be estimated.")
+    .mc_abort("The delta confidence intervals could not be estimated.")
   }
 
   estimates <- result$estimates

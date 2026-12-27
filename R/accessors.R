@@ -161,7 +161,7 @@ tidy.sparseMatrix <- function(x,
   }
   check_bool(diag, arg = "diag")
   triangle_missing <- missing(triangle)
-  triangle <- match.arg(triangle)
+  triangle <- .mc_match_arg(triangle)
   out <- .mc_tidy_corr_result(
     x,
     diag = diag,
@@ -186,7 +186,7 @@ confint.sparseMatrix <- function(object, parm, level = NULL, ...) {
 ci.corr_result <- function(x, ...) {
   out <- attr(x, "ci", exact = TRUE)
   if (is.null(out)) {
-    cli::cli_abort("No confidence intervals are available for this object.")
+    .mc_abort("No confidence intervals are available for this object.")
   }
   if (inherits(x, "corr_edge_list") && is.null(out$lwr.ci)) {
     limits <- .mc_ci_limit_matrices(x)
@@ -350,7 +350,7 @@ ci.weighted_kappa <- function(x, ...) .mc_ci_payload(x)
       ci.method = attr(sm, "ci.method", exact = TRUE)
     ))
   }
-  cli::cli_abort("No confidence intervals are available for this object.")
+  .mc_abort("No confidence intervals are available for this object.")
 }
 
 #' @rdname estimate
@@ -439,7 +439,7 @@ tidy.corr_result <- function(x,
                              ...) {
   check_bool(diag, arg = "diag")
   triangle_missing <- missing(triangle)
-  triangle <- match.arg(triangle)
+  triangle <- .mc_match_arg(triangle)
   out <- .mc_tidy_corr_result(
     x,
     diag = diag,
@@ -467,7 +467,7 @@ tidy.partial_corr <- function(x,
   triangle = c("upper", "lower", "full"),
                               ...) {
   if (!is.null(x$pcor)) {
-    triangle <- match.arg(triangle)
+    triangle <- .mc_match_arg(triangle)
     inference <- x$inference %||% attr(x, "inference", exact = TRUE)
     if (is.matrix(x$p_value) && is.null(inference$p_value)) {
       inference$p_value <- x$p_value
@@ -514,7 +514,7 @@ tidy.default <- function(x,
                          triangle = c("upper", "lower", "full"),
                          ...) {
   check_bool(diag, arg = "diag")
-  triangle <- match.arg(triangle)
+  triangle <- .mc_match_arg(triangle)
   if (inherits(x, "icc_overall")) {
     return(x$coefficients)
   }
@@ -687,7 +687,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
 }
 
 .mc_tidy_index_matrix <- function(mat, diag = FALSE, triangle = c("upper", "lower", "full")) {
-  triangle <- match.arg(triangle)
+  triangle <- .mc_match_arg(triangle)
   idx <- switch(
     triangle,
     upper = upper.tri(mat, diag = isTRUE(diag)),
@@ -734,10 +734,9 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
       abort_bad_arg("level", message = "must be a finite confidence level.")
     }
     if (is.finite(stored) && !isTRUE(all.equal(requested, stored, tolerance = sqrt(.Machine$double.eps)))) {
-      cli::cli_abort(sprintf(
-        "This object contains pre-computed confidence intervals at conf.level = %s. Recompute the correlation object to use a different level.",
-        format(stored)
-      ))
+      .mc_abort(
+        "This object contains pre-computed confidence intervals at conf.level = {format(stored)}. Recompute the correlation object to use a different level."
+      )
     }
   }
   invisible(stored)
@@ -1110,7 +1109,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
                                  diag = FALSE,
                                  triangle = c("upper", "lower", "full"),
                                  triangle_missing = FALSE) {
-  triangle <- match.arg(triangle)
+  triangle <- .mc_match_arg(triangle)
   if (inherits(x, "corr_edge_list") || identical(attr(x, "output", exact = TRUE), "edge_list")) {
     recorded <- .mc_tidy_edge_recorded(x, diag, triangle, triangle_missing)
     if (!is.null(recorded)) {
@@ -1315,7 +1314,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     ci_lines <- x[["ci", exact = TRUE]]
   }
   if (is.null(ci_lines)) {
-    cli::cli_abort("No confidence intervals are available for this object.")
+    .mc_abort("No confidence intervals are available for this object.")
   }
   get <- function(nm) suppressWarnings(as.numeric(ci_lines[[nm]]))[1L]
   out <- list(
@@ -1326,7 +1325,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     ci.method = attr(x, "ci.method", exact = TRUE)
   )
   if (all(!is.finite(unlist(out[1:3], use.names = FALSE)))) {
-    cli::cli_abort("No confidence intervals are available for this object.")
+    .mc_abort("No confidence intervals are available for this object.")
   }
   out
 }
@@ -1338,7 +1337,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     loa_up = c("loa_upper_ci_low", "loa_upper_ci_high")
   )
   if (!all(unlist(fields, use.names = FALSE) %in% names(x))) {
-    cli::cli_abort("No confidence intervals are available for this object.")
+    .mc_abort("No confidence intervals are available for this object.")
   }
   out <- lapply(fields, function(nm) {
     list(lwr = x[[nm[[1L]], exact = TRUE]], upr = x[[nm[[2L]], exact = TRUE]])
@@ -1353,7 +1352,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   upr <- attr(x, "rho_ccc_upr.ci", exact = TRUE)
   se <- attr(x, "rho_ccc_se", exact = TRUE)
   if (is.null(lwr) || is.null(upr)) {
-    cli::cli_abort("No confidence intervals are available for this object.")
+    .mc_abort("No confidence intervals are available for this object.")
   }
 
   out <- list(
@@ -1391,7 +1390,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
 .mc_tidy_estimate_list <- function(x,
                                    diag = FALSE,
                                    triangle = c("upper", "lower", "full")) {
-  triangle <- match.arg(triangle)
+  triangle <- .mc_match_arg(triangle)
   est <- x[["est", exact = TRUE]]
   if (is.matrix(est)) {
     return(.mc_tidy_estimate_matrix(est, x, diag, triangle))
@@ -1472,7 +1471,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
 .mc_matrix_estimate_table <- function(mat,
                                       diag = FALSE,
                                       triangle = c("upper", "lower", "full")) {
-  triangle <- match.arg(triangle)
+  triangle <- .mc_match_arg(triangle)
   mat <- as.matrix(mat)
   rn <- rownames(mat) %||% as.character(seq_len(nrow(mat)))
   cn <- colnames(mat) %||% as.character(seq_len(ncol(mat)))

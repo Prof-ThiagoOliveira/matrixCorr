@@ -5,7 +5,7 @@
 \alias{validate_corr_input}
 \title{Validation and normalisation for correlation}
 \usage{
-validate_corr_input(data, check_na = TRUE, min_cols = 2L)
+validate_corr_input(data, check_na = TRUE, min_cols = 2L, arg = "data")
 }
 \arguments{
 \item{data}{A matrix or data frame. Non-numeric columns are dropped
@@ -17,6 +17,8 @@ reject inputs containing \code{NA}/\code{NaN}/\code{Inf}. Set to
 will handle missingness per pair.}
 
 \item{min_cols}{Smallest number of numeric columns accepted, 2 by default.}
+
+\item{arg}{Name of the argument reported in errors.}
 }
 \value{
 A numeric matrix (type \code{double}) with column names preserved.

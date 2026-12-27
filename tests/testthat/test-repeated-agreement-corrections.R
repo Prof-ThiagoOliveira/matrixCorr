@@ -112,10 +112,9 @@ test_that("Poisson agreement isolates zero totals and reverses both coefficients
   d <- expand.grid(id = 1:48, m = c("A", "B", "C"), v = 1:4)
   d$y <- rpois(nrow(d), exp(0.6 + 0.8 * (d$m == "B") + rnorm(48, sd = 0.5)[d$id]))
   d$y[d$m == "C"] <- 0L
-  expect_warning(
-    expect_warning(z <- ccc_glmm(d, "y", "id", "m", "v", ci = TRUE), "A.*C.*zero counts"),
-    "B.*C.*zero counts"
-  )
+  # One warning covers both pairs.
+  expect_warning(z <- ccc_glmm(d, "y", "id", "m", "v", ci = TRUE),
+                 "gave 2 warnings.*A.*C.*zero counts.*B.*C.*zero counts")
   expect_true(is.finite(z[1, 2]))
   expect_true(all(is.na(z[1:2, 3])))
   expect_true(all(attr(z, "fit_status")[1:2, 3] == "zero_method_total"))

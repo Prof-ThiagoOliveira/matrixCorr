@@ -205,10 +205,10 @@ robust_dcor <- function(data,
   check_scalar_numeric(c_const, arg = "c_const", lower = 0, closed_lower = FALSE)
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
 
+  if (!is.null(seed)) seed <- check_scalar_int_pos(seed, arg = "seed")
   if (isTRUE(p_value)) {
     n_perm <- check_scalar_int_pos(n_perm, arg = "n_perm")
-    seed <- if (is.null(seed)) sample.int(.Machine$integer.max, 1L) else
-      check_scalar_int_pos(seed, arg = "seed")
+    if (is.null(seed)) seed <- sample.int(.Machine$integer.max, 1L)
   }
 
   numeric_data <- validate_corr_input(data, check_na = na_cfg$check_na)
@@ -245,7 +245,7 @@ robust_dcor <- function(data,
       c_const = c_const,
       return_inference = isTRUE(p_value),
       n_perm = n_perm,
-      seed = if (is.null(seed)) NULL else as.integer(seed),
+      seed = seed,
       n_threads = n_threads
     )
     est <- res$est

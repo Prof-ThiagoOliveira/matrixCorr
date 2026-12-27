@@ -39,7 +39,7 @@
   check_scalar_nonneg(tol, arg = "tol", strict = TRUE)
   if (any(!is.finite(elapsed))) abort_bad_arg("elapsed", message = "must be finite for retained readings.")
   if (nrow(X) <= ncol(X) || qr(X)$rank != ncol(X)) {
-    cli::cli_abort("The continuous-time fixed-effects design has insufficient rank or residual degrees of freedom.")
+    .mc_abort("The continuous-time fixed-effects design has insufficient rank or residual degrees of freedom.")
   }
   series_id <- interaction(subject, series, drop = TRUE)
   gaps <- unlist(lapply(split(elapsed, series_id), function(u) diff(sort(u))), use.names = FALSE)
@@ -48,7 +48,7 @@
   }
   estimated <- is.na(decay)
   if (estimated && !length(gaps)) {
-    cli::cli_abort("Continuous-time decay is unidentified because there are no within-series gaps.")
+    .mc_abort("Continuous-time decay is unidentified because there are no within-series gaps.")
   }
   storage.mode(groups) <- "integer"
   cache <- mc_car1_cache_cpp(X, y, as.integer(subject), as.integer(series), elapsed, groups)
@@ -287,7 +287,7 @@
                         pair_label = NULL) {
   key <- paste(subject, time, sep = ":")
   if (anyDuplicated(data.frame(key, method))) {
-    cli::cli_abort("Duplicate subject-method-visit rows are not supported for continuous-time Bland-Altman.")
+    .mc_abort("Duplicate subject-method-visit rows are not supported for continuous-time Bland-Altman.")
   }
   first <- which(method == 1L)
   second <- which(method == 2L)
@@ -295,7 +295,7 @@
   keep <- !is.na(partner)
   first <- first[keep]
   second <- second[partner[keep]]
-  if (length(first) < 2L) cli::cli_abort("At least two matched differences are required.")
+  if (length(first) < 2L) .mc_abort("At least two matched differences are required.")
   u <- elapsed[first]
   if (any(!is.finite(u) | !is.finite(elapsed[second]) | u != elapsed[second])) {
     abort_bad_arg("elapsed", message = paste(

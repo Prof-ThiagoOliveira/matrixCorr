@@ -22,7 +22,7 @@
 }
 
 .mc_rm_plot_dispatch <- function(x, estimates, labels, points, moments, title, type) {
-  type <- match.arg(type, c("auto", "bland-altman", "difference", "ccc", "summary"))
+  type <- .mc_match_arg(type, c("auto", "bland-altman", "difference", "ccc", "summary"))
   ci <- attr(x, "ci", exact = TRUE)
   if (type == "summary") {
     return(.mc_rm_agreement_plot(estimates, labels, x$loa_level, title, ci))
@@ -68,7 +68,7 @@
 .mc_rm_plot_differences <- function(x, estimates, labels, points, has_pairs, moments, ci, type) {
   ba <- type == "bland-altman"
   if (ba && !any(has_pairs)) {
-    cli::cli_abort("This result has no observed pairs for a Bland-Altman plot. Use type = \"difference\".")
+    .mc_abort("This result has no observed pairs for a Bland-Altman plot. Use type = \"difference\".")
   }
   difference <- sprintf("Difference (%s - %s)", estimates$item2[1L], estimates$item1[1L])
   if (ba) {
@@ -141,7 +141,7 @@
   moments <- moments[moments$weight > 0, , drop = FALSE]
   sd <- sqrt(moments$difference_variance)
   if (any(!is.finite(sd) | sd <= 0)) {
-    cli::cli_abort("A fitted density requires positive difference variances.")
+    .mc_abort("A fitted density requires positive difference variances.")
   }
   grid <- seq(min(moments$bias - 4 * sd), max(moments$bias + 4 * sd), length.out = 401L)
   density <- numeric(length(grid))

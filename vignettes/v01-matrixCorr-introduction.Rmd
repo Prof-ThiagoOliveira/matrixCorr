@@ -210,6 +210,27 @@ This shared display layer is part of the package design. The goal is that
 users can move across workflow families without relearning how objects are
 inspected, while still being able to tune how much output is shown by default.
 
+## Errors and warnings
+
+Every function checks its input before it computes anything. An error names the
+function that was called and the argument to correct, and it lists the accepted
+values when the argument has fixed choices.
+
+```{r, error = TRUE}
+pearson_corr(X, na_method = "drop")
+```
+
+Errors have class `matrixCorr_error`, so a script can handle them separately
+from other errors.
+
+```{r}
+fit <- tryCatch(
+  pearson_corr(X, ci = TRUE, conf_level = 95),
+  matrixCorr_error = function(e) NULL
+)
+is.null(fit)
+```
+
 ## Where to go next
 
 The remaining vignettes focus on specific workflow families. Specifically

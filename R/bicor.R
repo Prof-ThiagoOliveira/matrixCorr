@@ -326,9 +326,9 @@ bicor <- function(
     ))
   }
 
-  pf <- match.arg(pearson_fallback)
+  pf <- .mc_match_arg(pearson_fallback)
   pf_int <- switch(pf, "none" = 0L, "hybrid" = 1L, "all" = 2L)
-  na_method <- match.arg(na_method)
+  na_method <- .mc_match_arg(na_method)
 
   # --- checks
   check_scalar_nonneg(c_const, arg = "c_const", strict = TRUE)
@@ -777,8 +777,8 @@ plot.bicor <- function(
   check_inherits(x, "bicor")
   check_bool(show_value, arg = "show_value")
 
-  reorder  <- match.arg(reorder)
-  triangle <- match.arg(triangle)
+  reorder  <- .mc_match_arg(reorder)
+  triangle <- .mc_match_arg(triangle)
 
   mat <- as.matrix(x)
 

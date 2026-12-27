@@ -118,8 +118,8 @@
 #'   intervals that are closer to the nominal coverage with few subjects.
 #' @param verbose Logical; if `TRUE`, emit progress messages for CI work.
 #' @param digits Integer print precision carried on the returned object.
-#' @param use_message Logical; if `TRUE`, use package messaging helpers when
-#'   `verbose = TRUE`.
+#' @param use_message Kept for compatibility and has no effect. Verbose
+#'   output always uses \pkg{cli} messages.
 #' @param homogeneous Logical; if `TRUE`, also compute the pooled/common CIA
 #'   from the reduced model without method-time interaction.
 #' @param n_boot Number of subject-bootstrap resamples when `ci = TRUE`.
@@ -271,8 +271,8 @@ cia_rm <- function(data,
   renamed_args <- .mc_take_renamed_args("cia_rm", list(...), given = c(if (!missing(ci_method)) "ci_method", if (!missing(n_boot)) "n_boot"))
   if ("ci_method" %in% names(renamed_args$values)) ci_method <- renamed_args$values$ci_method
   if ("n_boot" %in% names(renamed_args$values)) n_boot <- renamed_args$values$n_boot
-  estimator <- match.arg(estimator)
-  ci_method <- match.arg(ci_method)
+  estimator <- .mc_match_arg(estimator)
+  ci_method <- .mc_match_arg(ci_method)
   check_bool(ci, arg = "ci")
   check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
@@ -336,12 +336,8 @@ cia_rm <- function(data,
   }
 
   if (isTRUE(verbose)) {
-    .mc_cia_rm_note(
-      sprintf(
-        "Computing %s confidence intervals for repeated-measures CIA.",
-        if (identical(ci_method, "delta")) "delta-method" else ci_method
-      ),
-      use_message = use_message
+    cli::cli_inform(
+      "Computing {if (identical(ci_method, 'delta')) 'delta-method' else ci_method} confidence intervals for repeated-measures CIA."
     )
   }
 
@@ -647,14 +643,6 @@ cia_rm <- function(data,
   attr(out, "homogeneous") <- homogeneous
   attr(out, "digits") <- digits
   out
-}
-
-.mc_cia_rm_note <- function(text, use_message = TRUE) {
-  if (isTRUE(use_message)) {
-    cli::cli_inform(text)
-  } else {
-    base::message(text)
-  }
 }
 
 .mc_cia_rm_apply_bounds <- function(lwr, upr, estimator) {
@@ -1429,13 +1417,13 @@ plot.cia_rm <- function(x,
                         ci_linewidth = 0.45,
                         ...) {
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+    .mc_abort("Package {.pkg ggplot2} is required for plotting.")
   }
   if (!inherits(x, "cia_rm")) {
-    cli::cli_abort("{.arg x} must inherit from {.cls cia_rm}.")
+    .mc_abort("{.arg x} must inherit from {.cls cia_rm}.")
   }
   check_bool(facet_by_pair, arg = "facet_by_pair")
-  facet_scales <- match.arg(facet_scales)
+  facet_scales <- .mc_match_arg(facet_scales)
   check_bool(show_common, arg = "show_common")
   if (!is.null(show_ci)) {
     check_bool(show_ci, arg = "show_ci")
@@ -1448,7 +1436,7 @@ plot.cia_rm <- function(x,
   df <- .mc_cia_rm_flatten(x)
   df <- df[df$time != "common", , drop = FALSE]
   if (!nrow(df)) {
-    cli::cli_abort("No condition-specific CIA rows are available for plotting.")
+    .mc_abort("No condition-specific CIA rows are available for plotting.")
   }
 
   df$pair <- paste(df$method_1, df$method_2, sep = " vs ")

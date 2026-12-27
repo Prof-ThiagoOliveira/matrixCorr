@@ -251,7 +251,7 @@ ba <- function(group1,
                model = c("constant", "linear"),
                at = NULL,
                limits = c("sd", "percentile")) {
-  model <- match.arg(model)
+  model <- .mc_match_arg(model)
   limits <- match_arg(limits, c("sd", "percentile"), arg_name = "limits")
   if (identical(model, "linear")) {
     if (identical(limits, "percentile")) {
@@ -373,9 +373,8 @@ ba <- function(group1,
                            limits = "sd") {
   # -- validate ---------------------------------------------------------------
   if (!is.numeric(group1) || !is.numeric(group2)) {
-    abort_bad_arg("group1",
-      message = "and {.arg group2} must be numeric vectors."
-    )
+    .mc_abort("{.arg group1} and {.arg group2} must be numeric vectors.",
+              class = "matrixCorr_arg_error")
   }
   check_same_length(group1, group2, arg_x = "group1", arg_y = "group2")
   if (!is.numeric(loa_multiplier) || length(loa_multiplier) != 1L || !is.finite(loa_multiplier) || loa_multiplier <= 0) {
@@ -477,7 +476,8 @@ ba <- function(group1,
 .mc_ba_fit_linear <- function(group1, group2, loa_multiplier, mode,
                               conf_level, at) {
   if (!is.numeric(group1) || !is.numeric(group2)) {
-    abort_bad_arg("group1", message = "and {.arg group2} must be numeric vectors.")
+    .mc_abort("{.arg group1} and {.arg group2} must be numeric vectors.",
+              class = "matrixCorr_arg_error")
   }
   check_same_length(group1, group2, arg_x = "group1", arg_y = "group2")
   if (!is.numeric(loa_multiplier) || length(loa_multiplier) != 1L ||
@@ -526,18 +526,18 @@ ba <- function(group1,
   fit <- tryCatch(
     ba_linear_cpp(diffs, (means - center) / spread),
     error = function(e) {
-      cli::cli_abort(c(
+      .mc_abort(c(
         "The regression-based limits have no finite maximum-likelihood fit for these data.",
         "i" = "The SD slope diverges, which can happen with few pairs; use {.code model = \"constant\"} or more pairs.",
-        "x" = conditionMessage(e)
-      ), call = NULL)
+        "x" = "{conditionMessage(e)}"
+      ))
     }
   )
   theta <- stats::setNames(as.numeric(fit$par), c("a", "b", "c", "g"))
   info <- fit$information
   ev <- eigen(info, symmetric = TRUE, only.values = TRUE)$values
   if (!isTRUE(fit$converged) || any(!is.finite(ev)) || min(ev) <= 0) {
-    cli::cli_abort(c(
+    .mc_abort(c(
       "The regression-based Bland-Altman model did not converge to a maximum.",
       "i" = "Check for outlying pairs or use {.code model = \"constant\"}."
     ))
@@ -1206,7 +1206,7 @@ plot.ba <- function(x,
                     ...) {
   check_inherits(x, "ba")
   check_bool(show_value, arg = "show_value")
-  smoother <- match.arg(smoother)
+  smoother <- .mc_match_arg(smoother)
   if (.mc_ba_is_linear(x)) {
     return(.mc_plot_ba_linear(x, title = title, subtitle = subtitle,
                               point_alpha = point_alpha, point_size = point_size,
@@ -1420,7 +1420,7 @@ print.ba_matrix <- function(x,
                             style = c("pairs", "matrices"),
                             ...) {
   check_inherits(x, "ba_matrix")
-  style <- match.arg(style)
+  style <- .mc_match_arg(style)
   show_ci <- .mc_resolve_show_ci(show_ci, context = "print")
   cl <- suppressWarnings(as.numeric(attr(x, "conf.level")))
 
@@ -1577,8 +1577,8 @@ plot.ba_matrix <- function(x,
                            ...) {
   check_inherits(x, "ba_matrix")
   check_bool(show_value, arg = "show_value")
-  facet_scales <- match.arg(facet_scales)
-  smoother <- match.arg(smoother)
+  facet_scales <- .mc_match_arg(facet_scales)
+  smoother <- .mc_match_arg(smoother)
   methods <- x$methods
   mode <- as.integer(x$mode %||% 1L)
   m <- length(methods)

@@ -665,7 +665,7 @@ test_that("Input argument validation works", {
   expect_error(
     ba_rm(data = dat, response = "y", subject = "subject", method = "method", time = "time",
                           ar = "ar1", ar_rho = 1.2),
-    "`ar_rho` must be in (-0.999, 0.999).", fixed = TRUE
+    "must be in (-0.999, 0.999).", fixed = TRUE
   )
 
   # Need at least 2 methods

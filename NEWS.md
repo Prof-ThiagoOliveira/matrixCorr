@@ -265,6 +265,16 @@
 * `pcorr()` rejects classical p-values for rank-deficient samples.
 * `prob_agree()` stops when the predictor is constant within a group or the
   information matrix of a reliability curve is singular.
+* All errors, warnings, and messages are raised through cli, including those
+  from compiled code and those for an invalid choice of an argument. Errors
+  name the function that was called and have class `matrixCorr_error`.
+* Names of methods, columns, or specifications that contain braces are shown
+  as they are. They stopped some calls before, such as
+  `ccc_rm_reml(verbose = TRUE)`.
+* Functions that fit every pair of methods combine the warnings of the pairs
+  into one.
+* `use_message` has no effect in `ccc_rm_reml()`, `icc_rm_reml()`, and
+  `cia_rm()`. Verbose output always uses cli.
 
 ## Bug fixes
 

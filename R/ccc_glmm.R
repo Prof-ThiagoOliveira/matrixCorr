@@ -66,7 +66,7 @@
                              vcov_theta,
                              conf_level = 0.95,
                              transform = c("fisher", "wald")) {
-  transform <- match.arg(transform)
+  transform <- .mc_match_arg(transform)
   out <- data.frame(
     estimate = as.numeric(estimates),
     se = NA_real_,
@@ -719,6 +719,8 @@ ccc_glmm <- function(data,
     rho_intra_2_upr_mat <- matrix(NA_real_, L, L, dimnames = dn)
   }
 
+  pair_warnings <- .mc_pair_warnings()
+  on.exit(pair_warnings$flush(), add = TRUE)
   for (i in seq_len(L - 1L)) {
     for (j in (i + 1L):L) {
       pair_levels <- method_levels[c(i, j)]
@@ -730,7 +732,7 @@ ccc_glmm <- function(data,
       }
 
       if (nlevels(df_sub[[subject]]) < 2L) {
-        cli::cli_warn(
+        pair_warnings$add(
           "ccc_glmm Poisson fit skipped for pair ({.val {pair_levels[1]}}, {.val {pair_levels[2]}}): fewer than two subjects."
         )
         next
@@ -752,7 +754,7 @@ ccc_glmm <- function(data,
         } else {
           "subject and subject-method variances are not identifiable without shared subjects"
         }
-        cli::cli_warn("Returning NA for {.val {pair_levels[1]}} and {.val {pair_levels[2]}} because {reason}.")
+        pair_warnings$add("Returning NA for {.val {pair_levels[1]}} and {.val {pair_levels[2]}} because {reason}.")
         converged_mat[i, j] <- converged_mat[j, i] <- FALSE
         fit_status_mat[i, j] <- fit_status_mat[j, i] <- status
         n_obs_mat[i, j] <- n_obs_mat[j, i] <- length(y)
@@ -792,7 +794,7 @@ ccc_glmm <- function(data,
           }
         },
         error = function(e) {
-          cli::cli_warn(
+          pair_warnings$add(
             "ccc_glmm Poisson fit failed for pair ({.val {pair_levels[1]}}, {.val {pair_levels[2]}}): {conditionMessage(e)}"
           )
           NULL
@@ -806,7 +808,7 @@ ccc_glmm <- function(data,
           num_or_na(ans$sigma2_subject) <= 1e-7
         if (!isTRUE(ans$converged) || isTRUE(boundary_subject)) {
           reason <- if (isTRUE(boundary_subject)) "reached the subject-variance boundary" else "did not converge"
-          cli::cli_warn(
+          pair_warnings$add(
             "ccc_glmm Poisson fit {reason} for pair ({.val {pair_levels[1]}}, {.val {pair_levels[2]}}); returning NA for this pair."
           )
           converged_mat[i, j] <- converged_mat[j, i] <- FALSE
@@ -1120,7 +1122,7 @@ print.summary.ccc_glmm <- function(x,
                                    show_ci = NULL,
                                    style = c("auto", "compact", "pairwise"),
                                    ...) {
-  style <- match.arg(style)
+  style <- .mc_match_arg(style)
   digits <- .mc_coalesce(digits, attr(x, "digits", exact = TRUE))
   if (is.null(digits) || !is.finite(digits)) digits <- 4L
   n <- .mc_coalesce(n, attr(x, "print_n", exact = TRUE))

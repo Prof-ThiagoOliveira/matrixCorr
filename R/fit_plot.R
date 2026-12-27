@@ -66,7 +66,7 @@ plot.matrixCorr_fitset <- function(x,
                                    max_rows = 20L,
                                    values = NULL,
                                    ...) {
-  type <- match.arg(type)
+  type <- .mc_match_arg(type)
   # The object's name, for the one-time hints ("x" when it is not a name).
   x_name <- deparse(substitute(x))
   if (length(x_name) != 1L || !grepl("^[.A-Za-z][.A-Za-z0-9_]*$", x_name)) x_name <- "x"
@@ -134,7 +134,7 @@ plot.matrixCorr_fitset <- function(x,
 .mc_plot_once <- function(id, text) {
   if (!id %in% .mc_plot_state$shown) {
     .mc_plot_state$shown <- c(.mc_plot_state$shown, id)
-    message(text)
+    cli::cli_inform("{text}")
   }
   invisible(NULL)
 }

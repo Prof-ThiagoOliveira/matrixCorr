@@ -725,7 +725,7 @@ plot.cohen_kappa <- function(x,
   check_inherits(x, "cohen_kappa")
   check_bool(show_value, arg = "show_value")
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+    .mc_abort("Package {.pkg ggplot2} is required for plotting.")
   }
 
   ci_attr <- attr(x, "ci", exact = TRUE)

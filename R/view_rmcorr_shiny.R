@@ -45,17 +45,17 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   obj_expr <- .mc_object_label(substitute(x))
 
   if (!requireNamespace("shiny", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg shiny} is required for {.fn view_rmcorr_shiny}.")
+    .mc_abort("Package {.pkg shiny} is required for {.fn view_rmcorr_shiny}.")
   }
   if (!requireNamespace("shinyWidgets", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg shinyWidgets} is required for {.fn view_rmcorr_shiny}.")
+    .mc_abort("Package {.pkg shinyWidgets} is required for {.fn view_rmcorr_shiny}.")
   }
 
   default_max_vars <- .mc_check_max_vars(default_max_vars)
   app_title <- .mc_check_title(title, "matrixCorr repeated-measures correlation viewer")
   prepared <- .mc_prepare_rmcorr_inputs(x)
   if (!length(prepared)) {
-    cli::cli_abort("{.fn view_rmcorr_shiny} did not find a usable {.cls rmcorr_matrix} object.")
+    .mc_abort("{.fn view_rmcorr_shiny} did not find a usable {.cls rmcorr_matrix} object.")
   }
 
   use_plotly <- .mc_has_namespace("plotly")
@@ -307,25 +307,25 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   }
   if (length(out) && length(skipped)) {
     cli::cli_warn(c("The viewer skipped {length(skipped)} element{?s} of {.arg x}:",
-                    stats::setNames(skipped, rep("*", length(skipped)))))
+                    stats::setNames(.mc_literal(skipped), rep("*", length(skipped)))))
   }
   out
 }
 
 .mc_parse_rmcorr_object <- function(obj, label) {
   if (inherits(obj, "rmcorr")) {
-    cli::cli_abort(c(
+    .mc_abort(c(
       "{.fn view_rmcorr_shiny} needs an {.cls rmcorr_matrix}, not a single {.cls rmcorr} pair.",
       "i" = "Call {.fn rmcorr} with three or more responses and {.code keep_data = TRUE}, or use {.fn plot} for one pair."
     ))
   }
   if (!inherits(obj, "rmcorr_matrix")) {
-    cli::cli_abort("Expected an {.cls rmcorr_matrix} object, not {.cls {class(obj)[[1L]]}}.")
+    .mc_abort("Expected an {.cls rmcorr_matrix} object, not {.cls {class(obj)[[1L]]}}.")
   }
 
   mat <- as.matrix(obj)
   if (!is.matrix(mat) || nrow(mat) != ncol(mat)) {
-    cli::cli_abort("Repeated-measures correlation matrices must be square.")
+    .mc_abort("Repeated-measures correlation matrices must be square.")
   }
   if (is.null(colnames(mat))) {
     colnames(mat) <- rownames(mat) <- paste0("V", seq_len(ncol(mat)))
@@ -333,7 +333,7 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
 
   source_data <- attr(obj, "source_data", exact = TRUE)
   if (!is.list(source_data)) {
-    cli::cli_abort(
+    .mc_abort(
       "{.cls rmcorr_matrix} objects need embedded {.field source_data} for pair plots. Refit with {.code keep_data = TRUE}."
     )
   }
@@ -341,16 +341,16 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
       is.null(source_data$response_names) ||
       is.null(source_data$subject_code) ||
       is.null(source_data$subject_levels)) {
-    cli::cli_abort("{.field source_data} is incomplete for rebuilding pair plots.")
+    .mc_abort("{.field source_data} is incomplete for rebuilding pair plots.")
   }
 
   response <- as.matrix(source_data$response)
   colnames(response) <- source_data$response_names
   if (!identical(colnames(response), colnames(mat))) {
-    cli::cli_abort("{.field source_data} response columns do not match the matrix variables.")
+    .mc_abort("{.field source_data} response columns do not match the matrix variables.")
   }
   if (nrow(response) != length(source_data$subject_code)) {
-    cli::cli_abort("{.field source_data} subject length does not match the stored responses.")
+    .mc_abort("{.field source_data} subject length does not match the stored responses.")
   }
 
   c(
@@ -370,7 +370,7 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
 
 .mc_rmcorr_default_pair <- function(vars) {
   if (length(vars) < 2L) {
-    cli::cli_abort("Repeated-measures correlation viewers require at least two variables.")
+    .mc_abort("Repeated-measures correlation viewers require at least two variables.")
   }
   vars[1:2]
 }

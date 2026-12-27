@@ -524,8 +524,8 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
     threshold = threshold,
     diag = diag
   )
-  method <- match.arg(method)
-  na_method <- match.arg(na_method)
+  method <- .mc_match_arg(method)
+  na_method <- .mc_match_arg(na_method)
   if (identical(method, "shrink") && !missing(lambda)) {
     abort_bad_arg(
       "lambda",
@@ -599,22 +599,22 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
   }
 
   if (isTRUE(p_value) && !identical(method, "sample")) {
-    cli::cli_abort(
+    .mc_abort(
       "{.arg p_value} is available only for {.code method = \"sample\"}."
     )
   }
   if (isTRUE(p_value) && nrow(numeric_data) <= ncol(numeric_data)) {
-    cli::cli_abort(
+    .mc_abort(
       "{.arg p_value} requires {.code n > p} so that the sample partial-correlation test has positive degrees of freedom."
     )
   }
   if (isTRUE(ci) && !identical(method, "sample")) {
-    cli::cli_abort(
+    .mc_abort(
       "{.arg ci} is available only for the classical {.code method = \"sample\"} partial correlation."
     )
   }
   if (isTRUE(ci) && nrow(numeric_data) <= (ncol(numeric_data) + 1L)) {
-    cli::cli_abort(
+    .mc_abort(
       "{.arg ci} requires {.code n > p + 1} so that the Fisher-z partial-correlation interval has positive degrees of freedom."
     )
   }
@@ -622,7 +622,7 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
   needs_repair <- (isTRUE(ci) || isTRUE(p_value)) &&
     .mc_sample_covariance_needs_ci_repair(numeric_data)
   if (isTRUE(p_value) && needs_repair) {
-    cli::cli_abort("Sample partial-correlation p-values are not identified for rank-deficient data.")
+    .mc_abort("Sample partial-correlation p-values are not identified for rank-deficient data.")
   }
 
   res <- partial_correlation_cpp(
@@ -636,7 +636,7 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
   )
 
   if (isTRUE(p_value) && isTRUE(res$jitter > 0)) {
-    cli::cli_abort("Sample partial-correlation p-values are not identified after covariance repair.")
+    .mc_abort("Sample partial-correlation p-values are not identified after covariance repair.")
   }
 
   # set dimnames (cheap; attributes only)
@@ -901,7 +901,7 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
 
   se_denom <- as.numeric(n_complete - 3L - n_conditioning)
   if (!is.finite(se_denom) || se_denom <= 0) {
-    cli::cli_abort(
+    .mc_abort(
       "{.arg ci} requires positive Fisher-z residual degrees of freedom; got {.code n_complete - 3 - c = {se_denom}}."
     )
   }
@@ -1138,7 +1138,7 @@ plot.partial_corr <- function(
   check_bool(mask_diag, arg = "mask_diag")
   check_bool(reorder,   arg = "reorder")
   if (!requireNamespace("ggplot2", quietly = TRUE)) {
-    cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+    .mc_abort("Package {.pkg ggplot2} is required for plotting.")
   }
 
   M <- x$pcor

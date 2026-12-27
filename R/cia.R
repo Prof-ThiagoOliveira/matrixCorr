@@ -620,7 +620,7 @@ cia <- function(data,
       n_threads = n_threads
     ),
     error = function(e) {
-      abort_bad_arg("data", message = conditionMessage(e))
+      abort_bad_arg("data", message = "{conditionMessage(e)}")
     }
   )
 
@@ -995,7 +995,7 @@ cia <- function(data,
                                      scope = c("overall", "pairwise"),
                                      n_threads = 1L,
                                      payload = NULL) {
-  scope <- match.arg(scope)
+  scope <- .mc_match_arg(scope)
   if (!any(diagnostics$n_replicate_pairs > 0L)) {
     abort_bad_arg(
       "data",
@@ -1647,7 +1647,7 @@ plot.cia <- function(x,
   if (inherits(x, "cia_overall") && is.data.frame(x)) {
     check_bool(show_value, arg = "show_value")
     if (!requireNamespace("ggplot2", quietly = TRUE)) {
-      cli::cli_abort("Package {.pkg ggplot2} is required for plotting.")
+      .mc_abort("Package {.pkg ggplot2} is required for plotting.")
     }
     df <- as.data.frame(x, stringsAsFactors = FALSE, check.names = FALSE)
     est <- as.numeric(df$cia[[1L]])

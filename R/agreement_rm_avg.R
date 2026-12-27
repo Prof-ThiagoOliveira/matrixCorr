@@ -179,9 +179,9 @@ agreement_rm_avg <- function(data, response, subject, method, time,
                              include_subj_method = NULL, include_subj_time = NULL,
                              planned = NULL, ci = FALSE, conf_level = 0.95,
                              ar = c("none", "car1"), elapsed = NULL, decay = NA_real_) {
-  ar <- match.arg(ar)
+  ar <- .mc_match_arg(ar)
   if (missing(schedule) && !is.null(planned)) schedule <- "planned"
-  schedule <- unique(match.arg(schedule, c("available", "matched", "planned"), several.ok = TRUE))
+  schedule <- unique(.mc_match_arg(schedule, c("available", "matched", "planned"), several.ok = TRUE))
   check_prob_scalar(loa_level, arg = "loa_level", open_ends = TRUE)
   check_bool(ci, arg = "ci")
   check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
@@ -286,7 +286,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   visits <- .mc_rm_subject_visits(panel, subjects)
   eligible <- vapply(visits, function(pair) all(lengths(pair) > 0L), logical(1L))
   if (!any(eligible)) {
-    cli::cli_abort("No subject has readings from both methods.")
+    .mc_abort("No subject has readings from both methods.")
   }
   lapply(setNames(schedule, schedule), function(selection) {
     target <- visits[eligible]
@@ -297,7 +297,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
       })
       target <- Filter(function(pair) length(pair[[1L]]) > 0L, target)
       if (!length(target)) {
-        cli::cli_abort("No subject has a shared visit for both methods.")
+        .mc_abort("No subject has a shared visit for both methods.")
       }
     }
     target
@@ -307,7 +307,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
 .mc_rm_agreement_fit <- function(panel, subjects, interaction, n_threads, max_iter, tol,
                                  vc_select, include_subj_method, include_subj_time, ci,
                                  decay = NA_real_) {
-  vc_select <- match.arg(vc_select, c("auto", "none"))
+  vc_select <- .mc_match_arg(vc_select, c("auto", "none"))
   check_bool(interaction, arg = "interaction")
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
   max_iter <- check_scalar_int_pos(max_iter, arg = "max_iter")
@@ -359,7 +359,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   variances <- vapply(native[fields], as.numeric, numeric(1L))
   active <- which(c(TRUE, native$include_subj_method, native$include_subj_time, TRUE))
   if (any(!is.finite(variances)) || any(variances < 0)) {
-    cli::cli_abort("The joint model did not return finite, non-negative variance components.")
+    .mc_abort("The joint model did not return finite, non-negative variance components.")
   }
 
   design <- joint$design[order(joint$rows), , drop = FALSE]
@@ -386,7 +386,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
       basis <- matrix(unlist(bases, use.names = FALSE), nrow = length(rows)^2)
       covariance <- matrix(basis %*% variances[active], length(rows))
       root <- tryCatch(chol(covariance), error = function(e) {
-        cli::cli_abort("The final fitted covariance could not be used for GLS.", parent = e)
+        .mc_abort("The final fitted covariance could not be used for GLS.", parent = e)
       })
       shared <- list(bases = bases, basis_gram = crossprod(basis), root = root)
       if (!car1) cache[[layouts[[i]]]] <- shared
@@ -415,7 +415,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
 
   coefficients <- qr.coef(qr(whitened[, seq_len(p), drop = FALSE]), whitened[, p + 1L])
   if (any(!is.finite(coefficients))) {
-    cli::cli_abort("The final GLS coefficients could not be estimated.")
+    .mc_abort("The final GLS coefficients could not be estimated.")
   }
   names(coefficients) <- colnames(design)
   fit <- list(coefficients = coefficients, mean = drop(design %*% coefficients),
@@ -487,11 +487,11 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   if (any(abs(crossprod(fit$null, t(projected))) > tolerance)) {
     engine <- if (is.null(fit$decay)) "joint REML fit" else "joint continuous-time REML fit"
     if (is.null(target)) {
-      cli::cli_abort(
+      .mc_abort(
         "The requested schedule covariance is not identifiable from this {engine}."
       )
     }
-    cli::cli_abort("The covariance for {target} is not identifiable from this {engine}.")
+    .mc_abort("The covariance for {target} is not identifiable from this {engine}.")
   }
   joint <- drop(projected %*% fit$variances[fit$active])
   marginal <- projected[1L, ] + projected[4L, ]
@@ -534,7 +534,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   denominator <- sum(weights * (moments$variance1 + moments$variance2 + moments$bias^2))
   numerator <- 2 * sum(weights * moments$covariance)
   if (!is.finite(denominator) || denominator <= 0 || !is.finite(numerator)) {
-    cli::cli_abort("The schedule-conditioned CCC is undefined for {.val {target}}.")
+    .mc_abort("The schedule-conditioned CCC is undefined for {.val {target}}.")
   }
 
   tail_probability <- (1 - loa_level) / 2
@@ -668,7 +668,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
     estimable <- rowSums(abs(residual)) <= tolerance * pmax(1, rowSums(abs(contrasts)))
   }
   if (!estimable[3L]) {
-    cli::cli_abort("The fixed mean difference for {target} is not estimable from the observed design.")
+    .mc_abort("The fixed mean difference for {target} is not estimable from the observed design.")
   }
 
   fitted <- drop(contrasts[, design$columns, drop = FALSE] %*% fit$coefficients)
@@ -712,7 +712,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   lower <- min(bounds)
   upper <- max(bounds)
   if (!all(is.finite(c(lower, upper)))) {
-    cli::cli_abort("The requested limits of agreement are not finite.")
+    .mc_abort("The requested limits of agreement are not finite.")
   }
   # Invert the CDF by bisection, including any point masses at zero SD.
   for (iteration in seq_len(128L)) {

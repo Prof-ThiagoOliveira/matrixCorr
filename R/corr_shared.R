@@ -435,7 +435,7 @@
     reasons <- table(status[failed])
     cli::cli_warn(c(
       "{if (accelerated) 'BCa' else 'Percentile'} limits are NA for {sum(failed)} pair{?s}.",
-      stats::setNames(paste0(names(reasons), " (", as.integer(reasons), ")"),
+      stats::setNames(.mc_literal(paste0(names(reasons), " (", as.integer(reasons), ")")),
                       rep("i", length(reasons)))
     ))
   }
@@ -847,7 +847,7 @@
     threshold = threshold,
     diag = diag
   )
-  na_method <- match.arg(na_method, c("error", "pairwise", "complete"))
+  na_method <- .mc_match_arg(na_method, c("error", "pairwise", "complete"))
   check_bool(ci, arg = "ci")
   check_bool(p_value, arg = "p_value")
   needs_ci <- isTRUE(ci)
