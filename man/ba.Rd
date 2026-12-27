@@ -21,7 +21,8 @@ ba(
   n_threads = getOption("matrixCorr.threads", 1L),
   verbose = FALSE,
   model = c("constant", "linear"),
-  at = NULL
+  at = NULL,
+  limits = c("sd", "percentile")
 )
 
 \method{print}{ba}(
@@ -137,6 +138,11 @@ conditional bias and limits are reported. Defaults to the 10th, 50th and
 90th percentiles of the observed paired means. Must be \code{NULL} for the
 constant model.}
 
+\item{limits}{\code{"sd"} (default) for limits at the mean difference plus and
+minus \code{loa_multiplier} standard deviations, or \code{"percentile"} for limits at
+the matching percentiles of the differences, which do not assume normal
+differences. See Details. \code{"percentile"} requires \code{model = "constant"}.}
+
 \item{x}{A \code{"ba_matrix"} object.}
 
 \item{digits}{Number of digits for estimates (default 3).}
@@ -215,6 +221,10 @@ model on the original paired-mean scale), \code{vcov}, \code{center}, \code{spre
 the paired means; \code{summary()}, \code{tidy()}, \code{estimate()} and \code{confint()} return
 one row per \code{at} value.
 
+With \code{limits = "percentile"}, the object also contains \code{limits}, and the
+\code{"ci.method"} attribute is \code{"fractional_order_statistics"}. \code{summary()} and
+\code{tidy()} gain a \code{limits} column.
+
 If \code{group2} is omitted and \code{group1} is a wide numeric matrix or data frame,
 an object of class \code{"ba_matrix"} with pairwise components:
 \itemize{
@@ -275,9 +285,36 @@ Assumptions include approximately normal differences and roughly constant
 variability across the measurement range; if differences increase with
 magnitude, consider a transformation before analysis. With skewed or heavy
 tailed differences, the intervals for the limits of agreement are too narrow
-at any sample size. Missing values are
+at any sample size, and the limits themselves need not contain the intended
+share of the differences. \code{limits = "percentile"} avoids the normal model.
+Missing values are
 removed pairwise (rows with an \code{NA} in either input are dropped before
 calling the C++ backend).
+
+\strong{Percentile limits (\code{limits = "percentile"}).} The limits are the
+sample quantiles of the differences at probabilities \eqn{p = \Phi(-z)} and
+\eqn{1 - p}, which are 2.5\% and 97.5\% for the default multiplier. They
+describe the same central share of differences as the usual limits when the
+differences are normal, and keep that meaning for any continuous
+distribution. The sample quantile is the order statistic of rank
+\eqn{(n+1)p}, with linear interpolation between neighbouring ranks
+(\code{type = 6} in \code{\link[stats:quantile]{stats::quantile()}}).
+
+Their confidence intervals are those of Hutson (1999). The coverage of an
+order statistic of fractional rank \eqn{r = (n+1)u} is taken as
+\eqn{\mathrm{Beta}(r,\, n+1-r)}. The two ends for the lower limit are the
+interpolated order statistics at the ranks that solve
+\eqn{\Pr\{\mathrm{Beta}(r,\, n+1-r) \le p\} = 1-\alpha/2} and
+\eqn{\alpha/2}, and the ranks for the upper limit follow by symmetry. An end
+whose rank falls outside 1 to \eqn{n} cannot be estimated from the data and
+is \code{NA}, while the other end keeps its one-sided level. At 95\% confidence and
+the default multiplier both ends need at least 146 pairs. Below 40 pairs the
+limits are the smallest and largest difference, which contain fewer than 95\%
+of future differences on average, and \code{ba()} gives a warning. These intervals
+are wider than the normal-theory ones when the differences are normal. The
+bias stays the mean difference with its \eqn{t} interval, and \code{sd_loa} stays
+the standard deviation of the differences. Percentile limits are constant
+over the measurement range, so they do not replace \code{model = "linear"}.
 
 \strong{Regression-based limits (\code{model = "linear"}).} When bias or spread
 changes with the size of the measurement, constant limits can be misleading.
@@ -344,6 +381,11 @@ linear <- ba(meters[, 1], meters[, 2], model = "linear")
 summary(linear)
 plot(linear)
 
+# Limits for skewed differences, without a normal model.
+set.seed(1)
+reference <- rnorm(200, 50, 8)
+ba(reference + rexp(200), reference, limits = "percentile")
+
 }
 \references{
 Bland JM, Altman DG (1986). Statistical methods for assessing agreement
@@ -354,6 +396,15 @@ between two methods of clinical measurement. \emph{The Lancet}, 327(8476),
 Bland JM, Altman DG (1999). Measuring agreement in method comparison studies.
 \emph{Statistical Methods in Medical Research}, 8(2), 135-160.
 \doi{10.1177/096228029900800204}
+
+Hutson AD (1999). Calculating nonparametric confidence intervals for quantiles
+using fractional order statistics. \emph{Journal of Applied Statistics}, 26(3),
+343-353. \doi{10.1080/02664769922458}
+
+Gerke O (2020). Nonparametric limits of agreement in method comparison
+studies: a simulation study on extreme quantile estimation. \emph{International
+Journal of Environmental Research and Public Health}, 17(22), 8330.
+\doi{10.3390/ijerph17228330}
 }
 \seealso{
 \code{\link{print.ba}}, \code{\link{plot.ba}},

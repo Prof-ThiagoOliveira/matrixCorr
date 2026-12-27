@@ -40,9 +40,36 @@
 #' variability across the measurement range; if differences increase with
 #' magnitude, consider a transformation before analysis. With skewed or heavy
 #' tailed differences, the intervals for the limits of agreement are too narrow
-#' at any sample size. Missing values are
+#' at any sample size, and the limits themselves need not contain the intended
+#' share of the differences. `limits = "percentile"` avoids the normal model.
+#' Missing values are
 #' removed pairwise (rows with an \code{NA} in either input are dropped before
 #' calling the C++ backend).
+#'
+#' \strong{Percentile limits (`limits = "percentile"`).} The limits are the
+#' sample quantiles of the differences at probabilities \eqn{p = \Phi(-z)} and
+#' \eqn{1 - p}, which are 2.5% and 97.5% for the default multiplier. They
+#' describe the same central share of differences as the usual limits when the
+#' differences are normal, and keep that meaning for any continuous
+#' distribution. The sample quantile is the order statistic of rank
+#' \eqn{(n+1)p}, with linear interpolation between neighbouring ranks
+#' (`type = 6` in [stats::quantile()]).
+#'
+#' Their confidence intervals are those of Hutson (1999). The coverage of an
+#' order statistic of fractional rank \eqn{r = (n+1)u} is taken as
+#' \eqn{\mathrm{Beta}(r,\, n+1-r)}. The two ends for the lower limit are the
+#' interpolated order statistics at the ranks that solve
+#' \eqn{\Pr\{\mathrm{Beta}(r,\, n+1-r) \le p\} = 1-\alpha/2} and
+#' \eqn{\alpha/2}, and the ranks for the upper limit follow by symmetry. An end
+#' whose rank falls outside 1 to \eqn{n} cannot be estimated from the data and
+#' is `NA`, while the other end keeps its one-sided level. At 95% confidence and
+#' the default multiplier both ends need at least 146 pairs. Below 40 pairs the
+#' limits are the smallest and largest difference, which contain fewer than 95%
+#' of future differences on average, and `ba()` gives a warning. These intervals
+#' are wider than the normal-theory ones when the differences are normal. The
+#' bias stays the mean difference with its \eqn{t} interval, and `sd_loa` stays
+#' the standard deviation of the differences. Percentile limits are constant
+#' over the measurement range, so they do not replace `model = "linear"`.
 #'
 #' \strong{Regression-based limits (`model = "linear"`).} When bias or spread
 #' changes with the size of the measurement, constant limits can be misleading.
@@ -113,6 +140,10 @@
 #'   conditional bias and limits are reported. Defaults to the 10th, 50th and
 #'   90th percentiles of the observed paired means. Must be `NULL` for the
 #'   constant model.
+#' @param limits `"sd"` (default) for limits at the mean difference plus and
+#'   minus `loa_multiplier` standard deviations, or `"percentile"` for limits at
+#'   the matching percentiles of the differences, which do not assume normal
+#'   differences. See Details. `"percentile"` requires `model = "constant"`.
 #'
 #' @return
 #' If `group1` and `group2` are both supplied, an object of class
@@ -137,6 +168,10 @@
 #' `upper.limit` and `CI.lines` then hold the conditional values at the mean of
 #' the paired means; `summary()`, `tidy()`, `estimate()` and `confint()` return
 #' one row per `at` value.
+#'
+#' With `limits = "percentile"`, the object also contains `limits`, and the
+#' `"ci.method"` attribute is `"fractional_order_statistics"`. `summary()` and
+#' `tidy()` gain a `limits` column.
 #'
 #' If `group2` is omitted and `group1` is a wide numeric matrix or data frame,
 #' an object of class \code{"ba_matrix"} with pairwise components:
@@ -179,6 +214,11 @@
 #' summary(linear)
 #' plot(linear)
 #'
+#' # Limits for skewed differences, without a normal model.
+#' set.seed(1)
+#' reference <- rnorm(200, 50, 8)
+#' ba(reference + rexp(200), reference, limits = "percentile")
+#'
 #' @references
 #' Bland JM, Altman DG (1986). Statistical methods for assessing agreement
 #' between two methods of clinical measurement. \emph{The Lancet}, 327(8476),
@@ -188,6 +228,15 @@
 #' Bland JM, Altman DG (1999). Measuring agreement in method comparison studies.
 #' *Statistical Methods in Medical Research*, 8(2), 135-160.
 #' \doi{10.1177/096228029900800204}
+#' @references
+#' Hutson AD (1999). Calculating nonparametric confidence intervals for quantiles
+#' using fractional order statistics. *Journal of Applied Statistics*, 26(3),
+#' 343-353. \doi{10.1080/02664769922458}
+#' @references
+#' Gerke O (2020). Nonparametric limits of agreement in method comparison
+#' studies: a simulation study on extreme quantile estimation. *International
+#' Journal of Environmental Research and Public Health*, 17(22), 8330.
+#' \doi{10.3390/ijerph17228330}
 #'
 #' @author Thiago de Paula Oliveira
 #'
@@ -200,9 +249,14 @@ ba <- function(group1,
                n_threads = getOption("matrixCorr.threads", 1L),
                verbose = FALSE,
                model = c("constant", "linear"),
-               at = NULL) {
+               at = NULL,
+               limits = c("sd", "percentile")) {
   model <- match.arg(model)
+  limits <- match_arg(limits, c("sd", "percentile"), arg_name = "limits")
   if (identical(model, "linear")) {
+    if (identical(limits, "percentile")) {
+      abort_bad_arg("limits", message = "{.val percentile} needs {.code model = \"constant\"}.")
+    }
     if (missing(group2)) {
       abort_bad_arg("model",
         message = "{.val linear} needs two paired vectors in {.arg group1} and {.arg group2}."
@@ -221,25 +275,92 @@ ba <- function(group1,
     abort_bad_arg("at", message = "is used only with {.code model = \"linear\"}.")
   }
   if (missing(group2)) {
-    return(.mc_ba_fit_matrix(
+    out <- .mc_ba_fit_matrix(
       data = group1,
       loa_multiplier = loa_multiplier,
       mode = mode,
       conf_level = conf_level,
       n_threads = n_threads,
-      verbose = verbose
+      verbose = verbose,
+      limits = limits
+    )
+    n_pairs <- out$n[upper.tri(out$n)]
+  } else {
+    out <- .mc_ba_fit_two(
+      group1 = group1,
+      group2 = group2,
+      loa_multiplier = loa_multiplier,
+      mode = mode,
+      conf_level = conf_level,
+      n_threads = n_threads,
+      verbose = verbose,
+      limits = limits
+    )
+    n_pairs <- out$n_obs
+  }
+  if (identical(limits, "percentile")) {
+    .mc_ba_percentile_notes(min(n_pairs), loa_multiplier, conf_level)
+  }
+  out
+}
+
+# Percentile limits of the differences with the intervals of Hutson (1999).
+# Ranks may be fractional; an end outside the observed ranks is NA.
+.mc_ba_percentile_limits <- function(diffs, loa_multiplier, conf_level) {
+  n <- length(diffs)
+  p <- stats::pnorm(-loa_multiplier)
+  tail <- (1 - conf_level) / 2
+  rank_for <- function(target) {
+    root <- stats::uniroot(
+      function(u) stats::pbeta(p, (n + 1) * u, (n + 1) * (1 - u)) - target,
+      interval = c(.Machine$double.eps, 1 - .Machine$double.eps), tol = 1e-13
+    )$root
+    (n + 1) * root
+  }
+  ranks <- c(rank_for(1 - tail), rank_for(tail))
+  sorted <- sort(diffs)
+  at_rank <- function(r) {
+    low <- pmin(pmax(floor(r), 1), n)
+    high <- pmin(low + 1, n)
+    value <- sorted[low] + (r - low) * (sorted[high] - sorted[low])
+    value[r < 1 | r > n] <- NA_real_
+    value
+  }
+  estimate <- at_rank(pmin(pmax((n + 1) * c(p, 1 - p), 1), n))
+  list(estimate = estimate, lower = at_rank(ranks), upper = at_rank(n + 1 - rev(ranks)))
+}
+
+# Pairs needed for the limits to lie inside the data, and for both ends of
+# their confidence intervals to do so.
+.mc_ba_percentile_sizes <- function(loa_multiplier, conf_level) {
+  p <- stats::pnorm(-loa_multiplier)
+  c(limits = ceiling(1 / p - 1), intervals = ceiling(log((1 - conf_level) / 2) / log1p(-p)))
+}
+
+.mc_ba_percentile_notes <- function(n, loa_multiplier, conf_level) {
+  need <- .mc_ba_percentile_sizes(loa_multiplier, conf_level)
+  share <- sprintf("%.3g%%", 100 * (2 * stats::pnorm(loa_multiplier) - 1))
+  level <- sprintf("%g%%", 100 * conf_level)
+  if (n < need[["limits"]]) {
+    cli::cli_warn(c(
+      "Percentile limits need at least {need[['limits']]} pairs; {n} {?is/are} available.",
+      "i" = "The limits are the smallest and largest difference and contain fewer than {share} of future differences on average."
+    ))
+  } else if (n < need[["intervals"]]) {
+    cli::cli_inform(c(
+      "The outer ends of the {level} intervals for percentile limits need at least {need[['intervals']]} pairs and are {.val {NA}} with {n}."
     ))
   }
+  invisible(NULL)
+}
 
-  .mc_ba_fit_two(
-    group1 = group1,
-    group2 = group2,
-    loa_multiplier = loa_multiplier,
-    mode = mode,
-    conf_level = conf_level,
-    n_threads = n_threads,
-    verbose = verbose
-  )
+.mc_ba_is_percentile <- function(x) identical(unclass(x)$limits, "percentile")
+
+# Percentages of the differences below the two percentile limits.
+.mc_ba_percentile_label <- function(loa_multiplier) {
+  p <- 100 * stats::pnorm(-loa_multiplier)
+  sprintf("%s%% and %s%% percentiles of the differences",
+          format(p, digits = 3), format(100 - p, digits = 3))
 }
 
 .mc_ba_fit_two <- function(group1,
@@ -248,7 +369,8 @@ ba <- function(group1,
                            mode,
                            conf_level,
                            n_threads,
-                           verbose) {
+                           verbose,
+                           limits = "sd") {
   # -- validate ---------------------------------------------------------------
   if (!is.numeric(group1) || !is.numeric(group2)) {
     abort_bad_arg("group1",
@@ -326,6 +448,25 @@ ba <- function(group1,
   attr(ba_out, "package") <- "matrixCorr"
   attr(ba_out, "conf.level") <- conf_level
   attr(ba_out, "called.with") <- length(group1)
+  if (identical(limits, "percentile")) {
+    found <- .mc_ba_percentile_limits(ba_out$diffs, loa_multiplier, conf_level)
+    lines <- ba_out$ci
+    lines[c("lower.limit.ci.lower", "lower.limit.ci.upper")] <- found$lower
+    lines[c("upper.limit.ci.lower", "upper.limit.ci.upper")] <- found$upper
+    # `$<-` is not defined for the class, so the list is edited without it.
+    stored <- attributes(ba_out)
+    core <- unclass(ba_out)
+    core$lower.limit <- found$estimate[[1L]]
+    core$upper.limit <- found$estimate[[2L]]
+    core$ci <- lines
+    core$limits <- "percentile"
+    stored$names <- names(core)
+    attributes(core) <- stored
+    ba_out <- core
+    attr(ba_out, "method") <- "Bland-Altman (percentile limits)"
+    attr(ba_out, "description") <- "Mean difference and percentile limits of agreement with CIs"
+    attr(ba_out, "ci.method") <- "fractional_order_statistics"
+  }
   ba_out
 }
 
@@ -526,7 +667,8 @@ ba <- function(group1,
                               mode,
                               conf_level,
                               n_threads,
-                              verbose) {
+                              verbose,
+                              limits = "sd") {
   if (is.data.frame(data)) {
     is_num <- vapply(data, is.numeric, logical(1))
     if (!any(is_num)) {
@@ -617,7 +759,8 @@ ba <- function(group1,
       mode = mode,
       conf_level = conf_level,
       n_threads = n_threads,
-      verbose = FALSE
+      verbose = FALSE,
+      limits = limits
     )
 
     md <- as.numeric(fit$mean.diffs)
@@ -676,6 +819,11 @@ ba <- function(group1,
   attr(out, "description") <- "Pairwise mean differences and limits of agreement with CIs"
   attr(out, "package") <- "matrixCorr"
   attr(out, "conf.level") <- conf_level
+  if (identical(limits, "percentile")) {
+    out$limits <- "percentile"
+    attr(out, "method") <- "Bland-Altman (percentile limits)"
+    attr(out, "ci.method") <- "fractional_order_statistics"
+  }
   out
 }
 
@@ -806,7 +954,8 @@ print.ba <- function(x, digits = 3, ci_digits = 3,
   .mc_print_named_digest(
     c(
       based_on = n_pairs,
-      loa_rule = sprintf("mean +/- %.3g * SD", loa_multiplier),
+      loa_rule = if (.mc_ba_is_percentile(x)) .mc_ba_percentile_label(loa_multiplier) else
+        sprintf("mean +/- %.3g * SD", loa_multiplier),
       if (identical(show_ci, "yes") && is.finite(cl)) c(ci = sprintf("%g%%", 100 * cl)),
       sd_diff = formatC(sd_d, format = "f", digits = digits),
       width = formatC(loa_width, format = "f", digits = digits)
@@ -924,6 +1073,7 @@ summary.ba <- function(object,
     up_upr         = round(cil("upper.limit.ci.upper"), ci_digits),
     check.names = FALSE
   )
+  if (.mc_ba_is_percentile(object)) out$limits <- "percentile"
 
   out <- .mc_finalize_summary_df(out, class_name = "summary.ba")
   attr(out, "conf.level") <- suppressWarnings(as.numeric(attr(object, "conf.level")))
@@ -951,7 +1101,8 @@ print.summary.ba <- function(x, digits = NULL, n = NULL,
     sections = list(
       list(
         title = if (linear) "Conditional agreement estimates" else "Agreement estimates",
-        cols = c(if (linear) "at", "n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier")
+        cols = c(if (linear) "at", "n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier",
+                 if ("limits" %in% names(x)) "limits")
       ),
       list(
         title = "Confidence intervals",
@@ -1076,13 +1227,24 @@ plot.ba <- function(x,
   cl    <- suppressWarnings(as.numeric(attr(x, "conf.level")))
   ci    <- function(nm) as.numeric(x$CI.lines[[nm]])
 
+  # A band needs both of its ends; percentile limits may lack the outer one.
+  band_lines <- list(
+    c("mean.diff.ci.lower", "mean.diff.ci.upper"),
+    c("lower.limit.ci.lower", "lower.limit.ci.upper"),
+    c("upper.limit.ci.lower", "upper.limit.ci.upper")
+  )
+  bands <- Filter(function(b) all(is.finite(b)), lapply(band_lines, function(nm) c(ci(nm[1L]), ci(nm[2L]))))
+  ends <- c(vapply(unlist(band_lines), ci, numeric(1)))
+  ends <- unname(ends[is.finite(ends)])
+
   if (is.null(subtitle)) {
+    loa_name <- if (.mc_ba_is_percentile(x)) "percentile LoA" else "LoA"
     subtitle <- if (is.finite(cl)) {
-      sprintf("n = %d; mean diff = %.2f; LoA = [%.2f, %.2f]; %g%% CI shown",
-              n, md, loaL, loaU, 100*cl)
+      sprintf("n = %d; mean diff = %.2f; %s = [%.2f, %.2f]; %g%% CI shown",
+              n, md, loa_name, loaL, loaU, 100*cl)
     } else {
-      sprintf("n = %d; mean diff = %.2f; LoA = [%.2f, %.2f]",
-              n, md, loaL, loaU)
+      sprintf("n = %d; mean diff = %.2f; %s = [%.2f, %.2f]",
+              n, md, loa_name, loaL, loaU)
     }
   }
 
@@ -1104,19 +1266,12 @@ plot.ba <- function(x,
     # shaded CI bands (rectangles)
     if (shade_ci) {
       usr <- par("usr")
-      rect(xleft = usr[1], xright = usr[2],
-           ybottom = ci("mean.diff.ci.lower"), ytop = ci("mean.diff.ci.upper"),
-           border = NA, col = grDevices::gray(0.2, alpha = shade_alpha))
-      rect(xleft = usr[1], xright = usr[2],
-           ybottom = ci("lower.limit.ci.lower"), ytop = ci("lower.limit.ci.upper"),
-           border = NA, col = grDevices::gray(0.2, alpha = shade_alpha))
-      rect(xleft = usr[1], xright = usr[2],
-           ybottom = ci("upper.limit.ci.lower"), ytop = ci("upper.limit.ci.upper"),
-           border = NA, col = grDevices::gray(0.2, alpha = shade_alpha))
+      for (band in bands) {
+        rect(xleft = usr[1], xright = usr[2], ybottom = band[1L], ytop = band[2L],
+             border = NA, col = grDevices::gray(0.2, alpha = shade_alpha))
+      }
     } else {
-      abline(h = c(ci("mean.diff.ci.lower"), ci("mean.diff.ci.upper")), lty = 2)
-      abline(h = c(ci("lower.limit.ci.lower"), ci("lower.limit.ci.upper")), lty = 2)
-      abline(h = c(ci("upper.limit.ci.lower"), ci("upper.limit.ci.upper")), lty = 2)
+      abline(h = ends, lty = 2)
     }
     # reference & main lines
     abline(h = 0,   col = "grey70", lty = 3)
@@ -1141,25 +1296,12 @@ plot.ba <- function(x,
   p <- ggplot2::ggplot(df, ggplot2::aes(x = means, y = diffs))
 
   if (shade_ci) {
-    p <- p +
-      ggplot2::annotate("rect", xmin = -Inf, xmax = Inf,
-                        ymin = ci("mean.diff.ci.lower"), ymax = ci("mean.diff.ci.upper"),
-                        alpha = shade_alpha) +
-      ggplot2::annotate("rect", xmin = -Inf, xmax = Inf,
-                        ymin = ci("lower.limit.ci.lower"), ymax = ci("lower.limit.ci.upper"),
-                        alpha = shade_alpha) +
-      ggplot2::annotate("rect", xmin = -Inf, xmax = Inf,
-                        ymin = ci("upper.limit.ci.lower"), ymax = ci("upper.limit.ci.upper"),
-                        alpha = shade_alpha)
+    for (band in bands) {
+      p <- p + ggplot2::annotate("rect", xmin = -Inf, xmax = Inf, ymin = band[1L], ymax = band[2L],
+                                 alpha = shade_alpha)
+    }
   } else {
-    p <- p +
-      ggplot2::geom_hline(yintercept = c(ci("mean.diff.ci.lower"),
-                                         ci("mean.diff.ci.upper"),
-                                         ci("lower.limit.ci.lower"),
-                                         ci("lower.limit.ci.upper"),
-                                         ci("upper.limit.ci.lower"),
-                                         ci("upper.limit.ci.upper")),
-                          linetype = "dashed")
+    p <- p + ggplot2::geom_hline(yintercept = ends, linetype = "dashed")
   }
 
   p <- p +
@@ -1312,7 +1454,8 @@ print.ba_matrix <- function(x,
   cols <- c("method1", "method2", "bias", "sd_loa", "loa_low", "loa_up", "width", "n_obs")
   df <- as.data.frame(sm)[, cols[cols %in% names(sm)], drop = FALSE]
   header <- .mc_header_with_ci(
-    sprintf("Bland-Altman (%s)", if (identical(as.integer(x$mode), 1L)) "row - column" else "column - row"),
+    sprintf("Bland-Altman%s (%s)", if (.mc_ba_is_percentile(x)) ", percentile limits" else "",
+            if (identical(as.integer(x$mode), 1L)) "row - column" else "column - row"),
     cl,
     show_ci
   )
@@ -1365,10 +1508,9 @@ summary.ba_matrix <- function(object,
     )
   }
 
-  out <- .mc_finalize_summary_df(
-    do.call(rbind.data.frame, rows),
-    class_name = "summary.ba_matrix"
-  )
+  rows <- do.call(rbind.data.frame, rows)
+  if (.mc_ba_is_percentile(object)) rows$limits <- "percentile"
+  out <- .mc_finalize_summary_df(rows, class_name = "summary.ba_matrix")
   attr(out, "conf.level") <- suppressWarnings(as.numeric(attr(object, "conf.level")))
   attr(out, "mode") <- as.integer(object$mode)
   out
@@ -1393,7 +1535,8 @@ print.summary.ba_matrix <- function(x, digits = NULL, n = NULL,
     sections = list(
       list(
         title = "Agreement estimates",
-        cols = c("method1", "method2", "n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier")
+        cols = c("method1", "method2", "n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier",
+                 if ("limits" %in% names(x)) "limits")
       ),
       list(
         title = "Confidence intervals",
@@ -1519,20 +1662,20 @@ plot.ba_matrix <- function(x,
 
   if (shade_ci) {
     p <- p +
-      ggplot2::geom_rect(data = bands, ggplot2::aes(xmin = -Inf, xmax = Inf, ymin = md_l, ymax = md_u),
+      ggplot2::geom_rect(data = bands[is.finite(bands$md_l) & is.finite(bands$md_u), ], ggplot2::aes(xmin = -Inf, xmax = Inf, ymin = md_l, ymax = md_u),
                          inherit.aes = FALSE, alpha = shade_alpha) +
-      ggplot2::geom_rect(data = bands, ggplot2::aes(xmin = -Inf, xmax = Inf, ymin = lo_l, ymax = lo_u),
+      ggplot2::geom_rect(data = bands[is.finite(bands$lo_l) & is.finite(bands$lo_u), ], ggplot2::aes(xmin = -Inf, xmax = Inf, ymin = lo_l, ymax = lo_u),
                          inherit.aes = FALSE, alpha = shade_alpha) +
-      ggplot2::geom_rect(data = bands, ggplot2::aes(xmin = -Inf, xmax = Inf, ymin = hi_l, ymax = hi_u),
+      ggplot2::geom_rect(data = bands[is.finite(bands$hi_l) & is.finite(bands$hi_u), ], ggplot2::aes(xmin = -Inf, xmax = Inf, ymin = hi_l, ymax = hi_u),
                          inherit.aes = FALSE, alpha = shade_alpha)
   } else {
     p <- p +
-      ggplot2::geom_hline(data = bands, ggplot2::aes(yintercept = md_l), linetype = "dashed") +
-      ggplot2::geom_hline(data = bands, ggplot2::aes(yintercept = md_u), linetype = "dashed") +
-      ggplot2::geom_hline(data = bands, ggplot2::aes(yintercept = lo_l), linetype = "dashed") +
-      ggplot2::geom_hline(data = bands, ggplot2::aes(yintercept = lo_u), linetype = "dashed") +
-      ggplot2::geom_hline(data = bands, ggplot2::aes(yintercept = hi_l), linetype = "dashed") +
-      ggplot2::geom_hline(data = bands, ggplot2::aes(yintercept = hi_u), linetype = "dashed")
+      ggplot2::geom_hline(data = bands[is.finite(bands$md_l), ], ggplot2::aes(yintercept = md_l), linetype = "dashed") +
+      ggplot2::geom_hline(data = bands[is.finite(bands$md_u), ], ggplot2::aes(yintercept = md_u), linetype = "dashed") +
+      ggplot2::geom_hline(data = bands[is.finite(bands$lo_l), ], ggplot2::aes(yintercept = lo_l), linetype = "dashed") +
+      ggplot2::geom_hline(data = bands[is.finite(bands$lo_u), ], ggplot2::aes(yintercept = lo_u), linetype = "dashed") +
+      ggplot2::geom_hline(data = bands[is.finite(bands$hi_l), ], ggplot2::aes(yintercept = hi_l), linetype = "dashed") +
+      ggplot2::geom_hline(data = bands[is.finite(bands$hi_u), ], ggplot2::aes(yintercept = hi_u), linetype = "dashed")
   }
 
   p <- p +

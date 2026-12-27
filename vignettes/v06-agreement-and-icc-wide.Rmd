@@ -98,6 +98,12 @@ The two summaries are complementary rather than redundant. `ccc()` gives a
 single concordance coefficient, while `ba()` makes the scale of disagreement
 explicit.
 
+The usual limits assume normal differences. When the differences are skewed or
+heavy tailed, `ba(limits = "percentile")` takes the limits from the percentiles
+of the differences instead. The confidence intervals of these limits need at
+least 146 pairs at the default settings, and with fewer pairs their outer ends
+are `NA`.
+
 If you have at least 3 methods in wide form, `ba()` can now compute every
 unordered Bland-Altman contrast directly:
 

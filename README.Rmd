@@ -258,7 +258,7 @@ explicitly.
 | Shrinkage for $p >> n$ | `shrinkage_corr()` |
 | Agreement: two-rater categorical ratings | `cohen_kappa()` and `gwet_ac()` for nominal AC1/AC2 agreement, `weighted_kappa()` for ordered categories |
 | Agreement: multi-rater and panel reliability | `multirater_kappa()`, `gwet_ac()` for panel AC1/AC2 agreement, `krippendorff_alpha()` |
-| Agreement: Bland-Altman | Two-method or pairwise wide-input `ba()`, regression-based limits with `ba(model = "linear")`, repeated-measures `ba_rm()` |
+| Agreement: Bland-Altman | Two-method or pairwise wide-input `ba()`, regression-based limits with `ba(model = "linear")`, percentile limits with `ba(limits = "percentile")`, repeated-measures `ba_rm()` |
 | Agreement: individual agreement | Replicated long-format `cia()`, repeated-measures `cia_rm()` |
 | Agreement: probability of agreement | `prob_agree()` |
 | Agreement: concordance | Pairwise Lin's CCC `ccc()`, MCD-based robust CCC `robust_ccc()`, repeated-measures LMM/REML `ccc_rm_reml()`, Poisson GLMM count-data CCC `ccc_glmm()`, non-parametric `ccc_rm_ustat()` |

@@ -42,6 +42,9 @@
 
 ## New features
 
+* `ba(limits = "percentile")` gives limits of agreement at percentiles of the
+  differences, for differences that are not normal, with the order-statistic
+  intervals of Hutson (1999).
 * `ba(model = "linear")` fits regression-based limits of agreement (Bland and
   Altman 1999, section 3.2) by maximum likelihood in C++: the mean difference
   and the log SD are linear in the paired mean. It reports conditional bias and
