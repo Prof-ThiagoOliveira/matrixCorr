@@ -2022,7 +2022,9 @@ static const R_CallMethodDef CallEntries[] = {
     {NULL, NULL, 0}
 };
 
+void force_registered_symbols(DllInfo *dll);
 RcppExport void R_init_matrixCorr(DllInfo *dll) {
     R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
     R_useDynamicSymbols(dll, FALSE);
+    force_registered_symbols(dll);
 }
