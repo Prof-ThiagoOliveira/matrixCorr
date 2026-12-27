@@ -278,6 +278,17 @@ fit_methods <- function(data,
 #' @return The object returned by the native estimator, or a
 #'   `matrixCorr_grouped_fit` when several groups remain.
 #'
+#' @seealso [fit_methods()], [method_set()]
+#'
+#' @examples
+#' fits <- fit_methods(
+#'   iris,
+#'   vars = c("Sepal.Length", "Petal.Length"),
+#'   group_by = "Species",
+#'   methods = c("pearson", "ccc")
+#' )
+#' extract_fit(fits, "pearson", group = list(Species = "setosa"))
+#'
 #' @author Thiago de Paula Oliveira
 #' @export
 extract_fit <- function(x, name, grouping = NULL, group = NULL) {

@@ -208,6 +208,20 @@ likelihood and status are recorded in the \code{car1} attribute.}
 
 \item{...}{Not used. An unknown argument is an error.}
 }
+\value{
+With \code{ci = FALSE}, a symmetric numeric matrix of CCC estimates with one row
+and column per method, of class \code{c("ccc_rm_reml", "matrixCorr_ccc", "ccc", "matrix")}. With \code{ci = TRUE}, a list of class \code{c("ccc_rm_reml", "matrixCorr_ccc_ci", "matrixCorr_ccc", "ccc")} with three such matrices:
+\itemize{
+\item \code{est}: CCC estimates
+\item \code{lwr.ci}: lower confidence limits
+\item \code{upr.ci}: upper confidence limits
+}
+Both carry one matrix per quantity as attributes, including the variance
+components (\code{sigma2_subject}, \code{sigma2_subject_method},
+\code{sigma2_subject_time}, \code{sigma2_error}), the squared bias term \code{SB}, the
+standard error \code{se_ccc} and the counts \code{n_obs} and \code{n_subjects}. A pair whose
+model could not be fitted is \code{NA}.
+}
 \description{
 Compute Lin's Concordance Correlation Coefficient (CCC) from a linear
 mixed-effects model fitted by REML. The fixed-effects part can include

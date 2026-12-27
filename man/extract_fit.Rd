@@ -25,6 +25,19 @@ The object returned by the native estimator, or a
 \code{$} is enough when a specification was fitted once. A grouped specification
 holds several original objects, and this function selects one of them.
 }
+\examples{
+fits <- fit_methods(
+  iris,
+  vars = c("Sepal.Length", "Petal.Length"),
+  group_by = "Species",
+  methods = c("pearson", "ccc")
+)
+extract_fit(fits, "pearson", group = list(Species = "setosa"))
+
+}
+\seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=method_set]{method_set()}}
+}
 \author{
 Thiago de Paula Oliveira
 }

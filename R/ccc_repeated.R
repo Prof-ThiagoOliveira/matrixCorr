@@ -564,6 +564,22 @@ ccc_rm_ustat <- function(data,
 
 #' @param ... Not used. An unknown argument is an error.
 #'
+#' @return
+#' With `ci = FALSE`, a symmetric numeric matrix of CCC estimates with one row
+#' and column per method, of class `c("ccc_rm_reml", "matrixCorr_ccc", "ccc",
+#' "matrix")`. With `ci = TRUE`, a list of class `c("ccc_rm_reml",
+#' "matrixCorr_ccc_ci", "matrixCorr_ccc", "ccc")` with three such matrices:
+#' \itemize{
+#'   \item \code{est}: CCC estimates
+#'   \item \code{lwr.ci}: lower confidence limits
+#'   \item \code{upr.ci}: upper confidence limits
+#' }
+#' Both carry one matrix per quantity as attributes, including the variance
+#' components (`sigma2_subject`, `sigma2_subject_method`,
+#' `sigma2_subject_time`, `sigma2_error`), the squared bias term `SB`, the
+#' standard error `se_ccc` and the counts `n_obs` and `n_subjects`. A pair whose
+#' model could not be fitted is \code{NA}.
+#'
 #' @details
 #' For measurement \eqn{y_{ij}} on subject \eqn{i} under fixed
 #' levels (method, time), we fit
