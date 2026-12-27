@@ -255,8 +255,10 @@
 #' than \eqn{n}, the correlation matrix of those columns is inverted directly,
 #' which gives the sample partial correlations among them. With
 #' \eqn{\lambda = 1} the result is the identity.
-#' P-values and confidence intervals are not available for \code{"shrink"},
-#' because the shrunken estimate has no exact sampling distribution.
+#' P-values and confidence intervals are not available for \code{"shrink"}.
+#' Shrinkage biases these estimates, and neither the usual sampling theory nor a
+#' jackknife accounts for that bias, so an interval around the shrunken value can
+#' cover a nonzero partial correlation far less often than its nominal level.
 #'
 #' \strong{Why shrinkage/regularisation?} When \eqn{p \ge n}, the sample
 #' covariance is singular and inversion is ill-posed. Ridge and OAS both yield
