@@ -1,4 +1,4 @@
-# matrixCorr 1.1.0
+# matrixCorr 1.0.0
 
 ## Breaking changes
 
@@ -181,7 +181,7 @@
   `agreement_rm_visit()`, and `ba_rm()` estimate variance components by REML.
   Estimates and standard errors can differ from earlier versions.
 * The between-method variance of `ccc_rm_reml()` and `icc_rm_reml()` was twice
-  too large in versions 0.12.2 to 0.13.1 and in the GitHub tag `v.1.0.0`,
+  too large in versions 0.12.2 to 0.13.1 and in the earlier GitHub tag `v.1.0.0`,
   which made the CCC and the agreement ICC too small. Versions up to 0.11.2
   were not affected.
 * `ccc_rm_reml()` forms confidence intervals on the Fisher z scale by default

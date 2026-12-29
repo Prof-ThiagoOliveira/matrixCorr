@@ -1,4 +1,4 @@
-# Defects fixed for 1.1.0.
+# Defects fixed for 1.0.0.
 
 small <- function(n) {
   set.seed(3)

@@ -170,7 +170,7 @@ continuous-time \code{ar = "car1"} model requires unique keys and accepts only
 
 \item{mode}{Integer; for each pair of method levels, 1 (default) uses the
 first level minus the second and 2 uses the second minus the first, as in
-\code{\link[=ba]{ba()}}. Versions before 1.1.0 always used the second minus the first.}
+\code{\link[=ba]{ba()}}. Versions before 1.0.0 always used the second minus the first.}
 
 \item{...}{Additional theme adjustments passed to \code{ggplot2::theme(...)}
 (e.g., \code{plot.title.position = "plot"}, \code{axis.title.x = element_text(size=11)}).}

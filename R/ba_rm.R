@@ -79,7 +79,7 @@
 #'   sensitivity diagnostic.
 #' @param mode Integer; for each pair of method levels, 1 (default) uses the
 #'   first level minus the second and 2 uses the second minus the first, as in
-#'   [ba()]. Versions before 1.1.0 always used the second minus the first.
+#'   [ba()]. Versions before 1.0.0 always used the second minus the first.
 #' @param max_iter Maximum number of iterations in the search for the variance ratio.
 #' @param tol Convergence tolerance on the log ratio of the subject to the residual
 #' variance.

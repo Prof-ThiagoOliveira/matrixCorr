@@ -31,7 +31,7 @@ they are computed, so a screen of many variables never stores the full
 matrix. The package accepts base matrices, data frames and sparse
 `Matrix` input.
 
-Version 1.1.0 renames several arguments and changes some defaults; see
+Version 1.0.0 renames several arguments and changes some defaults; see
 [NEWS](NEWS.md) before upgrading from an earlier release.
 
 ## Installation
