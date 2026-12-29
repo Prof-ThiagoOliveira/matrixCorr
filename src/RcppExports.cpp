@@ -253,6 +253,25 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// ccc_glmm_poisson_ghq_value_gradient_cpp
+Rcpp::NumericVector ccc_glmm_poisson_ghq_value_gradient_cpp(Rcpp::NumericVector par, Rcpp::NumericVector y1, Rcpp::NumericVector y2, Rcpp::NumericVector n1, Rcpp::NumericVector n2, Rcpp::NumericVector log_factorial, bool include_subject_method, Rcpp::NumericVector gh_nodes, Rcpp::NumericVector gh_weights);
+RcppExport SEXP _matrixCorr_ccc_glmm_poisson_ghq_value_gradient_cpp(SEXP parSEXP, SEXP y1SEXP, SEXP y2SEXP, SEXP n1SEXP, SEXP n2SEXP, SEXP log_factorialSEXP, SEXP include_subject_methodSEXP, SEXP gh_nodesSEXP, SEXP gh_weightsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type par(parSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type y1(y1SEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type y2(y2SEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type n1(n1SEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type n2(n2SEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type log_factorial(log_factorialSEXP);
+    Rcpp::traits::input_parameter< bool >::type include_subject_method(include_subject_methodSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type gh_nodes(gh_nodesSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type gh_weights(gh_weightsSEXP);
+    rcpp_result_gen = Rcpp::wrap(ccc_glmm_poisson_ghq_value_gradient_cpp(par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights));
+    return rcpp_result_gen;
+END_RCPP
+}
 // ccc_glmm_poisson_ghq_nll_blocks_cpp
 double ccc_glmm_poisson_ghq_nll_blocks_cpp(Rcpp::NumericVector par, Rcpp::NumericVector y1, Rcpp::NumericVector y2, Rcpp::NumericVector n1, Rcpp::NumericVector n2, Rcpp::NumericVector log_factorial, bool include_subject_method, Rcpp::NumericVector gh_nodes, Rcpp::NumericVector gh_weights);
 RcppExport SEXP _matrixCorr_ccc_glmm_poisson_ghq_nll_blocks_cpp(SEXP parSEXP, SEXP y1SEXP, SEXP y2SEXP, SEXP n1SEXP, SEXP n2SEXP, SEXP log_factorialSEXP, SEXP include_subject_methodSEXP, SEXP gh_nodesSEXP, SEXP gh_weightsSEXP) {
@@ -654,6 +673,19 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
     Rcpp::traits::input_parameter< double >::type conf_level(conf_levelSEXP);
     rcpp_result_gen = Rcpp::wrap(ccc_with_ci_cpp(X, conf_level));
+    return rcpp_result_gen;
+END_RCPP
+}
+// ccc_pairwise_cpp
+List ccc_pairwise_cpp(const arma::mat& X, const double conf_level, const bool ci);
+RcppExport SEXP _matrixCorr_ccc_pairwise_cpp(SEXP XSEXP, SEXP conf_levelSEXP, SEXP ciSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const double >::type conf_level(conf_levelSEXP);
+    Rcpp::traits::input_parameter< const bool >::type ci(ciSEXP);
+    rcpp_result_gen = Rcpp::wrap(ccc_pairwise_cpp(X, conf_level, ci));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1910,6 +1942,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_mc_car1_cache_cpp", (DL_FUNC) &_matrixCorr_mc_car1_cache_cpp, 6},
     {"_matrixCorr_mc_car1_profile_cpp", (DL_FUNC) &_matrixCorr_mc_car1_profile_cpp, 3},
     {"_matrixCorr_ccc_glmm_poisson_prepare_blocks_cpp", (DL_FUNC) &_matrixCorr_ccc_glmm_poisson_prepare_blocks_cpp, 4},
+    {"_matrixCorr_ccc_glmm_poisson_ghq_value_gradient_cpp", (DL_FUNC) &_matrixCorr_ccc_glmm_poisson_ghq_value_gradient_cpp, 9},
     {"_matrixCorr_ccc_glmm_poisson_ghq_nll_blocks_cpp", (DL_FUNC) &_matrixCorr_ccc_glmm_poisson_ghq_nll_blocks_cpp, 9},
     {"_matrixCorr_ccc_glmm_poisson_ghq_gradient_cpp", (DL_FUNC) &_matrixCorr_ccc_glmm_poisson_ghq_gradient_cpp, 9},
     {"_matrixCorr_ccc_glmm_poisson_posterior_cpp", (DL_FUNC) &_matrixCorr_ccc_glmm_poisson_posterior_cpp, 9},
@@ -1933,6 +1966,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_cohen_kappa_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_cohen_kappa_threshold_triplets_cpp, 6},
     {"_matrixCorr_ccc_cpp", (DL_FUNC) &_matrixCorr_ccc_cpp, 1},
     {"_matrixCorr_ccc_with_ci_cpp", (DL_FUNC) &_matrixCorr_ccc_with_ci_cpp, 2},
+    {"_matrixCorr_ccc_pairwise_cpp", (DL_FUNC) &_matrixCorr_ccc_pairwise_cpp, 3},
     {"_matrixCorr_openmp_threads", (DL_FUNC) &_matrixCorr_openmp_threads, 0},
     {"_matrixCorr_ccc_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_ccc_threshold_triplets_cpp, 5},
     {"_matrixCorr_dcor_centre_cpp", (DL_FUNC) &_matrixCorr_dcor_centre_cpp, 1},

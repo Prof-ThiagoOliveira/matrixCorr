@@ -99,6 +99,40 @@ struct CccColumns {
   }
 };
 
+double critical_value(const double conf_level) {
+  const double alpha = 1.0 - conf_level;
+  const double upper = 1.0 - alpha / 2.0;
+  return upper < 1.0 ? qnorm01(upper) : R::qnorm(alpha / 2.0, 0.0, 1.0, 0, 0);
+}
+
+// Lin's delta-method limits on the Fisher z scale. They stay missing when a
+// column is constant or fewer than three rows are available.
+void ccc_limits(const CccMoments& m, const double p_val, const int n,
+                const double zcrit, double& lci, double& uci) {
+  const double gap = m.gap, var_x = m.var_x, var_y = m.var_y, cov_xy = m.cov;
+  if (!(var_x > 0.0 && var_y > 0.0 && n > 2)) return;
+  const double sd_product = std::sqrt(var_x * var_y);
+  // Rounding can carry r just outside [-1, 1], as for identical columns.
+  const double r = std::max(-1.0, std::min(1.0, cov_xy / sd_product));
+  const double u2 = gap * gap / sd_product;
+  double se = se_delta(r, p_val, -gap / std::pow(var_x * var_y, 0.25), n);
+  if (std::isfinite(r) && std::abs(r) < 1e-12) {
+    // Rewrite the terms containing p/r using Lin's bias correction.
+    const double cb = 2.0 * sd_product / (var_x + var_y + gap * gap);
+    const double pu2 = p_val == 0.0 ? 0.0 : p_val * u2;
+    const double variance = (1.0 - r * r) * (1.0 - p_val * p_val) +
+      2.0 * r * (1.0 - p_val) * pu2 - 0.5 * pu2 * pu2;
+    se = cb * std::sqrt(variance / (static_cast<double>(n) - 2.0));
+  }
+  if (std::abs(p_val) == 1.0) {
+    // Perfect concordance or discordance has no sampling spread on the z
+    // scale, so both limits equal the estimate.
+    lci = uci = p_val;
+  } else {
+    ci_from_z(p_val, se / (1.0 - p_val * p_val), zcrit, lci, uci);
+  }
+}
+
 } // namespace
 
 // [[Rcpp::export]]
@@ -136,9 +170,7 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
   const CccColumns columns(X);
   const arma::mat cov = columns.covariance(X);
 
-  const double alpha  = 1.0 - conf_level;
-  const double upper = 1.0 - alpha / 2.0;
-  const double zcrit = upper < 1.0 ? qnorm01(upper) : R::qnorm(alpha / 2.0, 0.0, 1.0, 0, 0);
+  const double zcrit = critical_value(conf_level);
 
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
@@ -146,34 +178,10 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
   for (int i = 0; i < p; ++i) {
     for (int j = i + 1; j < p; ++j) {
       const auto m = columns.pair(X, i, j, cov(i, j));
-      const double gap = m.gap, var_x = m.var_x, var_y = m.var_y, cov_xy = m.cov;
-
-      // CCC estimate
-      const double p_val = ccc_from_moments(gap, var_x, var_y, cov_xy);
+      const double p_val = ccc_from_moments(m.gap, m.var_x, m.var_y, m.cov);
 
       double lci = NA_REAL, uci = NA_REAL;
-      if (var_x > 0.0 && var_y > 0.0 && n > 2) {
-        const double sd_product = std::sqrt(var_x * var_y);
-        // Rounding can carry r just outside [-1, 1], as for identical columns.
-        const double r = std::max(-1.0, std::min(1.0, cov_xy / sd_product));
-        const double u2 = gap * gap / sd_product;
-        double se = se_delta(r, p_val, -gap / std::pow(var_x * var_y, 0.25), n);
-        if (std::isfinite(r) && std::abs(r) < 1e-12) {
-          // Rewrite the terms containing p/r using Lin's bias correction.
-          const double cb = 2.0 * sd_product / (var_x + var_y + gap * gap);
-          const double pu2 = p_val == 0.0 ? 0.0 : p_val * u2;
-          const double variance = (1.0 - r * r) * (1.0 - p_val * p_val) +
-            2.0 * r * (1.0 - p_val) * pu2 - 0.5 * pu2 * pu2;
-          se = cb * std::sqrt(variance / (static_cast<double>(n) - 2.0));
-        }
-        if (std::abs(p_val) == 1.0) {
-          // Perfect concordance or discordance has no sampling spread on
-          // the z scale, so both limits equal the estimate.
-          lci = uci = p_val;
-        } else {
-          ci_from_z(p_val, se / (1.0 - p_val * p_val), zcrit, lci, uci);
-        }
-      }
+      ccc_limits(m, p_val, n, zcrit, lci, uci);
 
       put(est, i, j, p_val);
       put(lwr, i, j, lci);
@@ -185,6 +193,74 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
     Named("est")    = est,
     Named("lwr.ci") = lwr,
     Named("upr.ci") = upr
+  );
+}
+
+// Each pair uses the rows that are complete for its two columns.
+// [[Rcpp::export]]
+List ccc_pairwise_cpp(const arma::mat& X, const double conf_level, const bool ci) {
+  const arma::uword n = X.n_rows, p = X.n_cols;
+  arma::mat est(p, p), lwr(p, p), upr(p, p);
+  est.fill(NA_REAL);
+  lwr.fill(NA_REAL);
+  upr.fill(NA_REAL);
+  Rcpp::IntegerMatrix n_complete(p, p);
+  const double zcrit = ci ? critical_value(conf_level) : NA_REAL;
+  bool short_pair = false;
+
+  for (arma::uword j = 0; j < p; ++j) {
+    const double* x = X.colptr(j);
+    int count = 0;
+    double first = 0.0;
+    bool varies = false;
+    for (arma::uword r = 0; r < n; ++r) {
+      if (!std::isfinite(x[r])) continue;
+      if (count++ == 0) first = x[r];
+      else if (x[r] != first) varies = true;
+    }
+    n_complete(j, j) = count;
+    if (varies) est(j, j) = lwr(j, j) = upr(j, j) = 1.0;
+  }
+
+  std::vector<double> buffer(2 * n);
+  for (arma::uword i = 0; i < p; ++i) {
+    for (arma::uword j = i + 1; j < p; ++j) {
+      const double* x = X.colptr(i);
+      const double* y = X.colptr(j);
+      arma::uword m = 0;
+      for (arma::uword r = 0; r < n; ++r) m += std::isfinite(x[r]) && std::isfinite(y[r]);
+      n_complete(i, j) = n_complete(j, i) = static_cast<int>(m);
+      if (m < 2) continue;
+      arma::uword k = 0;
+      for (arma::uword r = 0; r < n; ++r) {
+        if (!std::isfinite(x[r]) || !std::isfinite(y[r])) continue;
+        buffer[k] = x[r];
+        buffer[m + k] = y[r];
+        ++k;
+      }
+      const arma::mat pair(buffer.data(), m, 2, false, true);
+      const CccColumns columns(pair);
+      const CccMoments moments = columns.pair(pair, 0, 1, columns.covariance(pair)(0, 1));
+      const double value = ccc_from_moments(moments.gap, moments.var_x, moments.var_y, moments.cov);
+      put(est, static_cast<int>(i), static_cast<int>(j), value);
+      if (!ci) continue;
+      if (m == 2) {
+        short_pair = true;
+        continue;
+      }
+      double lci = NA_REAL, uci = NA_REAL;
+      ccc_limits(moments, value, static_cast<int>(m), zcrit, lci, uci);
+      put(lwr, static_cast<int>(i), static_cast<int>(j), lci);
+      put(upr, static_cast<int>(i), static_cast<int>(j), uci);
+    }
+  }
+
+  return List::create(
+    Named("est") = est,
+    Named("lwr.ci") = lwr,
+    Named("upr.ci") = upr,
+    Named("n_complete") = n_complete,
+    Named("short") = short_pair
   );
 }
 

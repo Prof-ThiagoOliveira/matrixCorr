@@ -456,10 +456,10 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
 .mc_ccc_scale_input <- function(numeric_data) {
   # A common scale preserves the mean difference and both variance terms.
   # min() and max() scan the data without the copies that range() makes.
-  limits <- suppressWarnings(c(
+  limits <- c(
     min(numeric_data, 0, na.rm = TRUE),
     max(numeric_data, 0, na.rm = TRUE)
-  ))
+  )
   if (any(!is.finite(limits))) {
     limits <- range(numeric_data, 0, finite = TRUE)
   }
@@ -526,60 +526,19 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
 }
 
 .mc_ccc_pairwise <- function(mat, colnames_data = NULL, conf_level = 0.95, ci = FALSE) {
-  p <- ncol(mat)
+  fit <- ccc_pairwise_cpp(mat, conf_level, isTRUE(ci))
   dn <- .mc_square_dimnames(colnames_data)
-  est <- matrix(NA_real_, p, p, dimnames = dn)
-  lwr <- matrix(NA_real_, p, p, dimnames = dn)
-  upr <- matrix(NA_real_, p, p, dimnames = dn)
-  n_complete <- matrix(0L, p, p, dimnames = dn)
-  diag(est) <- 1
-  diag(lwr) <- 1
-  diag(upr) <- 1
-  short <- FALSE
-
-  for (i in seq_len(p)) {
-    xi <- mat[, i]
-    ok_i <- is.finite(xi)
-    n_complete[i, i] <- sum(ok_i)
-    if (sum(ok_i) < 2L || all(xi[ok_i] == xi[which(ok_i)[1L]])) {
-      est[i, i] <- NA_real_
-      lwr[i, i] <- NA_real_
-      upr[i, i] <- NA_real_
-    }
+  for (part in c("est", "lwr.ci", "upr.ci", "n_complete")) {
+    dimnames(fit[[part]]) <- dn
   }
-
-  if (p >= 2L) {
-    for (i in seq_len(p - 1L)) {
-      for (j in (i + 1L):p) {
-        keep <- is.finite(mat[, i]) & is.finite(mat[, j])
-        n_ij <- sum(keep)
-        n_complete[i, j] <- n_complete[j, i] <- as.integer(n_ij)
-        if (n_ij < 2L) {
-          next
-        }
-        pair_mat <- mat[keep, c(i, j), drop = FALSE]
-        short <- short || (isTRUE(ci) && n_ij == 2L)
-        if (isTRUE(ci) && n_ij > 2L) {
-          pair_ci <- ccc_with_ci_cpp(pair_mat, conf_level)
-          est[i, j] <- est[j, i] <- pair_ci$est[1L, 2L]
-          lwr[i, j] <- lwr[j, i] <- pair_ci$lwr.ci[1L, 2L]
-          upr[i, j] <- upr[j, i] <- pair_ci$upr.ci[1L, 2L]
-        } else {
-          pair_est <- ccc_cpp(pair_mat)
-          est[i, j] <- est[j, i] <- pair_est[1L, 2L]
-        }
-      }
-    }
-  }
-
-  if (short) .mc_ccc_warn_no_limits()
+  if (fit$short) .mc_ccc_warn_no_limits()
 
   list(
-    est = est,
-    lwr.ci = lwr,
-    upr.ci = upr,
+    est = fit$est,
+    lwr.ci = fit$lwr.ci,
+    upr.ci = fit$upr.ci,
     diagnostics = list(
-      n_complete = n_complete,
+      n_complete = fit$n_complete,
       na_method = "pairwise"
     )
   )

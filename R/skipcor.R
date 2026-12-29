@@ -540,11 +540,18 @@ skipped_corr <- function(data,
 
 #' @export
 names.skipped_corr <- function(x) {
+  # An edge list is a data frame, so its names are its columns.
+  if (is.data.frame(x)) return(attr(x, "names", exact = TRUE))
   .mc_skipcor_component_names(x)
 }
 
 #' @export
 `$.skipped_corr` <- function(x, name) {
+  if (is.data.frame(x)) {
+    columns <- unclass(x)
+    if (name %in% c("estimate", "est", "cor")) name <- "value"
+    if (name %in% attr(x, "names", exact = TRUE)) return(columns[[name]])
+  }
   ci <- .mc_skipcor_ci_attr(x)
   inf <- .mc_skipcor_inference_attr(x)
   switch(name,
@@ -565,6 +572,8 @@ names.skipped_corr <- function(x) {
 
 #' @export
 `[[.skipped_corr` <- function(x, i, ...) {
+  # Columns of an edge list, and x[[i, j]], follow the data-frame rules.
+  if (is.data.frame(x) && (is.numeric(i) || ...length())) return(NextMethod())
   if (is.numeric(i)) {
     nms <- names(x)
     if (length(i) != 1L || is.na(i) || i < 1L || i > length(nms)) {

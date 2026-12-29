@@ -898,3 +898,17 @@ test_that("skipped_corr summary reports skipped counts and proportions", {
   expect_true(is.finite(sm$skipped_prop_min))
   expect_true(is.finite(sm$skipped_prop_max))
 })
+
+test_that("an edge list of skipped correlations gives its columns", {
+  set.seed(1)
+  x <- matrix(rnorm(60), 20, dimnames = list(NULL, letters[1:3]))
+  dense <- unclass(skipped_corr(x))
+  edge <- skipped_corr(x, output = "edge_list", threshold = 0.01, diag = FALSE)
+  expect_named(edge, c("row", "col", "value"))
+  expect_equal(edge$value, dense[cbind(edge$row, edge$col)])
+  expect_identical(edge[["value"]], edge$value)
+  expect_identical(edge[[3L]], edge$value)
+  expect_identical(edge$estimate, edge$value)
+  expect_identical(edge$diagnostics, attr(edge, "diagnostics"))
+  expect_equal(nrow(edge[abs(edge$value) > 0.2, ]), sum(abs(edge$value) > 0.2))
+})

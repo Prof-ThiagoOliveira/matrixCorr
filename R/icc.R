@@ -210,10 +210,10 @@ icc <- function(data,
                 ci_method = c("anova", "jackknife"),
                 ...) {
   ci_method <- match_arg(ci_method, c("anova", "jackknife"), arg_name = "ci_method")
-  model <- .mc_match_arg(model)
-  type <- .mc_match_arg(type)
-  unit <- .mc_match_arg(unit)
-  scope <- .mc_match_arg(scope)
+  model <- .mc_match_arg(model, c("oneway", "twoway_random", "twoway_mixed"))
+  type <- .mc_match_arg(type, c("consistency", "agreement"))
+  unit <- .mc_match_arg(unit, c("single", "average"))
+  scope <- .mc_match_arg(scope, c("pairwise", "overall"))
   legacy_args <- .mc_take_deprecated_args(list(...), "check_na", warn = FALSE)
   na_cfg <- resolve_na_args(
     na_method = na_method,
@@ -307,7 +307,13 @@ icc <- function(data,
     attr(out, "type") <- type
     attr(out, "unit") <- unit
     attr(out, "selected_coefficient") <- selected_coefficient
-    attr(out, "selected_row") <- coefficients[coefficients$selected, , drop = FALSE]
+    # The same row as coefficients[selected, ], without the data-frame method.
+    row <- which(coefficients$selected)
+    attr(out, "selected_row") <- structure(
+      lapply(unclass(coefficients), function(column) column[row]),
+      row.names = row,
+      class = "data.frame"
+    )
     attr(out, "conf.level") <- conf_level
     attr(out, "ci.method") <- ci_label
     attr(out, "diagnostics") <- .mc_merge_diagnostics(list(

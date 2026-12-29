@@ -275,7 +275,11 @@
     basis_reason <- .mc_psd_unknown_reason()
   }
 
-  threshold <- suppressWarnings(as.numeric(threshold)[[1L]])
+  threshold <- if (is.numeric(threshold)) {
+    as.numeric(threshold[[1L]])
+  } else {
+    suppressWarnings(as.numeric(threshold)[[1L]])
+  }
   if (!is.finite(threshold)) threshold <- 0
   diag <- isTRUE(diag)
   output <- if (is.character(output) && length(output)) output[[1L]] else "matrix"
@@ -475,8 +479,9 @@
     extra_classes,
     "matrix"
   ))
-  out <- structure(
-    mat,
+  # One assignment instead of structure() followed by one per attribute. Later
+  # entries replace earlier ones, and NULL removes an attribute.
+  attributes(mat) <- c(attributes(mat), list(
     class = cls,
     method = method,
     description = description,
@@ -497,8 +502,8 @@
     } else {
       isTRUE(symmetric)
     }
-  )
-  .mc_set_attrs(out, extra_attrs)
+  ), extra_attrs)
+  mat
 }
 
 #' New sparse correlation result

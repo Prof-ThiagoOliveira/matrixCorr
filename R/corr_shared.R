@@ -266,7 +266,8 @@
                                           diagnostics = NULL,
                                           conf.level = NULL,
                                           extra_attrs = list()) {
-  if (is.null(kernel_threshold)) {
+  # Matrix output has no direct route.
+  if (identical(output_cfg$output, "matrix") || is.null(kernel_threshold)) {
     return(NULL)
   }
 
@@ -1041,6 +1042,7 @@
       length(v) < 2L || all(v == v[1L])
     }, logical(1))
   }
+  if (!any(constant) && !is.object(mat) && !anyNA(mat)) return(mat)
   keep <- attributes(mat)
   m <- unclass(mat)
   m[is.nan(m)] <- NA_real_

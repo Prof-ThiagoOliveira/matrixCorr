@@ -191,8 +191,12 @@
     n_subjects = n_subjects
   )
 
-  evaluate <- function(kernel, par) {
-    kernel(
+  # optim() asks for the gradient at the point where it has just evaluated the
+  # likelihood. One pass gives both, so the last evaluation is kept.
+  last_par <- last <- NULL
+  evaluate <- function(par) {
+    if (!is.null(last_par) && identical(par, last_par)) return(last)
+    last <<- ccc_glmm_poisson_ghq_value_gradient_cpp(
       par = par,
       y1 = blocks$y1,
       y2 = blocks$y2,
@@ -203,9 +207,11 @@
       gh_nodes = gh$nodes,
       gh_weights = gh$weights
     )
+    last_par <<- par
+    last
   }
-  objective <- function(par) evaluate(ccc_glmm_poisson_ghq_nll_blocks_cpp, par)
-  gradient <- function(par) evaluate(ccc_glmm_poisson_ghq_gradient_cpp, par)
+  objective <- function(par) evaluate(par)[[1L]]
+  gradient <- function(par) evaluate(par)[-1L]
 
   fits <- lapply(starts, function(start) {
     tryCatch(
@@ -653,10 +659,10 @@ ccc_glmm <- function(data,
     abort_bad_arg("response", message = "must contain integer-like counts.")
   }
 
-  df[[subject]] <- droplevels(factor(df[[subject]]))
-  df[[method]] <- droplevels(factor(df[[method]]))
+  df[[subject]] <- .mc_used_factor(df[[subject]])
+  df[[method]] <- .mc_used_factor(df[[method]])
   if (!is.null(replicate)) {
-    df[[replicate]] <- droplevels(factor(df[[replicate]]))
+    df[[replicate]] <- .mc_used_factor(df[[replicate]])
   }
 
   method_levels <- levels(df[[method]])
@@ -726,9 +732,9 @@ ccc_glmm <- function(data,
       pair_levels <- method_levels[c(i, j)]
       df_sub <- df[df[[method]] %in% pair_levels, , drop = FALSE]
       df_sub[[method]] <- droplevels(factor(df_sub[[method]], levels = pair_levels))
-      df_sub[[subject]] <- droplevels(factor(df_sub[[subject]]))
+      df_sub[[subject]] <- .mc_used_factor(df_sub[[subject]])
       if (!is.null(replicate)) {
-        df_sub[[replicate]] <- droplevels(factor(df_sub[[replicate]]))
+        df_sub[[replicate]] <- .mc_used_factor(df_sub[[replicate]])
       }
 
       if (nlevels(df_sub[[subject]]) < 2L) {

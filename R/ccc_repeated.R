@@ -208,8 +208,8 @@ ccc_rm_ustat <- function(data,
       message = "must reference a numeric column in {.arg data}."
     )
   }
-  df[[subject]] <- droplevels(factor(df[[subject]]))
-  df[[method]]  <- droplevels(factor(df[[method]]))
+  df[[subject]] <- .mc_used_factor(df[[subject]])
+  df[[method]]  <- .mc_used_factor(df[[method]])
   method_levels <- levels(df[[method]])
   L <- length(method_levels)
 
@@ -220,7 +220,7 @@ ccc_rm_ustat <- function(data,
   }
 
   if (!is.null(time)) {
-    df[[time]] <- droplevels(factor(df[[time]]))
+    df[[time]] <- .mc_used_factor(df[[time]])
     df$time_i <- as.integer(df[[time]]) - 1L
     ntime <- length(levels(df[[time]]))
   } else {
@@ -252,7 +252,7 @@ ccc_rm_ustat <- function(data,
   n_obs <- n_subjects <- pairwise_rows <- matrix(NA_integer_, L, L, dimnames = dimnames(cccr_est))
   cccr_lwr <- matrix(NA_real_, L, L, dimnames = list(method_levels, method_levels))
   cccr_upr <- matrix(NA_real_, L, L, dimnames = list(method_levels, method_levels))
-  total_subjects <- length(unique(df[[subject]][!is.na(df[[subject]])]))
+  total_subjects <- nlevels(df[[subject]])
   dropped <- integer(0)
 
   needed <- c(response, method, subject)
@@ -1952,11 +1952,13 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   interaction_requested <- !is.null(time) &&
     grepl(":", paste(deparse(fml), collapse = ""), fixed = TRUE)
 
-  Dmat_type <- .mc_match_arg(Dmat_type)
+  Dmat_type <- .mc_match_arg(
+    Dmat_type, c("time-avg", "typical-visit", "weighted-avg", "weighted-sq")
+  )
   eval_single_visit <- Dmat_type %in% c("typical-visit","weighted-sq")
-  vc_select <- .mc_match_arg(vc_select)
+  vc_select <- .mc_match_arg(vc_select, c("auto", "none"))
 
-  df[[method]] <- droplevels(df[[method]])
+  df[[method]] <- .mc_drop_levels(df[[method]])
   method_levels <- levels(df[[method]])
   Lm <- length(method_levels)
   if (return_pair_fit && (Lm != 2L || is.null(time))) {
@@ -2007,11 +2009,11 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
       m1 <- method_levels[i]; m2 <- method_levels[j]
 
       idx       <- sort.int(c(idx_by_method[[i]], idx_by_method[[j]]), method = "quick")
-      subj_fac  <- droplevels(df[[rind]][idx])
+      subj_fac  <- .mc_drop_levels(df[[rind]][idx])
       subj_int  <- as.integer(subj_fac)
       y_sub     <- df[[response]][idx]
-      met_fac   <- droplevels(df[[method]][idx])        # exactly 2 levels
-      time_fac  <- if (!is.null(time)) droplevels(df[[time]][idx]) else NULL
+      met_fac   <- .mc_drop_levels(df[[method]][idx])        # exactly 2 levels
+      time_fac  <- if (!is.null(time)) .mc_drop_levels(df[[time]][idx]) else NULL
       df_sub    <- df[idx, , drop = FALSE]
       df_sub[[rind]] <- subj_fac
       df_sub[[method]] <- met_fac

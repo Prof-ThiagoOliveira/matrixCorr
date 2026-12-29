@@ -692,7 +692,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   check_bool(use_ar1, arg = "use_ar1")
   check_bool(verbose, arg = "verbose")
   if (!car1 && identical(duplicates, "error")) {
-    .check_ba_rm_duplicate_keys(y, duplicate_subject, duplicate_method, duplicate_time)
+    .check_ba_rm_duplicate_keys(y, duplicate_subject, duplicate_method, duplicate_time, s, m)
   }
   prev_threads <- .mc_prepare_omp_threads(
     n_threads
@@ -992,10 +992,17 @@ ba_rm <- function(data = NULL, response, subject, method, time,
 
 
 #' @keywords internal
-.check_ba_rm_duplicate_keys <- function(response, subject, method, time) {
+# `subject_code` and `method_code` are the integer codes of `subject` and
+# `method`. Codes give one number per key, which is much cheaper than text.
+.check_ba_rm_duplicate_keys <- function(response, subject, method, time,
+                                        subject_code, method_code) {
   keep <- is.finite(response) & !is.na(subject) & !is.na(time) & !is.na(method)
   if (!any(keep)) return(invisible(NULL))
-  key <- paste(subject[keep], time[keep], as.character(method[keep]), sep = "\r")
+  whole <- is.integer(time) || all(time[keep] == trunc(time[keep]))
+  time_code <- if (whole) match(time, unique(time)) else as.integer(as.factor(time))
+  n_subject <- max(subject_code[keep])
+  key <- subject_code[keep] +
+    n_subject * (as.integer(method_code)[keep] - 1 + nlevels(method_code) * (time_code[keep] - 1))
   dup <- which(duplicated(key))
   if (!length(dup)) return(invisible(NULL))
   i <- which(keep)[dup[1L]]

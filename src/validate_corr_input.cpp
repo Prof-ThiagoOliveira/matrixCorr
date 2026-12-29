@@ -1,8 +1,6 @@
 // Thiago de Paula Oliveira
 // validate_corr_input.cpp
-// [[Rcpp::plugins(openmp)]]
 #include <Rcpp.h>
-#include <atomic>
 #include <vector>
 #include <algorithm>
 #include <cmath>
@@ -29,22 +27,11 @@ inline bool has_class(SEXP x, const char* cls){
    return Rf_inherits(x, cls);
 }
 
-// Parallel finite-value scan for a REALSXP matrix (no copies).
-// Returns true if any NA/NaN/Inf/-Inf is present.
-inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
-   const double* pr = REAL(x);
-   std::atomic<bool> has_nonfinite(false);
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static) if(nc > 1)
-#endif
-   for (int j = 0; j < nc; ++j) {
-      if (has_nonfinite.load(std::memory_order_relaxed)) continue;
-      const double* col = pr + static_cast<R_xlen_t>(j) * nr;
-      for (int i = 0; i < nr; ++i) {
-         if (!R_finite(col[i])) { has_nonfinite.store(true, std::memory_order_relaxed); break; }
-      }
-   }
-   return has_nonfinite.load(std::memory_order_relaxed);
+// TRUE if any value is NA, NaN or infinite. The scan is short, so it uses one
+// thread whatever `n_threads` is.
+inline bool any_nonfinite(const double* x, R_xlen_t n){
+   for (R_xlen_t i = 0; i < n; ++i) if (!std::isfinite(x[i])) return true;
+   return false;
 }
 
 // [[Rcpp::export]]
@@ -63,9 +50,9 @@ inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
 
        const SEXPTYPE t = TYPEOF(data);
 
-       // double matrix: shallow wrap; optional parallel NA scan
+       // double matrix: shallow wrap; optional NA scan
        if (t == REALSXP){
-          if (check_na && any_nonfinite_real_matrix_parallel(data, nr, nc))
+          if (check_na && any_nonfinite(REAL(data), static_cast<R_xlen_t>(nr) * nc))
              Rcpp::stop(missing_values_message);
           return Rcpp::NumericMatrix(data); // shallow, no copy
        }
@@ -74,18 +61,15 @@ inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
        if (t == INTSXP){
           Rcpp::IntegerMatrix Mi(data);
           Rcpp::NumericMatrix M(nr, nc);
-          std::atomic<bool> bad(false);
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static) if(nc > 1)
-#endif
+          bool bad = false;
           for (int j = 0; j < nc; ++j){
-             if (bad.load(std::memory_order_relaxed)) continue;
+             if (bad) break;
              const int* src = &(Mi(0, j));
              double*    dst = &(M(0, j));
              if (check_na){
                for (int i = 0; i < nr; ++i) {
                  const int v = src[i];
-                 if (v == NA_INTEGER) { bad.store(true, std::memory_order_relaxed); break; }
+                 if (v == NA_INTEGER) { bad = true; break; }
                  dst[i] = static_cast<double>(v);
                }
              } else {
@@ -95,7 +79,7 @@ inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
                }
              }
           }
-          if (bad.load(std::memory_order_relaxed)) Rcpp::stop(missing_values_message);
+          if (bad) Rcpp::stop(missing_values_message);
 
           // preserve colnames
           Rcpp::List dn = Mi.attr("dimnames");
@@ -159,22 +143,19 @@ inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
 
     const int k = static_cast<int>(idx.size());
 
-    // parallel fill directly into destination matrix
+    // fill directly into destination matrix
     Rcpp::NumericMatrix M(n, k);
-    std::atomic<bool> bad(false);
+    bool bad = false;
 
-#ifdef _OPENMP
-#pragma omp parallel for schedule(static) if(k > 1)
-#endif
     for (int jj = 0; jj < k; ++jj){
-       if (bad.load(std::memory_order_relaxed)) continue;
+       if (bad) break;
        double* dst = &(M(0, jj));
        if (is_real[static_cast<size_t>(jj)]){
           const double* pr = real_ptr[static_cast<size_t>(jj)];
           if (check_na){
              for (int i = 0; i < n; ++i){
                 const double v = pr[i];
-                if (!R_finite(v)) { bad.store(true, std::memory_order_relaxed); break; }
+                if (!std::isfinite(v)) { bad = true; break; }
                 dst[i] = v;
              }
           } else {
@@ -185,7 +166,7 @@ inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
           if (check_na){
              for (int i = 0; i < n; ++i){
                 const int v = pi[i];
-                if (v == NA_INTEGER) { bad.store(true, std::memory_order_relaxed); break; }
+                if (v == NA_INTEGER) { bad = true; break; }
                 dst[i] = static_cast<double>(v);
              }
           } else {
@@ -197,7 +178,7 @@ inline bool any_nonfinite_real_matrix_parallel(SEXP x, int nr, int nc){
        }
     }
 
-    if (bad.load(std::memory_order_relaxed)) Rcpp::stop(missing_values_message);
+    if (bad) Rcpp::stop(missing_values_message);
 
     // set column names (serial; safe)
     std::vector<std::string> colnames;

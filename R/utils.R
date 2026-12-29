@@ -56,16 +56,14 @@ NULL
   )
 }
 
-#' Raise compiled-code errors as cli errors
+#' Raise a compiled-code error as a cli error
 #'
-#' Every wrapper in RcppExports.R is evaluated here (see zzz_cpp_errors.R).
+#' Calling handler of every wrapper in RcppExports.R (see zzz_cpp_errors.R).
 #' @keywords internal
 #' @noRd
-.mc_cpp <- function(expr) {
-  tryCatch(expr, `C++Error` = function(cnd) {
-    msg <- conditionMessage(cnd)
-    .mc_abort("{msg}", class = "matrixCorr_backend_error")
-  })
+.mc_cpp_error <- function(cnd) {
+  msg <- conditionMessage(cnd)
+  .mc_abort("{msg}", class = "matrixCorr_backend_error")
 }
 
 #' Collect the warnings of a loop over method pairs into one warning
@@ -314,6 +312,27 @@ check_required_cols <- function(df,
   invisible(df)
 }
 
+#' Factor with the levels that occur, as `droplevels(factor(x))` gives
+#'
+#' A factor whose levels all occur is returned as it is, without rebuilding it.
+#' @keywords internal
+#' @noRd
+.mc_used_factor <- function(x) {
+  if (.mc_all_levels_used(x)) x else droplevels(factor(x))
+}
+
+#' `droplevels()` that leaves a factor alone when every level occurs
+#' @keywords internal
+#' @noRd
+.mc_drop_levels <- function(x) {
+  if (.mc_all_levels_used(x)) x else droplevels(x)
+}
+
+.mc_all_levels_used <- function(x) {
+  is.factor(x) && length(attributes(x)) == 2L && !anyNA(levels(x)) &&
+    all(tabulate(x, nlevels(x)) > 0L)
+}
+
 #' Check that two vectors have the same length
 #' @keywords internal
 check_same_length <- function(x, y,
@@ -405,6 +424,9 @@ check_scalar_nonneg <- function(x,
 #' @keywords internal
 check_scalar_int_pos <- function(x,
                                  arg = as.character(substitute(x))) {
+  if (is.integer(x) && length(x) == 1L && !is.na(x) && x > 0L) {
+    return(as.integer(x))
+  }
   ok <- length(x) == 1L &&
     is.numeric(x) &&
     !is.na(x) &&
@@ -497,6 +519,8 @@ match_arg <- function(arg,
       identical(match(arg, values, nomatch = 0L) > 0L, TRUE)) {
     return(arg)
   }
+  # The untouched default of a formal argument is the complete set of choices.
+  if (identical(arg, values)) return(arg[1L])
   tryCatch(
     rlang::arg_match(arg = arg, values = values, multiple = FALSE, error_arg = arg_name),
     error = function(cnd) .mc_abort_choice(arg, values, arg_name)
@@ -671,10 +695,10 @@ resolve_na_args <- function(na_method = "error",
 #' @keywords internal
 #' @noRd
 .mc_enter_omp_threads <- function(n_threads) {
-  current <- as.integer(get_omp_threads())
+  current <- get_omp_threads()
   target <- as.integer(n_threads)
-  .mc_note_blas_threads(target)
-  if (identical(current, target)) {
+  if (target > 1L) .mc_note_blas_threads(target)
+  if (current == target) {
     return(NULL)
   }
   set_omp_threads(target)
@@ -689,15 +713,6 @@ resolve_na_args <- function(na_method = "error",
     set_omp_threads(as.integer(prev_threads))
   }
   invisible(NULL)
-}
-
-#' Evaluate code with one OpenMP thread and restore the previous count
-#' @keywords internal
-#' @noRd
-.mc_one_thread <- function(code) {
-  prev_threads <- .mc_enter_omp_threads(1L)
-  on.exit(.mc_exit_omp_threads(prev_threads), add = TRUE)
-  force(code)
 }
 
 #' Prepare OpenMP thread state for a wrapper call

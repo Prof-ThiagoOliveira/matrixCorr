@@ -65,6 +65,10 @@ ccc_glmm_poisson_prepare_blocks_cpp <- function(y, subject, method_code, n_subje
     .Call(`_matrixCorr_ccc_glmm_poisson_prepare_blocks_cpp`, y, subject, method_code, n_subjects)
 }
 
+ccc_glmm_poisson_ghq_value_gradient_cpp <- function(par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights) {
+    .Call(`_matrixCorr_ccc_glmm_poisson_ghq_value_gradient_cpp`, par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights)
+}
+
 ccc_glmm_poisson_ghq_nll_blocks_cpp <- function(par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights) {
     .Call(`_matrixCorr_ccc_glmm_poisson_ghq_nll_blocks_cpp`, par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights)
 }
@@ -155,6 +159,10 @@ ccc_cpp <- function(X) {
 
 ccc_with_ci_cpp <- function(X, conf_level = 0.95) {
     .Call(`_matrixCorr_ccc_with_ci_cpp`, X, conf_level)
+}
+
+ccc_pairwise_cpp <- function(X, conf_level, ci) {
+    .Call(`_matrixCorr_ccc_pairwise_cpp`, X, conf_level, ci)
 }
 
 openmp_threads <- function() {

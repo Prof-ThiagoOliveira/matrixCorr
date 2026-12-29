@@ -52,7 +52,12 @@ test_that("every compiled routine is wrapped", {
   })
   native <- grepl(".Call(`_matrixCorr_", unlist(bodies), fixed = TRUE)
   expect_gt(sum(native), 100)
-  expect_true(all(startsWith(unlist(bodies)[native], ".mc_cpp(")))
+  # The two thread helpers raise no errors and are called as they are.
+  plain <- ls(ns, all.names = TRUE) %in% c("get_omp_threads", "set_omp_threads")
+  expect_equal(sum(native & plain), 2L)
+  wrapped <- unlist(bodies)[native & !plain]
+  expect_true(all(startsWith(wrapped, "withCallingHandlers(")))
+  expect_true(all(grepl("`C++Error` = .mc_cpp_error)", wrapped, fixed = TRUE)))
 })
 
 test_that("input checks made in compiled code are cli errors", {

@@ -252,7 +252,7 @@ ba <- function(group1,
                model = c("constant", "linear"),
                at = NULL,
                limits = c("sd", "percentile")) {
-  model <- .mc_match_arg(model)
+  model <- .mc_match_arg(model, c("constant", "linear"))
   limits <- match_arg(limits, c("sd", "percentile"), arg_name = "limits")
   if (identical(model, "linear")) {
     if (identical(limits, "percentile")) {
@@ -426,34 +426,36 @@ ba <- function(group1,
   # -- compute in C++ ---------------------------------------------------------
   prev_threads <- get_omp_threads()
   on.exit(set_omp_threads(as.integer(prev_threads)), add = TRUE)
-  ba_out <- bland_altman_cpp(
+  # The compiled result has class "ba", whose `$` method is not needed here.
+  ba_out <- unclass(bland_altman_cpp(
     group1 = group1,
     group2 = group2,
     loa_multiplier = loa_multiplier,
     mode = mode,
     conf_level = conf_level,
     n_threads = n_threads
+  ))
+  ba_out <- list(
+    means = as.numeric(ba_out$means),
+    diffs = as.numeric(ba_out$diffs),
+    n_obs = as.integer(ba_out$based.on),
+    lower.limit = as.numeric(ba_out$lower.limit),
+    mean.diffs = as.numeric(ba_out$mean.diffs),
+    upper.limit = as.numeric(ba_out$upper.limit),
+    loa_multiplier = as.numeric(ba_out$loa_multiplier),
+    critical.diff = as.numeric(ba_out$critical.diff),
+    ci = .mc_ba_normalize_ci_lines(ba_out$CI.lines),
+    mode = mode
   )
-  ba_out <- structure(
-    list(
-      means = as.numeric(ba_out$means),
-      diffs = as.numeric(ba_out$diffs),
-      n_obs = as.integer(ba_out$based.on),
-      lower.limit = as.numeric(ba_out$lower.limit),
-      mean.diffs = as.numeric(ba_out$mean.diffs),
-      upper.limit = as.numeric(ba_out$upper.limit),
-      loa_multiplier = as.numeric(ba_out$loa_multiplier),
-      critical.diff = as.numeric(ba_out$critical.diff),
-      ci = .mc_ba_normalize_ci_lines(ba_out$CI.lines),
-      mode = mode
-    ),
-    class = "ba"
+  attributes(ba_out) <- list(
+    names = names(ba_out),
+    class = "ba",
+    method = "Bland-Altman",
+    description = "Mean difference and limits of agreement with CIs",
+    package = "matrixCorr",
+    conf.level = conf_level,
+    called.with = length(group1)
   )
-  attr(ba_out, "method") <- "Bland-Altman"
-  attr(ba_out, "description") <- "Mean difference and limits of agreement with CIs"
-  attr(ba_out, "package") <- "matrixCorr"
-  attr(ba_out, "conf.level") <- conf_level
-  attr(ba_out, "called.with") <- length(group1)
   if (identical(limits, "percentile")) {
     found <- .mc_ba_percentile_limits(ba_out$diffs, loa_multiplier, conf_level)
     lines <- ba_out$ci

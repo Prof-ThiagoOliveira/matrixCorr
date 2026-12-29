@@ -416,9 +416,9 @@ cia_rm <- function(data,
     abort_bad_arg("data", message = "must not contain missing values in subject, method, or time.")
   }
 
-  df$subject <- droplevels(factor(df$subject))
-  df$method <- droplevels(factor(df$method))
-  df$time <- droplevels(factor(df$time))
+  df$subject <- .mc_used_factor(df$subject)
+  df$method <- .mc_used_factor(df$method)
+  df$time <- .mc_used_factor(df$time)
   time_meta <- .mc_cia_rm_time_meta(time_raw = time_raw, time_factor = df$time)
 
   if (nlevels(df$method) < 2L) {

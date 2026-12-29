@@ -36,7 +36,7 @@
 #' @name matrixCorr-internal
 validate_corr_input <- function(data, check_na = TRUE, min_cols = 2L, arg = "data") {
   check_bool(check_na)
-  tryCatch(
+  withCallingHandlers(
     validate_corr_input_cpp(data, check_na, as.integer(min_cols)),
     matrixCorr_backend_error = function(cnd) {
       msg <- conditionMessage(cnd)

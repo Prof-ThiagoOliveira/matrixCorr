@@ -297,6 +297,64 @@ Rcpp::List ccc_glmm_poisson_prepare_blocks_cpp(
   );
 }
 
+// Negative log-likelihood followed by its gradient. By Fisher's identity the
+// gradient is the posterior mean of the complete-data score, evaluated with the
+// nodes that give the likelihood, so one pass over the subjects gives both.
+// [[Rcpp::export]]
+Rcpp::NumericVector ccc_glmm_poisson_ghq_value_gradient_cpp(
+    Rcpp::NumericVector par,
+    Rcpp::NumericVector y1,
+    Rcpp::NumericVector y2,
+    Rcpp::NumericVector n1,
+    Rcpp::NumericVector n2,
+    Rcpp::NumericVector log_factorial,
+    bool include_subject_method,
+    Rcpp::NumericVector gh_nodes,
+    Rcpp::NumericVector gh_weights
+) {
+  check_quadrature_rule(gh_nodes, gh_weights);
+  const std::vector<SubjectPoissonBlock> blocks =
+      subject_blocks_from_vectors(y1, y2, n1, n2, log_factorial);
+  Rcpp::NumericVector out(par.size() + 1, NA_REAL);
+  out[0] = R_PosInf;
+  EffectRoot root;
+  if (!random_effect_root(par, include_subject_method, root)) return out;
+
+  const QuadratureRule rule(gh_nodes, gh_weights);
+  const QuadratureRule second = root.single ? QuadratureRule() : rule;
+  double total_loglik = 0.0;
+  double residual[2] = {0.0, 0.0};
+  double residual_z[2][2] = {{0.0, 0.0}, {0.0, 0.0}};
+  for (const SubjectPoissonBlock& block : blocks) {
+    const PoissonPosterior subject =
+      integrate_subject(block, par[0], par[1], root, rule, second);
+    if (!subject.ok) return out;
+    total_loglik += subject.loglik;
+    for (int i = 0; i < 2; ++i) {
+      residual[i] += subject.residual[i];
+      for (int j = 0; j < 2; ++j) residual_z[i][j] += subject.residual_z[i][j];
+    }
+  }
+
+  out[0] = -total_loglik;
+  out[1] = -(residual[0] + residual[1]);
+  out[2] = -residual[1];
+  const auto& l = root.l;
+  if (root.single) {
+    out[3] = -(l[0][0] * residual_z[0][0] + l[1][0] * residual_z[1][0]);
+    return out;
+  }
+  // Derivatives of the root with respect to each log standard deviation.
+  const double variance[2] = {std::exp(2.0 * par[2]), std::exp(2.0 * par[3])};
+  for (int k = 0; k < 2; ++k) {
+    const double d00 = variance[k] / l[0][0];
+    const double d10 = (k == 0 ? 2.0 * variance[0] / l[0][0] : 0.0) - l[1][0] * d00 / l[0][0];
+    const double d11 = (l[0][0] * d00 - l[1][0] * d10) / l[1][1];
+    out[3 + k] = -(d00 * residual_z[0][0] + d10 * residual_z[1][0] + d11 * residual_z[1][1]);
+  }
+  return out;
+}
+
 // [[Rcpp::export]]
 double ccc_glmm_poisson_ghq_nll_blocks_cpp(
     Rcpp::NumericVector par,
@@ -309,27 +367,10 @@ double ccc_glmm_poisson_ghq_nll_blocks_cpp(
     Rcpp::NumericVector gh_nodes,
     Rcpp::NumericVector gh_weights
 ) {
-  check_quadrature_rule(gh_nodes, gh_weights);
-  const std::vector<SubjectPoissonBlock> blocks =
-      subject_blocks_from_vectors(y1, y2, n1, n2, log_factorial);
-  EffectRoot root;
-  if (!random_effect_root(par, include_subject_method, root)) return R_PosInf;
-
-  const QuadratureRule rule(gh_nodes, gh_weights);
-  const QuadratureRule second = root.single ? QuadratureRule() : rule;
-  double total_loglik = 0.0;
-  for (const SubjectPoissonBlock& block : blocks) {
-    const PoissonPosterior subject =
-      integrate_subject(block, par[0], par[1], root, rule, second);
-    if (!subject.ok) return R_PosInf;
-    total_loglik += subject.loglik;
-  }
-  return -total_loglik;
+  return ccc_glmm_poisson_ghq_value_gradient_cpp(
+    par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights)[0];
 }
 
-// Gradient of the negative log-likelihood. By Fisher's identity it is the
-// posterior mean of the complete-data score, evaluated with the nodes that give
-// the likelihood.
 // [[Rcpp::export]]
 Rcpp::NumericVector ccc_glmm_poisson_ghq_gradient_cpp(
     Rcpp::NumericVector par,
@@ -342,43 +383,9 @@ Rcpp::NumericVector ccc_glmm_poisson_ghq_gradient_cpp(
     Rcpp::NumericVector gh_nodes,
     Rcpp::NumericVector gh_weights
 ) {
-  check_quadrature_rule(gh_nodes, gh_weights);
-  const std::vector<SubjectPoissonBlock> blocks =
-      subject_blocks_from_vectors(y1, y2, n1, n2, log_factorial);
-  Rcpp::NumericVector out(par.size(), NA_REAL);
-  EffectRoot root;
-  if (!random_effect_root(par, include_subject_method, root)) return out;
-
-  const QuadratureRule rule(gh_nodes, gh_weights);
-  const QuadratureRule second = root.single ? QuadratureRule() : rule;
-  double residual[2] = {0.0, 0.0};
-  double residual_z[2][2] = {{0.0, 0.0}, {0.0, 0.0}};
-  for (const SubjectPoissonBlock& block : blocks) {
-    const PoissonPosterior subject =
-      integrate_subject(block, par[0], par[1], root, rule, second);
-    if (!subject.ok) return out;
-    for (int i = 0; i < 2; ++i) {
-      residual[i] += subject.residual[i];
-      for (int j = 0; j < 2; ++j) residual_z[i][j] += subject.residual_z[i][j];
-    }
-  }
-
-  out[0] = -(residual[0] + residual[1]);
-  out[1] = -residual[1];
-  const auto& l = root.l;
-  if (root.single) {
-    out[2] = -(l[0][0] * residual_z[0][0] + l[1][0] * residual_z[1][0]);
-    return out;
-  }
-  // Derivatives of the root with respect to each log standard deviation.
-  const double variance[2] = {std::exp(2.0 * par[2]), std::exp(2.0 * par[3])};
-  for (int k = 0; k < 2; ++k) {
-    const double d00 = variance[k] / l[0][0];
-    const double d10 = (k == 0 ? 2.0 * variance[0] / l[0][0] : 0.0) - l[1][0] * d00 / l[0][0];
-    const double d11 = (l[0][0] * d00 - l[1][0] * d10) / l[1][1];
-    out[2 + k] = -(d00 * residual_z[0][0] + d10 * residual_z[1][0] + d11 * residual_z[1][1]);
-  }
-  return out;
+  const Rcpp::NumericVector both = ccc_glmm_poisson_ghq_value_gradient_cpp(
+    par, y1, y2, n1, n2, log_factorial, include_subject_method, gh_nodes, gh_weights);
+  return Rcpp::NumericVector(both.begin() + 1, both.end());
 }
 
 // Posterior means of the random effects on each linear predictor, one row per
