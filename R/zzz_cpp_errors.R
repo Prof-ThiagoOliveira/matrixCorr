@@ -12,3 +12,12 @@ local({
     }
   }
 })
+
+# The input check runs before an estimator applies `n_threads`, and its loops
+# would otherwise use every core. It is short, so it uses one thread.
+local({
+  ns <- parent.env(environment())
+  fun <- get("validate_corr_input", envir = ns)
+  body(fun) <- call(".mc_one_thread", body(fun))
+  assign("validate_corr_input", fun, envir = ns)
+})

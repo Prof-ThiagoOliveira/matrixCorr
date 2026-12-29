@@ -67,30 +67,31 @@ test_that("ccc_rm_ustat uses the aligned repeated-measures argument order", {
   expect_equal(unname(fit_named["A", "B"]), unname(fit_positional["A", "B"]))
 })
 
-test_that("ccc_rm_reml (pairwise, no time): matches simple theory and returns VCs", {
+test_that("ccc_rm_reml (pairwise, two visits): matches simple theory and returns VCs", {
   set.seed(123)
   n_subj <- 500L
-  id     <- factor(rep(seq_len(n_subj), each = 2L))
-  method <- factor(rep(c("A","B"), times = n_subj))
+  id     <- factor(rep(seq_len(n_subj), each = 4L))
+  method <- factor(rep(c("A","B"), times = 2L * n_subj))
+  time   <- factor(rep(rep(1:2, each = 2L), times = n_subj))
 
   sigA <- 1.0
   sigE <- 0.5
   biasB <- 0.2
   u <- rnorm(n_subj, 0, sqrt(sigA))[as.integer(id)]
-  e <- rnorm(n_subj * 2L, 0, sqrt(sigE))
+  e <- rnorm(n_subj * 4L, 0, sqrt(sigE))
   y <- (method == "B") * biasB + u + e
-  df <- data.frame(y, id, method)
+  df <- data.frame(y, id, method, time)
 
   cfit <- ccc_rm_reml(df, response = "y", subject = "id",
-                       method = "method", ci = TRUE)
+                       method = "method", time = "time", ci = TRUE)
   expect_s3_class(cfit, "ccc_rm_reml")
   expect_named(cfit, c("est","lwr.ci","upr.ci"))
   expect_equal(rownames(cfit$est), c("A","B"))
   expect_equal(colnames(cfit$est), c("A","B"))
   expect_equal(as.numeric(diag(cfit$est)), c(1,1))
 
-  # theory for T=1 (no AxM/AxT): sA / (sA + b^2 / 2 + sE)
-  ccc_theory <- sigA / (sigA + biasB^2 / 2 + sigE)
+  # theory for the mean of two visits (no AxM/AxT): sA / (sA + b^2 / 2 + sE / 2)
+  ccc_theory <- sigA / (sigA + biasB^2 / 2 + sigE / 2)
   est <- cfit$est["A","B"]
   expect_lt(abs(est - ccc_theory), 0.05)
 
@@ -115,54 +116,6 @@ test_that("ccc_rm_reml (pairwise, no time): matches simple theory and returns VC
   out <- capture.output(print(sm))
   expect_true(any(grepl("^Concordance estimates$", out)))
   expect_true(any(grepl("^Variance components$", out)))
-})
-
-test_that("ccc_rm_reml no-time auto path returns safely with fallback structure", {
-  set.seed(123)
-  n_subj <- 200L
-  id <- factor(rep(seq_len(n_subj), each = 2L))
-  method <- factor(rep(c("A", "B"), times = n_subj))
-
-  sigA <- 1.0
-  sigE <- 0.5
-  biasB <- 0.2
-  u <- rnorm(n_subj, 0, sqrt(sigA))[as.integer(id)]
-  e <- rnorm(n_subj * 2L, 0, sqrt(sigE))
-  y <- (method == "B") * biasB + u + e
-  df <- data.frame(y, id, method)
-
-  fit_auto <- ccc_rm_reml(
-    df,
-    response = "y",
-    subject = "id",
-    method = "method",
-    ci = TRUE,
-    vc_select = "auto"
-  )
-  fit_none <- ccc_rm_reml(
-    df,
-    response = "y",
-    subject = "id",
-    method = "method",
-    ci = TRUE,
-    vc_select = "none"
-  )
-
-  expect_s3_class(fit_auto, "ccc_rm_reml")
-  expect_named(fit_auto, c("est", "lwr.ci", "upr.ci"))
-  expect_equal(dim(fit_auto$est), c(2L, 2L))
-  expect_equal(unname(diag(fit_auto$est)), c(1, 1))
-  expect_match(attr(fit_auto, "method"), "no-time fallback", fixed = TRUE)
-  expect_match(attr(fit_auto, "description"), "fallback via ccc_rm_ustat", fixed = TRUE)
-
-  for (nm in c("sigma2_subject", "sigma2_subject_method", "sigma2_subject_time",
-               "sigma2_error", "SB", "se_ccc", "n_obs", "n_subjects")) {
-    v <- attr(fit_auto, nm)
-    expect_true(is.matrix(v))
-    expect_equal(dim(v), c(2L, 2L))
-  }
-
-  expect_equal(fit_auto$est, fit_none$est, tolerance = 1e-6)
 })
 
 test_that("ccc_vc_cpp handles absent optional method/time vectors safely", {
@@ -911,29 +864,6 @@ test_that("ccc_rm_ustat reduces to Lin's CCC when T = 1", {
 
   # should match Lin very closely
   expect_equal(c_us_AB, c_lin, tolerance = 5e-3)
-})
-
-test_that("ccc_rm_reml (no time) approximates Lin's CCC when T = 1", {
-  set.seed(124)
-  n <- 1500L
-  u  <- rnorm(n, 0, 1.0)
-  eA <- rnorm(n, 0, 0.7)
-  eB <- rnorm(n, 0, 0.7)
-  bias <- 0.25
-  xA <- u + eA
-  xB <- bias + u + eB
-  c_lin <- ccc_lin(xA, xB)
-
-  df <- data.frame(
-    id     = factor(rep(seq_len(n), each = 2L)),
-    method = factor(rep(c("A","B"), times = n)),
-    y      = c(rbind(xA, xB))
-  )
-
-  fit <- ccc_rm_reml(df, response = "y", subject = "id", method = "method")
-  c_reml <- unname(fit["A","B"])
-
-  expect_equal(c_reml, c_lin, tolerance = 1e-2)
 })
 
 test_that("repeated-measures CCC uses the subject argument name", {

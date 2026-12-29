@@ -244,9 +244,9 @@
 #' therefore receive a nonzero value, and the order of the values can differ
 #' from the order of both the partial and the marginal correlations.
 #'
-#' \strong{Degenerate data.} For \code{"shrink"}, a constant column has no
-#' correlation, so its row and column of the result are \code{NA} and it does
-#' not enter the intensity; for \code{"ridge"} and \code{"oas"} a constant
+#' \strong{Degenerate data.} For \code{"sample"} and \code{"shrink"}, a constant
+#' column has no correlation, so its row and column of the result are
+#' \code{NA}, and it does not enter the shrinkage intensity; for \code{"ridge"} and \code{"oas"} a constant
 #' column has zero partial correlation with every other variable. The
 #' shrinkage estimator needs \eqn{n \ge 3}. When \eqn{\lambda = 0}, whether
 #' supplied or estimated, and the number of non constant columns is at least
@@ -649,6 +649,14 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
     if (!is.null(res$precision)) res$precision <- structure(res$precision, dimnames = dn)
   } else {
     res <- list(pcor = structure(res[[1L]], dimnames = dn))
+  }
+
+  # The jitter that makes the sample covariance invertible would give a constant
+  # column a correlation of zero with the others. It has none.
+  if (identical(method, "sample")) {
+    constant <- constant_columns_cpp(numeric_data)
+    res$pcor[constant, ] <- NA_real_
+    res$pcor[, constant] <- NA_real_
   }
 
   diagnostics <- list(

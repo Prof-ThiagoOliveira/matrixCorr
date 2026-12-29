@@ -157,7 +157,7 @@ tidy.sparseMatrix <- function(x,
                               triangle = c("upper", "lower", "full"),
                               ...) {
   if (!.mc_is_package_sparse_result(x)) {
-    return(NextMethod())
+    return(.mc_tidy_result(x))
   }
   check_bool(diag, arg = "diag")
   triangle_missing <- missing(triangle)
@@ -488,7 +488,7 @@ tidy.partial_corr <- function(x,
     )
     return(tidy.corr_result(pcor_obj, diag = diag, triangle = triangle, ...))
   }
-  tidy.default(x, ...)
+  .mc_tidy_result(x, ...)
 }
 
 #' @rdname estimate
@@ -507,12 +507,16 @@ tidy.ba_repeated <- tidy.ba
 #' @export
 tidy.ba_repeated_matrix <- tidy.ba
 
-#' @rdname estimate
-#' @export
-tidy.default <- function(x,
-                         diag = FALSE,
-                         triangle = c("upper", "lower", "full"),
-                         ...) {
+# Shared by the classes below. Each one is registered, because a default method
+# for tidy() is replaced when another package, such as broom, is loaded.
+.mc_tidy_result <- function(x,
+                            diag = FALSE,
+                            triangle = c("upper", "lower", "full"),
+                            ...) {
+  if (inherits(x, "corr_result")) {
+    if (missing(triangle)) return(tidy.corr_result(x, diag = diag, ...))
+    return(tidy.corr_result(x, diag = diag, triangle = triangle, ...))
+  }
   check_bool(diag, arg = "diag")
   triangle <- .mc_match_arg(triangle)
   if (inherits(x, "icc_overall")) {
@@ -542,6 +546,90 @@ tidy.default <- function(x,
   }
   abort_bad_arg("x", message = "does not expose a tidy matrixCorr representation.")
 }
+
+#' @rdname estimate
+#' @export
+tidy.agreement_result <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.ccc <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.ccc_ci <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.ccc_glmm <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.chatterjee_xi_scalar <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.cia <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.cia_ci <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.cia_rm <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.cohen_kappa <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.gwet_ac <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.icc <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.icc_overall <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.icc_rm_reml <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.krippendorff_alpha <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.matrixCorr_ccc <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.matrixCorr_ccc_ci <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.multirater_kappa <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.prob_agree <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.rmcorr <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.rmcorr_matrix <- .mc_tidy_result
+
+#' @rdname estimate
+#' @export
+tidy.weighted_kappa <- .mc_tidy_result
 
 #' @rdname estimate
 #' @export

@@ -159,8 +159,9 @@ are first minus second when \code{mode = 1}. Three or more columns call the
 matrix method. To call the matrix method on a two-column object, pass that
 object and leave \code{vars} unset.
 Workflow tables order the two method labels as minuend and subtrahend.
-This reverses the input order for \code{ba(mode = 2)} and the factor level order
-for \code{ba_rm()}, following the direction fitted by those estimators.
+This reverses the input order for \code{mode = 2}, which is the default of
+\code{ba_rm()} but not of \code{ba()}. Set \code{mode = 1} in a \code{ba_rm()} specification to
+use one order for both.
 }
 
 \subsection{Preparation}{

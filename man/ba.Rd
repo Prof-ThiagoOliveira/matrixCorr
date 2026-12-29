@@ -270,7 +270,8 @@ When \code{group2} is omitted and \code{group1} is a wide numeric matrix or data
 frame, the same two-method calculation is applied to every unordered column
 pair. The returned pairwise matrices follow the requested \code{mode}: with
 \code{mode = 1}, upper-triangle entries represent row minus column; with
-\code{mode = 2}, upper-triangle entries represent column minus row.
+\code{mode = 2}, upper-triangle entries represent column minus row. In \code{print()},
+\code{summary()} and \code{tidy()}, each difference is \code{item1} minus \code{item2}.
 
 Confidence intervals use Student's \eqn{t} distribution with \eqn{n-1}
 degrees of freedom, with

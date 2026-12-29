@@ -25,7 +25,8 @@
 #' frame, the same two-method calculation is applied to every unordered column
 #' pair. The returned pairwise matrices follow the requested `mode`: with
 #' `mode = 1`, upper-triangle entries represent row minus column; with
-#' `mode = 2`, upper-triangle entries represent column minus row.
+#' `mode = 2`, upper-triangle entries represent column minus row. In `print()`,
+#' `summary()` and `tidy()`, each difference is `item1` minus `item2`.
 #'
 #' Confidence intervals use Student's \eqn{t} distribution with \eqn{n-1}
 #' degrees of freedom, with
@@ -1451,11 +1452,11 @@ print.ba_matrix <- function(x,
   }
 
   sm <- summary(x, digits = digits, ci_digits = ci_digits)
-  cols <- c("method1", "method2", "bias", "sd_loa", "loa_low", "loa_up", "width", "n_obs")
+  cols <- c("item1", "item2", "bias", "sd_loa", "loa_low", "loa_up", "width", "n_obs")
   df <- as.data.frame(sm)[, cols[cols %in% names(sm)], drop = FALSE]
   header <- .mc_header_with_ci(
     sprintf("Bland-Altman%s (%s)", if (.mc_ba_is_percentile(x)) ", percentile limits" else "",
-            if (identical(as.integer(x$mode), 1L)) "row - column" else "column - row"),
+            "item1 - item2"),
     cl,
     show_ci
   )
@@ -1485,13 +1486,16 @@ summary.ba_matrix <- function(object,
   methods <- object$methods
   m <- length(methods)
 
+  # The matrices hold row minus column for mode 1 and column minus row for
+  # mode 2. The table names the methods so that bias is item1 - item2.
+  flip <- identical(as.integer(object$mode), 2L)
   rows <- vector("list", m * (m - 1L) / 2L)
   k <- 0L
   for (i in 1:(m - 1L)) for (j in (i + 1L):m) {
     k <- k + 1L
     rows[[k]] <- list(
-      method1 = methods[i],
-      method2 = methods[j],
+      method1 = methods[if (flip) j else i],
+      method2 = methods[if (flip) i else j],
       bias = round(object$bias[i, j], digits),
       sd_loa = round(object$sd_loa[i, j], digits),
       loa_low = round(object$loa_lower[i, j], digits),
@@ -1523,10 +1527,9 @@ print.summary.ba_matrix <- function(x, digits = NULL, n = NULL,
                                     topn = NULL, max_vars = NULL,
                                     width = NULL, show_ci = NULL, ...) {
   cl <- suppressWarnings(as.numeric(attr(x, "conf.level")))
-  mode <- as.integer(attr(x, "mode") %||% 1L)
   show_ci <- .mc_resolve_show_ci(show_ci, context = "summary")
   header <- .mc_header_with_ci(
-    sprintf("Bland-Altman (%s)", if (identical(mode, 1L)) "pairwise row - column" else "pairwise column - row"),
+    "Bland-Altman (pairwise item1 - item2)",
     cl,
     show_ci
   )
@@ -1535,7 +1538,7 @@ print.summary.ba_matrix <- function(x, digits = NULL, n = NULL,
     sections = list(
       list(
         title = "Agreement estimates",
-        cols = c("method1", "method2", "n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier",
+        cols = c("item1", "item2", "n_obs", "bias", "sd_loa", "loa_low", "loa_up", "width", "loa_multiplier",
                  if ("limits" %in% names(x)) "limits")
       ),
       list(

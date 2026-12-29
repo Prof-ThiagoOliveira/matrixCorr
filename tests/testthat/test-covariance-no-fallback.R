@@ -83,9 +83,10 @@ test_that("AR(1) without a time index is an error and the no-time iid path remai
     "no time index was supplied",
     class = "matrixCorr_covariance_error"
   )
-  fit <- ccc_rm_reml(dat, "y", "id", method = "method", ar = "none", ci = FALSE)
-  expect_s3_class(fit, "ccc_rm_reml")
-  expect_identical(attr(fit, "residual_model"), "iid")
+  expect_error(
+    ccc_rm_reml(dat, "y", "id", method = "method", ar = "none", ci = FALSE),
+    "needs `time`", fixed = TRUE
+  )
 })
 
 test_that("repeated-measures ICC rejects AR(1) when time is not repeated", {

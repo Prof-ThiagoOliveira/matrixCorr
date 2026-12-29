@@ -252,6 +252,8 @@ ccc_rm_ustat <- function(data,
   n_obs <- n_subjects <- pairwise_rows <- matrix(NA_integer_, L, L, dimnames = dimnames(cccr_est))
   cccr_lwr <- matrix(NA_real_, L, L, dimnames = list(method_levels, method_levels))
   cccr_upr <- matrix(NA_real_, L, L, dimnames = list(method_levels, method_levels))
+  total_subjects <- length(unique(df[[subject]][!is.na(df[[subject]])]))
+  dropped <- integer(0)
 
   needed <- c(response, method, subject)
   if (!is.null(time)) needed <- c(needed, time)
@@ -317,6 +319,7 @@ ccc_rm_ustat <- function(data,
 
       complete_subj <- (rows_by_subj == (ntime * 2L)) & (uniq_by_subj == (ntime * 2L))
       ns_complete <- sum(complete_subj)
+      dropped <- c(dropped, total_subjects - ns_complete)
       if (!ns_complete) {
         .mc_abort(
           "All subjects have incomplete method/time coverage for {.val {m1}} vs {.val {m2}}."
@@ -377,6 +380,16 @@ ccc_rm_ustat <- function(data,
   } else {
     result <- structure(cccr_est, class = c("mc_ccc", "ccc", "matrix"))
   }
+  if (any(dropped > 0L)) {
+    most <- max(dropped)
+    cli::cli_inform(
+      c(
+        "!" = "{.fn ccc_rm_ustat} left out subjects without a reading by both methods at every time.",
+        "i" = "At most {most} of {total_subjects} subject{?s} {?was/were} left out of a method pair."
+      ),
+      class = "matrixCorr_message"
+    )
+  }
   attr(result, "method") <- "Repeated-measures Lin's concordance"
   attr(result, "description") <- if (ci) {
     "Repeated-measures CCC (pairwise) with confidence intervals"
@@ -421,8 +434,9 @@ ccc_rm_ustat <- function(data,
 #' @param subject Character. Subject ID variable name.
 #' @param method Character or \code{NULL}. Optional column name of method factor
 #'   (added to fixed effects).
-#' @param time Character or \code{NULL}. Optional column name of time factor
-#'   (added to fixed effects).
+#' @param time Character. Column name of the time factor (added to the fixed
+#'   effects). It is required. For one reading per subject and method use
+#'   \code{\link{ccc}}.
 #' @param interaction Logical. Include \code{method:time} interaction?
 #'   (default \code{FALSE}).
 #' @param max_iter Integer. Maximum iterations for variance-component updates
@@ -1373,17 +1387,13 @@ ccc_rm_reml <- function(data, response, subject,
         reason = "no time index was supplied, so the autocorrelation is not identifiable"
       )
     }
-    return(.ccc_rm_reml_no_time_fallback(
-      df = df,
-      response = response,
-      rind = subject,
-      method = method,
-      ci = ci,
-      conf_level = conf_level,
-      out_class = "ccc_rm_reml",
-      out_method = "Variance Components REML - pairwise",
-      out_description = "Lin's CCC per method pair from random-effects LMM"
-    ))
+    .mc_abort(
+      c(
+        "{.fn ccc_rm_reml} needs {.arg time}.",
+        "i" = "Its variance-component model separates subjects, visits and residual error.",
+        "i" = "For one reading per subject and method use {.fn ccc}. For repeated readings give their index in {.arg time}, or use {.fn ccc_rm_ustat}."
+      )
+    )
   }
 
   # Only pairwise path remains
@@ -1911,105 +1921,6 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
        profile = .mc_ar1_profile_summary(profile, rho, c(rho_lo, rho_hi), conf_level))
 }
 
-#' @keywords internal
-.ccc_rm_reml_no_time_fallback <- function(df,
-                                          response,
-                                          rind,
-                                          method,
-                                          ci,
-                                          conf_level,
-                                          out_class,
-                                          out_method,
-                                          out_description) {
-  fit <- ccc_rm_ustat(
-    df,
-    response = response,
-    subject = rind,
-    method = method,
-    ci = ci,
-    conf_level = conf_level
-  )
-
-  method_levels <- levels(droplevels(df[[method]]))
-  Lm <- length(method_levels)
-  dn <- list(method_levels, method_levels)
-
-  n_obs_mat <- matrix(NA_integer_, Lm, Lm, dimnames = dn)
-  n_subjects_mat <- matrix(NA_integer_, Lm, Lm, dimnames = dn)
-  method_code_all <- as.integer(df[[method]])
-  idx_by_method <- lapply(seq_len(Lm), function(k) which(method_code_all == k))
-  subject_all <- df[[rind]]
-
-  for (i in seq_len(Lm - 1L)) {
-    for (j in (i + 1L):Lm) {
-      idx <- sort.int(c(idx_by_method[[i]], idx_by_method[[j]]), method = "quick")
-      subj_pair <- droplevels(factor(subject_all[idx]))
-      met_pair <- droplevels(factor(df[[method]][idx]))
-      complete_mask <- stats::complete.cases(df[idx, c(response, rind, method), drop = FALSE])
-      subj_pair <- subj_pair[complete_mask]
-      met_pair <- met_pair[complete_mask]
-
-      sid <- as.integer(subj_pair)
-      mid <- as.integer(met_pair)
-      rows_by_subj <- tabulate(sid, nbins = nlevels(subj_pair))
-      combo_code <- sid + nlevels(subj_pair) * mid
-      uniq_combo <- !duplicated(combo_code)
-      uniq_by_subj <- tabulate(sid[uniq_combo], nbins = nlevels(subj_pair))
-      complete_subj <- (rows_by_subj == 2L) & (uniq_by_subj == 2L)
-      n_subjects_pair <- sum(complete_subj)
-      n_obs_pair <- 2L * n_subjects_pair
-
-      n_subjects_mat[i, j] <- n_subjects_mat[j, i] <- as.integer(n_subjects_pair)
-      n_obs_mat[i, j] <- n_obs_mat[j, i] <- as.integer(n_obs_pair)
-    }
-  }
-
-  diag(n_subjects_mat) <- NA_integer_
-  diag(n_obs_mat) <- NA_integer_
-
-  empty_vc <- matrix(NA_real_, Lm, Lm, dimnames = dn)
-  empty_extra <- matrix(vector("list", Lm * Lm), Lm, Lm, dimnames = dn)
-  ar1_na <- matrix(NA_real_, Lm, Lm, dimnames = dn)
-  ar1_pairs <- matrix(NA_integer_, Lm, Lm, dimnames = dn)
-  ar1_use <- matrix(FALSE, Lm, Lm, dimnames = dn)
-
-  if (isTRUE(ci)) {
-    out <- structure(
-      list(
-        est = as.matrix(fit$est),
-        lwr.ci = as.matrix(fit$lwr.ci),
-        upr.ci = as.matrix(fit$upr.ci)
-      ),
-      class = c("ccc_rm_reml", "matrixCorr_ccc_ci", "matrixCorr_ccc", "ccc")
-    )
-    attr(out, "conf.level") <- conf_level
-  } else {
-    out <- structure(
-      as.matrix(fit),
-      class = c("ccc_rm_reml", "matrixCorr_ccc", "ccc", "matrix")
-    )
-  }
-
-  attr(out, "method") <- paste0(out_method, " (no-time fallback)")
-  attr(out, "description") <- paste0(out_description, " [fallback via ccc_rm_ustat]")
-  attr(out, "package") <- "matrixCorr"
-  attr(out, "residual_model") <- "iid"
-  attr(out, "sigma2_subject") <- empty_vc
-  attr(out, "sigma2_subject_method") <- empty_vc
-  attr(out, "sigma2_subject_time") <- empty_vc
-  attr(out, "sigma2_error") <- empty_vc
-  attr(out, "sigma2_extra") <- empty_extra
-  attr(out, "SB") <- empty_vc
-  attr(out, "se_ccc") <- empty_vc
-  attr(out, "n_obs") <- n_obs_mat
-  attr(out, "n_subjects") <- n_subjects_mat
-  attr(out, "ar1_rho_lag1") <- ar1_na
-  attr(out, "ar1_pairs") <- ar1_pairs
-  attr(out, "ar1_pval") <- ar1_na
-  attr(out, "use_ar1") <- ar1_use
-  out
-}
-
 #' @title ccc_lmm_reml_pairwise
 #' @description Internal function to handle pairwise CCC estimation for each method pair.
 #' @param return_pair_fit Return the native fit and fixed-effect design information
@@ -2049,27 +1960,6 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   Lm <- length(method_levels)
   if (return_pair_fit && (Lm != 2L || is.null(time))) {
     .mc_abort("The joint schedule fit requires two methods and a visit column.")
-  }
-
-  if (is.null(time) && identical(out_class, "ccc_rm_reml")) {
-    if (identical(ar, "ar1")) {
-      .mc_abort_covariance(
-        structure = "AR(1)",
-        estimator = vc_engine_name,
-        reason = "no time index was supplied, so the autocorrelation is not identifiable"
-      )
-    }
-    return(.ccc_rm_reml_no_time_fallback(
-      df = df,
-      response = response,
-      rind = rind,
-      method = method,
-      ci = ci,
-      conf_level = conf_level,
-      out_class = out_class,
-      out_method = out_method,
-      out_description = out_description
-    ))
   }
 
   method_code_all <- as.integer(df[[method]])

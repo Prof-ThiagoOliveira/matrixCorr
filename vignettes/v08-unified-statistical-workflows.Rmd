@@ -233,10 +233,11 @@ mixed_protocol <- list(
     methods = c(limits = "ba", concordance = "ccc")
   ),
   repeated = method_set(
-    dataset = "series", vars = c("manual", "uav"),
+    dataset = "series", vars = c("uav", "manual"),
     design = list(subject = "plot_id", time = "visit_id",
                   method = "device", response = "height"),
-    methods = c(within_plot = "rmcorr", repeated_limits = "ba_rm")
+    methods = list(within_plot = "rmcorr",
+                   repeated_limits = method_spec("ba_rm", mode = 1))
   )
 )
 combined <- fit_methods(
@@ -248,12 +249,11 @@ summary(combined, type = "diagnostics")
 ```
 
 In the paired table, `vars` names columns. In the long table it selects
-levels of `device`. The order is deliberate. By default `ba()` subtracts the
-second column from the first, while `ba_rm()` subtracts the first method
-from the second. Both biases here are UAV minus hand height. The two sets
-share the planting groups, and the repeated estimates use all available
-visits. The protocol aligns the long readings by plot and visit for
-`rmcorr()` without joining the two tables.
+levels of `device`. With `mode = 1`, `ba_rm()` subtracts the second method
+from the first, as `ba()` does by default. Both biases here are UAV minus hand
+height. The two sets share the planting groups, and the repeated estimates use
+all available visits. The protocol aligns the long readings by plot and visit
+for `rmcorr()` without joining the two tables.
 
 ## Compare a wider measurement panel
 

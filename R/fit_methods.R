@@ -120,8 +120,9 @@
 #' matrix method. To call the matrix method on a two-column object, pass that
 #' object and leave `vars` unset.
 #' Workflow tables order the two method labels as minuend and subtrahend.
-#' This reverses the input order for `ba(mode = 2)` and the factor level order
-#' for `ba_rm()`, following the direction fitted by those estimators.
+#' This reverses the input order for `mode = 2`, which is the default of
+#' `ba_rm()` but not of `ba()`. Set `mode = 1` in a `ba_rm()` specification to
+#' use one order for both.
 #'
 #' ## Preparation
 #'
@@ -1698,7 +1699,7 @@ print.matrixCorr_grouped_fit <- function(x, ...) {
   cat("Grouped matrixCorr fits\n")
   cat(sprintf("  Specification: %s\n", attr(x, "specification")$name))
   cat(sprintf("  Tasks:         %d\n", length(x)))
-  show <- utils::head(keys, 12L)
+  show <- utils::head(keys[setdiff(names(keys), "task_id")], 12L)
   cat(paste(utils::capture.output(print(show, row.names = FALSE)), collapse = "\n"), "\n", sep = "")
   if (nrow(keys) > nrow(show)) {
     cat(sprintf("  ... %d further groups\n", nrow(keys) - nrow(show)))
@@ -2189,7 +2190,8 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     } else {
       NA_character_
     }
-    if (task$estimator == "ba_rm" || isTRUE(task$args$mode == 2L)) {
+    mode <- task$args$mode %||% if (task$estimator == "ba_rm") 2L else 1L
+    if (isTRUE(mode == 2L)) {
       items <- c(item2, item1)
       item1 <- items[[1L]]
       item2 <- items[[2L]]

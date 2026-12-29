@@ -222,7 +222,7 @@ spearman_rho <- function(data,
   .mc_small_sample_na(res, NROW(data), "Spearman correlation")
 }
 
-# Jackknife empirical likelihood limits for retained pairs of complete data.
+# Jackknife Euclidean likelihood limits for retained pairs of complete data.
 # Each interval uses only the two columns of its pair.
 .mc_spearman_pair_ci <- function(conf_level, n_threads) {
   limits <- function(data, i, j, r) {

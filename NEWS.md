@@ -40,8 +40,20 @@
   `spearman_rho()` and `bicor()`, in matrix and thresholded output, as in
   `pearson_corr()`.
 
+* `ccc_rm_reml()` stops when `time` is missing. It previously returned the
+  estimate of `ccc_rm_ustat()` without fitting its own model. Use `ccc()` for
+  one reading per subject and method.
+* `print()`, `summary()` and `tidy()` of `ba_rm()` with three or more methods
+  name the later method level `item1` and the earlier one `item2`, so every
+  difference is `item1` minus `item2`, as for two methods. The estimates and
+  their signs have not changed. The label "row - column" was wrong. For
+  `ba(mode = 2)` on a wide table, the names follow the same rule.
+
 ## New features
 
+* `ba_rm()` has the argument `mode` of `ba()`. The default, `mode = 2`, keeps
+  the second method minus the first, as in earlier versions. `mode = 1` gives
+  the first minus the second, the default order of `ba()`.
 * `ba(limits = "percentile")` gives limits of agreement at percentiles of the
   differences, for differences that are not normal, with the order-statistic
   intervals of Hutson (1999).
@@ -278,6 +290,20 @@
 
 ## Bug fixes
 
+* The input check of the matrix estimators ignored `n_threads` and used every
+  core. Calls with the default `n_threads = 1` now use one thread throughout.
+* `tidy()` keeps working for `ccc()`, `icc()`, the kappa functions and other
+  results after broom is loaded. broom replaced the default method on which
+  they relied, so each class now has its own method.
+* `print()` of `ba()` and `ba_rm()` with three or more methods shows which pair
+  each row describes.
+* `pcorr()` with `method = "sample"` returns `NA` for a constant column, as
+  the other correlations do, instead of zero.
+* `ccc_rm_ustat()` reports how many subjects it leaves out because a reading is
+  missing.
+* `print()` of a grouped fit from `extract_fit()` no longer shows internal task
+  codes.
+
 * `icc()` and `ccc(ci = TRUE)` record, like `ccc()`, that positive
   semidefiniteness does not apply to them (`psd_status = "not_applicable"`),
   and print it.
@@ -318,7 +344,7 @@
 
 * A two-method `ba_rm()` result stores the method levels in `methods`.
   `summary()`, `tidy()` and `plot()` name the methods and show the difference
-  as the second level minus the first, instead of "method 1" and "method 2".
+  in the order of the subtraction, instead of "method 1" and "method 2".
 * `print()` of a `fit_methods()` `tidy()` table shows the `at` column of
   regression-based limits, so the rows at each paired mean can be told apart.
 * `ci()` reports `ci.method` for `ba()` (`"student_t"`), `ba_rm()`

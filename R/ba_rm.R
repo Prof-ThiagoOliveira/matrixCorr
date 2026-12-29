@@ -77,6 +77,9 @@
 #'   their log-likelihood drop is at most the \code{conf_level} quantile of a
 #'   chi-squared distribution with one degree of freedom. This is a
 #'   sensitivity diagnostic.
+#' @param mode Integer; for each pair of method levels, 1 uses the first level
+#'   minus the second and 2 (default) uses the second minus the first. Use
+#'   `mode = 1` for the same order as the default of [ba()].
 #' @param max_iter Maximum number of iterations in the search for the variance ratio.
 #' @param tol Convergence tolerance on the log ratio of the subject to the residual
 #' variance.
@@ -94,10 +97,11 @@
 #'   \item \code{means}: numeric vector of paired means
 #'   \eqn{(y_1 + y_2)/2} used for plotting helpers.
 #'   \item \code{diffs}: numeric vector of paired differences
-#'   \eqn{y_2 - y_1} used for plotting helpers.
-#'   \item \code{methods}: the two method levels; the differences are the
-#'   second level minus the first, as labelled by \code{print()},
-#'   \code{summary()} and \code{plot()}.
+#'   \eqn{y_2 - y_1} (\eqn{y_1 - y_2} if \code{mode = 1}) used for plotting
+#'   helpers.
+#'   \item \code{methods}, \code{mode}: the two method levels and the
+#'   direction of the differences. \code{summary()} and \code{plot()} name the
+#'   two methods in the order of the subtraction.
 #'   \item \code{n_obs}: integer number of complete subject-time pairs used.
 #'   \item \code{based.on}: compatibility alias for \code{n_obs}.
 #'   \item \code{mean.diffs}: scalar model-based BA centre. When
@@ -144,7 +148,10 @@
 #'   \item \code{bias}: numeric \eqn{m \times m} matrix of model-based BA centres.
 #'   For indices \eqn{(j, k)} with \eqn{j < k}, \code{bias[j, k]} estimates
 #'   \eqn{\mathrm{method}_k - \mathrm{method}_j}. Thus the matrix orientation is
-#'   **column minus row**, not row minus column. The diagonal is `NA`.
+#'   **column minus row**, not row minus column. With `mode = 1` it is row
+#'   minus column. The diagonal is `NA`.
+#'   `print()`, `summary()` and `tidy()` name the methods so that `bias` is
+#'   always `item1` minus `item2`, as for two methods.
 #'   \item \code{sd_loa}: numeric \eqn{m \times m} matrix of LoA SDs,
 #'   \eqn{\sqrt{\sigma_u^2 + \sigma_e^2}}. This matrix is symmetric.
 #'   \item \code{loa_lower}, \code{loa_upper}: numeric \eqn{m \times m} matrices
@@ -170,6 +177,7 @@
 #'   sign because each fitted contrast is reversed across the transpose.
 #'   \item \code{methods}: character vector of method levels defining matrix row
 #'   and column order.
+#'   \item \code{mode}: direction of the differences, as supplied.
 #'   \item \code{loa_multiplier}: scalar LoA multiplier actually used.
 #'   \item \code{conf_level}: scalar confidence level used for the reported Wald
 #'   intervals.
@@ -210,7 +218,8 @@
 #' \qquad
 #' m_{it} = \frac{y_{ita} + y_{itb}}{2},
 #' }
-#' where \eqn{d_{it}} is the paired difference and \eqn{m_{it}} is the paired
+#' where \eqn{d_{it}} is the paired difference (\eqn{y_{ita} - y_{itb}} if
+#' \code{mode = 1}) and \eqn{m_{it}} is the paired
 #' mean for subject \eqn{i} at time/replicate \eqn{t}. Only complete
 #' subject-time matches contribute to that pairwise fit.
 #'
@@ -392,7 +401,8 @@
 #' \deqn{
 #' \texttt{bias}[j,k] \approx \mathrm{method}_k - \mathrm{method}_j.
 #' }
-#' Hence the transposed entry changes sign, while `sd_loa` and `width` are
+#' With `mode = 1` the sign is reversed.
+#' The transposed entry changes sign, while `sd_loa` and `width` are
 #' symmetric.
 #' }
 #'
@@ -464,7 +474,7 @@
 #'   ar = "ar1", ar_rho = rho
 #' )
 #'
-#' # Matrices (row - column orientation)
+#' # One row per pair, with the difference item1 - item2
 #' print(baN)
 #' summary(baN)
 #' tidy(baN)
@@ -521,12 +531,17 @@ ba_rm <- function(data = NULL, response, subject, method, time,
                                   ar = c("none", "ar1", "car1"), elapsed = NULL, decay = NA_real_,
                                   pair_elapsed = NULL,
                                   duplicates = c("error", "last", "first", "mean"),
+                                  mode = 2L,
                                   ...) {
   renamed_args <- .mc_take_renamed_args("ba_rm", list(...), given = c(if (!missing(ar_rho)) "ar_rho"))
   if ("ar_rho" %in% names(renamed_args$values)) ar_rho <- renamed_args$values$ar_rho
   legacy_args <- .mc_take_deprecated_args(renamed_args$dots, "use_ar1")
 
   duplicates <- .mc_match_arg(duplicates)
+  if (!rlang::is_scalar_integerish(mode) || !(as.integer(mode) %in% c(1L, 2L))) {
+    abort_bad_arg("mode", message = "must be 1 or 2.")
+  }
+  mode <- as.integer(mode)
   ar_missing <- missing(ar)
   ar <- .mc_match_arg(ar)
   if (!is.null(legacy_args$use_ar1)) {
@@ -703,7 +718,8 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     res1 <- .ba_rep_two_methods(
       response = y[idx],
       subject  = s[idx],
-      method12 = as.integer(m[idx] == mlev[2L]) + 1L,
+      # The fit subtracts code 1 from code 2.
+      method12 = as.integer(m[idx] == mlev[mode]) + 1L,
       time     = t[idx],
       loa_multiplier = loa_multiplier, conf_level = conf_level, n_threads = n_threads,
       include_slope = include_slope,
@@ -713,6 +729,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       pair_label = paste("methods", paste(mlev, collapse = " and "))
     )
     res1$methods <- mlev
+    res1$mode <- mode
     attr(res1, "conf.level") <- conf_level
     return(res1)
   }
@@ -797,7 +814,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     pair_y <- y_valid[idx_pair]
     pair_s <- s_valid[idx_pair]
     pair_t <- t_valid[idx_pair]
-    pair_m12 <- as.integer(method_code[idx_pair] == k) + 1L
+    pair_m12 <- as.integer(method_code[idx_pair] == c(j, k)[mode]) + 1L
 
     pair_label <- paste("methods", lev_j, "and", lev_k)
     fit_info <- tryCatch(
@@ -948,6 +965,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     loa_upper_ci_high = hi_ci_high,
     slope = slope_mat,
     methods = methods,
+    mode = mode,
     loa_multiplier = loa_multiplier,
     conf_level = conf_level,
     use_ar1 = use_ar1,
@@ -1286,11 +1304,11 @@ print.ba_repeated_matrix <- function(x,
   }
 
   sm <- summary(x, digits = digits, ci_digits = ci_digits)
-  cols <- c("method1", "method2", "bias", "sd_loa", "loa_low", "loa_up", "width", "n_obs")
+  cols <- c("item1", "item2", "bias", "sd_loa", "loa_low", "loa_up", "width", "n_obs")
   if ("slope" %in% names(sm)) cols <- c(cols, "slope")
   df <- as.data.frame(sm)[, cols[cols %in% names(sm)], drop = FALSE]
 
-  header <- .mc_header_with_ci("Bland-Altman (row \u2212 column)", cl, if (has_ci) show_ci else "no")
+  header <- .mc_header_with_ci("Bland-Altman (item1 - item2)", cl, if (has_ci) show_ci else "no")
   .mc_print_summary_table(
     df,
     header = header,
@@ -1306,11 +1324,15 @@ print.ba_repeated_matrix <- function(x,
   invisible(x)
 }
 
-# Labels of a two-method fit in "row - column" order: the difference is the
-# second method level minus the first.
+# Whether differences are the later method level minus the earlier one. Fits
+# saved before `mode` existed always used that order.
+.ba_rm_later_first <- function(object) !identical(as.integer(object$mode), 1L)
+
+# Labels of a two-method fit in "item1 - item2" order.
 .ba_rm_pair_labels <- function(object) {
   m <- object$methods
-  if (length(m) == 2L) c(as.character(m[2L]), as.character(m[1L])) else c("method 2", "method 1")
+  lab <- if (length(m) == 2L) as.character(m) else c("method 1", "method 2")
+  if (.ba_rm_later_first(object)) rev(lab) else lab
 }
 
 #' @method summary ba_repeated
@@ -1385,13 +1407,14 @@ summary.ba_repeated_matrix <- function(object,
                   "loa_lower_ci_low","loa_lower_ci_high",
                   "loa_upper_ci_low","loa_upper_ci_high") %in% names(object))
 
+  later_first <- .ba_rm_later_first(object)
   rows <- vector("list", m * (m - 1L) / 2L)
   k <- 0L
   for (i in 1:(m - 1L)) for (j in (i + 1L):m) {
     k <- k + 1L
     row <- list(
-      method1 = methods[i],
-      method2 = methods[j],
+      method1 = methods[if (later_first) j else i],
+      method2 = methods[if (later_first) i else j],
       bias    = round(object$bias[i, j], digits),
       sd_loa  = round(object$sd_loa[i, j], digits),
       loa_low = round(object$loa_lower[i, j], digits),
@@ -1486,7 +1509,7 @@ print.summary.ba_repeated_matrix <- function(x, digits = NULL, n = NULL,
                                              width = NULL, show_ci = NULL, ...) {
   cl <- suppressWarnings(as.numeric(attr(x, "conf.level")))
   show_ci <- .mc_resolve_show_ci(show_ci, context = "summary")
-  header <- .mc_header_with_ci("Bland-Altman (pairwise)", cl, show_ci)
+  header <- .mc_header_with_ci("Bland-Altman (pairwise item1 - item2)", cl, show_ci)
   .mc_print_sectioned_table(
     x,
     sections = list(
@@ -1690,7 +1713,7 @@ plot.ba_repeated <- function(x,
 #' @method plot ba_repeated_matrix
 #' @param pairs (Faceted pairwise plot only.) Optional character vector of
 #'   labels specifying which method contrasts to display. Labels must match the
-#'   "row - column" convention used by `print()`/`summary()` (e.g., `"B - A"`).
+#'   "item1 - item2" convention of `print()` and `summary()` (e.g., `"B - A"`).
 #'   Defaults to all upper-triangle pairs.
 #'
 #' @param against (Faceted pairwise plot only.) Optional single method name.
@@ -1722,7 +1745,10 @@ plot.ba_repeated_matrix <- function(
   smoother <- .mc_match_arg(smoother)
   methods <- x$methods
   m <- length(methods)
-  lab_pair <- function(i,j) paste(methods[i], "\u2212", methods[j])
+  later_first <- .ba_rm_later_first(x)
+  lab_pair <- function(i, j) {
+    if (later_first) paste(methods[j], "\u2212", methods[i]) else paste(methods[i], "\u2212", methods[j])
+  }
 
   idx_upper <- which(upper.tri(matrix(NA_real_, m, m)), arr.ind = TRUE)
   all_pairs <- data.frame(
@@ -1742,11 +1768,12 @@ plot.ba_repeated_matrix <- function(
     js <- match(against, methods)
     all_pairs <- subset(all_pairs, j == js | k == js)
   } else if (!is.null(pairs)) {
+    pairs <- gsub(" - ", " \u2212 ", pairs, fixed = TRUE)
     all_pairs <- subset(all_pairs, lab %in% pairs)
     if (!nrow(all_pairs)) {
       abort_bad_arg("pairs",
         message = "None of the requested pairs matched available contrasts.",
-        .hint = "Use the \"row - column\" labels shown in print/summary output."
+        .hint = "Use the {.val item1 - item2} labels of the summary, such as {.val B - A}."
       )
     }
   }
@@ -1788,7 +1815,7 @@ plot.ba_repeated_matrix <- function(
       if (!nrow(ab)) return(NULL)
       data.frame(pair = lab,
                  means = (ab$yA + ab$yB)/2,
-                 diffs =  ab$yB - ab$yA,
+                 diffs = if (later_first) ab$yB - ab$yA else ab$yA - ab$yB,
                  stringsAsFactors = FALSE)
     }
 
@@ -1853,7 +1880,7 @@ plot.ba_repeated_matrix <- function(
     ggplot2::theme(panel.grid = ggplot2::element_blank(), ...) +
     ggplot2::labs(title = title,
                   x = if (!is.null(pts)) "Pair mean" else NULL,
-                  y = "Difference (row \u2212 column)")
+                  y = "Difference (first \u2212 second method)")
 }
 
 #' @keywords internal

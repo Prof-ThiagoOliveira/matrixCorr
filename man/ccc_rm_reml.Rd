@@ -49,8 +49,9 @@ ccc_rm_reml(
 \item{method}{Character or \code{NULL}. Optional column name of method factor
 (added to fixed effects).}
 
-\item{time}{Character or \code{NULL}. Optional column name of time factor
-(added to fixed effects).}
+\item{time}{Character. Column name of the time factor (added to the fixed
+effects). It is required. For one reading per subject and method use
+\code{\link{ccc}}.}
 
 \item{ci}{Logical. If \code{TRUE}, return a CI container; limits are computed
 by a large-sample delta method for CCC (see \strong{CIs} note below).}

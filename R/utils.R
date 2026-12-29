@@ -691,6 +691,15 @@ resolve_na_args <- function(na_method = "error",
   invisible(NULL)
 }
 
+#' Evaluate code with one OpenMP thread and restore the previous count
+#' @keywords internal
+#' @noRd
+.mc_one_thread <- function(code) {
+  prev_threads <- .mc_enter_omp_threads(1L)
+  on.exit(.mc_exit_omp_threads(prev_threads), add = TRUE)
+  force(code)
+}
+
 #' Prepare OpenMP thread state for a wrapper call
 #' @keywords internal
 #' @noRd

@@ -52,7 +52,27 @@
 \alias{tidy.ba_matrix}
 \alias{tidy.ba_repeated}
 \alias{tidy.ba_repeated_matrix}
-\alias{tidy.default}
+\alias{tidy.agreement_result}
+\alias{tidy.ccc}
+\alias{tidy.ccc_ci}
+\alias{tidy.ccc_glmm}
+\alias{tidy.chatterjee_xi_scalar}
+\alias{tidy.cia}
+\alias{tidy.cia_ci}
+\alias{tidy.cia_rm}
+\alias{tidy.cohen_kappa}
+\alias{tidy.gwet_ac}
+\alias{tidy.icc}
+\alias{tidy.icc_overall}
+\alias{tidy.icc_rm_reml}
+\alias{tidy.krippendorff_alpha}
+\alias{tidy.matrixCorr_ccc}
+\alias{tidy.matrixCorr_ccc_ci}
+\alias{tidy.multirater_kappa}
+\alias{tidy.prob_agree}
+\alias{tidy.rmcorr}
+\alias{tidy.rmcorr_matrix}
+\alias{tidy.weighted_kappa}
 \alias{confint.corr_result}
 \alias{confint.summary.corr_result}
 \alias{confint.summary.matrixCorr}
@@ -185,7 +205,47 @@ ci(x, ...)
 
 \method{tidy}{ba_repeated_matrix}(x, ...)
 
-\method{tidy}{default}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+\method{tidy}{agreement_result}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{ccc}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{ccc_ci}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{ccc_glmm}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{chatterjee_xi_scalar}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{cia}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{cia_ci}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{cia_rm}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{cohen_kappa}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{gwet_ac}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{icc}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{icc_overall}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{icc_rm_reml}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{krippendorff_alpha}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{matrixCorr_ccc}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{matrixCorr_ccc_ci}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{multirater_kappa}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{prob_agree}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{rmcorr}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{rmcorr_matrix}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
+
+\method{tidy}{weighted_kappa}(x, diag = FALSE, triangle = c("upper", "lower", "full"), ...)
 
 \method{confint}{corr_result}(object, parm, level = NULL, ...)
 

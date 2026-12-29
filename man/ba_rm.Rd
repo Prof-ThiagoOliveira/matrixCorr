@@ -27,6 +27,7 @@ ba_rm(
   decay = NA_real_,
   pair_elapsed = NULL,
   duplicates = c("error", "last", "first", "mean"),
+  mode = 2L,
   ...
 )
 
@@ -167,6 +168,10 @@ selecting a row by position would make the estimate depend on data order.
 continuous-time \code{ar = "car1"} model requires unique keys and accepts only
 \code{"error"}.}
 
+\item{mode}{Integer; for each pair of method levels, 1 uses the first level
+minus the second and 2 (default) uses the second minus the first. Use
+\code{mode = 1} for the same order as the default of \code{\link[=ba]{ba()}}.}
+
 \item{...}{Additional theme adjustments passed to \code{ggplot2::theme(...)}
 (e.g., \code{plot.title.position = "plot"}, \code{axis.title.x = element_text(size=11)}).}
 
@@ -242,7 +247,7 @@ so this argument currently has no effect.}
 
 \item{pairs}{(Faceted pairwise plot only.) Optional character vector of
 labels specifying which method contrasts to display. Labels must match the
-"row - column" convention used by \code{print()}/\code{summary()} (e.g., \code{"B - A"}).
+"item1 - item2" convention of \code{print()} and \code{summary()} (e.g., \code{"B - A"}).
 Defaults to all upper-triangle pairs.}
 
 \item{against}{(Faceted pairwise plot only.) Optional single method name.
@@ -263,10 +268,11 @@ Either a \code{"ba_repeated"} object (exactly two methods) or a
 \item \code{means}: numeric vector of paired means
 \eqn{(y_1 + y_2)/2} used for plotting helpers.
 \item \code{diffs}: numeric vector of paired differences
-\eqn{y_2 - y_1} used for plotting helpers.
-\item \code{methods}: the two method levels; the differences are the
-second level minus the first, as labelled by \code{print()},
-\code{summary()} and \code{plot()}.
+\eqn{y_2 - y_1} (\eqn{y_1 - y_2} if \code{mode = 1}) used for plotting
+helpers.
+\item \code{methods}, \code{mode}: the two method levels and the
+direction of the differences. \code{summary()} and \code{plot()} name the
+two methods in the order of the subtraction.
 \item \code{n_obs}: integer number of complete subject-time pairs used.
 \item \code{based.on}: compatibility alias for \code{n_obs}.
 \item \code{mean.diffs}: scalar model-based BA centre. When
@@ -313,7 +319,10 @@ The confidence level is stored as \code{attr(x, "conf.level")}.
 \item \code{bias}: numeric \eqn{m \times m} matrix of model-based BA centres.
 For indices \eqn{(j, k)} with \eqn{j < k}, \code{bias[j, k]} estimates
 \eqn{\mathrm{method}_k - \mathrm{method}_j}. Thus the matrix orientation is
-\strong{column minus row}, not row minus column. The diagonal is \code{NA}.
+\strong{column minus row}, not row minus column. With \code{mode = 1} it is row
+minus column. The diagonal is \code{NA}.
+\code{print()}, \code{summary()} and \code{tidy()} name the methods so that \code{bias} is
+always \code{item1} minus \code{item2}, as for two methods.
 \item \code{sd_loa}: numeric \eqn{m \times m} matrix of LoA SDs,
 \eqn{\sqrt{\sigma_u^2 + \sigma_e^2}}. This matrix is symmetric.
 \item \code{loa_lower}, \code{loa_upper}: numeric \eqn{m \times m} matrices
@@ -339,6 +348,7 @@ proportional-bias slopes on the original paired-mean scale when
 sign because each fitted contrast is reversed across the transpose.
 \item \code{methods}: character vector of method levels defining matrix row
 and column order.
+\item \code{mode}: direction of the differences, as supplied.
 \item \code{loa_multiplier}: scalar LoA multiplier actually used.
 \item \code{conf_level}: scalar confidence level used for the reported Wald
 intervals.
@@ -403,7 +413,8 @@ d_{it} = y_{itb} - y_{ita},
 \qquad
 m_{it} = \frac{y_{ita} + y_{itb}}{2},
 }
-where \eqn{d_{it}} is the paired difference and \eqn{m_{it}} is the paired
+where \eqn{d_{it}} is the paired difference (\eqn{y_{ita} - y_{itb}} if
+\code{mode = 1}) and \eqn{m_{it}} is the paired
 mean for subject \eqn{i} at time/replicate \eqn{t}. Only complete
 subject-time matches contribute to that pairwise fit.
 
@@ -585,7 +596,8 @@ For a fitted contrast between methods in matrix positions \eqn{(j, k)} with
 \deqn{
 \texttt{bias}[j,k] \approx \mathrm{method}_k - \mathrm{method}_j.
 }
-Hence the transposed entry changes sign, while \code{sd_loa} and \code{width} are
+With \code{mode = 1} the sign is reversed.
+The transposed entry changes sign, while \code{sd_loa} and \code{width} are
 symmetric.
 }
 
@@ -657,7 +669,7 @@ baN <- ba_rm(
   ar = "ar1", ar_rho = rho
 )
 
-# Matrices (row - column orientation)
+# One row per pair, with the difference item1 - item2
 print(baN)
 summary(baN)
 tidy(baN)

@@ -384,9 +384,9 @@ since \eqn{R_\lambda = I_p + (1-\lambda)(R - I_p)} has inverse close to
 therefore receive a nonzero value, and the order of the values can differ
 from the order of both the partial and the marginal correlations.
 
-\strong{Degenerate data.} For \code{"shrink"}, a constant column has no
-correlation, so its row and column of the result are \code{NA} and it does
-not enter the intensity; for \code{"ridge"} and \code{"oas"} a constant
+\strong{Degenerate data.} For \code{"sample"} and \code{"shrink"}, a constant
+column has no correlation, so its row and column of the result are
+\code{NA}, and it does not enter the shrinkage intensity; for \code{"ridge"} and \code{"oas"} a constant
 column has zero partial correlation with every other variable. The
 shrinkage estimator needs \eqn{n \ge 3}. When \eqn{\lambda = 0}, whether
 supplied or estimated, and the number of non constant columns is at least
