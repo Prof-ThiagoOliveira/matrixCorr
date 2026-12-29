@@ -131,6 +131,7 @@ test_that("spearman_rho agrees with base::cor on known values (small matrix)", {
 })
 
 test_that("theoretical BVN formula for Spearman holds approximately", {
+  skip_if_not_installed("MASS")
   set.seed(321)
   rhos <- c(-0.8, -0.4, 0, 0.4, 0.8)
   n <- 2000

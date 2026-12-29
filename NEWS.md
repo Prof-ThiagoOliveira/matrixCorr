@@ -1,4 +1,4 @@
-# matrixCorr 1.0.0
+# matrixCorr 1.1.0
 
 ## Breaking changes
 
@@ -96,6 +96,13 @@
   higher level, such as plots of one hybrid. It refits the workflow without
   each cluster and returns those estimates for intervals of other quantities.
 * `ba_rm()` accepts `subject` as text.
+* `as.matrix()` returns the matrix of estimates for concordance and intraclass
+  correlation results with confidence limits, as for correlations.
+* `ccc(ci = TRUE)` returns the estimates of pairs with only two observations,
+  with missing limits and a warning. It previously stopped or, with
+  `na_method = "pairwise"`, returned a missing estimate.
+* Agreement and reliability results no longer print a note on positive
+  semidefiniteness, which does not apply to them.
 * `ba()` warns when the limits of agreement rest on two pairs, and the
   diagnostics of `fit_methods()` report them as insufficient replication.
 * `ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()`

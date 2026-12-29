@@ -179,7 +179,7 @@ lines.}
 
 \item{shade_alpha}{Transparency of CI bands.}
 
-\item{smoother}{One of "none", "loess", "lm" to visualize proportional bias.
+\item{smoother}{One of "none", "loess" or "lm", for a line through the differences.
 Either line only describes the plotted points. The fitted trend is that of
 \code{ba(model = "linear")}.}
 

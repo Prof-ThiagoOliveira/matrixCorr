@@ -170,7 +170,7 @@ continuous-time \code{ar = "car1"} model requires unique keys and accepts only
 
 \item{mode}{Integer; for each pair of method levels, 1 (default) uses the
 first level minus the second and 2 uses the second minus the first, as in
-\code{\link[=ba]{ba()}}. Versions before 1.0.0 always used the second minus the first.}
+\code{\link[=ba]{ba()}}. Versions before 1.1.0 always used the second minus the first.}
 
 \item{...}{Additional theme adjustments passed to \code{ggplot2::theme(...)}
 (e.g., \code{plot.title.position = "plot"}, \code{axis.title.x = element_text(size=11)}).}
@@ -223,9 +223,8 @@ Has no effect if CIs are not present. Default \code{TRUE}.}
 rectangles when \code{shade_ci = TRUE}. Passed to \code{ggplot2::annotate("rect", alpha = ...)}.
 Default \code{0.08}.}
 
-\item{smoother}{One of \code{"none"}, \code{"loess"}, or \code{"lm"}. Adds an overlaid trend
-for differences vs means when points are drawn, to visualise proportional
-bias. \code{"lm"} fits a straight line with no SE ribbon; \code{"loess"} draws a
+\item{smoother}{One of \code{"none"}, \code{"loess"}, or \code{"lm"}. Adds a line
+through the differences when points are drawn. \code{"lm"} fits a straight line with no SE ribbon; \code{"loess"} draws a
 locally-smoothed curve (span 0.9) with no SE ribbon; \code{"none"} draws no
 smoother. Ignored if \code{show_points = FALSE} or if no point data are available.
 Either line only describes the plotted points. The fitted linear term is

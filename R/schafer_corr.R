@@ -78,7 +78,7 @@
 #' d <- abs(outer(seq_len(p), seq_len(p), "-"))
 #' Sigma <- rho^d
 #'
-#' X <- MASS::mvrnorm(n, mu = rep(0, p), Sigma = Sigma)
+#' X <- matrix(rnorm(n * p), n) %*% chol(Sigma)
 #' colnames(X) <- paste0("V", seq_len(p))
 #'
 #' Rshr <- shrinkage_corr(X)

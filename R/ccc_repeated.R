@@ -45,7 +45,7 @@
 #' @param n_threads Integer (\eqn{\geq} 1). Number of OpenMP threads to use for computation.
 #'   Defaults to \code{getOption("matrixCorr.threads", 1L)}.
 #' @param verbose Logical. If TRUE, prints diagnostic output (default FALSE).
-#' @param ci_method Interval method. `"jackknife"` (default since 1.0.0)
+#' @param ci_method Interval method. `"jackknife"` (default since 1.1.0)
 #'   removes one subject at a time and uses the \eqn{t_{n-1}} quantile on the
 #'   Fisher scale. `"delta"` uses the large-sample U-statistic standard error of
 #'   Carrasco et al. (2013), which undercovers in finite samples even for
@@ -397,6 +397,7 @@ ccc_rm_ustat <- function(data,
     "Repeated-measures CCC (pairwise matrix)"
   }
   attr(result, "package") <- "matrixCorr"
+  result <- .mc_mark_psd_not_applicable(result, .mc_ccc_psd_reason)
   attr(result, "n_obs") <- n_obs
   attr(result, "n_subjects") <- n_subjects
   attr(result, "pairwise_rows") <- pairwise_rows
@@ -2354,6 +2355,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     "iid"
   }
 
+  psd_reason <- if (identical(out_class, "ccc_rm_reml")) .mc_ccc_psd_reason else .mc_icc_psd_reason
   diag(est_mat) <- 1
   if (isTRUE(ci)) {
     diag(lwr_mat) <- NA_real_
@@ -2368,6 +2370,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     attr(out, "method")      <- out_method
     attr(out, "description") <- out_description
     attr(out, "package")     <- "matrixCorr"
+    out <- .mc_mark_psd_not_applicable(out, psd_reason)
     attr(out, "conf.level")  <- conf_level
     attr(out, "ci.method")   <- ci_methods
     attr(out, "residual_model") <- residual_model_eff
@@ -2406,6 +2409,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     attr(out, "method")      <- out_method
     attr(out, "description") <- out_description
     attr(out, "package")     <- "matrixCorr"
+    out <- .mc_mark_psd_not_applicable(out, psd_reason)
     attr(out, "residual_model") <- residual_model_eff
     if (identical(residual_model_eff, "ar1")) attr(out, "ar_rho") <- rho_mat
     if (estimate_ar1) attr(out, "ar1_profile") <- ar1_profiles

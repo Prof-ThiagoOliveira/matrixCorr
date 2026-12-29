@@ -341,6 +341,7 @@ test_that("kendall_tau rejects NA input in two-column mode", {
 })
 
 test_that("kendall_tau estimates agree with theoretical BVN relationship", {
+  skip_if_not_installed("MASS")
   set.seed(321)
   rhos <- c(-0.8, -0.4, 0, 0.4, 0.8)
   n <- 2000

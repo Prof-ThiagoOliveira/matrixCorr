@@ -68,6 +68,7 @@ test_that("absolute values are used in the hover, the CSV and the range", {
 })
 
 test_that("the code export writes a rule for the significance filter", {
+  skip_if_not_installed("shiny")
   set.seed(7)
   X <- matrix(rnorm(60 * 30), 60, dimnames = list(NULL, paste0("v", 1:30)))
   X[, 2] <- X[, 1] + rnorm(60, sd = 0.3)
@@ -97,6 +98,7 @@ test_that("the code export writes a rule for the significance filter", {
 })
 
 test_that("plain matrices get consistent names and reproducible code", {
+  skip_if_not_installed("shiny")
   m <- cor(review_data())
   unnamed <- unname(m)
   info <- matrixCorr:::.mc_parse_corr_object(unnamed, "x")
@@ -123,6 +125,8 @@ test_that("list names are completed and made unique", {
 })
 
 test_that("viewer arguments are validated", {
+  skip_if_not_installed("shiny")
+  skip_if_not_installed("shinyWidgets")
   fit <- pearson_corr(review_data())
   for (bad in list(0, 1, -1, NA, 2.7, c(2, 3), "3")) {
     expect_error(view_corr_shiny(fit, default_max_vars = bad), "default_max_vars")
@@ -191,6 +195,8 @@ test_that("the slider lower bound lies on its step grid", {
 })
 
 test_that("a single rmcorr result explains why it cannot be viewed", {
+  skip_if_not_installed("shiny")
+  skip_if_not_installed("shinyWidgets")
   set.seed(3)
   dat <- data.frame(id = rep(1:10, each = 4), x = rnorm(40), y = rnorm(40), z = rnorm(40))
   no_data <- rmcorr(dat, response = c("x", "y", "z"), subject = "id")
@@ -200,6 +206,8 @@ test_that("a single rmcorr result explains why it cannot be viewed", {
 })
 
 test_that("a single matrix reports why it cannot be shown", {
+  skip_if_not_installed("shiny")
+  skip_if_not_installed("shinyWidgets")
   m <- cor(review_data())
   rownames(m) <- toupper(rownames(m))
   expect_error(view_corr_shiny(m), "row and column names")

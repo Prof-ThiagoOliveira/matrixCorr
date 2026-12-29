@@ -409,7 +409,7 @@ ba <- function(group1,
   n_pairs <- sum(complete_pairs)
   if (n_pairs < called.with) {
     cli::cli_inform(
-      "{.fn ba} removed {called.with - n_pairs} pair{?s} with a missing value; {n_pairs} complete pair{?s} remain."
+      "{.fn ba} removed {called.with - n_pairs} pair{?s} with a missing value; {n_pairs} complete pair{?s} remain{?s/}."
     )
   }
   if (n_pairs < 2L) {
@@ -503,7 +503,7 @@ ba <- function(group1,
   n_drop <- sum(!keep)
   if (n_drop > 0L) {
     cli::cli_inform(
-      "{.fn ba} removed {n_drop} pair{?s} with a missing or non-finite value; {sum(keep)} complete pair{?s} remain."
+      "{.fn ba} removed {n_drop} pair{?s} with a missing or non-finite value; {sum(keep)} complete pair{?s} remain{?s/}."
     )
   }
   g1 <- as.numeric(group1[keep])
@@ -1190,7 +1190,7 @@ print.summary.ba <- function(x, digits = NULL, n = NULL,
 #' @param shade_ci Logical; if TRUE, draw shaded CI bands instead of 6 dashed
 #' lines.
 #' @param shade_alpha Transparency of CI bands.
-#' @param smoother One of "none", "loess", "lm" to visualize proportional bias.
+#' @param smoother One of "none", "loess" or "lm", for a line through the differences.
 #'   Either line only describes the plotted points. The fitted trend is that of
 #'   `ba(model = "linear")`.
 #' @param symmetrize_y Logical; if TRUE, y-axis centered at mean difference

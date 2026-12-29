@@ -374,15 +374,15 @@ icc <- function(data,
   attr(out, "k") <- 2L
   attr(out, "conf.level") <- conf_level
   attr(out, "ci.method") <- ci_label
-  out <- .mc_mark_psd_not_applicable(
-    out, "The result is a reliability matrix, not a joint correlation matrix."
-  )
+  out <- .mc_mark_psd_not_applicable(out, .mc_icc_psd_reason)
   attr(out, "diagnostics") <- .mc_merge_diagnostics(
     list(n_complete = fit$n_complete),
     diagnostics_extra
   )
   out
 }
+
+.mc_icc_psd_reason <- "The result is a reliability matrix, not a joint correlation matrix."
 
 .mc_icc_form_code <- function(model, type) {
   if (identical(model, "oneway")) {
@@ -547,6 +547,7 @@ summary.icc <- function(object,
   }
 
   df <- .mc_finalize_summary_df(df, class_name = "summary.icc")
+  df <- .mc_copy_psd_attrs(df, object)
   attr(df, "overview") <- .mc_summary_corr_matrix(est, topn = topn)
   attr(df, "conf.level") <- if (is.finite(conf_level)) conf_level else NA_real_
   attr(df, "has_ci") <- isTRUE(include_ci)

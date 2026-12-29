@@ -90,6 +90,7 @@ test_that("the pairs view searches, sorts and truncates", {
 })
 
 test_that("the selected pair card gives the stored values of the cell", {
+  skip_if_not_installed("shiny")
   fit <- pcorr(tools_data(), p_value = TRUE)
   info <- tools_info(fit)
   items <- matrixCorr:::.mc_pair_detail_items(info, "a", "b")

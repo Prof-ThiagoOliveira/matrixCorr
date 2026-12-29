@@ -297,6 +297,7 @@ test_that("ccc_glmm accessors return matrices and CI payloads", {
 })
 
 test_that("ci works for agreement list and Bland-Altman matrix outputs", {
+  skip_if_not_installed("MASS")
   set.seed(108)
   Sigma <- matrix(c(1, 0.5, 0.3, 0.5, 1, 0.4, 0.3, 0.4, 1), nrow = 3)
   X <- MASS::mvrnorm(n = 60, mu = rep(0, 3), Sigma = Sigma)

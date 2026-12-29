@@ -79,7 +79,7 @@
 #'   sensitivity diagnostic.
 #' @param mode Integer; for each pair of method levels, 1 (default) uses the
 #'   first level minus the second and 2 uses the second minus the first, as in
-#'   [ba()]. Versions before 1.0.0 always used the second minus the first.
+#'   [ba()]. Versions before 1.1.0 always used the second minus the first.
 #' @param max_iter Maximum number of iterations in the search for the variance ratio.
 #' @param tol Convergence tolerance on the log ratio of the subject to the residual
 #' variance.
@@ -1571,9 +1571,8 @@ print.summary.ba_repeated_matrix <- function(x, digits = NULL, n = NULL,
 #'   rectangles when `shade_ci = TRUE`. Passed to `ggplot2::annotate("rect", alpha = ...)`.
 #'   Default `0.08`.
 #'
-#' @param smoother One of `"none"`, `"loess"`, or `"lm"`. Adds an overlaid trend
-#'   for differences vs means when points are drawn, to visualise proportional
-#'   bias. `"lm"` fits a straight line with no SE ribbon; `"loess"` draws a
+#' @param smoother One of `"none"`, `"loess"`, or `"lm"`. Adds a line
+#'   through the differences when points are drawn. `"lm"` fits a straight line with no SE ribbon; `"loess"` draws a
 #'   locally-smoothed curve (span 0.9) with no SE ribbon; `"none"` draws no
 #'   smoother. Ignored if `show_points = FALSE` or if no point data are available.
 #'   Either line only describes the plotted points. The fitted linear term is

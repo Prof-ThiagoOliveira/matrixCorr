@@ -326,7 +326,11 @@
   )
 }
 
+# No lines for estimators to which positive semidefiniteness does not apply,
+# such as agreement and reliability coefficients.
 .mc_psd_print_lines <- function(x) {
+  basis <- .mc_psd_one(attr(x, "psd_basis_status", exact = TRUE))
+  if (identical(basis, "not_applicable")) return(character())
   status <- .mc_psd_one(attr(x, "psd_status", exact = TRUE)) %||% "unknown"
   reason <- .mc_psd_one(attr(x, "psd_reason", exact = TRUE))
   if (identical(status, "unknown") && .mc_is_unit_2x2(x)) {
@@ -362,6 +366,11 @@
   m <- suppressWarnings(matrix(as.numeric(m), 2L))
   all(is.finite(m)) && all(abs(diag(m) - 1) < 1e-12) &&
     abs(m[1L, 2L]) <= 1 && abs(m[1L, 2L] - m[2L, 1L]) < 1e-12
+}
+
+.mc_cat_psd <- function(x) {
+  lines <- .mc_psd_print_lines(x)
+  if (length(lines)) cat(lines, sep = "\n")
 }
 
 .mc_copy_psd_attrs <- function(to, from) {

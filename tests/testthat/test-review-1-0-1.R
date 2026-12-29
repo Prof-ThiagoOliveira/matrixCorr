@@ -128,11 +128,11 @@ test_that("tidy() print of regression-based limits shows the at column", {
   expect_true(any(grepl("\\bat\\b", out[1:4])))
 })
 
-test_that("a 2 x 2 unit-diagonal result prints as positive semidefinite", {
+test_that("agreement results print no note on positive semidefiniteness", {
   set.seed(6)
   d <- expand.grid(time = 1:3, method = c("A", "B"), id = 1:20)
   d$y <- rnorm(20)[d$id] + rnorm(nrow(d), sd = 0.6)
-  out <- utils::capture.output(print(ccc_rm_ustat(d, "y", "id", "method", "time")))
-  expect_false(any(grepl("semidefiniteness: unknown", out)))
-  expect_true(any(grepl("semidefiniteness: guaranteed", out)))
+  fit <- ccc_rm_ustat(d, "y", "id", "method", "time")
+  out <- utils::capture.output(print(fit), print(summary(fit)))
+  expect_false(any(grepl("semidefiniteness", out)))
 })

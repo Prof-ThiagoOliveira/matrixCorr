@@ -97,8 +97,9 @@
     abort_bad_arg(arg, message = "must have at least two rows and two columns.")
   }
   if (identical(na_method, "pairwise")) {
+    input <- arg
     abort_bad_arg("na_method",
-      message = "cannot be {.val pairwise} for sparse {.arg {arg}}, which must have complete data."
+      message = "cannot be {.val pairwise} because {.arg {input}} is sparse, and sparse input must have complete data."
     )
   }
   if (!all(is.finite(data@x))) {

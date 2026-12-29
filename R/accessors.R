@@ -241,6 +241,25 @@ ci.ccc <- function(x, ...) .mc_ci_payload(x)
 #' @export
 ci.ccc_ci <- function(x, ...) .mc_ci_payload(x)
 
+# Results that store estimates and limits in a list convert to the matrix of
+# estimates, as results stored as a matrix do.
+.mc_stores_estimate <- function(x) is.list(x) && is.matrix(x[["est", exact = TRUE]])
+
+#' @export
+as.matrix.ccc_ci <- function(x, ...) {
+  if (.mc_stores_estimate(x)) x[["est"]] else NextMethod()
+}
+
+#' @export
+as.matrix.matrixCorr_ccc_ci <- function(x, ...) {
+  if (.mc_stores_estimate(x)) x[["est"]] else NextMethod()
+}
+
+#' @export
+as.matrix.icc_ci <- function(x, ...) {
+  if (.mc_stores_estimate(x)) x[["est"]] else NextMethod()
+}
+
 #' @rdname estimate
 #' @export
 ci.ccc_glmm <- function(x, ...) .mc_ci_payload(x)

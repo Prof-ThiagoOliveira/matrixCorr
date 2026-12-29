@@ -24,3 +24,4 @@
 ^matrixCorr_[0-9.-]+\.tar\.gz$
 
 ^maize-workflow$
+^inst/repro$

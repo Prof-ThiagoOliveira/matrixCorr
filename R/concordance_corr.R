@@ -222,7 +222,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
   if (identical(na_method, "complete")) {
     cc <- .mc_complete_case_matrix(
       numeric_data,
-      min_n = if (isTRUE(ci)) 3L else 2L,
+      min_n = 2L,
       arg = "data"
     )
     numeric_data <- cc$data
@@ -253,12 +253,9 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
     .verbose = verbose
   )
 
-  if (isTRUE(ci) && !identical(na_method, "pairwise") && nrow(mat) <= 2L) {
-    abort_bad_arg("data",
-      message = "must provide at least three observations per variable when {.arg ci} = TRUE.",
-      .hint   = "Increase the sample size or set ci = FALSE to obtain point estimates only."
-    )
-  }
+  # Two rows define the estimate but leave no degrees of freedom for limits.
+  short <- isTRUE(ci) && !identical(na_method, "pairwise") && nrow(mat) < 3L
+  if (short) .mc_ccc_warn_no_limits()
   # Thresholded output stores limits for the retained pairs only. With
   # complete data, listwise deletion included, they are computed for those
   # pairs alone.
@@ -378,8 +375,13 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
   }
 
   if (ci) {
-    ccc_lin <- ccc_with_ci_cpp(mat, conf_level)
-    if (identical(ci_method, "jackknife")) {
+    if (short) {
+      missing <- matrix(NA_real_, ncol(mat), ncol(mat))
+      ccc_lin <- list(est = ccc_cpp(mat), lwr.ci = missing, upr.ci = missing)
+    } else {
+      ccc_lin <- ccc_with_ci_cpp(mat, conf_level)
+    }
+    if (!short && identical(ci_method, "jackknife")) {
       ccc_lin <- .mc_ccc_jackknife(ccc_lin, mat, nrow(mat), conf_level)
     }
     diag(ccc_lin$est)    <- 1
@@ -441,6 +443,16 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
   ccc_lin
 }
 
+.mc_ccc_warn_no_limits <- function() {
+  cli::cli_warn(
+    c(
+      "Confidence limits of the CCC need at least three complete observations.",
+      "i" = "The estimates from two observations are returned with missing limits."
+    ),
+    class = "matrixCorr_warning"
+  )
+}
+
 .mc_ccc_scale_input <- function(numeric_data) {
   # A common scale preserves the mean difference and both variance terms.
   # min() and max() scan the data without the copies that range() makes.
@@ -471,6 +483,10 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
 # limits from the pair's leave one out values.
 .mc_ccc_pair_limits <- function(ci_method, conf_level, n_threads) {
   function(data, i, j, r) {
+    if (nrow(data) < 3L) {
+      missing <- rep(NA_real_, length(r))
+      return(list(lwr = missing, upr = missing))
+    }
     if (identical(ci_method, "jackknife")) {
       se <- pair_list_ci_cpp(data, i - 1L, j - 1L, concordance = TRUE, type = 0L,
                              n_boot = 0L, conf_level = conf_level, seed = 0L,
@@ -492,7 +508,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
   limits <- .mc_jackknife_limits(
     fit$est, pair_jackknife_se_cpp(mat, concordance = TRUE), n_complete, conf_level
   )
-  off <- row(fit$est) != col(fit$est)
+  off <- row(fit$est) != col(fit$est) & n_complete > 2L
   fit$lwr.ci[off] <- limits$lwr[off]
   fit$upr.ci[off] <- limits$upr[off]
   fit
@@ -519,6 +535,7 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
   diag(est) <- 1
   diag(lwr) <- 1
   diag(upr) <- 1
+  short <- FALSE
 
   for (i in seq_len(p)) {
     xi <- mat[, i]
@@ -537,12 +554,12 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
         keep <- is.finite(mat[, i]) & is.finite(mat[, j])
         n_ij <- sum(keep)
         n_complete[i, j] <- n_complete[j, i] <- as.integer(n_ij)
-        min_n <- if (isTRUE(ci)) 3L else 2L
-        if (n_ij < min_n) {
+        if (n_ij < 2L) {
           next
         }
         pair_mat <- mat[keep, c(i, j), drop = FALSE]
-        if (isTRUE(ci)) {
+        short <- short || (isTRUE(ci) && n_ij == 2L)
+        if (isTRUE(ci) && n_ij > 2L) {
           pair_ci <- ccc_with_ci_cpp(pair_mat, conf_level)
           est[i, j] <- est[j, i] <- pair_ci$est[1L, 2L]
           lwr[i, j] <- lwr[j, i] <- pair_ci$lwr.ci[1L, 2L]
@@ -554,6 +571,8 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
       }
     }
   }
+
+  if (short) .mc_ccc_warn_no_limits()
 
   list(
     est = est,
@@ -733,6 +752,7 @@ summary.mc_ccc <- function(object,
 
   # carry attrs for printing
   df <- .mc_finalize_summary_df(df, class_name = "summary.ccc")
+  df <- .mc_copy_psd_attrs(df, object)
   attr(df, "overview") <- .mc_summary_corr_matrix(est, topn = topn)
   attr(df, "conf.level") <- if (is.finite(conf_level)) conf_level else NA_real_
   used_ci <- attr(object, "ci.method", exact = TRUE)

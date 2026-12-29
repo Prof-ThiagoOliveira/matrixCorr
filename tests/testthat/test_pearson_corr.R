@@ -57,6 +57,7 @@ test_that("pearson_corr matches base::cor on a known toy dataset", {
 })
 
 test_that("pearson_corr recovers true correlation in large MVN sample", {
+  skip_if_not_installed("MASS")
   set.seed(42)
   p <- 2; n <- 5000; rho <- 0.7
   Sigma <- matrix(c(1, rho, rho, 1), 2, 2)
