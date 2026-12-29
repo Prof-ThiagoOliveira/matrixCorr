@@ -40,14 +40,18 @@ selected protocol. The UAV estimates canopy height over a larger area.
 The [study](https://doi.org/10.1002/pld3.230) and
 [CC0 data deposit](https://doi.org/10.13020/j01t-wq81) describe both methods.
 
-The bundled tables match the deposited records by exact plot and date. They
-retain finite pairs under the four-plant hand protocol. Following the
-manuscript cohort, the 2018 data omit 23 May and the late planting group on
-5 June, when the deposited hand heights were constant. The 2018 cohort has
-804 matched pairs from 127 plots. The separate 2019 cohort has 622 pairs from
-144 plots and a different schedule. Cohort selection uses the plot and date,
-measurement availability, and the hand protocol. The analysis uses the
-recorded heights.
+The bundled tables match the records by exact plot and date. They retain
+finite pairs under the four-plant hand protocol. The 2018 data omit 23 May and
+the late planting group on 5 June, when the hand heights were constant, and
+the early planting group on 9 August, when the hand heights repeat those of
+31 July.
+
+The 2018 UAV heights carry corrected plot names. In the deposited files, plot
+numbers run from north to south in every range, but the UAV heights and the
+stand counts fit a field numbered in alternate directions. Each UAV height was
+therefore given the name of the plot at its position. This is an inference
+from the plot boundary files, and the authors of the study have not confirmed
+it. The heights themselves are unchanged. `extdata/SOURCES.md` gives the rule.
 
 ```{r maize-data}
 read_trial <- function(year) {
@@ -62,6 +66,7 @@ read_trial <- function(year) {
 }
 
 maize <- read_trial(2018)
+c(pairs = nrow(maize), plots = nlevels(maize$plot_id))
 with(maize, table(planting, density, block))
 with(maize, table(visit, planting))
 ```
@@ -186,14 +191,31 @@ against the means, one panel per planting.
 plot(fits, type = "bland_altman", grouping = "planting")
 ```
 
-Pooled Pearson was 0.977 and the within-plot coefficients exceeded 0.98 in
-2018. Within a visit and planting cohort, Pearson ranged from 0.183 to 0.568.
-The strong pooled association is consistent with both methods tracking
-growth, while the visit-specific results show that discrimination among
-plots was weaker. Manual minus UAV bias was about 24 cm for the early planting
-and 17 cm for the late planting. The early planting's estimated limits were
-about −21 to 69 cm. Those discrepancies matter even with a strong pooled
-correlation. A decision to substitute UAV readings would require an
+```{r maize-numbers, include=FALSE}
+pick <- function(which, stat = NULL) {
+  rows <- results$name == which
+  if (!is.null(stat)) rows <- rows & results$statistic == stat
+  results[rows, ]
+}
+two <- function(x) formatC(x, digits = 2, format = "f")
+visit_r <- range(pick("by_visit")$estimate)
+bias <- pick("repeated_ba", "bias")
+low <- pick("repeated_ba", "loa_lower")
+high <- pick("repeated_ba", "loa_upper")
+stopifnot(nrow(bias) == 2, all(bias$estimate < 0), all(bias$planting == 1:2))
+```
+
+In 2018, pooled Pearson was `r two(pick("pooled")$estimate)` and the
+within-plot coefficients were at least `r two(min(pick("within_plot")$estimate))`.
+Within a visit and planting cohort, Pearson ranged from `r two(visit_r[1])` to
+`r two(visit_r[2])`. The pooled association mostly shows that both methods
+track growth, so it says little about differences between plots at one visit.
+The UAV heights were lower than the hand heights by
+`r round(-bias$estimate[1])` cm on average in the early planting and
+`r round(-bias$estimate[2])` cm in the late planting. The limits of agreement
+of the early planting were `r round(low$estimate[1])` and
+`r round(high$estimate[1])` cm. Those discrepancies matter even with a strong
+pooled correlation. A decision to substitute UAV readings would require an
 application-specific tolerance.
 
 ## Apply the protocol to the next year
@@ -233,13 +255,13 @@ difference between two coefficients, can be computed.
 
 ## Use a paired table and a long table in one protocol
 
-Suppose one table has a column per method on the final date and a second
-table has a row per plot, visit and method. We construct both from the trial
+Suppose one table has a column per method at the final visit of each planting
+and a second table has a row per plot, visit and method. We construct both from the trial
 to show exactly which observations enter each analysis. If the tables are
 already in these layouts, start with `mixed_protocol`.
 
 ```{r two-layouts}
-last_date <- subset(maize, visit == max(visit))
+last_date <- subset(maize, visit_id == ave(visit_id, planting, FUN = max))
 series <- reshape(
   maize[c("plot_id", "visit_id", "planting", "manual", "uav")],
   varying = list(c("manual", "uav")), v.names = "height",

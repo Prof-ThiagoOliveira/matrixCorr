@@ -158,6 +158,10 @@
 
 ## Changes to results
 
+* The packaged 2018 maize heights have corrected UAV plot names and leave out
+  the early planting on 9 August, when the hand heights repeat the visit
+  before. The table has 752 pairs. See `extdata/SOURCES.md`.
+
 * Repeated-measures REML and Poisson agreement fits warn and return missing
   coefficients for non-identifiable comparisons. `ccc_glmm()` also flags
   all-zero methods and reports the correct intercept for reversed pairs.
@@ -176,6 +180,10 @@
 * `ccc_rm_reml()`, `icc_rm_reml()`, `agreement_rm_avg()`,
   `agreement_rm_visit()`, and `ba_rm()` estimate variance components by REML.
   Estimates and standard errors can differ from earlier versions.
+* The between-method variance of `ccc_rm_reml()` and `icc_rm_reml()` was twice
+  too large in versions 0.12.2 to 0.13.1 and in the GitHub tag `v.1.0.0`,
+  which made the CCC and the agreement ICC too small. Versions up to 0.11.2
+  were not affected.
 * `ccc_rm_reml()` forms confidence intervals on the Fisher z scale by default
   (`ci_method = "fisher"`), so the limits stay inside the parameter space.
   `ci_method = "auto"`, `"raw"` and `"logit"` remain available.

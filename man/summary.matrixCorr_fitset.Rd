@@ -45,6 +45,10 @@ intervals. The diagnostic table gives one row per task. A count that varies
 across its estimates is given as a range. Unknown counts are missing.
 An undefined coefficient in a completed task is recorded separately from a
 failed task. Pairwise counts exclude the diagonal.
+For repeated-measures models, the table flags a variance component estimated
+as zero. It does not test the model otherwise. A bias that changes between
+visits is not flagged when \code{ba_rm()} fits one bias to all of them, so compare
+limits by visit, for example with \code{ba()} grouped by the visit column.
 A correlation with more than 2000 pairs is described
 by its dimensions. It is not expanded into a pair table.
 }
