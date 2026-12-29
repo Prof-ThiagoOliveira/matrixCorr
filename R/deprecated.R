@@ -185,7 +185,9 @@ bland_altman_repeated <- function(data = NULL, response, subject, method, time,
     ar_rho = ar1_rho,
     max_iter = max_iter,
     tol = tol,
-    verbose = verbose
+    verbose = verbose,
+    # The old name keeps its old direction, second method minus first.
+    mode = 2L
   )
 }
 

@@ -221,8 +221,8 @@ test_that("repeated-measures Bland-Altman reports the method levels", {
   )
   tab <- tidy(fits)
   levels <- levels(droplevels(factor(long$method)))
-  expect_equal(unique(tab$item1), levels[[2L]])
-  expect_equal(unique(tab$item2), levels[[1L]])
+  expect_equal(unique(tab$item1), levels[[1L]])
+  expect_equal(unique(tab$item2), levels[[2L]])
   expect_false(any(tab$item1 == "y", na.rm = TRUE))
 })
 
@@ -356,11 +356,11 @@ test_that("repeated-measures method labels follow the direction of the fitted di
   )
   expect_identical(fits[[1L]], native)
   tab <- tidy(fits)
-  expect_equal(unique(tab$item1), "Manual")
-  expect_equal(unique(tab$item2), "UAV")
+  expect_equal(unique(tab$item1), "UAV")
+  expect_equal(unique(tab$item2), "Manual")
   manual <- long$y[long$method == "Manual"]
   uav <- long$y[long$method == "UAV"]
-  expect_identical(sort(native$diffs), sort(manual - uav))
+  expect_identical(sort(native$diffs), sort(uav - manual))
   expect_equal(unique(tab$estimate[tab$statistic == "bias"]), as.numeric(native$mean.diffs))
 })
 

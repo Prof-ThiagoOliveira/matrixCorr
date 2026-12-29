@@ -55,6 +55,8 @@
 #'   aligned with its visits. Without it, a requested visit must have a
 #'   unique observed elapsed time within the method, or across the data
 #'   when that method has no readings at the visit.
+#' @param mode Integer. 1 (default) subtracts the second method from the first
+#'   and 2 subtracts the first from the second, as in [ba()] and [ba_rm()].
 #'
 #' @details
 #' **Model.** The Gaussian model includes fixed method and visit effects, a
@@ -77,7 +79,7 @@
 #'
 #' **Method order.** The order follows the observed levels of \code{method}.
 #' Other inputs are converted using [factor()]. Bias and LoA are for
-#' method 2 minus method 1.
+#' method 1 minus method 2, or the reverse with \code{mode = 2}.
 #'
 #' **Concordance correlation coefficient.** Let \eqn{V_{1s}} and \eqn{V_{2s}}
 #' be the variances of the two averages, \eqn{C_s} their covariance, and
@@ -110,7 +112,8 @@
 #'     weights, and fitted moments for each observed pair of visit sets.
 #'   \item \code{planned}: visits, normalized weights, and fitted moments
 #'     for each planned comparison, when requested.
-#'   \item \code{loa_level}: the LoA coverage probability.
+#'   \item \code{loa_level}, \code{mode}: the LoA coverage probability and
+#'     the direction of the differences.
 #'   \item \code{fit}: fitting sample counts, GLS coefficients, and variance
 #'     components. When components are aliased, the fit can return one of
 #'     several allocations with the same estimable moments. For continuous
@@ -178,8 +181,13 @@ agreement_rm_avg <- function(data, response, subject, method, time,
                              vc_select = c("auto", "none"),
                              include_subj_method = NULL, include_subj_time = NULL,
                              planned = NULL, ci = FALSE, conf_level = 0.95,
-                             ar = c("none", "car1"), elapsed = NULL, decay = NA_real_) {
+                             ar = c("none", "car1"), elapsed = NULL, decay = NA_real_,
+                             mode = 1L) {
   ar <- .mc_match_arg(ar)
+  if (!rlang::is_scalar_integerish(mode) || !(as.integer(mode) %in% c(1L, 2L))) {
+    abort_bad_arg("mode", message = "must be 1 or 2.")
+  }
+  mode <- as.integer(mode)
   if (missing(schedule) && !is.null(planned)) schedule <- "planned"
   schedule <- unique(.mc_match_arg(schedule, c("available", "matched", "planned"), several.ok = TRUE))
   check_prob_scalar(loa_level, arg = "loa_level", open_ends = TRUE)
@@ -199,7 +207,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   observed <- setdiff(schedule, "planned")
   pairs <- if (length(observed)) .mc_rm_avg_pairs(panel, subjects, observed) else list()
   fit <- .mc_rm_agreement_fit(panel, subjects, interaction, n_threads, max_iter, tol,
-                              vc_select, include_subj_method, include_subj_time, ci, decay)
+                              vc_select, include_subj_method, include_subj_time, ci, decay, mode)
   ci <- ci && !is.null(fit$inference)
   schedules <- lapply(pairs, .mc_rm_avg_project, panel = panel, subjects = subjects, fit = fit)
   estimates <- lapply(schedule, function(selection) {
@@ -233,7 +241,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   }
 
   result <- list(estimates = do.call(rbind, estimates), schedules = schedules,
-                 loa_level = loa_level, fit = fit$details)
+                 loa_level = loa_level, mode = mode, fit = fit$details)
   if (has_planned) result$planned <- planned_moments
   if (ci) {
     result <- .mc_rm_agreement_ci(result, fit$inference, conf_level)
@@ -245,7 +253,8 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   }
   if (length(pairs)) {
     attr(result, "plot_pairs") <- lapply(pairs, .mc_rm_avg_plot_pairs,
-                                         panel = panel, subjects = subjects)
+                                         panel = panel, subjects = subjects,
+                                         contrast = fit$contrast)
   }
   structure(result, class = c("agreement_rm_avg", "list"), package = "matrixCorr")
 }
@@ -306,7 +315,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
 
 .mc_rm_agreement_fit <- function(panel, subjects, interaction, n_threads, max_iter, tol,
                                  vc_select, include_subj_method, include_subj_time, ci,
-                                 decay = NA_real_) {
+                                 decay = NA_real_, mode = 1L) {
   vc_select <- .mc_match_arg(vc_select, c("auto", "none"))
   check_bool(interaction, arg = "interaction")
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
@@ -333,6 +342,8 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   )
   fit <- .mc_rm_avg_gls(joint, panel, subjects, ci)
   fit$target_design <- joint$target_design
+  # Weights of the two methods in every difference.
+  fit$contrast <- if (mode == 1L) c(1, -1) else c(-1, 1)
   fit$details <- list(n_obs = nrow(panel), n_subjects = length(subjects),
                       coefficients = fit$coefficients, variance_components = fit$variances)
   if (!is.null(joint$fit$car1)) {
@@ -454,7 +465,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
     W <- sweep(selected[keep, , drop = FALSE], 2L, lengths(pair), "/")
     means <- drop(crossprod(W, fit$mean[rows[keep]]))
     bias_design <- if (!is.null(fit$inference)) {
-      crossprod(W[, 2L] - W[, 1L], fit$design[rows[keep], , drop = FALSE])
+      crossprod(W %*% fit$contrast, fit$design[rows[keep], , drop = FALSE])
     }
     .mc_rm_agreement_moments(method[keep], time[keep], W, fit, means,
                              bias_design = bias_design, elapsed = panel$elapsed[rows[keep]])
@@ -479,7 +490,8 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   out
 }
 
-.mc_rm_agreement_moments <- function(method, time, W, fit, means, bias = diff(means),
+.mc_rm_agreement_moments <- function(method, time, W, fit, means,
+                                     bias = sum(fit$contrast * means),
                                      target = NULL, bias_design = NULL, elapsed = NULL) {
   bases <- .mc_rm_avg_bases(method, time, elapsed, fit$decay)[fit$active]
   projected <- vapply(bases, function(b) as.numeric(crossprod(W, b %*% W)), numeric(4L))
@@ -659,7 +671,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
 .mc_rm_target_moments <- function(method, time, W, X, fit, target, elapsed = NULL) {
   design <- fit$target_design
   means_design <- crossprod(W, X)
-  contrasts <- rbind(means_design, means_design[2L, ] - means_design[1L, ])
+  contrasts <- rbind(means_design, fit$contrast %*% means_design)
   estimable <- rep(TRUE, nrow(contrasts))
   if (!is.null(design$row_basis)) {
     Q <- design$row_basis
@@ -753,6 +765,7 @@ summary.agreement_rm_avg <- function(object, ...) {
 .mc_rm_agreement_summary <- function(object, class_name) {
   result <- .mc_finalize_summary_df(tidy(object), class_name, repeated = TRUE)
   attr(result, "loa_level") <- object$loa_level
+  attr(result, "mode") <- object$mode
   result
 }
 
@@ -773,8 +786,8 @@ print.summary.agreement_rm_avg <- function(x, digits = 4, ...) {
   table[measures] <- lapply(table[measures], round, digits = digits)
   .mc_print_summary_table(
     table,
-    header = sprintf("%s (%g%% limits, method 2 minus method 1)",
-                     title, 100 * attr(x, "loa_level")),
+    header = sprintf("%s (%g%% limits, method %d minus method %d)", title,
+                     100 * attr(x, "loa_level"), attr(x, "mode"), 3L - attr(x, "mode")),
     digits = digits, print_overview = FALSE, ...
   )
   invisible(x)
@@ -782,8 +795,8 @@ print.summary.agreement_rm_avg <- function(x, digits = 4, ...) {
 
 #' Plot repeated-measures agreement
 #'
-#' Plot observed pairs, fitted differences, or Lin's CCC. All differences
-#' are for method 2 minus method 1.
+#' Plot observed pairs, fitted differences, or Lin's CCC. The differences
+#' have the direction set by \code{mode} in the fit.
 #'
 #' @param x An object from [agreement_rm_avg()] or [agreement_rm_visit()].
 #' @param title Character. Plot title.
@@ -829,10 +842,10 @@ plot.agreement_rm_avg <- function(x, title = "Agreement between subject averages
   .mc_rm_plot_dispatch(x, estimates, labels, points, moments, title, type)
 }
 
-.mc_rm_agreement_plot <- function(estimates, labels, loa_level, title, ci = NULL) {
+.mc_rm_agreement_plot <- function(estimates, labels, loa_level, title, ci = NULL, mode = 1L) {
   rows <- seq_len(nrow(estimates))
   estimates$position <- rev(rows)
-  difference <- sprintf("Difference (%s - %s)", estimates$item2[1L], estimates$item1[1L])
+  difference <- .mc_rm_difference_label(estimates, mode)
   ccc <- sprintf("CCC %.3f", estimates$estimate)
   if (!is.null(ci)) {
     ccc_bounds <- ci$intervals[ci$intervals$metric == "ccc", ]

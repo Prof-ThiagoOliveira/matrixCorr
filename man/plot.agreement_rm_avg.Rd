@@ -41,8 +41,8 @@ confidence interval around the CCC estimate.}
 A ggplot object.
 }
 \description{
-Plot observed pairs, fitted differences, or Lin's CCC. All differences
-are for method 2 minus method 1.
+Plot observed pairs, fitted differences, or Lin's CCC. The differences
+have the direction set by \code{mode} in the fit.
 }
 \seealso{
 \code{\link[=agreement_rm_avg]{agreement_rm_avg()}}, \code{\link[=agreement_rm_visit]{agreement_rm_visit()}}

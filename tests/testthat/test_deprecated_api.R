@@ -54,6 +54,7 @@ test_that("repeated-measures wrappers warn and preserve outputs", {
     )
   )
   new_ba <- ba_rm(
+    mode = 2L,
     data = dat,
     response = "y",
     subject = "subject",

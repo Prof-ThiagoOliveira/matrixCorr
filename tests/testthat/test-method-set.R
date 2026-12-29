@@ -101,7 +101,7 @@ test_that("the fitted long response matches the declared one and its diagnostics
   d$x <- rnorm(nrow(d)) + (d$device == "A") * d$id / 4
   d$y <- d$x + 10 * (d$device == "A")
   ref <- ba_rm(d, response = "x", subject = "id", time = "visit", method = "device")
-  expect_equal(estimate(ref)$bias, mean(d$x[d$device == "B"] - d$x[d$device == "A"]))
+  expect_equal(estimate(ref)$bias, mean(d$x[d$device == "A"] - d$x[d$device == "B"]))
   roles <- list(subject = "id", time = "visit", method = "device", response = "y")
   for (m in list(method_spec("ba_rm", vars = "x"), method_spec("ba_rm", response = "x"),
                  method_spec("ba_rm", design = list(response = "x")))) {

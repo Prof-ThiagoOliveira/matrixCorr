@@ -150,6 +150,8 @@ column is supplied and a task's rows repeat subjects, an estimator whose
 inference assumes independent pairs keeps that inference and records a
 warning. A task that has one row per subject does not get that warning.
 Group-specific intervals are not simultaneous intervals.
+\code{\link[=cluster_ci]{cluster_ci()}} gives intervals when subjects share a higher level, such as
+plots of one hybrid.
 }
 
 \subsection{Bland-Altman direction}{
@@ -159,9 +161,8 @@ are first minus second when \code{mode = 1}. Three or more columns call the
 matrix method. To call the matrix method on a two-column object, pass that
 object and leave \code{vars} unset.
 Workflow tables order the two method labels as minuend and subtrahend.
-This reverses the input order for \code{mode = 2}, which is the default of
-\code{ba_rm()} but not of \code{ba()}. Set \code{mode = 1} in a \code{ba_rm()} specification to
-use one order for both.
+\code{ba()}, \code{ba_rm()}, \code{agreement_rm_avg()} and \code{agreement_rm_visit()} with
+\code{mode = 2} reverse the input order.
 }
 
 \subsection{Preparation}{
@@ -205,7 +206,7 @@ fits
 
 }
 \seealso{
-\code{\link[=method_spec]{method_spec()}}, \code{\link[=method_set]{method_set()}}, \code{\link[=extract_fit]{extract_fit()}}
+\code{\link[=method_spec]{method_spec()}}, \code{\link[=method_set]{method_set()}}, \code{\link[=extract_fit]{extract_fit()}}, \code{\link[=cluster_ci]{cluster_ci()}}
 }
 \author{
 Thiago de Paula Oliveira

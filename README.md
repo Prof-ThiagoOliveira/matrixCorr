@@ -318,9 +318,9 @@ plans <- list(
 
 fit_avg <- agreement_rm_avg(dat_rm, "y", "id", "method", "time", planned = plans)
 estimate(fit_avg)
-#>   item1 item2 schedule  estimate      bias lower_limit upper_limit n_subjects
-#> 1     A     B  planned 0.8558919 0.3370413  -0.4540040    1.128087         NA
-#> 2     A     B  planned 0.8528902 0.3346495  -0.4759559    1.145255         NA
+#>   item1 item2 schedule  estimate       bias lower_limit upper_limit n_subjects
+#> 1     A     B  planned 0.8558919 -0.3370413   -1.128087   0.4540040         NA
+#> 2     A     B  planned 0.8528902 -0.3346495   -1.145255   0.4759559         NA
 #>   n_obs    scenario
 #> 1    NA same_visits
 #> 2    NA     later_B
@@ -330,13 +330,13 @@ Use `agreement_rm_visit()` when each method reports a single reading at
 the same visit. By default, the function gives equal weight to visits
 with at least one complete pair. Supply `visits` to select specific
 visits. For both functions, bias and limits of agreement are for method
-2 minus method 1 in factor-level order.
+1 minus method 2 in factor-level order, as in `ba()` and `ba_rm()`.
 
 ``` r
 fit_visit <- agreement_rm_visit(dat_rm, "y", "id", "method", "time", visits = 1:2)
 estimate(fit_visit)
-#>   item1 item2  estimate      bias lower_limit upper_limit
-#> 1     A     B 0.8039123 0.3370413  -0.7133949    1.387477
+#>   item1 item2  estimate       bias lower_limit upper_limit
+#> 1     A     B 0.8039123 -0.3370413   -1.387477   0.7133949
 ```
 
 For measurements at irregular times, use `ar = "car1"` and pass an
@@ -371,7 +371,7 @@ residuals (`ar = "none"`), must be requested explicitly.
 | Agreement: concordance | Pairwise Lin’s CCC `ccc()`, MCD-based robust CCC `robust_ccc()`, repeated-measures LMM/REML `ccc_rm_reml()`, Poisson GLMM count-data CCC `ccc_glmm()`, non-parametric `ccc_rm_ustat()` |
 | Agreement: repeated-measures CCC and limits of agreement | Subject averages `agreement_rm_avg()`, single readings at matched visits `agreement_rm_visit()` |
 | Agreement: intraclass correlation | Wide-data `icc()` with pairwise and overall scope, repeated-measures REML `icc_rm_reml()` |
-| Unified statistical workflows | `method_spec()`, `method_set()`, `fit_methods()`, and `workflow_methods()` to list the estimator identifiers, for multiple estimators, datasets, and grouping schemes, with common result inspection |
+| Unified statistical workflows | `method_spec()`, `method_set()`, `fit_methods()`, and `workflow_methods()` to list the estimator identifiers, for multiple estimators, datasets, and grouping schemes, with common result inspection, and `cluster_ci()` for intervals that delete whole clusters |
 | Interactive viewers | `view_corr_shiny()` for any matrix estimator, each estimand on its own scale, and `view_rmcorr_shiny()` for repeated-measures correlation |
 
 ## Computational settings

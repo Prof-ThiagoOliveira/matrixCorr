@@ -132,7 +132,7 @@ test_that("wide ba skips contrasts with fewer than two complete pairs", {
     C = c(NA, NA, 3, 4)
   )
 
-  fit <- ba(dat)
+  expect_warning(fit <- ba(dat), "only two pairs")
 
   expect_equal(fit$n["A", "B"], 2L)
   expect_equal(fit$n["A", "C"], 0L)
@@ -254,4 +254,19 @@ test_that("plot.ba_matrix returns a ggplot without line-size deprecation warning
   expect_no_warning(
     expect_s3_class(plot(fit), "ggplot")
   )
+})
+
+test_that("limits from two pairs give a warning and a diagnostic", {
+  expect_warning(two <- ba(c(1, 3), c(2, 2)), "only two pairs")
+  expect_equal(two$n_obs, 2L)
+  expect_no_warning(ba(c(1, 3, 5), c(2, 2, 4)))
+  wide <- data.frame(a = c(1, 3, NA, NA), b = c(2, 2, 5, 1), c = c(4, 3, 1, 2))
+  expect_warning(ba(wide), "only two pairs")
+  expect_no_warning(ba(data.frame(a = c(1, NA, NA, NA), b = c(2, 2, 5, 1), c = c(NA, 3, 1, 2))))
+
+  d <- data.frame(x = c(1, 3, 1, 3, 5), y = c(2, 2, 2, 2, 4), g = c("a", "a", "b", "b", "b"))
+  fits <- suppressWarnings(fit_methods(d, "ba", vars = c("x", "y"), group_by = "g"))
+  shown <- as.data.frame(summary(fits, type = "diagnostics"))
+  expect_equal(shown$diagnostic, c("insufficient replication", ""))
+  expect_match(attr(fits, "tasks")[[1L]]$warnings, "only two pairs")
 })

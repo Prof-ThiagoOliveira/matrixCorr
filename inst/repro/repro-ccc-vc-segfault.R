@@ -26,7 +26,7 @@ run_case("Case 1: pairwise, no time", {
 
   df <- data.frame(y, id, method)
 
-  cfit <- ccc_rm_reml(
+  cfit <- ccc_rm_ustat(
     df,
     response = "y",
     subject = "id",

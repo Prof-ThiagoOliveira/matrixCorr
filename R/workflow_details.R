@@ -218,7 +218,7 @@
       (task$estimator == "rmcorr" && !identical(task$args$ci_method, "none"))
     if (ci_expected && out$n_ci < out$n_estimated) signals <- c(signals, "unavailable interval")
     if (any(rows$converged %in% FALSE)) signals <- c(signals, "model non-convergence")
-    if (task$estimator %in% c("ba", "ba_rm") && any(rows$n_complete < 2, na.rm = TRUE)) {
+    if (task$estimator %in% c("ba", "ba_rm") && any(rows$n_complete < 3, na.rm = TRUE)) {
       signals <- c(signals, "insufficient replication")
     }
     if (task$role == "repeated_long") {

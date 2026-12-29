@@ -166,7 +166,7 @@ test_that("joint CAR(1) agreement projects actual observed times and planned tim
     direct <- calc(a, b, p$elapsed$A, p$elapsed$B, c(0.5, 0.5),
                    if (i == 2) c(0.25, 0.75) else c(0.5, 0.5))
     V <- direct$covariance
-    bias <- diff(direct$means)
+    bias <- -diff(direct$means)
     row <- result$estimates[result$estimates$scenario %in% names(plan)[i], ]
     expect_equal(row$estimate, 2 * V[1, 2] / (sum(diag(V)) + bias^2))
     expect_equal(c(row$lower_limit, row$upper_limit),
@@ -245,7 +245,7 @@ test_that("joint CAR(1) agreement projects actual observed times and planned tim
     # Build all four target rows even though subject 1 is missing one device reading.
     design <- model.matrix(~ method * visit, expand.grid(
       visit = factor(c("a", "b"), levels(d$visit)), method = levels(d$method)))
-    b <- diff(colMeans(matrix(design %*% theta[seq_len(p)], 2)))
+    b <- -diff(colMeans(matrix(design %*% theta[seq_len(p)], 2)))
     v <- theta[p + 1:4]
     residual <- mean(car1_test_correlation(c(0, 1), exp(theta[p + 5])))
     marginal <- v[1] + v[2] + v[3] / 2 + v[4] * residual
@@ -274,7 +274,8 @@ test_that("single visits use marginal reading variances and BA uses elapsed pair
   expect_equal(c(visit$estimates$lower_limit, visit$estimates$upper_limit),
                unname(b + qnorm(c(0.025, 0.975)) * sqrt(2 * (v[2] + v[4]))))
   limits <- function(data, ...) {
-    ba_rm(data, "value", "id", "method", "visit", ar = "car1", decay = 0.5, ...)
+    ba_rm(data, "value", "id", "method", "visit", ar = "car1", decay = 0.5,
+          mode = 2, ...)
   }
   ba <- limits(d, elapsed = "minutes")
   expect_equal(ba$residual_model, "car1")

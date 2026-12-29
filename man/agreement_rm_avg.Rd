@@ -24,7 +24,8 @@ agreement_rm_avg(
   conf_level = 0.95,
   ar = c("none", "car1"),
   elapsed = NULL,
-  decay = NA_real_
+  decay = NA_real_,
+  mode = 1L
 )
 }
 \arguments{
@@ -96,6 +97,9 @@ identifier in \code{time} still controls visit matching.}
 
 \item{decay}{Positive continuous-time decay per elapsed-time unit, or
 \code{NA_real_} to estimate it by Gaussian REML. The fit reports decay and half-life.}
+
+\item{mode}{Integer. 1 (default) subtracts the second method from the first
+and 2 subtracts the first from the second, as in \code{\link[=ba]{ba()}} and \code{\link[=ba_rm]{ba_rm()}}.}
 }
 \value{
 A list of class \code{"agreement_rm_avg"} with components:
@@ -110,7 +114,8 @@ and missing comparison counts.
 weights, and fitted moments for each observed pair of visit sets.
 \item \code{planned}: visits, normalized weights, and fitted moments
 for each planned comparison, when requested.
-\item \code{loa_level}: the LoA coverage probability.
+\item \code{loa_level}, \code{mode}: the LoA coverage probability and
+the direction of the differences.
 \item \code{fit}: fitting sample counts, GLS coefficients, and variance
 components. When components are aliased, the fit can return one of
 several allocations with the same estimable moments. For continuous
@@ -156,7 +161,7 @@ readings.
 
 \strong{Method order.} The order follows the observed levels of \code{method}.
 Other inputs are converted using \code{\link[=factor]{factor()}}. Bias and LoA are for
-method 2 minus method 1.
+method 1 minus method 2, or the reverse with \code{mode = 2}.
 
 \strong{Concordance correlation coefficient.} Let \eqn{V_{1s}} and \eqn{V_{2s}}
 be the variances of the two averages, \eqn{C_s} their covariance, and

@@ -2,6 +2,10 @@
 
 ## Breaking changes
 
+* `ba_rm()` now subtracts the second method from the first, as `ba()` does.
+  Earlier versions subtracted the first from the second, so the bias, limits of
+  agreement and slope change sign. Use the new argument `mode = 2` for the
+  earlier direction. The deprecated `bland_altman_repeated()` keeps it.
 * `ba_rm()`, `ccc_rm_reml()`, `icc_rm_reml()`, `agreement_rm_avg()`, and
   `agreement_rm_visit()` stop with an error when the requested AR(1) or CAR(1)
   model cannot be fitted. They do not switch to a simpler model.
@@ -44,16 +48,11 @@
   estimate of `ccc_rm_ustat()` without fitting its own model. Use `ccc()` for
   one reading per subject and method.
 * `print()`, `summary()` and `tidy()` of `ba_rm()` with three or more methods
-  name the later method level `item1` and the earlier one `item2`, so every
-  difference is `item1` minus `item2`, as for two methods. The estimates and
-  their signs have not changed. The label "row - column" was wrong. For
-  `ba(mode = 2)` on a wide table, the names follow the same rule.
+  name the methods so that every difference is `item1` minus `item2`, as for
+  two methods. `ba(mode = 2)` on a wide table follows the same rule.
 
 ## New features
 
-* `ba_rm()` has the argument `mode` of `ba()`. The default, `mode = 2`, keeps
-  the second method minus the first, as in earlier versions. `mode = 1` gives
-  the first minus the second, the default order of `ba()`.
 * `ba(limits = "percentile")` gives limits of agreement at percentiles of the
   differences, for differences that are not normal, with the order-statistic
   intervals of Hutson (1999).
@@ -91,7 +90,14 @@
   two sets of columns, sparse input, and shrinkage partial correlations when
   variables outnumber rows.
 * `agreement_rm_avg()` and `agreement_rm_visit()` estimate the CCC, bias, and
-  limits of agreement for subject averages and for single visits.
+  limits of agreement for subject averages and for single visits. Differences
+  are first method minus second, as in `ba()`, or the reverse with `mode = 2`.
+* `cluster_ci()` gives confidence intervals for a workflow whose rows share a
+  higher level, such as plots of one hybrid. It refits the workflow without
+  each cluster and returns those estimates for intervals of other quantities.
+* `ba_rm()` accepts `subject` as text.
+* `ba()` warns when the limits of agreement rest on two pairs, and the
+  diagnostics of `fit_methods()` report them as insufficient replication.
 * `ccc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`, and `ba_rm()`
   support continuous-time AR(1) residuals.
 * `pearson_corr()`, `ccc()`, `pcorr()`, `rmcorr()`, `icc()`, and

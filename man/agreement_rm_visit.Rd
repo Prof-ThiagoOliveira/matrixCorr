@@ -24,7 +24,8 @@ agreement_rm_visit(
   conf_level = 0.95,
   ar = c("none", "car1"),
   elapsed = NULL,
-  decay = NA_real_
+  decay = NA_real_,
+  mode = 1L
 )
 }
 \arguments{
@@ -83,6 +84,9 @@ identifier in \code{time} still controls visit matching.}
 
 \item{decay}{Positive continuous-time decay per elapsed-time unit, or
 \code{NA_real_} to estimate it by Gaussian REML. The fit reports decay and half-life.}
+
+\item{mode}{Integer. 1 (default) subtracts the second method from the first
+and 2 subtracts the first from the second, as in \code{\link[=ba]{ba()}} and \code{\link[=ba_rm]{ba_rm()}}.}
 }
 \value{
 A list of class \code{"agreement_rm_visit"} with components:
@@ -92,7 +96,8 @@ A list of class \code{"agreement_rm_visit"} with components:
 \code{upper_limit}. \code{\link[=estimate]{estimate()}} and \code{\link[=tidy]{tidy()}} return this table.
 \item \code{visits}: selected visit labels, normalized weights, counts
 of observed complete pairs, and fitted moments.
-\item \code{loa_level}: the LoA coverage probability.
+\item \code{loa_level}, \code{mode}: the LoA coverage probability and
+the direction of the differences.
 \item \code{fit}: fitting sample counts, GLS coefficients, and variance
 components.
 }
@@ -114,7 +119,7 @@ model described in \code{\link[=agreement_rm_avg]{agreement_rm_avg()}}.
 \details{
 \strong{Method order.} The order follows the observed factor levels of
 \code{method}. Other inputs are converted using \code{\link[=factor]{factor()}}. Bias and LoA
-are for method 2 minus method 1.
+are for method 1 minus method 2, or the reverse with \code{mode = 2}.
 
 \strong{Concordance correlation coefficient.} With several selected visits,
 draw a visit using weights \eqn{w_t}. Use the same selected visit for the

@@ -112,6 +112,8 @@
 #' inference assumes independent pairs keeps that inference and records a
 #' warning. A task that has one row per subject does not get that warning.
 #' Group-specific intervals are not simultaneous intervals.
+#' [cluster_ci()] gives intervals when subjects share a higher level, such as
+#' plots of one hybrid.
 #'
 #' ## Bland-Altman direction
 #'
@@ -120,9 +122,8 @@
 #' matrix method. To call the matrix method on a two-column object, pass that
 #' object and leave `vars` unset.
 #' Workflow tables order the two method labels as minuend and subtrahend.
-#' This reverses the input order for `mode = 2`, which is the default of
-#' `ba_rm()` but not of `ba()`. Set `mode = 1` in a `ba_rm()` specification to
-#' use one order for both.
+#' `ba()`, `ba_rm()`, `agreement_rm_avg()` and `agreement_rm_visit()` with
+#' `mode = 2` reverse the input order.
 #'
 #' ## Preparation
 #'
@@ -158,7 +159,7 @@
 #'   otherwise compares the estimates in one figure; see
 #'   [plot.matrixCorr_fitset()].
 #'
-#' @seealso [method_spec()], [method_set()], [extract_fit()]
+#' @seealso [method_spec()], [method_set()], [extract_fit()], [cluster_ci()]
 #'
 #' @examples
 #' measurements <- data.frame(
@@ -1984,7 +1985,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     label <- switch(metric, lower_limit = "loa_lower", upper_limit = "loa_upper", metric)
     piece$statistic <- rep(label, nrow(piece))
     piece$estimate <- native[[metrics[[metric]]]]
-    if (metric != "ccc") {
+    if (metric != "ccc" && fit$mode == 2L) {
       items <- piece$item1
       piece$item1 <- piece$item2
       piece$item2 <- items
@@ -2190,8 +2191,7 @@ print.matrixCorr_failed_fit <- function(x, ...) {
     } else {
       NA_character_
     }
-    mode <- task$args$mode %||% if (task$estimator == "ba_rm") 2L else 1L
-    if (isTRUE(mode == 2L)) {
+    if (isTRUE(task$args$mode == 2L)) {
       items <- c(item2, item1)
       item1 <- items[[1L]]
       item2 <- items[[2L]]

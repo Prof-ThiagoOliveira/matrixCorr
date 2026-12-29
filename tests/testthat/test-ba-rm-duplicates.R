@@ -43,8 +43,8 @@ test_that("duplicate policies last, first and mean are deterministic", {
 
   base <- run(d, "error")
   expect_equal(run(dup, "first"), base, tolerance = 1e-8)
-  expect_equal(run(dup, "last"), base - 10 / n_pairs, tolerance = 1e-8)
-  expect_equal(run(dup, "mean"), base - 5 / n_pairs, tolerance = 1e-8)
+  expect_equal(run(dup, "last"), base + 10 / n_pairs, tolerance = 1e-8)
+  expect_equal(run(dup, "mean"), base + 5 / n_pairs, tolerance = 1e-8)
 })
 
 test_that("the mean policy does not depend on row order", {

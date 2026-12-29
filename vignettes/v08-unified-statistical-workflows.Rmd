@@ -211,6 +211,26 @@ The visit comparisons use grouped specifications within a single fit.
 Compatible estimators can reuse preparation. One call to `tidy()` then
 collects the estimates for all visits and planting cohorts.
 
+## Intervals when plots share a hybrid
+
+Plots of one hybrid resemble each other, so intervals that count plots as
+independent can be too short. `cluster_ci()` refits the workflow without each
+hybrid and builds the intervals from the changes. Preparation that uses other
+rows, such as centring, belongs inside the function that it refits.
+
+```{r maize-clusters}
+last_2019 <- subset(read_trial(2019), visit == max(visit))
+by_hybrid <- cluster_ci(last_2019, "hybrid", function(data) {
+  fit_methods(data, methods = c("pearson", "ccc", "ba"),
+              vars = c("uav", "manual"), group_by = "planting")
+})
+by_hybrid
+```
+
+The estimates do not change. `by_hybrid$without` holds the estimates without
+each hybrid, from which an interval for another quantity, such as the
+difference between two coefficients, can be computed.
+
 ## Use a paired table and a long table in one protocol
 
 Suppose one table has a column per method on the final date and a second
@@ -236,8 +256,7 @@ mixed_protocol <- list(
     dataset = "series", vars = c("uav", "manual"),
     design = list(subject = "plot_id", time = "visit_id",
                   method = "device", response = "height"),
-    methods = list(within_plot = "rmcorr",
-                   repeated_limits = method_spec("ba_rm", mode = 1))
+    methods = c(within_plot = "rmcorr", repeated_limits = "ba_rm")
   )
 )
 combined <- fit_methods(
@@ -249,11 +268,11 @@ summary(combined, type = "diagnostics")
 ```
 
 In the paired table, `vars` names columns. In the long table it selects
-levels of `device`. With `mode = 1`, `ba_rm()` subtracts the second method
-from the first, as `ba()` does by default. Both biases here are UAV minus hand
-height. The two sets share the planting groups, and the repeated estimates use
-all available visits. The protocol aligns the long readings by plot and visit
-for `rmcorr()` without joining the two tables.
+levels of `device`. `ba()` and `ba_rm()` subtract the second from the first,
+so both biases here are UAV minus hand height. The two sets share the planting
+groups, and the repeated estimates use all available visits. The protocol
+aligns the long readings by plot and visit for `rmcorr()` without joining the
+two tables.
 
 ## Compare a wider measurement panel
 

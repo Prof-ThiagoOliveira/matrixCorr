@@ -20,7 +20,7 @@
 #' @details
 #' **Method order.** The order follows the observed factor levels of
 #' \code{method}. Other inputs are converted using [factor()]. Bias and LoA
-#' are for method 2 minus method 1.
+#' are for method 1 minus method 2, or the reverse with \code{mode = 2}.
 #'
 #' **Concordance correlation coefficient.** With several selected visits,
 #' draw a visit using weights \eqn{w_t}. Use the same selected visit for the
@@ -45,7 +45,8 @@
 #'     \code{upper_limit}. [estimate()] and [tidy()] return this table.
 #'   \item \code{visits}: selected visit labels, normalized weights, counts
 #'     of observed complete pairs, and fitted moments.
-#'   \item \code{loa_level}: the LoA coverage probability.
+#'   \item \code{loa_level}, \code{mode}: the LoA coverage probability and
+#'     the direction of the differences.
 #'   \item \code{fit}: fitting sample counts, GLS coefficients, and variance
 #'     components.
 #' }
@@ -84,8 +85,13 @@ agreement_rm_visit <- function(data, response, subject, method, time,
                                vc_select = c("auto", "none"),
                                include_subj_method = NULL, include_subj_time = NULL,
                                ci = FALSE, conf_level = 0.95,
-                               ar = c("none", "car1"), elapsed = NULL, decay = NA_real_) {
+                               ar = c("none", "car1"), elapsed = NULL, decay = NA_real_,
+                               mode = 1L) {
   ar <- .mc_match_arg(ar)
+  if (!rlang::is_scalar_integerish(mode) || !(as.integer(mode) %in% c(1L, 2L))) {
+    abort_bad_arg("mode", message = "must be 1 or 2.")
+  }
+  mode <- as.integer(mode)
   check_prob_scalar(loa_level, arg = "loa_level", open_ends = TRUE)
   check_bool(ci, arg = "ci")
   check_prob_scalar(conf_level, arg = "conf_level", open_ends = TRUE)
@@ -104,7 +110,7 @@ agreement_rm_visit <- function(data, response, subject, method, time,
   }
   selected <- .mc_rm_visit_selection(visits, weights, visit_levels, "visits")
   fit <- .mc_rm_agreement_fit(panel, subjects, interaction, n_threads, max_iter, tol,
-                              vc_select, include_subj_method, include_subj_time, ci, decay)
+                              vc_select, include_subj_method, include_subj_time, ci, decay, mode)
   ci <- ci && !is.null(fit$inference)
 
   positive <- which(selected$weight > 0)
@@ -131,8 +137,8 @@ agreement_rm_visit <- function(data, response, subject, method, time,
     .mc_rm_agreement_estimates(visit_table, selected$weight, loa_level, "selected visits", gradients)
   )
   result <- list(estimates = estimates, visits = visit_table,
-                 loa_level = loa_level, fit = fit$details)
-  attr(result, "plot_pairs") <- .mc_rm_visit_plot_pairs(panel, time)
+                 loa_level = loa_level, mode = mode, fit = fit$details)
+  attr(result, "plot_pairs") <- .mc_rm_visit_plot_pairs(panel, time, fit$contrast)
   if (ci) result <- .mc_rm_agreement_ci(result, fit$inference, conf_level)
   structure(result, class = c("agreement_rm_visit", "list"), package = "matrixCorr")
 }

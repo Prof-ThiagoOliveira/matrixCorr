@@ -179,7 +179,9 @@ lines.}
 
 \item{shade_alpha}{Transparency of CI bands.}
 
-\item{smoother}{One of "none", "loess", "lm" to visualize proportional bias.}
+\item{smoother}{One of "none", "loess", "lm" to visualize proportional bias.
+Either line only describes the plotted points. The fitted trend is that of
+\code{ba(model = "linear")}.}
 
 \item{symmetrize_y}{Logical; if TRUE, y-axis centered at mean difference
 with symmetric limits.}

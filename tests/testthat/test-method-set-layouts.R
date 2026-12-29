@@ -54,7 +54,7 @@ test_that("one protocol fits wide agreement and shuffled long repeated data", {
     expect_equal(estimate(extract_fit(fit, nm)), estimate(refs[[nm]]), info = nm)
   }
   expect_equal(unname(estimate(fit$limits)$bias), mean(d$paired$b - d$paired$a))
-  expect_equal(unname(estimate(fit$repeated_limits)$bias), mean(d$panel$b - d$panel$a))
+  expect_equal(unname(estimate(fit$repeated_limits)$bias), mean(d$panel$a - d$panel$b))
   # Reverse both input and row order. Results must be keyed by names and IDs.
   other <- fit_methods(lapply(rev(input), function(x) x[rev(seq_len(nrow(x))), ]), protocol)
   for (nm in names(refs)) {
@@ -83,7 +83,7 @@ test_that("a single protocol isolates reshaping, grouping and failures by datase
   changed <- fit_methods(other, protocol)
   expect_identical(changed$limits, fit$limits)
   expect_identical(changed$ccc, fit$ccc)
-  expect_equal(estimate(changed$repeated_limits)$bias - estimate(fit$repeated_limits)$bias, 50)
+  expect_equal(estimate(changed$repeated_limits)$bias - estimate(fit$repeated_limits)$bias, -50)
   bad <- input
   bad$repeated <- rbind(bad$repeated, bad$repeated[1, ])
   expect_error(fit_methods(bad, protocol), "duplicate")

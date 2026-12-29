@@ -302,6 +302,12 @@ ba <- function(group1,
   if (identical(limits, "percentile")) {
     .mc_ba_percentile_notes(min(n_pairs), loa_multiplier, conf_level)
   }
+  if (any(n_pairs == 2L, na.rm = TRUE)) {
+    cli::cli_warn(c(
+      "{.fn ba} used only two pairs, so the SD of the differences has one degree of freedom.",
+      "i" = "The limits of agreement are too uncertain to interpret."
+    ))
+  }
   out
 }
 
@@ -1185,6 +1191,8 @@ print.summary.ba <- function(x, digits = NULL, n = NULL,
 #' lines.
 #' @param shade_alpha Transparency of CI bands.
 #' @param smoother One of "none", "loess", "lm" to visualize proportional bias.
+#'   Either line only describes the plotted points. The fitted trend is that of
+#'   `ba(model = "linear")`.
 #' @param symmetrize_y Logical; if TRUE, y-axis centered at mean difference
 #' with symmetric limits.
 #' @param show_value Logical; included for a consistent plotting interface.

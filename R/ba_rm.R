@@ -28,8 +28,8 @@
 #'   inheriting from `data.frame` are first coerced with `as.data.frame()`.
 #' @param response Numeric response vector, or a single character string naming
 #'   the response column in `data`.
-#' @param subject Subject identifier vector (integer, numeric, or factor), or a
-#'   single character string naming the subject column in `data`.
+#' @param subject Subject identifier vector (integer, numeric, character, or
+#'   factor), or a single character string naming the subject column in `data`.
 #' @param method Method label vector (character, factor, integer, or numeric), or
 #'   a single character string naming the method column in `data`. At least two
 #'   distinct method levels are required.
@@ -77,9 +77,9 @@
 #'   their log-likelihood drop is at most the \code{conf_level} quantile of a
 #'   chi-squared distribution with one degree of freedom. This is a
 #'   sensitivity diagnostic.
-#' @param mode Integer; for each pair of method levels, 1 uses the first level
-#'   minus the second and 2 (default) uses the second minus the first. Use
-#'   `mode = 1` for the same order as the default of [ba()].
+#' @param mode Integer; for each pair of method levels, 1 (default) uses the
+#'   first level minus the second and 2 uses the second minus the first, as in
+#'   [ba()]. Versions before 1.0.0 always used the second minus the first.
 #' @param max_iter Maximum number of iterations in the search for the variance ratio.
 #' @param tol Convergence tolerance on the log ratio of the subject to the residual
 #' variance.
@@ -97,7 +97,7 @@
 #'   \item \code{means}: numeric vector of paired means
 #'   \eqn{(y_1 + y_2)/2} used for plotting helpers.
 #'   \item \code{diffs}: numeric vector of paired differences
-#'   \eqn{y_2 - y_1} (\eqn{y_1 - y_2} if \code{mode = 1}) used for plotting
+#'   \eqn{y_1 - y_2} (\eqn{y_2 - y_1} if \code{mode = 2}) used for plotting
 #'   helpers.
 #'   \item \code{methods}, \code{mode}: the two method levels and the
 #'   direction of the differences. \code{summary()} and \code{plot()} name the
@@ -147,9 +147,9 @@
 #' \itemize{
 #'   \item \code{bias}: numeric \eqn{m \times m} matrix of model-based BA centres.
 #'   For indices \eqn{(j, k)} with \eqn{j < k}, \code{bias[j, k]} estimates
-#'   \eqn{\mathrm{method}_k - \mathrm{method}_j}. Thus the matrix orientation is
-#'   **column minus row**, not row minus column. With `mode = 1` it is row
-#'   minus column. The diagonal is `NA`.
+#'   \eqn{\mathrm{method}_j - \mathrm{method}_k}. Thus the matrix orientation is
+#'   **row minus column**. With `mode = 2` it is column minus row. The diagonal
+#'   is `NA`.
 #'   `print()`, `summary()` and `tidy()` name the methods so that `bias` is
 #'   always `item1` minus `item2`, as for two methods.
 #'   \item \code{sd_loa}: numeric \eqn{m \times m} matrix of LoA SDs,
@@ -214,12 +214,12 @@
 #' within-subject pairs at matched \code{subject} and integer-coerced
 #' \code{time}. Let
 #' \deqn{
-#' d_{it} = y_{itb} - y_{ita},
+#' d_{it} = y_{ita} - y_{itb},
 #' \qquad
 #' m_{it} = \frac{y_{ita} + y_{itb}}{2},
 #' }
-#' where \eqn{d_{it}} is the paired difference (\eqn{y_{ita} - y_{itb}} if
-#' \code{mode = 1}) and \eqn{m_{it}} is the paired
+#' where \eqn{d_{it}} is the paired difference (\eqn{y_{itb} - y_{ita}} if
+#' \code{mode = 2}) and \eqn{m_{it}} is the paired
 #' mean for subject \eqn{i} at time/replicate \eqn{t}. Only complete
 #' subject-time matches contribute to that pairwise fit.
 #'
@@ -399,9 +399,9 @@
 #' For a fitted contrast between methods in matrix positions \eqn{(j, k)} with
 #' \eqn{j < k}, the stored orientation is:
 #' \deqn{
-#' \texttt{bias}[j,k] \approx \mathrm{method}_k - \mathrm{method}_j.
+#' \texttt{bias}[j,k] \approx \mathrm{method}_j - \mathrm{method}_k.
 #' }
-#' With `mode = 1` the sign is reversed.
+#' With `mode = 2` the sign is reversed.
 #' The transposed entry changes sign, while `sd_loa` and `width` are
 #' symmetric.
 #' }
@@ -531,7 +531,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
                                   ar = c("none", "ar1", "car1"), elapsed = NULL, decay = NA_real_,
                                   pair_elapsed = NULL,
                                   duplicates = c("error", "last", "first", "mean"),
-                                  mode = 2L,
+                                  mode = 1L,
                                   ...) {
   renamed_args <- .mc_take_renamed_args("ba_rm", list(...), given = c(if (!missing(ar_rho)) "ar_rho"))
   if ("ar_rho" %in% names(renamed_args$values)) ar_rho <- renamed_args$values$ar_rho
@@ -655,9 +655,9 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       message = "must be numeric with length > 1."
     )
   }
-  if (!(is.integer(s) || is.factor(s) || is.numeric(s))) {
+  if (!(is.factor(s) || is.numeric(s) || is.character(s))) {
     abort_bad_arg("subject",
-      message = "must be integer, factor, or numeric."
+      message = "must be integer, numeric, character, or factor."
     )
   }
   s <- as.integer(as.factor(s))
@@ -1576,6 +1576,8 @@ print.summary.ba_repeated_matrix <- function(x, digits = NULL, n = NULL,
 #'   bias. `"lm"` fits a straight line with no SE ribbon; `"loess"` draws a
 #'   locally-smoothed curve (span 0.9) with no SE ribbon; `"none"` draws no
 #'   smoother. Ignored if `show_points = FALSE` or if no point data are available.
+#'   Either line only describes the plotted points. The fitted linear term is
+#'   that of `include_slope = TRUE`.
 #'
 #' @param symmetrize_y Logical (two-method plot only). If `TRUE`, the y-axis is
 #'   centred at the estimated bias and expanded symmetrically to cover all
@@ -1713,7 +1715,7 @@ plot.ba_repeated <- function(x,
 #' @method plot ba_repeated_matrix
 #' @param pairs (Faceted pairwise plot only.) Optional character vector of
 #'   labels specifying which method contrasts to display. Labels must match the
-#'   "item1 - item2" convention of `print()` and `summary()` (e.g., `"B - A"`).
+#'   "item1 - item2" convention of `print()` and `summary()` (e.g., `"A - B"`).
 #'   Defaults to all upper-triangle pairs.
 #'
 #' @param against (Faceted pairwise plot only.) Optional single method name.
@@ -1773,7 +1775,7 @@ plot.ba_repeated_matrix <- function(
     if (!nrow(all_pairs)) {
       abort_bad_arg("pairs",
         message = "None of the requested pairs matched available contrasts.",
-        .hint = "Use the {.val item1 - item2} labels of the summary, such as {.val B - A}."
+        .hint = "Use the {.val item1 - item2} labels of the summary, such as {.val A - B}."
       )
     }
   }

@@ -1,4 +1,4 @@
-.mc_rm_avg_plot_pairs <- function(pairs, panel, subjects) {
+.mc_rm_avg_plot_pairs <- function(pairs, panel, subjects, contrast) {
   method <- as.integer(panel$method)
   visit <- as.integer(panel$time)
   readings <- vapply(names(pairs), function(id) {
@@ -7,25 +7,31 @@
     c(mean(panel$response[rows[method[rows] == 1L & visit[rows] %in% visits[[1L]]]]),
       mean(panel$response[rows[method[rows] == 2L & visit[rows] %in% visits[[2L]]]]))
   }, numeric(2L))
-  data.frame(mean = colMeans(readings), difference = readings[2L, ] - readings[1L, ],
+  data.frame(mean = colMeans(readings), difference = drop(contrast %*% readings),
              row.names = NULL)
 }
 
-.mc_rm_visit_plot_pairs <- function(panel, time) {
+.mc_rm_visit_plot_pairs <- function(panel, time, contrast) {
   selected <- which(as.integer(panel$time) %in% time)
   keys <- paste(as.integer(panel$subject[selected]), as.integer(panel$time[selected]), sep = ":")
   first <- as.integer(panel$method[selected]) == 1L
   partner <- match(keys[first], keys[!first])
   y1 <- panel$response[selected[first][!is.na(partner)]]
   y2 <- panel$response[selected[!first][partner[!is.na(partner)]]]
-  data.frame(mean = (y1 + y2) / 2, difference = y2 - y1)
+  data.frame(mean = (y1 + y2) / 2, difference = contrast[1L] * y1 + contrast[2L] * y2)
+}
+
+.mc_rm_difference_label <- function(estimates, mode) {
+  items <- c(estimates$item1[1L], estimates$item2[1L])
+  if (mode == 2L) items <- rev(items)
+  sprintf("Difference (%s - %s)", items[1L], items[2L])
 }
 
 .mc_rm_plot_dispatch <- function(x, estimates, labels, points, moments, title, type) {
   type <- .mc_match_arg(type, c("auto", "bland-altman", "difference", "ccc", "summary"))
   ci <- attr(x, "ci", exact = TRUE)
   if (type == "summary") {
-    return(.mc_rm_agreement_plot(estimates, labels, x$loa_level, title, ci))
+    return(.mc_rm_agreement_plot(estimates, labels, x$loa_level, title, ci, x$mode))
   }
 
   has_pairs <- vapply(points, function(p) !is.null(p) && nrow(p) > 0L, logical(1L))
@@ -70,7 +76,7 @@
   if (ba && !any(has_pairs)) {
     .mc_abort("This result has no observed pairs for a Bland-Altman plot. Use type = \"difference\".")
   }
-  difference <- sprintf("Difference (%s - %s)", estimates$item2[1L], estimates$item1[1L])
+  difference <- .mc_rm_difference_label(estimates, x$mode)
   if (ba) {
     estimates <- estimates[has_pairs, , drop = FALSE]
     observed <- do.call(rbind, Map(function(data, comparison) {

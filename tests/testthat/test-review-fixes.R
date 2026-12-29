@@ -50,18 +50,18 @@ test_that("Bland-Altman tables name the pair so that bias is item1 - item2", {
   d$y <- rnorm(15, 50, 5)[d$id] + c(0, 5, 9)[d$method] + rnorm(nrow(d), sd = 0.1)
   many <- tidy(ba_rm(d, "y", "id", "method", "time"))
   two <- tidy(ba_rm(droplevels(subset(d, method != "C")), "y", "id", "method", "time"))
-  expect_identical(many$item1, c("B", "C", "C"))
-  expect_identical(many$item2, c("A", "A", "B"))
-  expect_equal(many$bias, c(5, 9, 4), tolerance = 0.05)
-  expect_identical(c(two$item1, two$item2), c("B", "A"))
+  expect_identical(many$item1, c("A", "A", "B"))
+  expect_identical(many$item2, c("B", "C", "C"))
+  expect_equal(many$bias, c(-5, -9, -4), tolerance = 0.05)
+  expect_identical(c(two$item1, two$item2), c("A", "B"))
   expect_equal(two$bias, many$bias[1L], tolerance = 1e-8)
 
   fit <- ba_rm(d, "y", "id", "method", "time")
   shown <- capture.output(print(fit))
   expect_true(any(grepl("item1 - item2", shown, fixed = TRUE)))
-  expect_true(any(grepl("^ *C +B ", shown)))
-  p <- plot(fit, pairs = "C - A")
-  expect_identical(as.character(unique(p$layers[[1L]]$data$pair)), "C \u2212 A")
+  expect_true(any(grepl("^ *B +C ", shown)))
+  p <- plot(fit, pairs = "A - C")
+  expect_identical(as.character(unique(p$layers[[1L]]$data$pair)), "A \u2212 C")
 
   wide <- data.frame(A = rnorm(20, 50, 5))
   wide$B <- wide$A + 5 + rnorm(20, sd = 0.1)
@@ -109,27 +109,29 @@ test_that("a grouped fit prints its groups without internal codes", {
   expect_true(any(grepl("(^| )x$", trimws(shown))))
 })
 
-test_that("mode = 1 gives ba_rm() the default order of ba()", {
+test_that("ba_rm() has the direction of ba(), and mode = 2 reverses both", {
   set.seed(15)
   d <- expand.grid(time = 1:4, subject = 1:12, method = c("A", "B", "C"))
   d$y <- rnorm(12, 0, 2)[d$subject] + as.integer(d$method) + rnorm(nrow(d), sd = 0.5)
   two <- droplevels(d[d$method != "C", ])
   fit <- function(data, ...) ba_rm(data, "y", "subject", "method", "time", ...)
 
-  old <- fit(two)
-  new <- fit(two, mode = 1)
-  expect_identical(old$mode, 2L)
+  old <- fit(two, mode = 2)
+  new <- fit(two)
+  expect_identical(new$mode, 1L)
+  expect_identical(formals(ba_rm)$mode, formals(ba)$mode)
   expect_equal(sort(old$diffs), sort(two$y[two$method == "B"] - two$y[two$method == "A"]))
   expect_equal(new$diffs, -old$diffs)
   expect_equal(new$mean.diffs, -old$mean.diffs)
   expect_equal(c(new$lower.limit, new$upper.limit), -c(old$upper.limit, old$lower.limit))
   wide <- data.frame(A = two$y[two$method == "A"], B = two$y[two$method == "B"])
-  expect_equal(sign(new$mean.diffs), sign(ba(wide$A, wide$B)$mean.diffs))
+  expect_equal(new$mean.diffs, ba(wide$A, wide$B)$mean.diffs, tolerance = 1e-6)
+  expect_equal(old$mean.diffs, ba(wide$A, wide$B, mode = 2)$mean.diffs, tolerance = 1e-6)
   expect_identical(unlist(summary(old)[1L, 1:2], use.names = FALSE), c("B", "A"))
   expect_identical(unlist(summary(new)[1L, 1:2], use.names = FALSE), c("A", "B"))
 
-  old3 <- fit(d, include_slope = TRUE)
-  new3 <- fit(d, include_slope = TRUE, mode = 1)
+  old3 <- fit(d, include_slope = TRUE, mode = 2)
+  new3 <- fit(d, include_slope = TRUE)
   expect_equal(new3$bias, t(old3$bias))
   expect_equal(new3$loa_lower, t(old3$loa_lower))
   expect_equal(new3$loa_upper_ci_high, t(old3$loa_upper_ci_high))
@@ -145,19 +147,20 @@ test_that("mode = 1 gives ba_rm() the default order of ba()", {
   expect_error(fit(two, mode = 3), "must be 1 or 2")
 })
 
-test_that("a protocol gives ba() and ba_rm() one order through mode", {
+test_that("a protocol gives ba() and ba_rm() one order", {
   set.seed(16)
   d <- data.frame(plot = rep(1:15, 3), visit = rep(1:3, each = 15), hand = rnorm(45, 200, 10))
   d$uav <- d$hand - 5 + rnorm(45)
   expect_warning(
     fits <- fit_methods(d, vars = c("uav", "hand"),
       design = list(subject = "plot", time = "visit"),
-      methods = list(once = "ba", repeated = method_spec("ba_rm", mode = 1), default = "ba_rm")),
+      methods = list(once = "ba", repeated = "ba_rm",
+                     reversed = method_spec("ba_rm", mode = 2))),
     "repeated observations"
   )
   out <- as.data.frame(tidy(fits))
   bias <- out[out$statistic %in% "bias", ]
-  bias <- bias[match(c("once", "repeated", "default"), bias$name), ]
+  bias <- bias[match(c("once", "repeated", "reversed"), bias$name), ]
   expect_identical(bias$item1, c("uav", "uav", "hand"))
   expect_identical(bias$item2, c("hand", "hand", "uav"))
   expect_equal(bias$estimate, c(-5, -5, 5), tolerance = 0.1)

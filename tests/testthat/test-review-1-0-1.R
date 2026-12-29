@@ -96,12 +96,12 @@ test_that("two-method ba_rm names the methods and the difference direction", {
   r <- ba_rm(d, response = "y", subject = "subj", method = "method", time = "time")
   expect_identical(r$methods, c("A", "B"))
   td <- tidy(r)
-  expect_identical(c(td$item1[1], td$item2[1]), c("B", "A"))
+  expect_identical(c(td$item1[1], td$item2[1]), c("A", "B"))
   expect_equal(td$bias[1], mean(r$diffs), tolerance = 0.5)
   out <- utils::capture.output(print(summary(r)))
-  expect_true(any(grepl("\\bB\\s+A\\b", out)))
+  expect_true(any(grepl("\\bA\\s+B\\b", out)))
   skip_if_not_installed("ggplot2")
-  expect_identical(plot(r)$labels$y, "Difference (B \u2212 A)")
+  expect_identical(plot(r)$labels$y, "Difference (A \u2212 B)")
 })
 
 test_that("ci() reports the interval method for ba, ba_rm and rmcorr", {

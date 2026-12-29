@@ -465,7 +465,7 @@ test_that("repeated agreement projects CCC and differences by statistic and sche
   expect_true(all(coefficients$domain == "concordance" & coefficients$scale == "coefficient"))
   expect_setequal(coefficients$schedule, c("available", "matched"))
   agreement <- plot(fits, type = "agreement")
-  expect_true(all(agreement$data$item1 == "b" & agreement$data$item2 == "a"))
+  expect_true(all(agreement$data$item1 == "a" & agreement$data$item2 == "b"))
   expect_true(all(agreement$data$measurement_unit == "cm"))
   expect_equal(attr(agreement$data, "n_rows"), 2L)
   both <- plot(fits, type = "estimates")

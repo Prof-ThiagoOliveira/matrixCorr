@@ -79,12 +79,12 @@ sim_two_method_from_pairs <- function(means, diffs, S, Tm) {
   )
 }
 
-test_that("two-method contrast matches factor order (method2 - method1)", {
+test_that("two-method contrast follows the factor order (first - second)", {
   dat <- sim_two_method_known(S = 50, Tm = 20, mu = 1.0, sig_s = 1.2, sig_e = 1.5, seed = 1)
   dat$method <- factor(dat$method, levels = c("M1","M2"))
   fit <- ba_rm(data = dat, response="y", subject="subject",
                                method="method", time="time")
-  expect_gt(as.numeric(fit$mean.diffs), 0)  # should be ~ +1.0
+  expect_lt(as.numeric(fit$mean.diffs), 0)  # M1 - M2, about -1.0
 })
 
 test_that("Two-method BA recovers bias and sd_loa under i.i.d. residuals", {
@@ -93,6 +93,7 @@ test_that("Two-method BA recovers bias and sd_loa under i.i.d. residuals", {
   truth_sd <- sqrt(1.7^2 + 2.3^2)
 
   fit <- ba_rm(
+    mode = 2L,
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
     include_slope = FALSE, loa_multiplier = 1.96, conf_level = 0.95
@@ -157,6 +158,7 @@ test_that("Two-method BA with AR(1) honours supplied rho and recovers truth", {
   truth_sd <- sqrt(sig_s^2 + sig_e^2)  # definition of sd_loa in docs
 
   fit <- ba_rm(
+    mode = 2L,
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
     include_slope = FALSE, ar = "ar1", ar_rho = rho, loa_multiplier = 2.0, conf_level = 0.9
@@ -189,6 +191,7 @@ test_that("Two-method BA estimates positive AR(1) dependence on short panels", {
   )
 
   fit <- ba_rm(
+    mode = 2L,
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
     include_slope = FALSE, ar = "ar1", ar_rho = NA_real_,
@@ -246,6 +249,7 @@ test_that("Edge case: constant difference gives zero sd_loa and degenerate LoA",
   dat$method <- factor(dat$method, levels = c("A","B"))
 
   fit <- ba_rm(
+    mode = 2L,
     data = dat, response = "y", subject = "subject", method = "method", time = "time",
     include_slope = FALSE
   )
@@ -282,6 +286,7 @@ test_that("differences reproduced exactly by the slope use the zero subject vari
   expect_true(is.finite(as.numeric(fit_cpp$sigma2_resid)))
 
   fit <- ba_rm(
+    mode = 2L,
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
     include_slope = TRUE
@@ -327,6 +332,7 @@ test_that("Slope fit is recovered when pair means have ordinary spread", {
   dat <- sim_two_method_from_pairs(means, diffs, S = S, Tm = Tm)
 
   fit <- ba_rm(
+    mode = 2L,
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
     include_slope = TRUE
@@ -416,6 +422,7 @@ test_that("Ordinary slope cases still converge successfully", {
   expect_true(is.finite(as.numeric(fit_cpp$beta_slope)))
 
   fit <- ba_rm(
+    mode = 2L,
     data = dat,
     response = "y", subject = "subject", method = "method", time = "time",
     include_slope = TRUE
@@ -895,4 +902,31 @@ test_that("repeated BA fit and intervals match an independent dense REML calcula
   expect_lte(fit_boundary$loa_upper_lwr, fit_boundary$loa_upper)
   expect_gte(fit_boundary$loa_upper_upr, fit_boundary$loa_upper)
   expect_equal(as.numeric(fit_boundary$sigma2_subject), 0, tolerance = 1e-12)
+})
+
+test_that("text subject identifiers give the same fit as a factor", {
+  set.seed(8)
+  d <- expand.grid(id = 1:12, time = 1:3, method = c("A", "B", "C"))
+  d$y <- rnorm(12, sd = 2)[d$id] + (d$method == "A") + rnorm(nrow(d))
+  text <- factor <- d
+  text$id <- sprintf("ST18:%d", d$id)
+  factor$id <- factor(text$id, levels = unique(text$id))
+  fields <- c("estimate", "lwr", "upr")
+  two <- function(x) x[x$method != "C", ]
+  for (pick in list(identity, two)) {
+    for (args in list(list(), list(include_slope = TRUE), list(ar = "car1", decay = 0.5, elapsed = "time"))) {
+      run <- function(x) do.call(ba_rm, c(list(droplevels(pick(x)), "y", "id", "method", "time"), args))
+      number <- run(d)
+      expect_equal(tidy(run(text)), tidy(number), tolerance = 1e-7)
+      expect_equal(tidy(run(factor)), tidy(number), tolerance = 1e-7)
+    }
+  }
+  expect_equal(run(text)$n_subjects, 12L, ignore_attr = TRUE)
+  expect_s3_class(plot(run(text)), "ggplot")
+  # Missing text identifiers are left out, as missing numbers are.
+  text$id[1:3] <- NA
+  d$id[1:3] <- NA
+  expect_equal(tidy(run(text)), tidy(run(d)), tolerance = 1e-7)
+  expect_error(ba_rm(transform(d, id = as.Date(id, origin = "2020-01-01") > 0), "y", "id", "method", "time"),
+               "character, or factor")
 })

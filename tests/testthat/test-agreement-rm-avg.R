@@ -30,7 +30,7 @@ test_that("a single matched schedule gives Lin CCC and Gaussian limits", {
   v <- unname(result$fit$variance_components)
   marginal <- v[1L] + v[2L] + (v[3L] + v[4L]) / 4
   covariance <- v[1L] + v[3L] / 4
-  bias <- with(panel, mean(y[method == "B"]) - mean(y[method == "A"]))
+  bias <- with(panel, mean(y[method == "A"]) - mean(y[method == "B"]))
   expect_equal(estimates$bias[1L], bias)
   expect_equal(estimates$estimate[1L], 2 * covariance / (2 * marginal + bias^2))
   expect_equal(c(estimates$lower_limit[1L], estimates$upper_limit[1L]),
@@ -87,7 +87,7 @@ test_that("both policies use one fit and agree with dense projection and mixture
       n <- colSums(W)
       if (any(n == 0)) return(NULL)
       W <- sweep(W, 2L, n, "/")
-      b <- diff(drop(crossprod(W, fitted[rows])))
+      b <- -diff(drop(crossprod(W, fitted[rows])))
       S <- crossprod(W, V %*% W)
       c(bias = b, covariance = S[1L, 2L], denominator = sum(diag(S)) + b^2,
         sd = sqrt(sum(diag(S)) - 2 * S[1L, 2L]))
@@ -154,7 +154,7 @@ test_that("agreement dispatch preserves oriented estimates and distinguishes LoA
   expect_identical(class(sm), c("summary.agreement_rm_avg", "summary.matrixCorr", "data.frame"))
   expect_identical(estimate(fit)$estimate, sm$estimate)
   expect_identical(sm$lower_limit, tidy(fit)$lower_limit)
-  expect_output(print(fit, width = 150), "95% limits, method 2 minus method 1")
+  expect_output(print(fit, width = 150), "95% limits, method 1 minus method 2")
   expect_output(print(sm, width = 150), "upper_limit")
   expect_error(ci(fit), "No confidence intervals are available")
   expect_error(confint(fit), "does not contain confidence limits")
@@ -209,7 +209,7 @@ test_that("named planned averages share the observed fit and match dense project
     means <- model.matrix(~ method * visit, new) %*% beta
     W <- cbind(c(moment$weights1[[1]], 0, 0), c(0, 0, moment$weights2[[1]]))
     S <- crossprod(W, covariance(method, time, v) %*% W)
-    b <- drop(crossprod(W[, 2L] - W[, 1L], means))
+    b <- drop(crossprod(W[, 1L] - W[, 2L], means))
     sd <- sqrt(drop(crossprod(c(-1, 1), S %*% c(-1, 1))))
     expect_equal(moment$bias, b)
     expect_equal(tidy(result)$estimate[i], 2 * S[1, 2] / (sum(diag(S)) + b^2))
@@ -234,7 +234,7 @@ test_that("matched single readings use the exact diagonal-kernel comparison", {
   default <- visit_fit(panel)
   expect_equal(default$visits$weight, c(0.5, 0.5))
   expect_equal(default$visits$n_pairs, c(32, 32))
-  expect_equal(default$visits$bias, c(-2, 2))
+  expect_equal(default$visits$bias, c(2, -2))
   fit <- visit_fit(panel, visits = 1:2, weights = c("2" = 3, "1" = 1))
   expect_equal(fit$visits$weight, c(0.25, 0.75))
   expect_identical(fit$fit, default$fit)
@@ -243,7 +243,7 @@ test_that("matched single readings use the exact diagonal-kernel comparison", {
   K <- diag(c(0.25, 0.75))
   across <- v[1L] + v[3L] * diag(2)
   within <- across + v[2L] + v[4L] * diag(2)
-  d <- c(-2, 2)
+  d <- c(2, -2)
   independent <- sum(diag(K %*% (2 * within))) + drop(crossprod(d, K %*% d))
   paired <- sum(diag(K %*% (2 * (within - across)))) + drop(crossprod(d, K %*% d))
   expect_equal(tidy(fit)$estimate, 1 - paired / independent)
@@ -272,12 +272,13 @@ test_that("matched single readings use the exact diagonal-kernel comparison", {
 })
 
 test_that("the exact Lin bias term gives 0.4 in the fixed-moment example", {
-  fit <- list(active = 1:4, null = matrix(0, 4, 0), variances = c(1, 0, 0, 1))
+  fit <- list(active = 1:4, null = matrix(0, 4, 0), variances = c(1, 0, 0, 1),
+              contrast = c(1, -1))
   moments <- matrixCorr:::.mc_rm_agreement_moments(1:2, c(1, 1), diag(2), fit, c(0, 1))
   out <- matrixCorr:::.mc_rm_agreement_estimates(as.data.frame(as.list(moments)), 1, 0.95, "visit")
   expect_equal(out$estimate, 0.4)
-  expect_equal(out$bias, 1)
-  expect_equal(c(out$lower_limit, out$upper_limit), qnorm(c(0.025, 0.975), 1, sqrt(2)))
+  expect_equal(out$bias, -1)
+  expect_equal(c(out$lower_limit, out$upper_limit), qnorm(c(0.025, 0.975), -1, sqrt(2)))
 })
 
 test_that("explicit targets distinguish fixed and covariance identifiability", {
@@ -341,7 +342,7 @@ test_that("visit selection validates inputs and dispatches as a compact agreemen
 
 test_that("the average plot uses the stored comparison order, endpoints, and CCC", {
   panel <- subset(rm_avg_panel(), !(id <= 8 & method == "B" & visit >= 3))
-  panel$y <- panel$y + 30 * (panel$method == "B")
+  panel$y <- panel$y + 30 * (panel$method == "A")
   fit <- rm_avg_agreement(
     panel, schedule = c("available", "matched", "planned"), loa_level = 0.9,
     planned = list("Early A, late B" = list(visits = list(A = 1:2, B = 3:4)))
@@ -361,7 +362,7 @@ test_that("the average plot uses the stored comparison order, endpoints, and CCC
   expect_equal(built$data[[2L]]$xend, estimates$upper_limit)
   expect_equal(built$data[[3L]]$x, estimates$bias)
   expect_equal(built$data[[2L]]$y, c(3, 2, 1))
-  expect_identical(p$labels$x, "Difference (B - A)")
+  expect_identical(p$labels$x, "Difference (A - B)")
   expect_identical(p$labels$subtitle, "90% limits of agreement")
 })
 
@@ -378,7 +379,7 @@ test_that("the visit plot labels both single and weighted comparisons in method 
   expect_equal(one$y$get_labels(), "Visit 2")
   expect_equal(many$y$get_labels(), "Weighted comparison (2 visits)")
   expect_equal(many$y.sec$get_labels(), sprintf("CCC %.3f", tidy(weighted)$estimate))
-  expect_identical(p$labels$x, "Difference (A - B)")
+  expect_identical(p$labels$x, "Difference (B - A)")
   expect_identical(p$labels$title, "Reading agreement")
 })
 
@@ -430,7 +431,7 @@ test_that("visit delta covariance matches dense information and numerical deriva
   param_cov[-seq_along(beta), -seq_along(beta)] <- solve(info)
   reference <- function(theta) {
     v <- tail(theta, 4)
-    differences <- drop((X[5:8, ] - X[1:4, ]) %*% head(theta, length(beta)))[c(1, 3)]
+    differences <- drop((X[1:4, ] - X[5:8, ]) %*% head(theta, length(beta)))[c(1, 3)]
     weights <- c(1, 2) / 3
     ccc <- 2 * (v[1] + v[3]) / sum(weights * (2 * sum(v) + differences^2))
     sd <- sqrt(2 * (v[2] + v[4]))
@@ -493,17 +494,17 @@ test_that("Bland-Altman plots use the observed subject averages and reading pair
   fit <- rm_avg_agreement(panel, schedule = c("available", "matched"))
   p <- plot(fit)
   expect_identical(p$labels$x, "Mean of the two subject averages")
-  expect_identical(p$labels$y, "Difference (B - A)")
+  expect_identical(p$labels$y, "Difference (A - B)")
   plot_data <- ggplot2::ggplot_build(p)$data[[2L]]
   expect_equal(as.integer(table(plot_data$PANEL)), c(32L, 32L))
   subject <- subset(panel, id == 1)
   a <- mean(subject$y[subject$method == "A"])
   b <- mean(subject$y[subject$method == "B"])
   expect_equal(plot_data$x[1L], (a + b) / 2)
-  expect_equal(plot_data$y[1L], b - a)
+  expect_equal(plot_data$y[1L], a - b)
   matched_a <- mean(subject$y[subject$method == "A" & subject$visit <= 2])
   expect_equal(plot_data$x[33L], (matched_a + b) / 2)
-  expect_equal(plot_data$y[33L], b - matched_a)
+  expect_equal(plot_data$y[33L], matched_a - b)
 
   visit <- agreement_rm_visit(panel, "y", "id", "method", "visit",
                               visits = 1:3, weights = c(0, 1, 2), ci = TRUE,
@@ -518,7 +519,7 @@ test_that("Bland-Altman plots use the observed subject averages and reading pair
   b2 <- subject$y[subject$visit == 2 & subject$method == "B"]
   expect_equal(nrow(points), 56L)
   expect_equal(points$x[1L], (a2 + b2) / 2)
-  expect_equal(points$y[1L], b2 - a2)
+  expect_equal(points$y[1L], a2 - b2)
   expect_equal(built$data[[1L]]$ymin, confint(visit)$lwr[2:3])
   expect_equal(built$data[[1L]]$ymax, confint(visit)$upr[2:3])
   expect_equal(built$data[[5L]]$yintercept, tidy(visit)$lower_limit)
@@ -565,4 +566,62 @@ test_that("density and CCC plots use the same fitted comparisons and confidence 
   expect_equal(nrow(p$layout$layout), 1L)
   expect_equal(nrow(p$data[[1L]]), 2L)
   expect_equal(nrow(p$data[[3L]]), 32L)
+})
+
+test_that("mode sets the direction and leaves the CCC unchanged", {
+  panel <- rm_avg_panel()
+  panel$y <- panel$y + 3 * (panel$method == "A")
+  wide <- reshape(panel, idvar = c("id", "visit"), timevar = "method", direction = "wide")
+  first <- list(
+    avg = suppressWarnings(rm_avg_agreement(panel, ci = TRUE)),
+    visit = suppressWarnings(agreement_rm_visit(panel, "y", "id", "method", "visit", interaction = TRUE, ci = TRUE))
+  )
+  second <- list(
+    avg = suppressWarnings(rm_avg_agreement(panel, ci = TRUE, mode = 2)),
+    visit = suppressWarnings(agreement_rm_visit(panel, "y", "id", "method", "visit", interaction = TRUE,
+                                                ci = TRUE, mode = 2))
+  )
+  for (kind in names(first)) {
+    a <- first[[kind]]
+    b <- second[[kind]]
+    # The same direction as ba() and ba_rm().
+    expect_equal(tidy(a)$bias, ba(wide$y.A, wide$y.B)$mean.diffs)
+    expect_equal(sign(tidy(a)$bias), sign(ba_rm(panel, "y", "id", "method", "visit")$mean.diffs))
+    expect_equal(tidy(a)$estimate, tidy(b)$estimate)
+    expect_equal(as.numeric(tidy(a)[c("bias", "lower_limit", "upper_limit")]),
+                 -as.numeric(tidy(b)[c("bias", "upper_limit", "lower_limit")]))
+    ci_a <- confint(a)
+    ci_b <- confint(b)
+    expect_equal(ci_a$lwr[ci_a$metric == "lower_limit"], -ci_b$upr[ci_b$metric == "upper_limit"])
+    expect_equal(ci_a[ci_a$metric == "ccc", c("lwr", "upr")], ci_b[ci_b$metric == "ccc", c("lwr", "upr")])
+    points <- function(x) {
+      d <- attr(x, "plot_pairs")
+      if (is.data.frame(d)) d$difference else d[[1L]]$difference
+    }
+    expect_equal(points(a), -points(b))
+    expect_equal(mean(points(a)), tidy(a)$bias)
+    expect_equal(plot(a)$labels$y, "Difference (A - B)")
+    expect_equal(plot(b)$labels$y, "Difference (B - A)")
+    expect_output(print(a), "method 1 minus method 2")
+    expect_output(print(b), "method 2 minus method 1")
+  }
+  expect_error(rm_avg_agreement(panel, mode = 3), "1 or 2")
+  expect_error(agreement_rm_visit(panel, "y", "id", "method", "visit", mode = NA), "1 or 2")
+})
+
+test_that("workflow tables name the difference as item1 minus item2 in both modes", {
+  panel <- rm_avg_panel()
+  panel$y <- panel$y + 3 * (panel$method == "A")
+  for (estimator in c("agreement_rm_avg", "agreement_rm_visit", "ba_rm")) {
+    rows <- lapply(1:2, function(mode) {
+      as.data.frame(tidy(fit_methods(panel, list(one = method_spec(estimator, mode = mode)), vars = c("A", "B"),
+                                     design = list(response = "y", subject = "id", method = "method",
+                                                   time = "visit"))))
+    })
+    bias <- lapply(rows, function(r) r[r$statistic == "bias", ])
+    expect_equal(c(bias[[1L]]$item1, bias[[1L]]$item2), c("A", "B"))
+    expect_equal(c(bias[[2L]]$item1, bias[[2L]]$item2), c("B", "A"))
+    expect_gt(bias[[1L]]$estimate, 0)
+    expect_equal(bias[[1L]]$estimate, -bias[[2L]]$estimate)
+  }
 })

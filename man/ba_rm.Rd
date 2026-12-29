@@ -27,7 +27,7 @@ ba_rm(
   decay = NA_real_,
   pair_elapsed = NULL,
   duplicates = c("error", "last", "first", "mean"),
-  mode = 2L,
+  mode = 1L,
   ...
 )
 
@@ -97,8 +97,8 @@ inheriting from \code{data.frame} are first coerced with \code{as.data.frame()}.
 \item{response}{Numeric response vector, or a single character string naming
 the response column in \code{data}.}
 
-\item{subject}{Subject identifier vector (integer, numeric, or factor), or a
-single character string naming the subject column in \code{data}.}
+\item{subject}{Subject identifier vector (integer, numeric, character, or
+factor), or a single character string naming the subject column in \code{data}.}
 
 \item{method}{Method label vector (character, factor, integer, or numeric), or
 a single character string naming the method column in \code{data}. At least two
@@ -168,9 +168,9 @@ selecting a row by position would make the estimate depend on data order.
 continuous-time \code{ar = "car1"} model requires unique keys and accepts only
 \code{"error"}.}
 
-\item{mode}{Integer; for each pair of method levels, 1 uses the first level
-minus the second and 2 (default) uses the second minus the first. Use
-\code{mode = 1} for the same order as the default of \code{\link[=ba]{ba()}}.}
+\item{mode}{Integer; for each pair of method levels, 1 (default) uses the
+first level minus the second and 2 uses the second minus the first, as in
+\code{\link[=ba]{ba()}}. Versions before 1.0.0 always used the second minus the first.}
 
 \item{...}{Additional theme adjustments passed to \code{ggplot2::theme(...)}
 (e.g., \code{plot.title.position = "plot"}, \code{axis.title.x = element_text(size=11)}).}
@@ -227,7 +227,9 @@ Default \code{0.08}.}
 for differences vs means when points are drawn, to visualise proportional
 bias. \code{"lm"} fits a straight line with no SE ribbon; \code{"loess"} draws a
 locally-smoothed curve (span 0.9) with no SE ribbon; \code{"none"} draws no
-smoother. Ignored if \code{show_points = FALSE} or if no point data are available.}
+smoother. Ignored if \code{show_points = FALSE} or if no point data are available.
+Either line only describes the plotted points. The fitted linear term is
+that of \code{include_slope = TRUE}.}
 
 \item{symmetrize_y}{Logical (two-method plot only). If \code{TRUE}, the y-axis is
 centred at the estimated bias and expanded symmetrically to cover all
@@ -247,7 +249,7 @@ so this argument currently has no effect.}
 
 \item{pairs}{(Faceted pairwise plot only.) Optional character vector of
 labels specifying which method contrasts to display. Labels must match the
-"item1 - item2" convention of \code{print()} and \code{summary()} (e.g., \code{"B - A"}).
+"item1 - item2" convention of \code{print()} and \code{summary()} (e.g., \code{"A - B"}).
 Defaults to all upper-triangle pairs.}
 
 \item{against}{(Faceted pairwise plot only.) Optional single method name.
@@ -268,7 +270,7 @@ Either a \code{"ba_repeated"} object (exactly two methods) or a
 \item \code{means}: numeric vector of paired means
 \eqn{(y_1 + y_2)/2} used for plotting helpers.
 \item \code{diffs}: numeric vector of paired differences
-\eqn{y_2 - y_1} (\eqn{y_1 - y_2} if \code{mode = 1}) used for plotting
+\eqn{y_1 - y_2} (\eqn{y_2 - y_1} if \code{mode = 2}) used for plotting
 helpers.
 \item \code{methods}, \code{mode}: the two method levels and the
 direction of the differences. \code{summary()} and \code{plot()} name the
@@ -318,9 +320,9 @@ The confidence level is stored as \code{attr(x, "conf.level")}.
 \itemize{
 \item \code{bias}: numeric \eqn{m \times m} matrix of model-based BA centres.
 For indices \eqn{(j, k)} with \eqn{j < k}, \code{bias[j, k]} estimates
-\eqn{\mathrm{method}_k - \mathrm{method}_j}. Thus the matrix orientation is
-\strong{column minus row}, not row minus column. With \code{mode = 1} it is row
-minus column. The diagonal is \code{NA}.
+\eqn{\mathrm{method}_j - \mathrm{method}_k}. Thus the matrix orientation is
+\strong{row minus column}. With \code{mode = 2} it is column minus row. The diagonal
+is \code{NA}.
 \code{print()}, \code{summary()} and \code{tidy()} name the methods so that \code{bias} is
 always \code{item1} minus \code{item2}, as for two methods.
 \item \code{sd_loa}: numeric \eqn{m \times m} matrix of LoA SDs,
@@ -409,12 +411,12 @@ For a selected pair of methods \eqn{(a, b)}, the backend first forms complete
 within-subject pairs at matched \code{subject} and integer-coerced
 \code{time}. Let
 \deqn{
-d_{it} = y_{itb} - y_{ita},
+d_{it} = y_{ita} - y_{itb},
 \qquad
 m_{it} = \frac{y_{ita} + y_{itb}}{2},
 }
-where \eqn{d_{it}} is the paired difference (\eqn{y_{ita} - y_{itb}} if
-\code{mode = 1}) and \eqn{m_{it}} is the paired
+where \eqn{d_{it}} is the paired difference (\eqn{y_{itb} - y_{ita}} if
+\code{mode = 2}) and \eqn{m_{it}} is the paired
 mean for subject \eqn{i} at time/replicate \eqn{t}. Only complete
 subject-time matches contribute to that pairwise fit.
 
@@ -594,9 +596,9 @@ that contrast is skipped and the corresponding matrix entries remain \code{NA}.
 For a fitted contrast between methods in matrix positions \eqn{(j, k)} with
 \eqn{j < k}, the stored orientation is:
 \deqn{
-\texttt{bias}[j,k] \approx \mathrm{method}_k - \mathrm{method}_j.
+\texttt{bias}[j,k] \approx \mathrm{method}_j - \mathrm{method}_k.
 }
-With \code{mode = 1} the sign is reversed.
+With \code{mode = 2} the sign is reversed.
 The transposed entry changes sign, while \code{sd_loa} and \code{width} are
 symmetric.
 }

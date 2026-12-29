@@ -75,7 +75,7 @@ test_that("repeated Bland-Altman bias, limits and variances agree with a paired 
     formula <- if (slope) difference ~ level + (1 | subject) else difference ~ 1 + (1 | subject)
     ref <- lme4::lmer(formula, paired, REML = TRUE)
     vc <- as.data.frame(lme4::VarCorr(ref))
-    fit <- ba_rm(d[keep, ], "y", "subject", "method", "time", ar = "none",
+    fit <- ba_rm(d[keep, ], "y", "subject", "method", "time", ar = "none", mode = 2,
                  include_slope = slope, max_iter = 1000L, tol = 1e-10)
     bias <- unname(lme4::fixef(ref)[1L])
     expect_equal(c(fit$sigma2_subject, fit$sigma2_resid), vc$vcov, tolerance = 2e-5)
