@@ -206,8 +206,10 @@
 #' intervals, the C++ backend precomputes each column's sorting order and
 #' response ranks and reuses them across directed pairs. This costs
 #' \eqn{O(p\,n\log n + p^2 n)} time and \eqn{O(pn + p^2)} memory. Pairwise
-#' missing-data evaluation and bootstrap confidence intervals recompute on the
-#' relevant complete-case samples and are correspondingly more expensive.
+#' missing-data evaluation also sorts each column once and then reads, for
+#' every directed pair, the rows observed in both columns. Confidence intervals
+#' evaluate the coefficient again for every bootstrap sample and are
+#' correspondingly more expensive.
 #'
 #' @references
 #' Chatterjee, S. (2021). A New Coefficient of Correlation. \emph{Journal of

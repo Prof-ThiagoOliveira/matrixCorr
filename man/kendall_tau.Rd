@@ -243,10 +243,13 @@ than \code{"fieller"} and is intended for specialised inference.
 \item In the \strong{two-vector mode} (\code{y} supplied), the C++ backend uses a
 raw-double path with minimal overhead.
 \item For complete matrices with at least three columns and no intervals,
-each column is sorted once. Fenwick trees count earlier observations by rank
-in \eqn{O(n \log n)} time per pair. Delaying updates until a tie group
-is complete excludes ties in the ordering variable. Two-column estimates
-use Knight's (1966) inversion count.
+each column is sorted once, in \eqn{O(p\,n \log n)} time. For each pair,
+a table of counts gives the numbers of earlier observations with a smaller
+and a larger rank, in \eqn{O(n \log n)} time. The table keeps one set of
+counts for each base 16 digit of the rank. With more than about 65,000
+rows a Fenwick tree replaces it. Delaying updates until a tie group is
+complete excludes ties in the ordering variable. Two-column estimates use
+Knight's (1966) inversion count.
 \item Pairwise deletion and interval calculations use each pair's
 complete observations. The
 \code{"brown_benedetti"} interval adds tie-aware large-sample variance

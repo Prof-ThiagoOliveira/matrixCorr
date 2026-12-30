@@ -703,8 +703,8 @@
 #' diagnostics are stored in \code{diagnostics}.
 #'
 #' \strong{Computational complexity.} For \eqn{p} binary variables, the matrix
-#' path evaluates \eqn{p(p-1)/2} pairwise likelihoods. Each pair uses a
-#' one-dimensional optimisation with negligible memory overhead beyond the
+#' path fits \eqn{p(p-1)/2} two-way tables. Each fit is the one-dimensional
+#' Newton iteration described above, with negligible memory overhead beyond the
 #' output matrix.
 #'
 #' @references

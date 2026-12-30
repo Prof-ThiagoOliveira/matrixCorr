@@ -300,9 +300,11 @@
 #' \eqn{\alpha = 1 - \mathrm{conf\_level}}. Resamples that yield undefined
 #' estimates are discarded before the percentile limits are formed.
 #'
-#' \strong{Computational complexity.} In the complete-data path, forming the
-#' bent scores requires sorting within each column and the cross-product step
-#' costs \eqn{O(n p^2)} with \eqn{O(p^2)} output storage. When
+#' \strong{Computational complexity.} In the complete-data path, the
+#' bent scores need the median of each column and one order statistic of the
+#' distances from it. These are found by selection, without a full sort, in
+#' \eqn{O(n)} expected time per column. The cross-product step costs
+#' \eqn{O(n p^2)} with \eqn{O(p^2)} output storage. When
 #' \code{ci = TRUE}, the bootstrap cost is incurred separately for each column
 #' pair.
 #'

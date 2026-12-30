@@ -266,8 +266,9 @@ setting.
 \emph{partial correlation} matrix via the precision (inverse covariance)
 matrix. Let \eqn{\mu} be the vector of column means and
 \deqn{S = (X - \mathbf{1}\mu)^\top (X - \mathbf{1}\mu)}
-be the centred cross-product matrix computed without forming a centred copy
-of \eqn{X}. Two conventional covariance scalings are formed:
+be the centred cross-product matrix. The dense route adds it up over batches
+of centred rows, so large data need no complete centred copy of \eqn{X}. Two
+conventional covariance scalings are formed:
 \deqn{\hat\Sigma_{\mathrm{MLE}} = S/n, \qquad
       \hat\Sigma_{\mathrm{unb}} = S/(n-1).}
 

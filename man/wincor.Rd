@@ -253,8 +253,9 @@ where \eqn{\ell = \lfloor (\alpha/2) B + 0.5 \rfloor} and
 \eqn{\alpha = 1 - \mathrm{conf\_level}}. Resamples that yield undefined
 estimates are discarded before the percentile limits are formed.
 
-\strong{Computational complexity.} In the complete-data path, Winsorizing the
-columns requires sorting within each column, and forming the cross-product
+\strong{Computational complexity.} In the complete-data path, Winsorizing a
+column needs two of its order statistics. These are found by selection,
+without a full sort, in \eqn{O(n)} expected time. Forming the cross-product
 matrix costs \eqn{O(n p^2)} with \eqn{O(p^2)} output storage. When
 \code{ci = TRUE}, the bootstrap cost is incurred separately for each column
 pair.

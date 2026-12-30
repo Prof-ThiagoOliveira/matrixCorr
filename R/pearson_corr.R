@@ -101,14 +101,16 @@
 #' \eqn{\widehat{\Sigma}} is unbiased for the covariance; the induced
 #' correlations are biased in finite samples.
 #'
-#' The implementation forms \eqn{X^\top X} via a BLAS
-#' symmetric rank-\eqn{k} update (SYRK) on the upper triangle, then applies the
-#' rank-1 correction \eqn{-\,n\,\mu\,\mu^\top} to obtain \eqn{S} without
-#' explicitly materialising \eqn{X - \mathbf{1}\mu}. After scaling by
-#' \eqn{1/(n-1)}, triangular normalisation by \eqn{D^{-1/2}} yields \eqn{R},
-#' which is then symmetrised to remove round-off asymmetry. Tiny negative values
-#' on the covariance diagonal due to floating-point rounding are truncated to
-#' zero before taking square roots.
+#' For complete data, the implementation forms the upper triangle of
+#' \eqn{X^\top X} with a BLAS symmetric rank-\eqn{k} update (SYRK) and applies
+#' the correction \eqn{-\,n\,\mu\,\mu^\top} to obtain \eqn{S} without storing
+#' \eqn{X - \mathbf{1}\mu}. Each entry is divided by
+#' \eqn{\sqrt{S_{ii} S_{jj}}}, limited to \eqn{[-1, 1]} and copied to the lower
+#' triangle. The factor \eqn{1/(n-1)} cancels and is not applied. The difference
+#' \eqn{X^\top X - n\,\mu\,\mu^\top} loses precision when a mean is large
+#' relative to the spread. If the mean of any column exceeds 32 times its
+#' standard deviation, the columns are therefore centred in batches of rows
+#' before the products are formed.
 #'
 #' If a variable has zero variance (\eqn{s_i = 0}), the corresponding row and
 #' column of \eqn{R} are set to \code{NA}. When

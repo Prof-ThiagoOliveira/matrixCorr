@@ -137,8 +137,9 @@
 #' \eqn{O\!\bigl(p\,n\log n\bigr)}; forming and normalising
 #' \eqn{R^\top R} costs \eqn{O\!\bigl(n p^2\bigr)} with \eqn{O(p^2)} additional
 #' memory. The optional jackknife Euclidean-likelihood confidence intervals add
-#' per-pair delete-one recomputation work and are intended for inference rather
-#' than raw-matrix throughput.
+#' \eqn{O\!\bigl(n\log n\bigr)} time per pair. Leaving out one observation
+#' changes the sums of ranks by amounts that are updated exactly, without
+#' ranking the other observations again.
 #'
 #' @note Missing values are rejected when \code{na_method = "error"}. Columns
 #' with fewer than two usable observations are excluded.
