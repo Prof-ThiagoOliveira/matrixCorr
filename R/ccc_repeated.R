@@ -119,7 +119,8 @@
 #' With `ci_method = "delta"`, the standard error uses the delta method with the
 #' asymptotic covariance \eqn{4 S/n} of the two U-statistics, where \eqn{S} is
 #' the covariance of their subject-level projections. The limits use the normal
-#' distribution, and they are too narrow with few subjects. The factor four applies because both U-statistics average over pairs of
+#' distribution, and they are too narrow with few subjects. The factor four
+#' applies because both U-statistics average over pairs of
 #' subjects. \code{cccrm::cccUst()} (version 3.0.6, \code{R/cccUst.R} lines
 #' 111 and 116) forms \eqn{C S C} with \eqn{C = \mathrm{diag}(1, 2)}, which
 #' multiplies the variance of the first U-statistic by one, the covariance by
@@ -424,7 +425,8 @@ ccc_rm_ustat <- function(data,
 #'
 #' @description
 #' Computes Lin's concordance correlation coefficient (CCC) for each pair of
-#' methods from a linear mixed-effects model fitted by REML. The fixed-effects part can include
+#' methods from a linear mixed-effects model fitted by REML. The fixed-effects
+#' part can include
 #' \code{method} and/or \code{time} (optionally their interaction), with a
 #' subject-specific random intercept to capture between-subject variation.
 #' Large \eqn{n \times n} inversions are avoided by solving small per-subject
@@ -485,7 +487,7 @@ ccc_rm_ustat <- function(data,
 #' @param Dmat_rescale Logical. When \code{TRUE} (default), the supplied/built
 #'   \eqn{D_m} is rescaled to satisfy the simple mass rule
 #'   \eqn{1^\top D_m 1 = n_t}. This keeps the \eqn{S_B} denominator invariant and
-#'   harmonizes with the \eqn{\kappa}-shrinkage used for variance terms.
+#'   harmonises with the \eqn{\kappa}-shrinkage used for variance terms.
 #'
 #' @param ci Logical. If \code{TRUE}, return a CI container; limits are computed
 #'   by a large-sample delta method for CCC (see \strong{CIs} note below).
@@ -505,7 +507,8 @@ ccc_rm_ustat <- function(data,
 #'   \code{[0,1]}. If \code{"logit"}, a Wald CI is computed on the
 #'   \eqn{\mathrm{logit}(\mathrm{CCC})} scale and back-transformed to the
 #'   original scale (often more stable near 0 or 1). If \code{"auto"}, the
-#'   method is chosen per estimate based on simple diagnostics (e.g., proximity to the \code{[0,1]} boundary / numerical stability),
+#'   method is chosen per estimate based on simple diagnostics (e.g., proximity
+#'   to the \code{[0,1]} boundary / numerical stability),
 #'   typically preferring \code{"logit"} near the boundaries and \code{"raw"}
 #'   otherwise.
 #' @param verbose Logical. If \code{TRUE}, prints a structured summary of the
@@ -585,7 +588,6 @@ ccc_rm_ustat <- function(data,
 #'   fixed-effects variance is ill-conditioned for the contrast. This stabilises
 #'   inference in rare boundary cases; it has no effect when
 #'   \eqn{\widehat{S_B}} is comfortably above the threshold.
-
 #' @param ... Not used. An unknown argument is an error.
 #'
 #' @return

@@ -74,7 +74,8 @@ If \code{"raw"}, a Wald CI is formed on the CCC scale and truncated to
 \code{[0,1]}. If \code{"logit"}, a Wald CI is computed on the
 \eqn{\mathrm{logit}(\mathrm{CCC})} scale and back-transformed to the
 original scale (often more stable near 0 or 1). If \code{"auto"}, the
-method is chosen per estimate based on simple diagnostics (e.g., proximity to the \code{[0,1]} boundary / numerical stability),
+method is chosen per estimate based on simple diagnostics (e.g., proximity
+to the \code{[0,1]} boundary / numerical stability),
 typically preferring \code{"logit"} near the boundaries and \code{"raw"}
 otherwise.}
 
@@ -129,7 +130,7 @@ If unnamed, the length must equal the number of present time levels. In all case
 \item{Dmat_rescale}{Logical. When \code{TRUE} (default), the supplied/built
 \eqn{D_m} is rescaled to satisfy the simple mass rule
 \eqn{1^\top D_m 1 = n_t}. This keeps the \eqn{S_B} denominator invariant and
-harmonizes with the \eqn{\kappa}-shrinkage used for variance terms.}
+harmonises with the \eqn{\kappa}-shrinkage used for variance terms.}
 
 \item{ar}{Character. Residual correlation structure: \code{"none"} (iid,
 default), \code{"ar1"} within contiguous visit runs, or \code{"car1"}
@@ -227,7 +228,8 @@ model could not be fitted is \code{NA}.
 }
 \description{
 Computes Lin's concordance correlation coefficient (CCC) for each pair of
-methods from a linear mixed-effects model fitted by REML. The fixed-effects part can include
+methods from a linear mixed-effects model fitted by REML. The fixed-effects
+part can include
 \code{method} and/or \code{time} (optionally their interaction), with a
 subject-specific random intercept to capture between-subject variation.
 Large \eqn{n \times n} inversions are avoided by solving small per-subject

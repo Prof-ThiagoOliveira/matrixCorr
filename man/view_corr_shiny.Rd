@@ -20,9 +20,10 @@ wide matrices start collapsed.}
 
 \item{data}{Optional data frame or matrix holding the raw variables, with
 columns named like the variables of the result. When supplied, clicking a
-heatmap cell also shows the scatterplot of that pair. For a workflow, give
-the object passed to \code{\link[=fit_methods]{fit_methods()}}, a data frame or a named list of
-datasets; each scatterplot then uses the rows of the selected group.}
+heatmap cell also shows the scatterplot of that pair. For a workflow or a
+grouped fit, give the object passed to \code{\link[=fit_methods]{fit_methods()}}, a data frame or a
+named list of datasets. Each scatterplot then uses the rows of the
+selected group.}
 }
 \value{
 Invisibly returns \code{NULL}. The function is called for its side

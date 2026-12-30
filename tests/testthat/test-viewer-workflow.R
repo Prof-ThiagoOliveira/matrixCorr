@@ -326,3 +326,99 @@ test_that("a single result lists the same estimates as in a workflow", {
     expect_false(anyDuplicated(alone[setdiff(names(alone), c("Estimate", "Lower", "Upper"))]) > 0L, info = id)
   }
 })
+
+test_that("a grouped fit on its own plots only the rows of the selected group", {
+  d <- workflow_data()
+  grouped <- fit_methods(d, "pearson", vars = c("a", "b"), group_by = "site")$pearson
+  received <- NULL
+  local_mocked_bindings(.mc_pair_scatter = function(data, ...) {
+    received <<- data
+    graphics::plot.new()
+  })
+  app <- viewer_app(grouped, data = d)
+  shiny::testServer(app, {
+    session$setInputs(group_choice = "site: south", var_choice = c("a", "b"),
+                      pair_row = "a", pair_col = "b")
+    try(output$pair_scatter, silent = TRUE)
+  })
+  expect_identical(unique(received$site), "south")
+  expect_identical(nrow(received), 30L)
+
+  # A scheme without groups uses every row.
+  both <- fit_methods(d, "pearson", vars = c("a", "b"),
+                      group_by = list(site = "site", all = character(0)))$pearson
+  rows <- vapply(matrixCorr:::.mc_view_items(both), function(item) {
+    nrow(matrixCorr:::.mc_view_data(d, item$source))
+  }, integer(1))
+  expect_identical(unname(rows), c(30L, 30L, 60L))
+})
+
+test_that("one data frame is not matched to a result from several datasets", {
+  d <- workflow_data()
+  parts <- list(first = d[1:30, ], second = d[31:50, ])
+  fits <- fit_methods(parts, list(x = method_spec("pearson", dataset = "first"),
+                                  y = method_spec("pearson", dataset = "second")),
+                      vars = c("a", "b"))
+  items <- matrixCorr:::.mc_view_items(fits)
+  expect_null(matrixCorr:::.mc_view_data(parts$second, items$x$source))
+  expect_identical(nrow(matrixCorr:::.mc_view_data(parts, items$y$source)), 20L)
+})
+
+test_that("every row of an estimate table can be identified", {
+  shown <- function(x) {
+    item <- matrixCorr:::.mc_view_items(x)[[1L]]
+    suppressWarnings(matrixCorr:::.mc_view_estimate_table(matrixCorr:::.mc_view_estimates(x, item)))
+  }
+  labelled <- function(tbl) {
+    keys <- tbl[setdiff(names(tbl), c("Estimate", "Lower", "Upper", "Test statistic",
+                                      "P-value", "N", "Observations"))]
+    expect_gt(ncol(keys), 0L)
+    expect_identical(anyDuplicated(keys), 0L)
+  }
+  d <- workflow_data()
+
+  overall <- shown(icc(d[c("a", "b", "c")], scope = "overall", ci = TRUE))
+  labelled(overall)
+  expect_identical(overall$Statistic[1:3], c("ICC1", "ICC2", "ICC3"))
+  expect_type(overall$`Test statistic`, "double")
+
+  parts <- data.frame(age = seq(1, 60, length.out = 120), line = rep(c("p", "q"), 60))
+  set.seed(1)
+  parts$pass <- stats::rbinom(120, 1, stats::plogis(2 - 0.04 * parts$age))
+  curve <- shown(prob_agree(parts, response = "pass", predictor = "age", group = "line", delta = 0.1))
+  labelled(curve)
+  expect_true(all(c("Group 1", "Group 2", "age") %in% names(curve)))
+
+  panel <- expand.grid(id = 1:20, visit = 1:3, method = c("r", "d"))
+  panel$value <- stats::rnorm(20)[panel$id] + stats::rnorm(120, sd = 0.4)
+  panel <- panel[!(panel$id <= 8 & panel$visit == 1 & panel$method == "d"), ]
+  averages <- suppressWarnings(agreement_rm_avg(panel, "value", "id", "method", "visit",
+                                                schedule = c("available", "matched"),
+                                                vc_select = "none"))
+  labelled(shown(averages))
+
+  by_site <- suppressMessages(cluster_ci(d, "subject", function(rows) {
+    fit_methods(rows, "pearson", vars = c("a", "b"), group_by = "site")
+  }))
+  labelled(shown(by_site))
+})
+
+test_that("results with the same label can each be selected", {
+  d <- workflow_data()
+  first <- pearson_corr(d[c("a", "b")])
+  second <- pearson_corr(d[c("a", "c")])
+  x <- list("a b" = first, a = list(b = second))
+  items <- matrixCorr:::.mc_view_items(x, "x")
+  expect_identical(anyDuplicated(vapply(items, `[[`, "", "spec")), 0L)
+  expect_identical(items[[2L]]$fit, second)
+})
+
+test_that("the deprecated viewer gives code that finds an unnamed result", {
+  d <- workflow_data()
+  fit <- rmcorr(d, c("a", "b", "c"), "subject", keep_data = TRUE)
+  x <- list(fit, fit)
+  seen <- NULL
+  local_mocked_bindings(.mc_run_viewer = function(x, ...) seen <<- x)
+  suppressWarnings(view_rmcorr_shiny(x))
+  expect_identical(seen, x)
+})

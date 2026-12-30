@@ -239,7 +239,8 @@
 #' correlations towards the marginal correlations scaled by \eqn{1 - \lambda},
 #' since \eqn{R_\lambda = I_p + (1-\lambda)(R - I_p)} has inverse close to
 #' \eqn{I_p - (1-\lambda)(R - I_p)} when \eqn{\lambda} is near 1. A pair that is
-#' conditionally independent can therefore receive a nonzero value, and the order of the values can differ
+#' conditionally independent can therefore receive a nonzero value, and the
+#' order of the values can differ
 #' from the order of both the partial and the marginal correlations.
 #'
 #' \strong{Degenerate data.} For \code{"sample"} and \code{"shrink"}, a constant

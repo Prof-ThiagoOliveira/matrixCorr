@@ -36,7 +36,9 @@
 #'   \code{0.95}.
 #' @param interaction Logical. Include the method-by-visit fixed interaction?
 #'   (default \code{FALSE}).
-#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads requested.
+#'   The mixed model runs on one thread unless parallel fitting is enabled. See
+#'   the section on threads in [ccc_rm_reml()]. Defaults to
 #'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param max_iter Integer. Maximum iterations for variance-component updates
 #'   (default \code{100}).
@@ -75,7 +77,8 @@
 #' statistical evidence supporting residual independence. Independent residuals
 #' can be requested with \code{ar = "none"}.
 #' The fixed means are computed by GLS at the final fitted covariance. The fit
-#' uses all supplied readings, including subjects who contribute no comparison. Omit rows for unobserved
+#' uses all supplied readings, including subjects who contribute no comparison.
+#' Omit rows for unobserved
 #' readings.
 #'
 #' \strong{Method order.} The order follows the observed levels of \code{method}.

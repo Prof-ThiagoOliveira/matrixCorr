@@ -3,7 +3,8 @@
 #' @description
 #' Computes pairwise distance correlations for the numeric columns of a matrix or
 #' data frame. Population distance correlation is a non-negative measure of
-#' dependence that can capture nonlinear and non-monotonic relationships. By default, `dcor()` returns the conventional sample distance
+#' dependence that can capture nonlinear and non-monotonic relationships. By
+#' default, `dcor()` returns the conventional sample distance
 #' correlation \eqn{R_n}; set `squared = TRUE` to return \eqn{R_n^2}.
 #'
 #' @param data A numeric matrix or a data frame with at least two numeric

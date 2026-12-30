@@ -291,9 +291,13 @@
         output$pair_scatter <- shiny::renderPlot({
           pair <- selected_pair()
           shiny::validate(shiny::need(!is.null(pair), "Click a heatmap cell to plot the pair."))
-          rows <- .mc_view_data(data, current()$task)
+          rows <- .mc_view_data(data, current()$source)
           shiny::validate(shiny::need(
-            !is.null(rows) && all(pair %in% names(rows)),
+            !is.null(rows),
+            "The data supplied do not match this result. Give the object passed to fit_methods()."
+          ))
+          shiny::validate(shiny::need(
+            all(pair %in% names(rows)),
             "The data supplied have no columns for this pair."
           ))
           .mc_pair_scatter(rows, pair[["row"]], pair[["col"]], current_info())
@@ -522,6 +526,8 @@
     print(plot(pair_fit(), show_legend = isTRUE(input$pair_show_legend)))
   }, alt = "Repeated-measures correlation fit for the selected pair")
   output$pair_meta <- shiny::renderUI({
-    .mc_meta_grid(.mc_rmcorr_pair_summary(pair_info(), input$pair_x, input$pair_y, pair_fit()))
+    # The fit checks that both variables belong to the selected result.
+    fit <- pair_fit()
+    .mc_meta_grid(.mc_rmcorr_pair_summary(pair_info(), input$pair_x, input$pair_y, fit))
   })
 }

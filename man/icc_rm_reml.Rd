@@ -164,7 +164,7 @@ If unnamed, the length must equal the number of present time levels. In all case
 \item{Dmat_rescale}{Logical. When \code{TRUE} (default), the supplied/built
 \eqn{D_m} is rescaled to satisfy the simple mass rule
 \eqn{1^\top D_m 1 = n_t}. This keeps the \eqn{S_B} denominator invariant and
-harmonizes with the time-averaging factors used for the variance terms.}
+harmonises with the time-averaging factors used for the variance terms.}
 
 \item{ar}{Character. Residual correlation structure: \code{"none"} (iid) or
 \code{"ar1"} for subject-level AR(1) correlation within contiguous time
@@ -351,7 +351,8 @@ For \code{type = "agreement"}, the denominator additionally includes \eqn{S_B}:
 This differs from repeated-measures concordance because ICC uses only
 \eqn{\sigma_S^2} in the numerator, whereas the concordance numerator also
 includes the time-averaged subject-time term. Extra random-effect variances
-\eqn{\{\sigma_{Z,j}^2\}} from \code{slope} or \code{slope_Z} are estimated but are not included in the ICC denominator.
+\eqn{\{\sigma_{Z,j}^2\}} from \code{slope} or \code{slope_Z} are estimated but are not
+included in the ICC denominator.
 
 \strong{CIs / SEs (delta method for ICC).}
 Let \eqn{I_A = 1} for \code{type = "agreement"} and \eqn{I_A = 0} for
@@ -462,7 +463,9 @@ plot(fit)
 ci(fit)
 confint(fit)
 
-## Consistency ignores the systematic difference between meters
+## Consistency ignores a systematic difference between methods
+# It equals the agreement above, because the estimated difference between
+# the meters adds nothing beyond sampling error (SB is 0 in the summary).
 estimate(icc_rm_reml(flow, response = "flow", subject = "subject",
                      method = "meter", time = "reading",
                      type = "consistency"))

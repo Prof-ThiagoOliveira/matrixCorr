@@ -149,7 +149,8 @@ subjects, and can still be too narrow when subject effects are skewed.
 With \code{ci_method = "delta"}, the standard error uses the delta method with the
 asymptotic covariance \eqn{4 S/n} of the two U-statistics, where \eqn{S} is
 the covariance of their subject-level projections. The limits use the normal
-distribution, and they are too narrow with few subjects. The factor four applies because both U-statistics average over pairs of
+distribution, and they are too narrow with few subjects. The factor four
+applies because both U-statistics average over pairs of
 subjects. \code{cccrm::cccUst()} (version 3.0.6, \code{R/cccUst.R} lines
 111 and 116) forms \eqn{C S C} with \eqn{C = \mathrm{diag}(1, 2)}, which
 multiplies the variance of the first U-statistic by one, the covariance by

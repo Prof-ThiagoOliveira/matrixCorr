@@ -61,7 +61,6 @@
 #' U-centred ratio on the biloop coordinates and clips negative values to zero.
 #'
 #' @details
-
 #'
 #' For each variable \eqn{x = (x_1,\ldots,x_n)}, the function first robustly
 #' standardises values using the median

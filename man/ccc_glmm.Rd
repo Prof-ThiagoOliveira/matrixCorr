@@ -55,7 +55,8 @@ for the total, inter-method and intra-method CCC estimates.}
 
 \item{tol}{Positive numeric convergence tolerance.}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\item{n_threads}{Integer \eqn{\geq 1}. Accepted so that all estimators share
+this argument. The calculation runs on one thread. Defaults to
 \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{verbose}{Logical; if \code{TRUE}, emit progress messages.}

@@ -32,7 +32,9 @@ view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   if (!length(prepared)) {
     .mc_abort("{.fn view_rmcorr_shiny} did not find a usable {.cls rmcorr_matrix} object.")
   }
-  if (!identical(names(prepared), "default")) {
+  # Keep the list as it was given when every element is usable, so that the
+  # code of the viewer refers to it.
+  if (!identical(names(prepared), "default") && length(prepared) < length(x)) {
     x <- stats::setNames(x, .mc_list_labels(x, "rmcorr"))[names(prepared)]
   }
   .mc_run_viewer(x, expr, title %||% "matrixCorr repeated-measures correlation viewer",

@@ -2,7 +2,8 @@
 # can show. There is no Shiny code here, so it can be tested on its own.
 
 # A named list of records. `spec` is the value of the first picker, `group`
-# that of the second (NA when the result is not grouped), `info` the parsed
+# that of the second (NA when the result is not grouped), `source` the dataset
+# and group behind the record (NULL when unknown), `info` the parsed
 # square matrix (NULL when there is none), `code` the R expression that returns
 # the object, and `views` says which tabs apply.
 .mc_view_items <- function(x, obj_name = "x") {
@@ -18,10 +19,13 @@
       .mc_view_item(.mc_task_fit(x, task), task$specification, group, task, code)
     })
   } else if (inherits(x, "matrixCorr_grouped_fit")) {
-    items <- lapply(names(x), function(group) {
-      .mc_view_item(x[[group]], "default", group,
-                    code = sprintf("%s[[%s]]", obj_name, .mc_view_quote(group)))
-    })
+    sources <- .mc_view_group_sources(x)
+    items <- Map(function(group, source) {
+      item <- .mc_view_item(x[[group]], "default", group,
+                            code = sprintf("%s[[%s]]", obj_name, .mc_view_quote(group)))
+      item$source <- source
+      item
+    }, names(x), sources)
   } else if (.mc_view_is_list(x)) {
     items <- .mc_view_list_items(x, obj_name)
   } else {
@@ -34,6 +38,19 @@
     item
   }, unname(items), keys)
   stats::setNames(items, keys)
+}
+
+# The dataset and the grouping values of each fit of a grouped fit. The keys
+# hold the grouping columns after the task, scheme, label and status. A column
+# of another scheme is NA.
+.mc_view_group_sources <- function(x) {
+  keys <- attr(x, "keys")
+  groups <- keys[-match(c("task_id", "grouping", "group", "status"), names(keys))]
+  lapply(seq_len(nrow(keys)), function(i) {
+    group <- lapply(groups, `[`, i)
+    list(dataset = attr(x, "specification")$dataset %||% NA_character_,
+         group = group[!vapply(group, is.na, logical(1))])
+  })
 }
 
 # An unclassed list of results. A list that is itself one result, such as a
@@ -60,10 +77,15 @@
       skipped <- c(skipped, sprintf("%s (%s)", labels[[i]], message))
       next
     }
+    # Two elements can give the same label, such as "a b" and "b" inside "a".
+    specs <- unique(vapply(found, `[[`, "", "spec"))
+    named <- ifelse(specs == "default", labels[[i]], paste(labels[[i]], specs))
+    used <- unique(vapply(items, `[[`, "", "spec"))
+    named <- utils::tail(make.unique(c(used, named), sep = " "), length(specs))
     for (item in found) {
       # Single results inside the list have no code of their own yet.
       item$code <- item$code %||% code
-      item$spec <- if (identical(item$spec, "default")) labels[[i]] else paste(labels[[i]], item$spec)
+      item$spec <- named[[match(item$spec, specs)]]
       item$key <- .mc_view_key(item$spec, item$group)
       items <- c(items, list(item))
     }
@@ -123,7 +145,8 @@
     has_plot <- !is.null(.mc_rmcorr_pair_plot_payload(fit))
   }
   list(
-    key = key, spec = spec, group = group, fit = fit, task = task, info = info, code = code,
+    key = key, spec = spec, group = group, fit = fit, task = task, source = task,
+    info = info, code = code,
     views = c(
       message = failed,
       heatmap = !is.null(info),
@@ -176,15 +199,18 @@
   paste(deparse(call, control = control), collapse = "\n")
 }
 
-# The rows of `data` that a record was fitted to, or NULL when they are not there.
-.mc_view_data <- function(data, task) {
-  if (is.null(data) || is.null(task)) return(data)
+# The rows of `data` that a record was fitted to, or NULL when they are not
+# there. One data frame cannot say which of several datasets it is.
+.mc_view_data <- function(data, source) {
+  if (is.null(data) || is.null(source)) return(data)
   if (!is.data.frame(data)) {
-    data <- data[[if (is.na(task$dataset)) 1L else task$dataset]]
+    data <- data[[if (is.na(source$dataset)) 1L else source$dataset]]
+  } else if (!is.na(source$dataset)) {
+    return(NULL)
   }
-  for (column in names(task$group)) {
+  for (column in names(source$group)) {
     if (!column %in% names(data)) return(NULL)
-    data <- data[data[[column]] %in% task$group[[column]], , drop = FALSE]
+    data <- data[data[[column]] %in% source$group[[column]], , drop = FALSE]
   }
   data
 }
@@ -210,10 +236,24 @@
   if (nrow(tbl) > n) {
     tbl <- tbl[utils::head(order(-abs(tbl$estimate)), n), , drop = FALSE]
   }
-  columns <- intersect(c("item1", "item2", "time", "scenario", "at", "statistic",
-                         "estimate", "lwr", "upr",
-                         "p_value", "n_complete", "n_obs"), names(tbl))
-  tbl <- tbl[columns]
+  # In a single overall ICC, `statistic` is the F value and `coefficient` says
+  # which estimate the row holds.
+  if (is.numeric(tbl$statistic)) {
+    tbl$test_statistic <- tbl$statistic
+    tbl$statistic <- tbl$coefficient
+  }
+  shown <- c("group1", "group2", "item1", "item2", "time", "scenario", "schedule", "at",
+             "statistic", "estimate", "lwr", "upr", "test_statistic", "p_value",
+             "n_complete", "n_obs")
+  # Other columns before the estimate, such as the predictor of a curve or the
+  # group of a cluster interval, are needed when they tell rows apart.
+  lead <- names(tbl)[seq_len(match("estimate", names(tbl), nomatch = 1L) - 1L)]
+  lead <- setdiff(lead, c(shown, "coefficient", "label", "domain", "method", "estimand_scope"))
+  lead <- lead[vapply(tbl[lead], function(v) length(unique(v)) > 1L, logical(1))]
+  tbl[lead] <- lapply(tbl[lead], function(v) {
+    if (!is.numeric(v)) as.character(v) else if (all(v == round(v), na.rm = TRUE)) as.integer(v) else v
+  })
+  tbl <- tbl[intersect(c("group1", "group2", lead, shown), names(tbl))]
   if (identical(as.numeric(tbl$n_obs), as.numeric(tbl$n_complete))) tbl$n_obs <- NULL
   if (!is.null(tbl$statistic)) {
     tbl$statistic <- vapply(as.character(tbl$statistic), .mc_statistic_label, character(1))
@@ -224,14 +264,16 @@
 # Column headings, with the words that the Pairs tab uses.
 .mc_view_labels <- function(tbl) {
   labels <- c(
-    item1 = "Variable 1", item2 = "Variable 2", time = "Condition", scenario = "Condition",
+    group1 = "Group 1", group2 = "Group 2", schedule = "Schedule",
+    test_statistic = "Test statistic", item1 = "Variable 1", item2 = "Variable 2", time = "Condition", scenario = "Condition",
     at = "At mean", statistic = "Statistic", estimate = "Estimate",
     lwr = "Lower", upr = "Upper", p_value = "P-value", n_complete = "N", n_obs = "Observations",
     name = "Name", estimator = "Estimator", dataset = "Dataset", grouping = "Grouping",
     group = "Group", status = "Status", n_estimated = "Estimated", n_estimands = "Requested",
     n_warnings = "Warnings"
   )
-  names(tbl) <- unname(labels[names(tbl)])
+  known <- names(tbl) %in% names(labels)
+  names(tbl)[known] <- unname(labels[names(tbl)[known]])
   tbl
 }
 

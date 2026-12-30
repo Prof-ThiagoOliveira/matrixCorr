@@ -380,7 +380,8 @@
 #'   \code{0.95}.
 #' @param max_iter Positive integer. Maximum optimiser iterations.
 #' @param tol Positive numeric convergence tolerance.
-#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#' @param n_threads Integer \eqn{\geq 1}. Accepted so that all estimators share
+#'   this argument. The calculation runs on one thread. Defaults to
 #'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param verbose Logical; if \code{TRUE}, emit progress messages.
 #'

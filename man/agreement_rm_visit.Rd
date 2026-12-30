@@ -57,7 +57,9 @@ with zero weight have missing fitted moments in the output.}
 \item{interaction}{Logical. Include the method-by-visit fixed interaction?
 (default \code{FALSE}).}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads requested.
+The mixed model runs on one thread unless parallel fitting is enabled. See
+the section on threads in \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}. Defaults to
 \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{max_iter}{Integer. Maximum iterations for variance-component updates

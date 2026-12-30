@@ -114,7 +114,8 @@ with few subjects, and is available for both scopes and both estimators.}
 \item{seed}{Optional positive integer seed for reproducible bootstrap
 resampling.}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\item{n_threads}{Integer \eqn{\geq 1}. Accepted so that all estimators share
+this argument. The calculation runs on one thread. Defaults to
 \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{verbose}{Logical; if \code{TRUE}, emit short progress messages.}

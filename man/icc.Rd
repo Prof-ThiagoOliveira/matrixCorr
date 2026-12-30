@@ -254,7 +254,8 @@ corresponding average-measure analogue.
 The combination \verb{model = "oneway", type = "agreement"} is not defined here
 and returns an error.
 
-For \code{scope = "pairwise"}, the point estimates are computed directly from the two-column ANOVA mean squares for each complete pair. For
+For \code{scope = "pairwise"}, the point estimates are computed directly from the
+two-column ANOVA mean squares for each complete pair. For
 \code{unit = "average"}, the implementation uses \code{k = 2} because each estimate is
 based on exactly two columns.
 

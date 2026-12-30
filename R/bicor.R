@@ -119,12 +119,14 @@
 #' \itemize{
 #'   \item With \code{"none"}, correlations involving that column are \code{NA} and
 #'         the diagonal remains 1.
-#'   \item With \code{"hybrid"}, only the affected column switches to Pearson standardisation
+#'   \item With \code{"hybrid"}, only the affected column switches to Pearson
+#'   standardisation
 #'         \eqn{\bar x_a = (x_a - \overline{x}) / \sqrt{\sum_b (x_b - \overline{x})^2}},
 #'         yielding the hybrid correlation
 #'         \deqn{\mathrm{bicor}_{\mathrm{hyb}}(x,y) = \sum_a \bar x_a\,\tilde y_a,}
 #'         with the other column still robust-standardised.
-#'   \item With \code{"all"}, all columns use ordinary Pearson standardisation, so the result
+#'   \item With \code{"all"}, all columns use ordinary Pearson standardisation,
+#'   so the result
 #'         equals \code{stats::cor(..., method="pearson")} when the NA policy matches.
 #' }
 #'
@@ -187,7 +189,8 @@
 #' \operatorname{SE}(z_{jk}) = \frac{1}{\sqrt{n_{jk}-3}},
 #' }
 #' followed by back-transformation with \code{tanh()}. Confidence intervals are
-#' not available when \code{w} is supplied. The transformation uses the sampling variance of the Pearson correlation, so
+#' not available when \code{w} is supplied. The transformation uses the sampling
+#' variance of the Pearson correlation, so
 #' the interval is too narrow when the association is very strong.
 #'
 #' \strong{Basic properties.}
@@ -223,7 +226,9 @@
 #' ci(bicor(X, ci = TRUE, ci_method = "jackknife"))
 #'
 #' ## Limit the proportion treated as outliers on each side to 5\%
-#' estimate(bicor(X, max_p_outliers = 0.05))
+#' rock <- datasets::rock[c("perm", "shape")]
+#' c(default = estimate(bicor(rock))[1, 2],
+#'   limited = estimate(bicor(rock, max_p_outliers = 0.05))[1, 2])
 #'
 #' # Interactive viewing (requires shiny)
 #' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {

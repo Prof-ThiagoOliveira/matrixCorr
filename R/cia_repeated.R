@@ -108,7 +108,8 @@
 #'   the selected \code{ci_method}.
 #' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
 #'   \code{0.95}.
-#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#' @param n_threads Integer \eqn{\geq 1}. Accepted so that all estimators share
+#'   this argument. The calculation runs on one thread. Defaults to
 #'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param estimator One of `"vc_constrained"` or `"mom_unconstrained"`.
 #'   `"vc_constrained"` is the default bounded variance-component estimator. It

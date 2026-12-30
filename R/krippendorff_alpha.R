@@ -100,7 +100,8 @@
 #' \deqn{ \alpha =
 #'        \frac{\theta - 1}{\theta + \bar n - 1}. }
 #'
-#' Analytical inference uses the delete-one-item jackknife on \eqn{\eta}. If \eqn{\eta_{(-i)}} is the
+#' Analytical inference uses the delete-one-item jackknife on \eqn{\eta}. If
+#' \eqn{\eta_{(-i)}} is the
 #' leave-one-item-out transform and \eqn{a} is the number of retained items,
 #' the jackknife pseudo-values are
 #' \deqn{ p_i = a\,\hat\eta - (a-1)\,\hat\eta_{(-i)}, }

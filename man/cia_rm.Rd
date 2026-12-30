@@ -93,7 +93,8 @@ the selected \code{ci_method}.}
 \item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
 \code{0.95}.}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\item{n_threads}{Integer \eqn{\geq 1}. Accepted so that all estimators share
+this argument. The calculation runs on one thread. Defaults to
 \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{estimator}{One of \code{"vc_constrained"} or \code{"mom_unconstrained"}.
