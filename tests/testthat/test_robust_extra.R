@@ -912,3 +912,27 @@ test_that("an edge list of skipped correlations gives its columns", {
   expect_identical(edge$diagnostics, attr(edge, "diagnostics"))
   expect_equal(nrow(edge[abs(edge$value) > 0.2, ]), sum(abs(edge$value) > 0.2))
 })
+
+test_that("columns whose constant is rounded have no robust correlation", {
+  set.seed(2)
+  for (k in c(0.1, 3.7, 1e8 + 0.1)) {
+    x <- cbind(a = rnorm(47), b = rnorm(47), k = k, l = k + 0.1)
+    w <- runif(47)
+    results <- list(
+      bicor(x), bicor(x, w = w), bicor(x, pearson_fallback = "all"),
+      bicor(x, w = w, pearson_fallback = "all"),
+      bicor(x, w = w, na_method = "pairwise"), wincor(x), pbcor(x),
+      robust_ccc(x, seed = 1L)
+    )
+    for (r in results) {
+      r <- unclass(r)
+      expect_true(all(is.na(c(r[1:2, 3:4], r[3, 4]))))
+      expect_true(is.finite(r[1, 2]))
+    }
+    bounds <- ci(wincor(x[, 2:3], ci = TRUE, n_boot = 20L, seed = 1L))
+    expect_true(all(is.na(c(bounds$lwr, bounds$upr)[c(3, 7)])))
+  }
+  # Values that differ, but are winsorized to one value.
+  y <- cbind(a = rnorm(50), t = c(rep(3.7, 44), 1:6))
+  expect_true(is.na(unclass(wincor(y))[1, 2]))
+})

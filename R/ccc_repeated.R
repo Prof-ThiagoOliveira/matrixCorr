@@ -1804,7 +1804,8 @@ run_cpp <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
                     time_weights = NULL,
                     metric_mode = 0L,
                     loglik_only = FALSE,
-                    need_reml_loglik = TRUE) {
+                    need_reml_loglik = TRUE,
+                    checked = FALSE) {
 
   # Guard: you cannot include a random component whose dimension is 0
   include_subj_method <- isTRUE(include_subj_method) && isTRUE(Laux$nm > 0)
@@ -1819,7 +1820,8 @@ run_cpp <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
   time_arg <- if (length(time_int)) as.integer(time_int) else integer(0)
   time_weights_arg <- if (is.null(time_weights)) NULL else as.numeric(time_weights)
 
-  .validate_run_cpp_inputs(
+  # A search over the correlation passes the same data each time.
+  if (!checked) .validate_run_cpp_inputs(
     Xr = Xr,
     yr = yr,
     subject = as.integer(subject),
@@ -1883,6 +1885,7 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
                          time_weights = NULL,
                          metric_mode = 0L) {
   evaluations <- list()
+  checked <- FALSE
   objective <- function(z) {
     r <- tanh(z)
     key <- sprintf("%.17g", z)
@@ -1898,10 +1901,11 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
                    time_weights = time_weights,
                    metric_mode = metric_mode,
                    loglik_only = FALSE,
-                   need_reml_loglik = TRUE), error = function(e) NULL)
+                   need_reml_loglik = TRUE, checked = checked), error = function(e) NULL)
+    checked <<- checked || !is.null(fit)
     ll <- if (isFALSE(fit[["converged"]])) NA_real_ else num_or_na(fit[["reml_loglik"]])
     value <- if (is.finite(ll)) -ll else 1e100
-    evaluations[[key]] <<- data.frame(
+    evaluations[[key]] <<- list(
       rho = r, loglik = ll, objective = value,
       estimate = num_or_na(fit[[if (metric_mode == 0L) "ccc" else "metric"]]),
       sigma2_subject = num_or_na(fit[["sigma2_subject"]]),
@@ -1916,8 +1920,11 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
   local <- stats::optimize(objective, grid[pmax(1L, pmin(length(grid), best + c(-1L, 1L)))],
                     tol = 1e-5)
   rho <- tanh(if (local$objective < values[best]) local$minimum else grid[best])
-  profile <- do.call(rbind, unname(evaluations))
-  profile$objective <- NULL
+  columns <- setdiff(names(evaluations[[1L]]), "objective")
+  profile <- as.data.frame(lapply(
+    stats::setNames(columns, columns),
+    function(k) vapply(evaluations, function(e) e[[k]], 0.0, USE.NAMES = FALSE)
+  ))
   list(rho = rho, used_reml = TRUE,
        profile = .mc_ar1_profile_summary(profile, rho, c(rho_lo, rho_hi), conf_level))
 }

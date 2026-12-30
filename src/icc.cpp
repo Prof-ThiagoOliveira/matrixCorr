@@ -3,6 +3,7 @@
 // [[Rcpp::plugins(openmp)]]
 #include <RcppArmadillo.h>
 #include "centered_crossproducts.h"
+#include "symmetric_crossprod.h"
 #include <cmath>
 #include <vector>
 
@@ -31,10 +32,8 @@ inline bool is_positive_finite(const double x) {
 // Work in common binary units only when quadratic moments risk leaving
 // normal floating-point range. Missing observations are left untouched.
 int icc_scale(const arma::mat& X, arma::mat& scaled) {
-  double magnitude = 0.0;
-  for (double value : X) {
-    if (std::isfinite(value)) magnitude = std::max(magnitude, std::abs(value));
-  }
+  const double magnitude =
+    matrixCorr_detail::centered_crossproducts::largest_finite_magnitude(X.memptr(), X.n_elem);
   if (magnitude == 0.0 || (magnitude >= 1e-120 && magnitude <= 1e120)) return 0;
 
   const int exponent = std::ilogb(magnitude);
@@ -237,17 +236,15 @@ Rcpp::List icc_matrix_cpp(const arma::mat& input,
     Rcpp::stop("conf_level must be in (0,1).");
   }
 
-  arma::mat est(p, p, arma::fill::eye);
-  arma::Mat<int> n_complete(p, p, arma::fill::zeros);
-
-  arma::mat lwr;
-  arma::mat upr;
-  if (return_ci) {
-    lwr.set_size(p, p);
-    upr.set_size(p, p);
-    lwr.fill(arma::datum::nan);
-    upr.fill(arma::datum::nan);
-  }
+  const int size = static_cast<int>(p), ci_size = return_ci ? size : 0;
+  Rcpp::NumericMatrix est_out(size, size), lwr_out(ci_size, ci_size), upr_out(ci_size, ci_size);
+  Rcpp::IntegerMatrix n_out(size, size);
+  arma::mat est(est_out.begin(), p, p, false, true);
+  arma::mat lwr(lwr_out.begin(), ci_size, ci_size, false, true);
+  arma::mat upr(upr_out.begin(), ci_size, ci_size, false, true);
+  arma::Mat<int> n_complete(n_out.begin(), p, p, false, true);
+  lwr.fill(arma::datum::nan);
+  upr.fill(arma::datum::nan);
 
 #ifdef _OPENMP
   omp_set_num_threads(std::max(1, n_threads));
@@ -260,18 +257,19 @@ Rcpp::List icc_matrix_cpp(const arma::mat& input,
   if (complete) {
     const double n_d = static_cast<double>(n);
     const matrixCorr_detail::centered_crossproducts::ColumnCenters centres(X);
-    const arma::mat cross = centres.crossprod(X, 0, p, 0, p);
+    // The cross-products are replaced by the coefficients in place.
+    centres.add_crossprod(X, 0, p, 0, p, est);
 
 #ifdef _OPENMP
 #pragma omp parallel for if(!return_ci) schedule(static)
 #endif
-    for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
-      const arma::uword uj = static_cast<arma::uword>(j);
-      for (arma::uword k = uj + 1u; k < p; ++k) {
+    for (arma::sword column = 1; column < static_cast<arma::sword>(p); ++column) {
+      const arma::uword k = static_cast<arma::uword>(column);
+      for (arma::uword uj = 0u; uj < k; ++uj) {
         const double sx = centres.sum_squares[uj], sy = centres.sum_squares[k];
         const double average_ss = 0.5 * (sx + sy);
-        double ssr = average_ss + cross(uj, k);
-        double sse = average_ss - cross(uj, k);
+        double ssr = average_ss + est(uj, k);
+        double sse = average_ss - est(uj, k);
         // A small contrast relative to its component norms loses precision.
         const double cancellation = std::sqrt(std::numeric_limits<double>::epsilon()) * average_ss;
         if (ssr <= cancellation && sx > 0.0 && sy > 0.0) {
@@ -294,20 +292,20 @@ Rcpp::List icc_matrix_cpp(const arma::mat& input,
           ci_l,
           ci_u
         );
-        n_complete(uj, k) = static_cast<int>(n);
-        n_complete(k, uj) = static_cast<int>(n);
         est(uj, k) = ok ? estimate : NA_REAL;
-        est(k, uj) = est(uj, k);
         if (return_ci) {
           lwr(uj, k) = ok ? ci_l : NA_REAL;
-          lwr(k, uj) = lwr(uj, k);
           upr(uj, k) = ok ? ci_u : NA_REAL;
-          upr(k, uj) = upr(uj, k);
         }
       }
     }
 
-    for (arma::uword j = 0u; j < p; ++j) n_complete(j, j) = static_cast<int>(n);
+    matrixCorr_detail::symmetric::mirror_upper(est.memptr(), p);
+    if (return_ci) {
+      matrixCorr_detail::symmetric::mirror_upper(lwr.memptr(), p);
+      matrixCorr_detail::symmetric::mirror_upper(upr.memptr(), p);
+    }
+    n_complete.fill(static_cast<int>(n));
   } else {
     std::vector<arma::uvec> finite_idx(p);
     for (arma::uword j = 0u; j < p; ++j) {
@@ -388,12 +386,12 @@ Rcpp::List icc_matrix_cpp(const arma::mat& input,
   }
 
   Rcpp::List out = Rcpp::List::create(
-    Rcpp::_["est"] = est,
-    Rcpp::_["n_complete"] = n_complete
+    Rcpp::_["est"] = est_out,
+    Rcpp::_["n_complete"] = n_out
   );
   if (return_ci) {
-    out["lwr.ci"] = lwr;
-    out["upr.ci"] = upr;
+    out["lwr.ci"] = lwr_out;
+    out["upr.ci"] = upr_out;
     out["conf_level"] = conf_level;
   }
   return out;

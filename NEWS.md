@@ -84,9 +84,9 @@
 
 ## Speed and memory
 
-* `spearman_rho()`, `kendall_tau()`, `lancaster_corr()`, `dcor()`, `bcdcor()`,
-  `hsic()`, `ccc_glmm()`, `ccc_rm_ustat()` and the REML functions are faster,
-  as is `ccc()` with pairwise missing values.
+* Most estimators are faster than in 0.13.1, above all `kendall_tau()`,
+  `spearman_rho()`, `ccc_rm_ustat()`, the REML functions, and the bootstrap and
+  jackknife intervals. Dense results need about half the working memory.
 * With complete data, thresholded output from `pearson_corr()`,
   `spearman_rho()`, `ccc()`, `cohen_kappa()`, `weighted_kappa()` and `gwet_ac()`
   never forms the full matrix. This also holds for `bicor()`, `pbcor()` and
@@ -107,3 +107,5 @@
 * `ba()` reports how many pairs with a missing value it removed, and
   `ccc_rm_ustat()` how many subjects.
 * `$`, `[[` and `names()` give the columns of a `skipped_corr()` edge list.
+* `bicor()`, `wincor()` and `robust_ccc()` return `NA` for every constant
+  column. Rounding could give a value for constants such as 0.1.

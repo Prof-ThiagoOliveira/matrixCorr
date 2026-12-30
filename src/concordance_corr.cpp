@@ -4,6 +4,7 @@
 #include <cmath>
 #include "centered_crossproducts.h"
 #include "matrixCorr_detail.h"
+#include "symmetric_crossprod.h"
 #include "threshold_triplets.h"
 using namespace Rcpp;
 
@@ -68,18 +69,26 @@ struct CccColumns {
     return centers.active() ? centers.mean_difference(j, k) : means[j] - means[k];
   }
 
-  arma::mat covariance(const arma::mat& X) const {
+  // Writes the upper triangle into the zeroed matrix `cov`.
+  void covariance_upper(const arma::mat& X, arma::mat& cov) const {
     const double n = static_cast<double>(X.n_rows);
-    arma::mat cov;
-    if (centers.active()) {
-      cov = centers.crossprod(X, 0, X.n_cols, 0, X.n_cols);
-      cov /= n;
-    } else {
-      cov = X.t() * X;
-      cov /= n;
-      cov -= means * means.t();
+    const bool centred = centers.active();
+    if (centred) centers.add_crossprod(X, 0, X.n_cols, 0, X.n_cols, cov);
+    else symmetric::crossprod_upper(X, cov.memptr());
+    for (arma::uword k = 0; k < X.n_cols; ++k) {
+      double* col = cov.colptr(k);
+      for (arma::uword j = 0; j <= k; ++j) {
+        col[j] /= n;
+        if (!centred) col[j] -= means[j] * means[k];
+      }
     }
-    return cov;
+  }
+
+  // The covariance of the first two columns.
+  double pair_covariance(const arma::mat& X) const {
+    arma::mat cov(X.n_cols, X.n_cols, arma::fill::zeros);
+    covariance_upper(X, cov);
+    return cov(0, 1);
   }
 
   CccMoments pair(const arma::mat& X, arma::uword j, arma::uword k, double cov) const {
@@ -93,7 +102,7 @@ struct CccColumns {
       pair.col(1) = X.col(k) / scale;
       const CccColumns scaled(pair);
       return {scaled.mean_difference(0, 1), scaled.vars[0], scaled.vars[1],
-              scaled.covariance(pair)(0, 1)};
+              scaled.pair_covariance(pair)};
     }
     return {mean_difference(j, k), vars[j], vars[k], cov};
   }
@@ -136,25 +145,27 @@ void ccc_limits(const CccMoments& m, const double p_val, const int n,
 } // namespace
 
 // [[Rcpp::export]]
-arma::mat ccc_cpp(const arma::mat& X) {
+Rcpp::NumericMatrix ccc_cpp(const arma::mat& X) {
   const int p = X.n_cols;
-  arma::mat result(p, p, arma::fill::eye);
+  // The covariances are replaced by the coefficients in place.
+  Rcpp::NumericMatrix result(p, p);
+  arma::mat est(result.begin(), p, p, false, true);
 
   const CccColumns columns(X);
-  const arma::mat cov = columns.covariance(X);
+  columns.covariance_upper(X, est);
 
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
-  for (int i = 0; i < p; ++i) {
-    for (int j = i + 1; j < p; ++j) {
-      const auto m = columns.pair(X, i, j, cov(i, j));
-      const double pij = ccc_from_moments(m.gap, m.var_x, m.var_y, m.cov);
-
-      put(result, i, j, pij);
+  for (int j = 0; j < p; ++j) {
+    for (int i = 0; i < j; ++i) {
+      const auto m = columns.pair(X, i, j, est(i, j));
+      est(i, j) = ccc_from_moments(m.gap, m.var_x, m.var_y, m.cov);
     }
+    est(j, j) = 1.0;
   }
 
+  symmetric::mirror_upper(est.memptr(), est.n_cols);
   return result;
 }
 
@@ -163,37 +174,47 @@ List ccc_with_ci_cpp(const arma::mat& X, double conf_level = 0.95) {
   const int n = X.n_rows;
   const int p = X.n_cols;
 
-  arma::mat est(p, p, arma::fill::eye);
-  arma::mat lwr(p, p, arma::fill::zeros);
-  arma::mat upr(p, p, arma::fill::zeros);
+  Rcpp::NumericMatrix est_out(p, p), lwr_out(p, p), upr_out(p, p);
+  arma::mat est(est_out.begin(), p, p, false, true);
+  arma::mat lwr(lwr_out.begin(), p, p, false, true);
+  arma::mat upr(upr_out.begin(), p, p, false, true);
 
   const CccColumns columns(X);
-  const arma::mat cov = columns.covariance(X);
+  columns.covariance_upper(X, est);
 
   const double zcrit = critical_value(conf_level);
 
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
-  for (int i = 0; i < p; ++i) {
-    for (int j = i + 1; j < p; ++j) {
-      const auto m = columns.pair(X, i, j, cov(i, j));
+  for (int j = 0; j < p; ++j) {
+    for (int i = 0; i < j; ++i) {
+      const auto m = columns.pair(X, i, j, est(i, j));
       const double p_val = ccc_from_moments(m.gap, m.var_x, m.var_y, m.cov);
 
       double lci = NA_REAL, uci = NA_REAL;
       ccc_limits(m, p_val, n, zcrit, lci, uci);
 
-      put(est, i, j, p_val);
-      put(lwr, i, j, lci);
-      put(upr, i, j, uci);
+      est(i, j) = p_val;
+      lwr(i, j) = lci;
+      upr(i, j) = uci;
     }
+    est(j, j) = 1.0;
   }
 
+  for (arma::mat* m : {&est, &lwr, &upr}) symmetric::mirror_upper(m->memptr(), m->n_cols);
   return List::create(
-    Named("est")    = est,
-    Named("lwr.ci") = lwr,
-    Named("upr.ci") = upr
+    Named("est")    = est_out,
+    Named("lwr.ci") = lwr_out,
+    Named("upr.ci") = upr_out
   );
+}
+
+// Largest absolute value among the finite entries of a double matrix.
+// [[Rcpp::export]]
+double largest_magnitude_cpp(const Rcpp::NumericMatrix& x) {
+  return matrixCorr_detail::centered_crossproducts::largest_finite_magnitude(
+    x.begin(), static_cast<arma::uword>(x.size()));
 }
 
 // Each pair uses the rows that are complete for its two columns.
@@ -240,7 +261,7 @@ List ccc_pairwise_cpp(const arma::mat& X, const double conf_level, const bool ci
       }
       const arma::mat pair(buffer.data(), m, 2, false, true);
       const CccColumns columns(pair);
-      const CccMoments moments = columns.pair(pair, 0, 1, columns.covariance(pair)(0, 1));
+      const CccMoments moments = columns.pair(pair, 0, 1, columns.pair_covariance(pair));
       const double value = ccc_from_moments(moments.gap, moments.var_x, moments.var_y, moments.cov);
       put(est, static_cast<int>(i), static_cast<int>(j), value);
       if (!ci) continue;
@@ -309,29 +330,23 @@ Rcpp::List ccc_threshold_triplets_cpp(const arma::mat& X,
       if (columns.centers.active()) {
         blk = columns.centers.crossprod(X, j0, j1, k0, k1);
       } else {
-        blk = X.cols(j0, j1 - 1u).t() * X.cols(k0, k1 - 1u);
-        const auto mu_j = columns.means.subvec(j0, j1 - 1u);
-        const auto mu_k = columns.means.subvec(k0, k1 - 1u);
-        blk -= n_d * (mu_j * mu_k.t());
+        blk = symmetric::block_crossprod(X, j0, j1, k0, k1);
       }
 
-      for (std::size_t r = 0u; r < (j1 - j0); ++r) {
-        const arma::uword gj = static_cast<arma::uword>(j0 + r);
-        const std::size_t first = j0 == k0 ? r : 0u;
-        for (std::size_t c = first; c < (k1 - k0); ++c) {
-          const arma::uword gk = static_cast<arma::uword>(k0 + c);
-          double val = NA_REAL;
+      const bool centred = columns.centers.active();
+      for (std::size_t c = 0u; c < (k1 - k0); ++c) {
+        const arma::uword gk = static_cast<arma::uword>(k0 + c);
+        const std::size_t last = j0 == k0 ? c + 1u : j1 - j0;
+        double* col = blk.colptr(static_cast<arma::uword>(c));
+        for (std::size_t r = 0u; r < last; ++r) {
+          const arma::uword gj = static_cast<arma::uword>(j0 + r);
           if (gj == gk) {
-            val = 1.0;
-          } else {
-            const double cov_xy = blk(
-              static_cast<arma::uword>(r),
-              static_cast<arma::uword>(c)
-            ) / n_d;
-            const auto m = columns.pair(X, gj, gk, cov_xy);
-            val = ccc_from_moments(m.gap, m.var_x, m.var_y, m.cov);
+            col[r] = 1.0;
+            continue;
           }
-          blk(static_cast<arma::uword>(r), static_cast<arma::uword>(c)) = val;
+          if (!centred) col[r] -= n_d * (columns.means[gj] * columns.means[gk]);
+          const auto m = columns.pair(X, gj, gk, col[r] / n_d);
+          col[r] = ccc_from_moments(m.gap, m.var_x, m.var_y, m.cov);
         }
       }
       return blk;

@@ -225,6 +225,12 @@ inline void standardise_win_column(const arma::vec& x,
   const double xbot = xs[ibot];
   if (itop > ibot) order_select::select(xs.data(), ibot + 1u, n, itop);
   const double xtop = xs[itop];
+  // All values are winsorized to one. Their mean is rounded, so the spread
+  // around it would be noise instead of zero.
+  if (!(xtop > xbot)) {
+    z.fill(arma::datum::nan);
+    return;
+  }
   arma::vec xw = x;
   for (arma::uword i = 0; i < n; ++i) {
     if (xw[i] <= xbot) xw[i] = xbot;
@@ -897,6 +903,11 @@ void r_winsorize(std::vector<double>& x, std::vector<double>& work, const double
     order_select::select(work.data(), g + 1u, n, n - g - 1u);
     const double high = work[n - g - 1u];
     for (double& v : x) v = std::max(low, std::min(v, high));
+  }
+  const auto range = std::minmax_element(x.begin(), x.end());
+  if (*range.first == *range.second) {
+    std::fill(x.begin(), x.end(), 0.0);
+    return;
   }
   const double mean = r_mean(x.data(), n);
   for (double& v : x) v -= mean;

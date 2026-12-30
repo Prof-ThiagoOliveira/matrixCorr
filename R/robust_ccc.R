@@ -303,6 +303,10 @@ robust_ccc <- function(data,
       any(!is.finite(x)) || any(!is.finite(y))) {
     return(NA_real_)
   }
+  # The fitted variance of a constant column is rounding noise, not zero.
+  if (all(x == x[[1L]]) || all(y == y[[1L]])) {
+    return(NA_real_)
+  }
 
   fit <- tryCatch(
     suppressWarnings(

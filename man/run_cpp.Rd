@@ -25,7 +25,8 @@ run_cpp(
   time_weights = NULL,
   metric_mode = 0L,
   loglik_only = FALSE,
-  need_reml_loglik = TRUE
+  need_reml_loglik = TRUE,
+  checked = FALSE
 )
 }
 \description{

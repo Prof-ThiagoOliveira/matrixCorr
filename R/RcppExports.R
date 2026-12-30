@@ -165,6 +165,10 @@ ccc_with_ci_cpp <- function(X, conf_level = 0.95) {
     .Call(`_matrixCorr_ccc_with_ci_cpp`, X, conf_level)
 }
 
+largest_magnitude_cpp <- function(x) {
+    .Call(`_matrixCorr_largest_magnitude_cpp`, x)
+}
+
 ccc_pairwise_cpp <- function(X, conf_level, ci) {
     .Call(`_matrixCorr_ccc_pairwise_cpp`, X, conf_level, ci)
 }

@@ -706,6 +706,26 @@ inline double bcdcor_fast_ptr(const double* x, const double* y, const int n) {
   return bcdcor_ratio(XY, X2, Y2);
 }
 
+// U-centred distances of the pairs a < b of one column, in row order, and the
+// sum of their squares.
+inline double u_centred_distances(const double* x, const int n, double* out) {
+  static thread_local std::vector<double> rows;
+  rows.resize(static_cast<std::size_t>(n));
+  double total = 0.0;
+  compute_row_sums_and_total_quadratic_ptr(x, n, rows.data(), total);
+  const double inv_nm2 = 1.0 / static_cast<double>(n - 2);
+  const double add = total / (static_cast<double>(n - 1) * (n - 2));
+  double squares = 0.0;
+  for (int a = 0; a < n; ++a) {
+    for (int b = a + 1; b < n; ++b) {
+      const double value = std::abs(x[a] - x[b]) - (rows[a] + rows[b]) * inv_nm2 + add;
+      *out++ = value;
+      squares += value * value;
+    }
+  }
+  return squares;
+}
+
 // Dispatch policy:
 // - small n uses exact O(n^2) path (lower constant overhead)
 // - otherwise use fast O(n log n) path with exact fallback if needed
@@ -732,16 +752,28 @@ arma::mat bcdcor_matrix_cpp(const arma::mat& X) {
   if (n < 4) Rcpp::stop("Sample size must be at least 4 for bias-corrected dCor");
   arma::mat R(p, p, arma::fill::eye);
 
-  // Small n: keep simple exact quadratic kernel.
+  // Small n uses the exact quadratic sums. The centred distances of a column
+  // serve all of its pairs, so they are formed once.
   if (n < 64) {
+    const int m = n * (n - 1) / 2;
+    arma::mat centred(m, p, arma::fill::none);
+    std::vector<double> squares(static_cast<std::size_t>(p));
+    const double scale = 2.0 / (static_cast<double>(n) * static_cast<double>(n - 3));
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+    for (int j = 0; j < p; ++j) {
+      squares[static_cast<std::size_t>(j)] =
+        scale * u_centred_distances(X.colptr(j), n, centred.colptr(j));
+    }
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
     for (int j = 1; j < p; ++j) {
       for (int i = 0; i < j; ++i) {
-        const double* xi = X.colptr(i);
-        const double* xj = X.colptr(j);
-        const double d = bcdcor_quadratic_ptr(xi, xj, n);
+        const double XY = scale * dot_ptr(centred.colptr(i), centred.colptr(j), m);
+        const double d = bcdcor_ratio(XY, squares[static_cast<std::size_t>(i)],
+                                      squares[static_cast<std::size_t>(j)]);
         R(i, j) = d;
         R(j, i) = d;
       }

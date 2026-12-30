@@ -126,7 +126,8 @@ inline LowRankPcorFactor build_lowrank_pcor_factor(const arma::mat& X,
   if (method == Method::shrink) {
     double lambda = weight;
     if (lambda < 0.0) {
-      const long double S_A = cov_shrinkage::schafer_strimmer_row_moment(W);
+      const long double S_A = cov_shrinkage::schafer_strimmer_row_moment(
+        n, p, [&](const arma::uword i, const arma::uword j) { return W(i, j); });
       const long double S_B = cov_shrinkage::schafer_strimmer_gram_moment(W, G);
       lambda = cov_shrinkage::schafer_strimmer_lambda(S_A, S_B, dn);
       weight_estimated = true;
@@ -153,8 +154,9 @@ inline LowRankPcorFactor build_lowrank_pcor_factor(const arma::mat& X,
         }
       }
       const arma::uvec idx(cols);
-      arma::mat Omega = cov_shrinkage::standardised_correlation(X.cols(idx)).R;
-      Omega.diag().ones();
+      arma::mat Omega(idx.n_elem, idx.n_elem, arma::fill::zeros);
+      cov_shrinkage::standardised_correlation(X.cols(idx), Omega);
+      linalg::copy_upper_to_lower_inplace(Omega);
       for (;;) {
         arma::mat work = Omega;
         if (linalg::invert_spd_inplace(work)) {
@@ -288,7 +290,7 @@ struct LowRankPcorBlocks {
       return blk;
     }
     if (f.B.n_rows > 0u) {
-      blk = f.B.cols(j0, j1 - 1u).t() * f.B.cols(k0, k1 - 1u);
+      blk = symmetric::block_crossprod(f.B, j0, j1, k0, k1);
     } else {
       blk.zeros(rows, cols);
     }

@@ -22,13 +22,14 @@ Rcpp::NumericMatrix sss_cor_cpp(SEXP X_) {
   if (n < 3 || p < 2) Rcpp::stop("Need >= 3 rows and >= 2 columns.");
 
   arma::mat X(REAL(X_), n, p, /*copy_aux_mem*/ false, /*strict*/ true);
-  matrixCorr_detail::cov_shrinkage::StandardisedCorrelation sc = standardised_correlation(X);
+  Rcpp::NumericMatrix out(static_cast<int>(p), static_cast<int>(p));
+  arma::mat R(out.begin(), p, p, false, true);
+  const matrixCorr_detail::cov_shrinkage::StandardisedCorrelation sc = standardised_correlation(X, R);
   const double lambda = schafer_strimmer_lambda(sc.S_A, sc.S_B, static_cast<double>(n));
   const double shrink = 1.0 - lambda;
 
-  arma::mat& R = sc.R;
   for (arma::uword j = 0; j < p; ++j) {
-    for (arma::uword i = 0; i < p; ++i) {
+    for (arma::uword i = 0; i <= j; ++i) {
       if (sc.valid[i] == 0u || sc.valid[j] == 0u) {
         R(i, j) = arma::datum::nan;
       } else if (i != j) {
@@ -37,7 +38,7 @@ Rcpp::NumericMatrix sss_cor_cpp(SEXP X_) {
     }
   }
 
-  Rcpp::NumericMatrix out = Rcpp::wrap(R);
+  matrixCorr_detail::symmetric::mirror_upper(out.begin(), p);
   out.attr("lambda") = lambda;
   return out;
 }

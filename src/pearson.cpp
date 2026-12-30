@@ -7,6 +7,7 @@
 #include <vector>
 #include "centered_crossproducts.h"
 #include "correlation_math.h"
+#include "symmetric_crossprod.h"
 #include "threshold_triplets.h"
 // [[Rcpp::depends(RcppArmadillo)]]
 // [[Rcpp::plugins(openmp)]]
@@ -16,17 +17,16 @@ using matrixCorr::correlation_math::fisher_z;
 using matrixCorr::correlation_math::fisher_z_inv;
 
 using matrixCorr_detail::centered_crossproducts::ColumnCenters;
+using matrixCorr_detail::centered_crossproducts::largest_finite_magnitude;
 using matrixCorr_detail::centered_crossproducts::needs_centering;
+using matrixCorr_detail::centered_crossproducts::sum_four_columns;
 
 // Rescale only columns whose magnitudes threaten the cross-products.
 inline arma::mat pearson_rescale(const arma::mat& input) {
   arma::mat scaled;
   for (arma::uword j = 0; j < input.n_cols; ++j) {
-    double largest = 0.0;
     const double* col = input.colptr(j);
-    for (arma::uword i = 0; i < input.n_rows; ++i) {
-      if (std::isfinite(col[i])) largest = std::max(largest, std::abs(col[i]));
-    }
+    const double largest = largest_finite_magnitude(col, input.n_rows);
     if (largest == 0.0 || (largest >= 1e-70 && largest <= 1e70)) continue;
     if (scaled.is_empty()) scaled = input;
     const int exponent = std::ilogb(largest);
@@ -56,23 +56,32 @@ inline PearsonScaleInfo compute_pearson_scale_info(const arma::mat& X) {
     ColumnCenters()
   };
 
-  int center = 0;
+  // Sums and sums of squares, four columns at a time.
+  arma::vec sums(p), squares(p);
+  const arma::sword groups = static_cast<arma::sword>(p / 4u);
 #ifdef _OPENMP
-#pragma omp parallel for schedule(static) reduction(|:center)
+#pragma omp parallel for schedule(static)
 #endif
-  for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
-    const arma::uword uj = static_cast<arma::uword>(j);
-    const double* xj = X.colptr(uj);
-
-    double sum = 0.0;
-    double sumsq = 0.0;
+  for (arma::sword g = 0; g < groups; ++g) {
+    const arma::uword first = 4u * static_cast<arma::uword>(g);
+    sum_four_columns(X, first, [](const double x, int) { return x; }, sums.memptr() + first);
+    sum_four_columns(X, first, [](const double x, int) { return x * x; }, squares.memptr() + first);
+  }
+  for (arma::uword j = 4u * static_cast<arma::uword>(groups); j < p; ++j) {
+    const double* xj = X.colptr(j);
+    double sum = 0.0, sumsq = 0.0;
     for (arma::uword i = 0; i < n; ++i) {
-      const double v = xj[i];
-      sum += v;
-      sumsq += v * v;
+      sum += xj[i];
+      sumsq += xj[i] * xj[i];
     }
+    sums[j] = sum;
+    squares[j] = sumsq;
+  }
 
-    const double mu = sum / n_d;
+  int center = 0;
+  for (arma::uword uj = 0; uj < p; ++uj) {
+    const double sumsq = squares[uj];
+    const double mu = sums[uj] / n_d;
     const double d = sumsq - n_d * mu * mu;
 
     center |= needs_centering(mu, d / n_d);
@@ -99,7 +108,7 @@ inline PearsonScaleInfo compute_pearson_scale_info(const arma::mat& X) {
 
 // X is n x p (double, no NA). Returns p x p Pearson correlation matrix.
 // [[Rcpp::export]]
-arma::mat pearson_matrix_cpp(SEXP X_) {
+Rcpp::NumericMatrix pearson_matrix_cpp(SEXP X_) {
   if (!Rf_isReal(X_) || !Rf_isMatrix(X_))
     Rcpp::stop("Numeric double matrix required.");
 
@@ -117,13 +126,14 @@ arma::mat pearson_matrix_cpp(SEXP X_) {
   const double* inv_ptr = scale.inv_s.memptr();
   const std::vector<unsigned char>& valid = scale.valid;
 
-  arma::mat R;
+  // Everything is computed in the memory of the result.
+  Rcpp::NumericMatrix result(static_cast<int>(p), static_cast<int>(p));
+  arma::mat R(result.begin(), p, p, false, true);
 
   if (scale.centers.active()) {
-    R = scale.centers.crossprod(X, 0, p, 0, p);
+    scale.centers.add_crossprod(X, 0, p, 0, p, R);
   } else {
 #if defined(ARMA_USE_BLAS)
-    R.zeros(p, p);
     const arma::blas_int N = static_cast<arma::blas_int>(p);
     const arma::blas_int K = static_cast<arma::blas_int>(n);
     const double alpha = 1.0;
@@ -158,13 +168,13 @@ for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
     }
 
     R(i, uj) = val;
-    R(uj, i) = val;
   }
 
   R(uj, uj) = valid_j ? 1.0 : NA_REAL;
 }
 
-return R;
+  matrixCorr_detail::symmetric::mirror_upper(R.memptr(), p);
+  return result;
 }
 
 // Complete data prepared once for blockwise Pearson coefficients. Columns
@@ -195,25 +205,23 @@ public:
     if (scale_.centers.active()) {
       blk = scale_.centers.crossprod(data_, j0, j1, c0, c1);
     } else {
-      blk = data_.cols(j0, j1 - 1u).t() * data_.cols(c0, c1 - 1u);
+      blk = matrixCorr_detail::symmetric::block_crossprod(data_, j0, j1, c0, c1);
     }
     const double* mu = scale_.mu.memptr();
     const double* inv = scale_.inv_s.memptr();
     const bool on_diagonal = square_ && j0 == k0;
-    for (std::size_t r = 0u; r < (j1 - j0); ++r) {
-      const std::size_t gj = j0 + r;
-      if (scale_.valid[gj] == 0u) {
-        blk.row(static_cast<arma::uword>(r)).fill(NA_REAL);
-        continue;
-      }
-      for (std::size_t c = on_diagonal ? r : 0u; c < (k1 - k0); ++c) {
-        const std::size_t gk = c0 + c;
+    for (std::size_t c = 0u; c < (k1 - k0); ++c) {
+      const std::size_t gk = c0 + c;
+      const std::size_t last = on_diagonal ? c + 1u : j1 - j0;
+      double* col = blk.colptr(static_cast<arma::uword>(c));
+      for (std::size_t r = 0u; r < last; ++r) {
+        const std::size_t gj = j0 + r;
         double val = NA_REAL;
-        if (scale_.valid[gk] != 0u) {
-          const double num = blk(r, c) - n_d_ * mu[gj] * mu[gk];
+        if (scale_.valid[gj] != 0u && scale_.valid[gk] != 0u) {
+          const double num = col[r] - n_d_ * mu[gj] * mu[gk];
           val = (square_ && gj == gk) ? 1.0 : clamp_corr_na(num * inv[gj] * inv[gk]);
         }
-        blk(static_cast<arma::uword>(r), static_cast<arma::uword>(c)) = val;
+        col[r] = val;
       }
     }
     return blk;
@@ -268,7 +276,7 @@ Rcpp::List pearson_threshold_triplets_cpp(SEXP X_,
 // Coefficients between the first ncol(X) - p_cols columns of a complete data
 // matrix and its last p_cols columns.
 // [[Rcpp::export]]
-arma::mat pearson_cross_matrix_cpp(SEXP X_, const int p_cols, const int block_size = 256,
+Rcpp::NumericMatrix pearson_cross_matrix_cpp(SEXP X_, const int p_cols, const int block_size = 256,
                                    const int n_threads = 1) {
   if (p_cols < 1) Rcpp::stop("p_cols must be >= 1.");
   check_pearson_complete(X_, static_cast<arma::uword>(p_cols));

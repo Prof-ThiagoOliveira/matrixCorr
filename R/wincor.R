@@ -287,6 +287,7 @@ wincor <- function(data,
 .mc_wincor_pair_exact <- function(x, y, tr = 0.2) {
   xw <- .mc_winsorize_vec(x, tr = tr)
   yw <- .mc_winsorize_vec(y, tr = tr)
+  if (all(xw == xw[[1L]]) || all(yw == yw[[1L]])) return(NA_real_)
 
   xc <- xw - mean(xw)
   yc <- yw - mean(yw)

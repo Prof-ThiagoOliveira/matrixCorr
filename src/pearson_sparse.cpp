@@ -168,7 +168,7 @@ void check_sparse_args(const Rcpp::S4& S, const int p_cols, const int block_size
 // Dense Pearson matrix of a dgCMatrix. With p_cols > 0 the last p_cols
 // columns give the columns of the result and the others its rows.
 // [[Rcpp::export]]
-arma::mat pearson_sparse_matrix_cpp(const Rcpp::S4& S, const int p_cols = 0,
+Rcpp::NumericMatrix pearson_sparse_matrix_cpp(const Rcpp::S4& S, const int p_cols = 0,
                                     const int block_size = 256, const int n_threads = 1) {
   check_sparse_args(S, p_cols, block_size);
   const SparsePearsonBlocks blocks(S, p_cols);

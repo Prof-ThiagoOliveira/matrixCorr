@@ -11,6 +11,7 @@
 
 #include "matrixCorr_omp.h"
 #include "blas_thread_guard.h"
+#include "symmetric_crossprod.h"
 
 namespace matrixCorr_detail {
 namespace threshold_triplets {
@@ -236,13 +237,14 @@ std::vector<double> abs_histogram(const std::size_t p_rows,
 // block writes its own entries, so the result does not depend on the number
 // of threads.
 template <class BlockComputer>
-arma::mat dense_from_blocks(const std::size_t p_rows,
+Rcpp::NumericMatrix dense_from_blocks(const std::size_t p_rows,
                             const std::size_t p_cols,
                             const bool square,
                             const std::size_t block_size,
                             const int n_threads,
                             BlockComputer&& compute_block) {
-  arma::mat out(p_rows, p_cols, arma::fill::none);
+  Rcpp::NumericMatrix result(Rcpp::no_init(static_cast<int>(p_rows), static_cast<int>(p_cols)));
+  arma::mat out(result.begin(), p_rows, p_cols, false, true);
   const std::vector<BlockPair> pairs = block_pairs(p_rows, p_cols, block_size, square);
   const int threads = std::max(1, std::min<int>(n_threads, static_cast<int>(pairs.size())));
   bool failed = false;
@@ -262,7 +264,6 @@ arma::mat dense_from_blocks(const std::size_t p_rows,
           for (std::size_t r = 0; r < last; ++r) {
             const double v = blk(static_cast<arma::uword>(r), static_cast<arma::uword>(c));
             out(b.j0 + r, b.k0 + c) = v;
-            if (square) out(b.k0 + c, b.j0 + r) = v;
           }
         }
       } catch (const std::exception& e) {
@@ -277,7 +278,8 @@ arma::mat dense_from_blocks(const std::size_t p_rows,
     }
   }
   if (failed) Rcpp::stop(message);
-  return out;
+  if (square) symmetric::mirror_upper(out.memptr(), out.n_cols);
+  return result;
 }
 
 // Upper triangle of a symmetric p by p coefficient matrix.

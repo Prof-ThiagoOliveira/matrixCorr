@@ -410,10 +410,7 @@ bicor <- function(
       n_threads = n_threads
     )
     # A constant column has no diagonal entry, as in matrix output.
-    constant <- which(apply(numeric_data, 2L, function(v) {
-      v <- v[is.finite(v)]
-      length(v) < 2L || all(v == v[1L])
-    }))
+    constant <- which(constant_columns_cpp(numeric_data))
     if (length(constant)) {
       drop <- trip$i == trip$j & trip$i %in% constant
       trip <- lapply(trip, function(v) v[!drop])

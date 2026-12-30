@@ -30,7 +30,18 @@ inline bool has_class(SEXP x, const char* cls){
 // TRUE if any value is NA, NaN or infinite. The scan is short, so it uses one
 // thread whatever `n_threads` is.
 inline bool any_nonfinite(const double* x, R_xlen_t n){
-   for (R_xlen_t i = 0; i < n; ++i) if (!std::isfinite(x[i])) return true;
+   // A finite value times zero is zero, and any other value gives NaN. The sum
+   // is therefore zero or NaN whatever its order, so it can use vectors.
+   const R_xlen_t block = 4096;
+   for (R_xlen_t first = 0; first < n; first += block) {
+      const R_xlen_t last = std::min(n, first + block);
+      double sum = 0.0;
+#ifdef _OPENMP
+#pragma omp simd reduction(+:sum)
+#endif
+      for (R_xlen_t i = first; i < last; ++i) sum += x[i] * 0.0;
+      if (std::isnan(sum)) return true;
+   }
    return false;
 }
 

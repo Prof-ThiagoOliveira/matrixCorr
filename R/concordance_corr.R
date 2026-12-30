@@ -455,15 +455,11 @@ ccc <- function(data, ci = FALSE, conf_level = 0.95,
 
 .mc_ccc_scale_input <- function(numeric_data) {
   # A common scale preserves the mean difference and both variance terms.
-  # min() and max() scan the data without the copies that range() makes.
-  limits <- c(
-    min(numeric_data, 0, na.rm = TRUE),
-    max(numeric_data, 0, na.rm = TRUE)
-  )
-  if (any(!is.finite(limits))) {
-    limits <- range(numeric_data, 0, finite = TRUE)
+  # The primitives are quicker than a native call on small data only.
+  magnitude <- if (length(numeric_data) > 1e4) largest_magnitude_cpp(numeric_data) else {
+    max(abs(c(min(numeric_data, 0, na.rm = TRUE), max(numeric_data, 0, na.rm = TRUE))))
   }
-  magnitude <- max(abs(limits))
+  if (!is.finite(magnitude)) magnitude <- max(abs(range(numeric_data, 0, finite = TRUE)))
   mat <- numeric_data
   if (is.finite(magnitude) && magnitude > 0 &&
       (magnitude < 1e-70 || magnitude > 1e70)) {

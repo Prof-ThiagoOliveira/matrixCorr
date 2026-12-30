@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <vector>
 #include "bootstrap_bca.h"
 #ifdef _OPENMP
@@ -73,52 +74,65 @@ struct ScaledPair {
   bool ok = false;
 };
 
-ScaledPair scale_pair(std::vector<double> x, std::vector<double> y, const bool concordance) {
-  ScaledPair out;
-  out.concordance = concordance;
-  const std::size_t n = x.size();
-  double centre[2] = {0.0, 0.0}, scale[2] = {0.0, 0.0};
-  std::vector<double>* columns[2] = {&x, &y};
-  // The mean difference comes from the differences of each pair of readings,
-  // which are exact when the two columns share a large offset; the difference
-  // of the two rounded means is not.
-  double gap = 0.0;
-  if (concordance) {
-    for (std::size_t i = 0; i < n; ++i) gap += ((x[i] - y[i]) - gap) / static_cast<double>(i + 1u);
-    double refine = 0.0;
-    for (std::size_t i = 0; i < n; ++i) refine += ((x[i] - y[i]) - gap - refine) / static_cast<double>(i + 1u);
-    gap += refine;
-  }
+// A column centred on its own mean, with its largest absolute value.
+struct CentredColumn {
+  std::vector<double> values;
+  double largest = 0.0;
+};
+
+CentredColumn centre_column(std::vector<double> x) {
+  CentredColumn out;
   // A second pass removes the rounding of the first mean, which matters when
   // the mean is large relative to the spread. The leave-one-out downdate
   // assumes the columns sum to zero.
-  for (int c = 0; c < 2; ++c) {
-    for (int pass = 0; pass < 2; ++pass) {
-      double mean = 0.0;
-      for (std::size_t i = 0; i < n; ++i) {
-        mean += ((*columns[c])[i] - mean) / static_cast<double>(i + 1u);
-      }
-      for (double& value : *columns[c]) value -= mean;
-      centre[c] += mean;
-    }
-    for (const double value : *columns[c]) scale[c] = std::max(scale[c], std::fabs(value));
+  for (int pass = 0; pass < 2; ++pass) {
+    double mean = 0.0;
+    for (std::size_t i = 0; i < x.size(); ++i) mean += (x[i] - mean) / static_cast<double>(i + 1u);
+    for (double& value : x) value -= mean;
   }
-  const double shift = concordance ? gap : centre[0] - centre[1];
+  for (const double value : x) out.largest = std::max(out.largest, std::fabs(value));
+  out.values = std::move(x);
+  return out;
+}
+
+// The mean difference comes from the differences of each pair of readings,
+// which are exact when the two columns share a large offset; the difference
+// of the two rounded means is not.
+double mean_gap(const double* x, const double* y, const std::size_t n) {
+  double gap = 0.0;
+  for (std::size_t i = 0; i < n; ++i) gap += ((x[i] - y[i]) - gap) / static_cast<double>(i + 1u);
+  double refine = 0.0;
+  for (std::size_t i = 0; i < n; ++i) refine += ((x[i] - y[i]) - gap - refine) / static_cast<double>(i + 1u);
+  return gap + refine;
+}
+
+// `gap` is the mean difference and is used by concordance only.
+ScaledPair scale_centred(const CentredColumn& x, const CentredColumn& y, const double gap,
+                         const bool concordance) {
+  ScaledPair out;
+  out.concordance = concordance;
+  const std::size_t n = x.values.size();
+  double scale_x = x.largest, scale_y = y.largest;
   // Concordance depends on both scales and on the mean difference.
-  if (concordance) scale[0] = scale[1] = std::max(scale[0], scale[1]);
-  if (!(scale[0] > 0.0) || !(scale[1] > 0.0)) return out;
+  if (concordance) scale_x = scale_y = std::max(scale_x, scale_y);
+  if (!(scale_x > 0.0) || !(scale_y > 0.0)) return out;
+  out.x.resize(n);
+  out.y.resize(n);
   for (std::size_t i = 0; i < n; ++i) {
-    x[i] /= scale[0];
-    y[i] /= scale[1];
-    out.all.xx += x[i] * x[i];
-    out.all.yy += y[i] * y[i];
-    out.all.xy += x[i] * y[i];
+    out.x[i] = x.values[i] / scale_x;
+    out.y[i] = y.values[i] / scale_y;
+    out.all.xx += out.x[i] * out.x[i];
+    out.all.yy += out.y[i] * out.y[i];
+    out.all.xy += out.x[i] * out.y[i];
   }
-  out.shift = concordance ? shift / scale[0] : 0.0;
-  out.x = std::move(x);
-  out.y = std::move(y);
+  out.shift = concordance ? gap / scale_x : 0.0;
   out.ok = true;
   return out;
+}
+
+ScaledPair scale_pair(std::vector<double> x, std::vector<double> y, const bool concordance) {
+  const double gap = concordance ? mean_gap(x.data(), y.data(), x.size()) : 0.0;
+  return scale_centred(centre_column(std::move(x)), centre_column(std::move(y)), gap, concordance);
 }
 
 double pair_coefficient(const PairSums& s, const double gap, const double count,
@@ -177,12 +191,8 @@ double pair_resample(const ScaledPair& pair, const std::vector<std::size_t>& row
   return pair_coefficient(s, pair.shift + mean_x - mean_y, count, pair.concordance);
 }
 
-double pair_jackknife_se(std::vector<double>& x, std::vector<double>& y,
-                         const bool concordance) {
-  const double nan = std::numeric_limits<double>::quiet_NaN();
-  if (x.size() <= 3u) return nan;
-  const ScaledPair pair = scale_pair(std::move(x), std::move(y), concordance);
-  if (!pair.ok) return nan;
+double pair_jackknife_se(const ScaledPair& pair) {
+  if (!pair.ok) return std::numeric_limits<double>::quiet_NaN();
   std::vector<double> without;
   pair_leave_one_out(pair, without);
   JackknifeSpread spread;
@@ -202,6 +212,40 @@ void finite_pair(const arma::mat& X, const int j, const int k,
     }
   }
 }
+
+// Jackknife standard errors for pairs of columns. Columns of complete data are
+// centred once and shared by their pairs; otherwise each pair is centred on
+// the rows where both of its columns are finite.
+class PairJackknife {
+public:
+  // `used` marks the columns that occur in a pair.
+  PairJackknife(const arma::mat& X, const bool concordance, const std::vector<char>& used)
+    : X_(X), concordance_(concordance), complete_(X.n_rows > 3u && X.is_finite()) {
+    if (!complete_) return;
+    columns_.resize(X.n_cols);
+    for (arma::uword j = 0; j < X.n_cols; ++j) {
+      if (used[j]) columns_[j] = centre_column(std::vector<double>(X.begin_col(j), X.end_col(j)));
+    }
+  }
+
+  // `x` and `y` are buffers that belong to the calling thread.
+  double operator()(const int j, const int k, std::vector<double>& x,
+                    std::vector<double>& y) const {
+    if (complete_) {
+      const double gap = concordance_ ? mean_gap(X_.colptr(j), X_.colptr(k), X_.n_rows) : 0.0;
+      return pair_jackknife_se(scale_centred(columns_[j], columns_[k], gap, concordance_));
+    }
+    finite_pair(X_, j, k, x, y);
+    if (x.size() <= 3u) return std::numeric_limits<double>::quiet_NaN();
+    return pair_jackknife_se(scale_pair(std::move(x), std::move(y), concordance_));
+  }
+
+private:
+  const arma::mat& X_;
+  const bool concordance_;
+  const bool complete_;
+  std::vector<CentredColumn> columns_;
+};
 
 namespace bca = matrixCorr_detail::bca;
 
@@ -263,16 +307,14 @@ arma::mat pair_jackknife_se_cpp(Rcpp::NumericMatrix data, const bool concordance
   const arma::mat X(data.begin(), data.nrow(), p, false, true);
   arma::mat out(p, p);
   out.fill(arma::datum::nan);
+  const PairJackknife standard_error(X, concordance, std::vector<char>(p, 1));
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic)
 #endif
   for (int j = 0; j < p - 1; ++j) {
     std::vector<double> x, y;
-    x.reserve(X.n_rows);
-    y.reserve(X.n_rows);
     for (int k = j + 1; k < p; ++k) {
-      finite_pair(X, j, k, x, y);
-      out(j, k) = pair_jackknife_se(x, y, concordance);
+      out(j, k) = standard_error(j, k, x, y);
       out(k, j) = out(j, k);
     }
   }
@@ -391,6 +433,12 @@ Rcpp::List pair_list_ci_cpp(Rcpp::NumericMatrix data, Rcpp::IntegerVector j,
   std::vector<double> lower(type == 0 ? 0 : m, nan), upper(type == 0 ? 0 : m, nan);
   std::vector<double> z0(type == 2 ? m : 0, nan), acceleration(type == 2 ? m : 0, nan);
   std::vector<int> valid(type == 0 ? 0 : m, 0), status(type == 0 ? 0 : m, 0);
+  std::unique_ptr<const PairJackknife> standard_error;
+  if (type == 0) {
+    std::vector<char> used(p, 0);
+    for (R_xlen_t t = 0; t < m; ++t) used[jj[t]] = used[kk[t]] = 1;
+    standard_error.reset(new PairJackknife(X, concordance, used));
+  }
 #ifdef _OPENMP
 #pragma omp parallel num_threads(n_threads > 0 ? n_threads : 1)
 #endif
@@ -402,11 +450,11 @@ Rcpp::List pair_list_ci_cpp(Rcpp::NumericMatrix data, Rcpp::IntegerVector j,
 #pragma omp for schedule(dynamic)
 #endif
     for (R_xlen_t t = 0; t < m; ++t) {
-      finite_pair(X, jj[t], kk[t], x, y);
       if (type == 0) {
-        se[t] = pair_jackknife_se(x, y, concordance);
+        se[t] = (*standard_error)(jj[t], kk[t], x, y);
         continue;
       }
+      finite_pair(X, jj[t], kk[t], x, y);
       const bca::Interval fit = pair_bootstrap_interval(
         x, y, concordance, type == 2, n_boot, conf_level, pair_stream(seed, jj[t], kk[t]));
       lower[t] = fit.lower;

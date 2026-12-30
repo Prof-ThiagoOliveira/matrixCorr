@@ -784,6 +784,7 @@ static double ba_rm_reml_loglik_fixed(const std::vector<BlockStats>& stats,
   const double eps = 1e-12;
   const double se2_use = std::max(se2, eps);
   const double inv_se = 1.0 / se2_use;
+  const double log_se2 = std::log(se2_use);
   const bool at_su0 = ba_rm_at_su2_boundary(su2);
 
   GLSAccumulator acc;
@@ -821,7 +822,7 @@ static double ba_rm_reml_loglik_fixed(const std::vector<BlockStats>& stats,
     if (!std::isfinite(quad)) return -std::numeric_limits<double>::infinity();
     yViY += quad;
 
-    double logdetV_i = static_cast<double>(B.n_i) * std::log(se2_use) - B.logdetCinv;
+    double logdetV_i = static_cast<double>(B.n_i) * log_se2 - B.logdetCinv;
     if (!at_su0) logdetV_i += std::log1p((su2 / se2_use) * B.UCU);
     if (!std::isfinite(logdetV_i)) return -std::numeric_limits<double>::infinity();
     sum_logdetV += logdetV_i;

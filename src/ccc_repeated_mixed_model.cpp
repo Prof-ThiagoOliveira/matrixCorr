@@ -102,7 +102,7 @@ struct RemlPattern {
   // Refreshed for every set of variance components.
   arma::mat Vinv;
   arma::mat T;      // Vinv U
-  arma::mat CT;     // C T
+  arma::mat CT;     // C T, kept only when C is not the identity
   arma::mat K;      // U' Vinv U
   double logdet = 0.0;
   bool ok = false;
@@ -155,6 +155,18 @@ public:
   int p = 0;
   int n_theta = 0;
   double start_variance = 0.0;
+  // Components at which the pattern factors and the fixed effects stand. An
+  // accepted step is evaluated again for its derivatives, and need not be
+  // factorised twice.
+  arma::vec factored;
+  arma::vec fixed_beta;
+  arma::mat fixed_vcov, fixed_root;
+  double normal_logdet = 0.0;
+
+  bool factored_at(const arma::vec& theta) const {
+    return factored.n_elem == theta.n_elem &&
+      std::equal(theta.begin(), theta.end(), factored.begin());
+  }
 
   RemlModel(const arma::mat& X, const arma::vec& y, const BySubject& S,
             const arma::mat& Z, const int qZ, const int nm_re, const int nt_re,
@@ -272,10 +284,11 @@ public:
       (patterns[subject.pattern].Vinv * (subject.y - subject.X * fit.state.beta));
   }
 
-  // Restricted log-likelihood with its score and expected information. Sums run
-  // over a fixed number of subject blocks, so they do not depend on threads.
-  RemlState evaluate(const arma::vec& theta, const bool derivatives) {
-    RemlState out;
+  // Factorises every pattern at `theta` and solves for the fixed effects. Sums
+  // run over a fixed number of subject blocks, so they do not depend on threads.
+  bool factorise(const arma::vec& theta) {
+    if (factored_at(theta)) return true;
+    factored.reset();
     const int n_random = n_theta - 1;
     const int n_patterns = static_cast<int>(patterns.size());
 #ifdef _OPENMP
@@ -295,10 +308,9 @@ public:
       pattern.logdet = 2.0 * arma::accu(arma::log(root.diag()));
       pattern.T = pattern.Vinv * pattern.U;
       pattern.K = pattern.U.t() * pattern.T;
-      if (derivatives) pattern.CT = iid ? pattern.T : arma::mat(pattern.C * pattern.T);
     }
     for (const RemlPattern& pattern : patterns) {
-      if (!pattern.ok || !std::isfinite(pattern.logdet)) return out;
+      if (!pattern.ok || !std::isfinite(pattern.logdet)) return false;
     }
 
     const int m = static_cast<int>(groups.size());
@@ -318,10 +330,31 @@ public:
     }
     for (int b = 1; b < n_blocks; ++b) { XVX[0] += XVX[b]; XVy[0] += XVy[b]; }
     const arma::mat normal = arma::symmatu(XVX[0]);
-    arma::mat normal_root, fixed_root;
-    if (!arma::chol(normal_root, normal) || !arma::inv_sympd(out.fixed_vcov, normal) ||
-        !arma::chol(fixed_root, arma::symmatu(out.fixed_vcov), "lower")) return out;
-    out.beta = out.fixed_vcov * XVy[0];
+    arma::mat normal_root;
+    if (!arma::chol(normal_root, normal) || !arma::inv_sympd(fixed_vcov, normal) ||
+        !arma::chol(fixed_root, arma::symmatu(fixed_vcov), "lower")) return false;
+    normal_logdet = 2.0 * arma::accu(arma::log(normal_root.diag()));
+    fixed_beta = fixed_vcov * XVy[0];
+    factored = theta;
+    return true;
+  }
+
+  // Restricted log-likelihood with its score and expected information.
+  RemlState evaluate(const arma::vec& theta, const bool derivatives) {
+    RemlState out;
+    if (!factorise(theta)) return out;
+    out.beta = fixed_beta;
+    out.fixed_vcov = fixed_vcov;
+    const int n_random = n_theta - 1;
+    const int m = static_cast<int>(groups.size());
+    const int n_blocks = std::min(m, 64);
+    if (derivatives && !iid) {
+      const int n_patterns = static_cast<int>(patterns.size());
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic) if(n_patterns > 1 && omp_get_max_threads() > 1)
+#endif
+      for (int g = 0; g < n_patterns; ++g) patterns[g].CT = patterns[g].C * patterns[g].T;
+    }
 
     struct Sums {
       double quadratic = 0.0;
@@ -404,7 +437,7 @@ public:
     double logdet = 0.0;
     for (const RemlPattern& pattern : patterns) logdet += pattern.count * pattern.logdet;
     out.loglik = -0.5 * (static_cast<double>(n - p) * std::log(2.0 * arma::datum::pi) +
-      logdet + 2.0 * arma::accu(arma::log(normal_root.diag())) + sum.quadratic);
+      logdet + normal_logdet + sum.quadratic);
     if (!std::isfinite(out.loglik)) return out;
 
     if (derivatives) {
@@ -412,6 +445,7 @@ public:
       arma::mat gram(n_theta, n_theta, arma::fill::zeros);
       for (const RemlPattern& pattern : patterns) {
         const double w = pattern.count;
+        const arma::mat& CT = iid ? pattern.T : pattern.CT;
         for (int j = 0; j < n_random; ++j) {
           const arma::span sj(blocks[j].first, blocks[j].second);
           trace[j] += w * arma::trace(pattern.K(sj, sj));
@@ -421,7 +455,7 @@ public:
           }
           gram(j, n_random) += w * arma::accu(
             pattern.T.cols(blocks[j].first, blocks[j].second) %
-            pattern.CT.cols(blocks[j].first, blocks[j].second));
+            CT.cols(blocks[j].first, blocks[j].second));
         }
         const arma::mat CV = iid ? pattern.Vinv : arma::mat(pattern.C * pattern.Vinv);
         trace[n_random] += w * arma::trace(CV);
@@ -542,8 +576,9 @@ RemlFit RemlModel::fit(const int max_iter, const double tol) {
     const arma::vec step = bounded_scoring_step(out.state, out.theta, lower);
     out.converged = arma::accu(arma::abs(step)) / arma::accu(out.theta) < tol;
   }
-  // Leave the pattern factors at the returned components.
-  out.state = evaluate(out.theta, true);
+  // Leave the pattern factors at the returned components. A rejected trial
+  // moves them, otherwise the state is already the one at these components.
+  if (!factored_at(out.theta)) out.state = evaluate(out.theta, true);
   return out;
 }
 

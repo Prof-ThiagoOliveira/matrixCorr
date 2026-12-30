@@ -13,6 +13,7 @@
 #include "matrixCorr_detail.h"
 #include "matrixCorr_omp.h"
 #include "order_select.h"
+#include "symmetric_crossprod.h"
 
 namespace {
 
@@ -43,29 +44,69 @@ inline double vec_sd(const std::vector<double>& x) {
   return std::sqrt(ss / static_cast<double>(n - 1));
 }
 
-inline double upper_median_pairwise_distance(const std::vector<double>& x) {
-  const std::size_t n = x.size();
-  std::vector<double> d(n * (n - 1) / 2);
-  double* out = d.data();
-  for (std::size_t i = 0; i + 1 < n; ++i) {
-    const double xi = x[i];
-    const double* rest = x.data() + i + 1;
-    const std::size_t left = n - i - 1;
-#ifdef _OPENMP
-#pragma omp simd
-#endif
-    for (std::size_t j = 0; j < left; ++j) out[j] = std::abs(xi - rest[j]);
-    out += left;
+// Element m / 2, counted from zero, of the m finite pairwise distances in
+// increasing order, or NaN when there is none.
+inline double upper_median_distance(const double* x, const int n) {
+  std::vector<double> d;
+  const std::size_t pairs = static_cast<std::size_t>(n) * (n - 1) / 2;
+  std::vector<double> sorted(x, x + n);
+  const bool finite = std::all_of(x, x + n, [](const double v) { return std::isfinite(v); });
+  if (finite) std::sort(sorted.begin(), sorted.end());
+  const double largest = finite && n > 1 ? sorted[n - 1] - sorted[0] : arma::datum::inf;
+  if (n < 64 || !std::isfinite(largest)) {
+    d.reserve(pairs);
+    for (int i = 0; i < n; ++i) {
+      for (int j = i + 1; j < n; ++j) {
+        const double dij = std::abs(x[i] - x[j]);
+        if (std::isfinite(dij)) d.push_back(dij);
+      }
+    }
+    if (d.empty()) return std::numeric_limits<double>::quiet_NaN();
+    const std::size_t mid = d.size() / 2U;
+    matrixCorr_detail::order_select::select(d.data(), 0, d.size(), mid);
+    return d[mid];
   }
-  // Only values near the largest double have a distance that overflows.
-  const auto range = std::minmax_element(x.begin(), x.end());
-  if (!std::isfinite(*range.second - *range.first)) {
-    d.erase(std::remove_if(d.begin(), d.end(), [](double v) { return !std::isfinite(v); }), d.end());
+  // The distances from one sorted value rise along the row, so those up to a
+  // bound are counted in O(n). Halving the interval that holds the median
+  // leaves a few distances to select from, and all n^2 are never stored.
+  const double* s = sorted.data();
+  auto count_up_to = [&](const double bound) {
+    std::size_t count = 0;
+    for (int i = 0, j = 1; i < n - 1; ++i) {
+      if (j <= i) j = i + 1;
+      while (j < n && s[j] - s[i] <= bound) ++j;
+      count += static_cast<std::size_t>(j - i - 1);
+    }
+    return count;
+  };
+  const std::size_t target = pairs / 2U;
+  double low = -1.0, high = largest;
+  std::size_t below = 0, up_to = pairs;
+  while (up_to - below > 4U * static_cast<std::size_t>(n)) {
+    const double middle = low + 0.5 * (high - low);
+    if (!(middle > low && middle < high)) break;
+    const std::size_t count = count_up_to(middle);
+    if (count > target) {
+      high = middle;
+      up_to = count;
+    } else {
+      low = middle;
+      below = count;
+    }
   }
-  if (d.empty()) return 0.001;
-  const std::size_t mid = d.size() / 2U;
+  d.reserve(up_to - below);
+  for (int i = 0, j = 1; i < n - 1; ++i) {
+    if (j <= i) j = i + 1;
+    while (j < n && s[j] - s[i] <= low) ++j;
+    for (int k = j; k < n && s[k] - s[i] <= high; ++k) d.push_back(std::abs(s[k] - s[i]));
+  }
+  const std::size_t mid = target - below;
   matrixCorr_detail::order_select::select(d.data(), 0, d.size(), mid);
-  const double sigma = d[mid] / std::sqrt(2.0);
+  return d[mid];
+}
+
+inline double upper_median_pairwise_distance(const std::vector<double>& x) {
+  const double sigma = upper_median_distance(x.data(), static_cast<int>(x.size())) / std::sqrt(2.0);
   if (!std::isfinite(sigma) || sigma <= 0.0) return 0.001;
   return sigma;
 }
@@ -90,7 +131,7 @@ inline arma::mat compute_kernel_univariate(
   const int bandwidth_code
 ) {
   const int n = static_cast<int>(x.size());
-  arma::mat K(n, n, arma::fill::zeros);
+  arma::mat K(n, n, arma::fill::none);
   const double bw = (kernel_code == 0 || kernel_code == 2) ? bandwidth_univariate(x, bandwidth_code) : 1.0;
   const double bw2 = bw * bw;
 
@@ -113,7 +154,7 @@ inline arma::mat compute_kernel_univariate(
       }
     }
   }
-  matrixCorr_detail::linalg::copy_upper_to_lower_inplace(K);
+  matrixCorr_detail::symmetric::mirror_upper(K.memptr(), K.n_cols);
   return K;
 }
 
@@ -215,11 +256,8 @@ inline HsicRawVectorPrepared prepare_raw_vector(
   return out;
 }
 
-inline double gaussian_median_scale_from_distances(std::vector<double>& d) {
-  if (d.empty()) return 1.0 / (2.0 * 0.001 * 0.001);
-  const std::size_t mid = d.size() / 2U;
-  std::nth_element(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(mid), d.end());
-  const double med = d[mid];
+inline double gaussian_median_scale(const double* x, const int n) {
+  const double med = upper_median_distance(x, n);
   if (!std::isfinite(med) || med <= 0.0) return 1.0 / (2.0 * 0.001 * 0.001);
   return 1.0 / (med * med);
 }
@@ -231,24 +269,8 @@ inline arma::mat hsic_raw_biased_two_column_gaussian_median_impl(const arma::mat
   const double* xv = X.colptr(0);
   const double* yv = X.colptr(1);
 
-  std::vector<double> dx;
-  std::vector<double> dy;
-  dx.reserve(static_cast<std::size_t>(n) * (n - 1) / 2);
-  dy.reserve(static_cast<std::size_t>(n) * (n - 1) / 2);
-
-  for (int i = 0; i < n; ++i) {
-    const double xi = xv[i];
-    const double yi = yv[i];
-    for (int j = i + 1; j < n; ++j) {
-      const double xij = std::abs(xi - xv[j]);
-      const double yij = std::abs(yi - yv[j]);
-      if (std::isfinite(xij)) dx.push_back(xij);
-      if (std::isfinite(yij)) dy.push_back(yij);
-    }
-  }
-
-  const double xscale = gaussian_median_scale_from_distances(dx);
-  const double yscale = gaussian_median_scale_from_distances(dy);
+  const double xscale = gaussian_median_scale(xv, n);
+  const double yscale = gaussian_median_scale(yv, n);
 
   std::vector<double> rowK(static_cast<std::size_t>(n), 1.0);
   std::vector<double> rowL(static_cast<std::size_t>(n), 1.0);
@@ -457,21 +479,28 @@ inline arma::mat hsic_raw_biased_two_column_impl(
   return out;
 }
 
-inline double hsic_unbiased_from_grams(const arma::mat& K0, const arma::mat& L0) {
-  const int n_int = static_cast<int>(K0.n_rows);
-  if (n_int < 4) return NA_REAL;
-  const double n = static_cast<double>(n_int);
-  const double tr = frobenius_inner(K0, L0);
-  const arma::vec rK = arma::sum(K0, 1);
-  const arma::vec rL = arma::sum(L0, 1);
-  const double sumK = arma::accu(rK);
-  const double sumL = arma::accu(rL);
-  const double rowdot = arma::dot(rK, rL);
+// Row sums of a Gram matrix, shared by its pairs and permutations.
+struct GramSums {
+  arma::vec rows;
+  double total = 0.0;
+  explicit GramSums(const arma::mat& K) : rows(arma::sum(K, 1)), total(arma::accu(rows)) {}
+};
+
+// HSIC from the sum of the products of the entries of two Gram matrices.
+inline double hsic_unbiased_from_inner(const double inner, const GramSums& K, const GramSums& L) {
+  const double n = static_cast<double>(K.rows.n_elem);
+  if (n < 4.0) return NA_REAL;
+  const double rowdot = arma::dot(K.rows, L.rows);
   return (
-    tr +
-      (sumK * sumL) / ((n - 1.0) * (n - 2.0)) -
+    inner +
+      (K.total * L.total) / ((n - 1.0) * (n - 2.0)) -
       2.0 * rowdot / (n - 2.0)
   ) / (n * (n - 3.0));
+}
+
+inline double hsic_unbiased_from_grams(const arma::mat& K0, const arma::mat& L0) {
+  if (K0.n_rows < 4u) return NA_REAL;
+  return hsic_unbiased_from_inner(frobenius_inner(K0, L0), GramSums(K0), GramSums(L0));
 }
 
 inline double hsic_from_grams(const arma::mat& K, const arma::mat& L, const int estimator_code) {
@@ -496,13 +525,6 @@ inline double normalise_hsic_value(
   }
   return clamp01_hsic(raw / (std::sqrt(self_x) * std::sqrt(self_y)));
 }
-
-// Row sums of a Gram matrix, reused by every permutation of it.
-struct GramSums {
-  arma::vec rows;
-  double total = 0.0;
-  explicit GramSums(const arma::mat& K) : rows(arma::sum(K, 1)), total(arma::accu(rows)) {}
-};
 
 // Number of permutations evaluated together. Each running sum waits for its own
 // last addition, so four sums take little longer than one.
@@ -628,6 +650,36 @@ inline HsicPrepared prepare_column(
   return out;
 }
 
+// Sums of products of entries for all pairs of n x n Gram matrices, in the upper
+// triangle. Taken as columns of length n^2 they are one symmetric product,
+// which the BLAS computes in cache instead of reading both matrices for every
+// pair. The rows go through a small panel.
+inline arma::mat gram_inner_products(const std::vector<HsicPrepared>& cols) {
+  const arma::uword p = cols.size();
+  const arma::uword length = cols[0].gram.n_elem;
+  const arma::uword batch = std::min<arma::uword>(length, 4096u);
+  arma::mat inner(p, p, arma::fill::zeros);
+  arma::mat panel(batch, p, arma::fill::none);
+  for (arma::uword first = 0; first < length; first += batch) {
+    const arma::uword rows = std::min(batch, length - first);
+    for (arma::uword j = 0; j < p; ++j) {
+      std::copy_n(cols[j].gram.memptr() + first, rows, panel.colptr(j));
+    }
+#if defined(ARMA_USE_BLAS)
+    const arma::blas_int N = static_cast<arma::blas_int>(p);
+    const arma::blas_int K = static_cast<arma::blas_int>(rows);
+    const arma::blas_int leading = static_cast<arma::blas_int>(batch);
+    const double one = 1.0;
+    const char uplo = 'U', trans = 'T';
+    arma::blas::syrk<double>(&uplo, &trans, &N, &K, &one, panel.memptr(), &leading, &one,
+                             inner.memptr(), &N);
+#else
+    inner += panel.head_rows(rows).t() * panel.head_rows(rows);
+#endif
+  }
+  return inner;
+}
+
 inline Rcpp::List hsic_complete_impl(
   const arma::mat& X,
   const int kernel_code,
@@ -683,8 +735,7 @@ inline Rcpp::List hsic_complete_impl(
   }
 
   auto fill_pair = [&](const int i, const int j,
-                       const HsicPrepared& xi, const HsicPrepared& xj) {
-    const double raw_ij = hsic_from_grams(xi.gram, xj.gram, estimator_code);
+                       const HsicPrepared& xi, const HsicPrepared& xj, const double raw_ij) {
     const double est_ij = normalise_hsic_value(
       raw_ij, selfs[static_cast<std::size_t>(i)], selfs[static_cast<std::size_t>(j)], normalise);
 
@@ -707,12 +758,32 @@ inline Rcpp::List hsic_complete_impl(
   };
 
   if (cache) {
+    const bool full = cols[0].gram.n_cols > 1u;
+    // Small data are quicker pair by pair, without the copies to a panel. The
+    // order of summation changes the last digits, which linear and polynomial
+    // kernels can magnify, so only kernels bounded by one are taken together.
+    const bool bounded = kernel_code == 0 || kernel_code == 2;
+    const bool together = full && bounded && p >= 8 && n >= 100;
+    const arma::mat inner = together ? gram_inner_products(cols) : arma::mat();
+    std::vector<GramSums> sums;
+    if (estimator_code == 1) for (const HsicPrepared& col : cols) sums.emplace_back(col.gram);
+    const double n_d = static_cast<double>(n);
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
 #endif
     for (int j = 1; j < p; ++j) {
       for (int i = 0; i < j; ++i) {
-        fill_pair(i, j, cols[static_cast<std::size_t>(i)], cols[static_cast<std::size_t>(j)]);
+        const HsicPrepared& xi = cols[static_cast<std::size_t>(i)];
+        const HsicPrepared& xj = cols[static_cast<std::size_t>(j)];
+        double raw_ij = 0.0;
+        if (!full) {
+          raw_ij = hsic_from_grams(xi.gram, xj.gram, estimator_code);
+        } else {
+          const double sum = together ? inner(i, j) : frobenius_inner(xi.gram, xj.gram);
+          raw_ij = estimator_code == 1 ? hsic_unbiased_from_inner(sum, sums[i], sums[j])
+                                       : sum / (n_d * n_d);
+        }
+        fill_pair(i, j, xi, xj, raw_ij);
       }
     }
   } else {
@@ -725,7 +796,7 @@ inline Rcpp::List hsic_complete_impl(
       for (int i = 0; i < j; ++i) {
         const HsicPrepared xi = prepare_column(
           column_values(i), kernel_code, bandwidth_code, estimator_code);
-        fill_pair(i, j, xi, xj);
+        fill_pair(i, j, xi, xj, hsic_from_grams(xi.gram, xj.gram, estimator_code));
       }
     }
   }

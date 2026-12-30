@@ -7,6 +7,7 @@
 #include <cmath>      // for std::floor, std::ceil
 #include <algorithm>  // for std::max
 #include "matrixCorr_omp.h"
+#include "symmetric_crossprod.h"
 #include "threshold_triplets.h"
 
 // only what we use from matrixCorr_detail
@@ -17,6 +18,31 @@ using matrixCorr_detail::standardise_bicor::standardise_bicor_column_weighted;
 
 using namespace Rcpp;
 using namespace arma;
+
+namespace {
+
+// Z'Z for the standardised columns, limited to [-1, 1]. Rows and columns of
+// degenerate columns are missing, and the diagonal is 1.
+Rcpp::NumericMatrix bicor_from_scores(const arma::mat& Z,
+                                      const std::vector<unsigned char>& col_valid) {
+  const arma::uword p = Z.n_cols;
+  Rcpp::NumericMatrix out(static_cast<int>(p), static_cast<int>(p));
+  symmetric::crossprod_upper(Z, out.begin());
+  for (arma::uword k = 0; k < p; ++k) {
+    double* col = out.begin() + k * p;
+    for (arma::uword j = 0; j < k; ++j) {
+      double& val = col[j];
+      if (!col_valid[j] || !col_valid[k]) val = arma::datum::nan;
+      else if (val > 1.0) val = 1.0;
+      else if (val < -1.0) val = -1.0;
+    }
+    col[k] = 1.0;
+  }
+  symmetric::mirror_upper(out.begin(), p);
+  return out;
+}
+
+} // namespace
 
 // Biweight mid-correlation matrix
 //
@@ -34,7 +60,7 @@ using namespace arma;
 // Symmetric p x p matrix of correlations. Diagonals are 1 where defined, NA if
 // the column is degenerate.
 // [[Rcpp::export]]
-arma::mat bicor_matrix_cpp(const arma::mat &X,
+Rcpp::NumericMatrix bicor_matrix_cpp(const arma::mat &X,
                            const double c_const = 9.0,
                            const double maxPOutliers = 1.0,
                            const int pearson_fallback = 1,
@@ -59,28 +85,7 @@ arma::mat bicor_matrix_cpp(const arma::mat &X,
     col_valid[static_cast<std::size_t>(j)] = ok ? 1u : 0u;
   }
 
-  // Correlation matrix R = Z'Z
-  arma::mat R = Z.t() * Z;
-  double* r_ptr = R.memptr();
-  for (arma::uword idx = 0; idx < R.n_elem; ++idx) {
-    double& val = r_ptr[idx];
-    if (std::isfinite(val)) {
-      if (val > 1.0) val = 1.0;
-      else if (val < -1.0) val = -1.0;
-    }
-  }
-
-  // Mark invalid columns as NA, others keep unit diagonal
-  for (std::size_t j = 0; j < p; ++j) {
-    if (col_valid[j] == 0u) {
-      R.row(j).fill(arma::datum::nan);
-      R.col(j).fill(arma::datum::nan);
-      R(j, j) = 1.0;
-    } else {
-      R(j, j) = 1.0;
-    }
-  }
-  return R;
+  return bicor_from_scores(Z, col_valid);
 }
 
 // bicor for two vectors (hybrid if one side falls back to Pearson).
@@ -240,27 +245,18 @@ Rcpp::List bicor_threshold_triplets_cpp(const arma::mat& X,
     diag,
     threshold,
     [&](std::size_t j0, std::size_t j1, std::size_t k0, std::size_t k1) -> arma::mat {
-      arma::mat blk = Z.cols(static_cast<arma::uword>(j0), static_cast<arma::uword>(j1 - 1u)).t() *
-        Z.cols(static_cast<arma::uword>(k0), static_cast<arma::uword>(k1 - 1u));
+      arma::mat blk = symmetric::block_crossprod(Z, j0, j1, k0, k1);
 
-      for (std::size_t r = 0u; r < (j1 - j0); ++r) {
-        const std::size_t gj = j0 + r;
-        for (std::size_t c = 0u; c < (k1 - k0); ++c) {
-          const std::size_t gk = k0 + c;
-          double val = NA_REAL;
-          if (gj == gk) {
-            val = 1.0;
-          } else if (col_valid[gj] && col_valid[gk]) {
-            val = blk(
-              static_cast<arma::uword>(r),
-              static_cast<arma::uword>(c)
-            );
-            if (std::isfinite(val)) {
-              if (val > 1.0) val = 1.0;
-              else if (val < -1.0) val = -1.0;
-            }
-          }
-          blk(static_cast<arma::uword>(r), static_cast<arma::uword>(c)) = val;
+      for (std::size_t c = 0u; c < (k1 - k0); ++c) {
+        const std::size_t gk = k0 + c;
+        const std::size_t last = j0 == k0 ? c + 1u : j1 - j0;
+        double* col = blk.colptr(static_cast<arma::uword>(c));
+        for (std::size_t r = 0u; r < last; ++r) {
+          const std::size_t gj = j0 + r;
+          if (gj == gk) col[r] = 1.0;
+          else if (!col_valid[gj] || !col_valid[gk]) col[r] = NA_REAL;
+          else if (col[r] > 1.0) col[r] = 1.0;
+          else if (col[r] < -1.0) col[r] = -1.0;
         }
       }
       return blk;
@@ -273,7 +269,7 @@ Rcpp::List bicor_threshold_triplets_cpp(const arma::mat& X,
 
 
 // [[Rcpp::export]]
-arma::mat bicor_matrix_weighted_cpp(const arma::mat &X,
+Rcpp::NumericMatrix bicor_matrix_weighted_cpp(const arma::mat &X,
                                     const arma::vec &w,
                                     const double c_const = 9.0,
                                     const double maxPOutliers = 1.0,
@@ -299,25 +295,7 @@ arma::mat bicor_matrix_weighted_cpp(const arma::mat &X,
     col_valid[static_cast<std::size_t>(j)] = ok ? 1u : 0u;
   }
 
-  arma::mat R = Z.t() * Z;
-  double* r_ptr = R.memptr();
-  for (arma::uword idx = 0; idx < R.n_elem; ++idx) {
-    double& val = r_ptr[idx];
-    if (std::isfinite(val)) {
-      if (val > 1.0) val = 1.0;
-      else if (val < -1.0) val = -1.0;
-    }
-  }
-  for (std::size_t j = 0; j < p; ++j) {
-    if (col_valid[j] != 0u) {
-      R(j, j) = 1.0;
-    } else {
-      R.row(j).fill(arma::datum::nan);
-      R.col(j).fill(arma::datum::nan);
-      R(j, j) = 1.0;
-    }
-  }
-  return R;
+  return bicor_from_scores(Z, col_valid);
 }
 
 // [[Rcpp::export]]

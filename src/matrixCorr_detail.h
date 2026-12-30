@@ -10,6 +10,7 @@
 #include <cstring>
 #include "matrixCorr_omp.h"
 #include "centered_crossproducts.h"
+#include "symmetric_crossprod.h"
 
 namespace matrixCorr_detail {
 
@@ -592,17 +593,7 @@ namespace linalg {
 // Copy the stored upper triangle into the lower triangle without allocating a
 // temporary full matrix.
 inline void copy_upper_to_lower_inplace(arma::mat& M) {
-  const arma::uword p = M.n_cols;
-#ifdef _OPENMP
-  const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
-#pragma omp parallel for schedule(static) if (use_omp)
-#endif
-  for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
-    const arma::uword uj = static_cast<arma::uword>(j);
-    for (arma::uword i = 0; i < uj; ++i) {
-      M(uj, i) = M(i, uj);
-    }
-  }
+  symmetric::mirror_upper(M.memptr(), M.n_cols);
 }
 
 // X'X (upper triangle via BLAS SYRK) then symmetrize.
@@ -857,26 +848,34 @@ inline void oas_shrink_inplace(arma::mat& cov_mle, double n, double& rho_out) {
 //   S_A = sum_k [(sum_i z_ki^2)^2 - sum_i z_ki^4],
 //   S_B = sum_{i != j} (z_i' z_j)^2,
 // and is 1 when S_B is not positive. Sums are accumulated in long double.
-inline long double schafer_strimmer_row_moment(const arma::mat& Z) {
-  const arma::uword n = Z.n_rows;
-  const arma::uword p = Z.n_cols;
-  long double S_A = 0.0L;
+// `value(i, j)` returns z_ij. Two rows are summed together, which halves the
+// passes over the columns and still keeps every running sum in a register.
+template <class Value>
+inline long double schafer_strimmer_row_moment(const arma::uword n, const arma::uword p,
+                                               const Value& value) {
+  std::vector<long double> rows(n + 1u, 0.0L);
+  const arma::sword pairs = static_cast<arma::sword>((n + 1u) / 2u);
 #ifdef _OPENMP
   const bool use_omp = (p >= 64u && omp_get_max_threads() > 1);
-#pragma omp parallel for reduction(+:S_A) schedule(static) if (use_omp)
+#pragma omp parallel for schedule(static) if (use_omp)
 #endif
-  for (arma::sword ii = 0; ii < static_cast<arma::sword>(n); ++ii) {
-    const arma::uword i = static_cast<arma::uword>(ii);
-    long double sq = 0.0L;
-    long double quartic = 0.0L;
+  for (arma::sword t = 0; t < pairs; ++t) {
+    const arma::uword a = 2u * static_cast<arma::uword>(t);
+    const arma::uword b = std::min(a + 1u, n - 1u);
+    long double sq_a = 0.0L, quartic_a = 0.0L, sq_b = 0.0L, quartic_b = 0.0L;
     for (arma::uword j = 0; j < p; ++j) {
-      const double v = Z(i, j);
-      const double v2 = v * v;
-      sq += static_cast<long double>(v2);
-      quartic += static_cast<long double>(v2 * v2);
+      const double va = value(a, j), vb = value(b, j);
+      const double va2 = va * va, vb2 = vb * vb;
+      sq_a += static_cast<long double>(va2);
+      quartic_a += static_cast<long double>(va2 * va2);
+      sq_b += static_cast<long double>(vb2);
+      quartic_b += static_cast<long double>(vb2 * vb2);
     }
-    S_A += sq * sq - quartic;
+    rows[a] = sq_a * sq_a - quartic_a;
+    if (b > a) rows[b] = sq_b * sq_b - quartic_b;
   }
+  long double S_A = 0.0L;
+  for (const long double row : rows) S_A += row;
   return S_A;
 }
 
@@ -931,18 +930,17 @@ inline double schafer_strimmer_lambda(const long double S_A, const long double S
   return std::max(0.0, std::min(1.0, lambda));
 }
 
-// Sample correlation matrix R (p x p, full, unit diagonal) and the
-// Schafer and Strimmer moments of X. Constant columns are marked invalid,
-// and their rows and columns of R are zero with a unit diagonal.
+// Schafer and Strimmer moments of X. The upper triangle of the sample
+// correlation matrix, with a unit diagonal, goes into the zeroed p x p matrix
+// R. Constant columns are marked invalid, and their entries of R are zero.
 struct StandardisedCorrelation {
-  arma::mat R;
   std::vector<unsigned char> valid;
   arma::uword p_valid = 0;
   long double S_A = 0.0L;
   long double S_B = 0.0L;
 };
 
-inline StandardisedCorrelation standardised_correlation(const arma::mat& X) {
+inline StandardisedCorrelation standardised_correlation(const arma::mat& X, arma::mat& R) {
   const arma::uword n = X.n_rows;
   const arma::uword p = X.n_cols;
   const double dn = static_cast<double>(n);
@@ -950,15 +948,12 @@ inline StandardisedCorrelation standardised_correlation(const arma::mat& X) {
   // One set of two pass centres for R and for Z, so a large mean does not
   // leave a rounded offset in the standardised data.
   const centered_crossproducts::ColumnCenters centers(X);
-  out.R = centers.crossprod(X, 0, p, 0, p);
-  linalg::copy_upper_to_lower_inplace(out.R);
-  out.R /= (dn - 1.0);
+  centers.add_crossprod(X, 0, p, 0, p, R);
 
-  arma::vec s = arma::sqrt(
-    arma::clamp(out.R.diag(), 0.0, std::numeric_limits<double>::infinity())
-  );
+  arma::vec s(p);
   out.valid.assign(p, 0u);
   for (arma::uword j = 0; j < p; ++j) {
+    s[j] = std::sqrt(std::max(R(j, j) / (dn - 1.0), 0.0));
     if (std::isfinite(s[j]) && s[j] > 0.0) {
       out.valid[j] = 1u;
       ++out.p_valid;
@@ -966,25 +961,25 @@ inline StandardisedCorrelation standardised_correlation(const arma::mat& X) {
   }
 
   for (arma::uword j = 0; j < p; ++j) {
-    for (arma::uword i = 0; i < p; ++i) {
-      if (i == j) {
-        out.R(i, j) = 1.0;
-      } else if (out.valid[i] == 0u || out.valid[j] == 0u) {
-        out.R(i, j) = 0.0;
-      } else {
-        out.R(i, j) /= (s[i] * s[j]);
-      }
+    double* col = R.colptr(j);
+    for (arma::uword i = 0; i < j; ++i) {
+      if (out.valid[i] == 0u || out.valid[j] == 0u) col[i] = 0.0;
+      else col[i] = col[i] / (dn - 1.0) / (s[i] * s[j]);
     }
+    col[j] = 1.0;
   }
 
-  arma::mat Z(n, p, arma::fill::none);
-  centers.fill_panel(X, Z, 0u, n, 0u);
-  for (arma::uword j = 0; j < p; ++j) {
-    if (out.valid[j] == 0u) Z.col(j).zeros();
-    else Z.col(j) *= 1.0 / s[j];
-  }
-  out.S_A = schafer_strimmer_row_moment(Z);
-  out.S_B = schafer_strimmer_corr_moment(out.R, out.valid, dn);
+  // The standardised data are not stored, only their row moments.
+  const arma::vec scale = 1.0 / s;
+  const double* data = X.memptr();
+  const double* origin = centers.origin.memptr();
+  const double* offset = centers.mean_offset.memptr();
+  const double* by = scale.memptr();
+  const unsigned char* valid = out.valid.data();
+  out.S_A = schafer_strimmer_row_moment(n, p, [=](const arma::uword i, const arma::uword j) {
+    return valid[j] == 0u ? 0.0 : ((data[i + j * n] - origin[j]) - offset[j]) * by[j];
+  });
+  out.S_B = schafer_strimmer_corr_moment(R, out.valid, dn);
   return out;
 }
 
@@ -1523,9 +1518,31 @@ inline double quantile_sorted_std(const std::vector<double>& sorted, double p) {
   return (1.0 - frac) * sorted[lo] + frac * sorted[hi];
 }
 
+// A mean is rounded, so a constant column can leave noise around it that looks
+// like spread. Constant columns are found from their values instead. Rows with
+// zero weight do not count.
+inline bool is_constant_column(const arma::vec& x, const arma::vec* weights = nullptr) {
+  double first = 0.0;
+  bool seen = false;
+  for (arma::uword i = 0; i < x.n_elem; ++i) {
+    if (weights != nullptr && !((*weights)[i] > 0.0)) continue;
+    if (!seen) {
+      first = x[i];
+      seen = true;
+    } else if (x[i] != first) {
+      return false;
+    }
+  }
+  return true;
+}
+
 inline bool standardise_pearson_column(const arma::vec& x, arma::vec& z) {
   const std::size_t n = x.n_elem;
   if (z.n_elem != n) z.set_size(n);
+  if (is_constant_column(x)) {
+    z.fill(arma::datum::nan);
+    return false;
+  }
 
   const double* x_ptr = x.memptr();
   double sum = 0.0;
@@ -1550,6 +1567,21 @@ inline bool standardise_pearson_column(const arma::vec& x, arma::vec& z) {
   return true;
 }
 
+inline bool standardise_pearson_column_weighted(const arma::vec& x, const arma::vec& wobs,
+                                                const double total_weight, arma::vec& z) {
+  if (!is_constant_column(x, &wobs)) {
+    const double mu = arma::dot(x, wobs) / total_weight;
+    const arma::vec weighted = (x - mu) % wobs;
+    const double denom2 = arma::dot(weighted, weighted);
+    if (denom2 > 0.0) {
+      z = weighted / std::sqrt(denom2);
+      return true;
+    }
+  }
+  z.fill(arma::datum::nan);
+  return false;
+}
+
 // Standardise one column with *weights* (no NA, already subset if needed).
 inline void standardise_bicor_column_weighted(const arma::vec& x,
                                               const arma::vec& wobs,
@@ -1572,15 +1604,7 @@ inline void standardise_bicor_column_weighted(const arma::vec& x,
 
   // Force Pearson
   if (pearson_fallback_mode == 2) {
-    const double mu = arma::dot(x, wobs) / Wtot;
-    arma::vec centered = x - mu;
-    const double denom2 = arma::dot(centered % wobs, centered % wobs);
-    if (denom2 > 0.0) {
-      z = (centered % wobs) / std::sqrt(denom2);
-      col_is_valid = true;
-    } else {
-      z.fill(arma::datum::nan);
-    }
+    col_is_valid = standardise_pearson_column_weighted(x, wobs, Wtot, z);
     return;
   }
 
@@ -1591,12 +1615,7 @@ inline void standardise_bicor_column_weighted(const arma::vec& x,
   if (!(mad > 0.0)) {
     if (pearson_fallback_mode == 0) { z.fill(arma::datum::nan); return; }
     // Pearson fallback with observation weights
-    const double mu = arma::dot(x, wobs) / Wtot;
-    arma::vec centered = x - mu;
-    const double denom2 = arma::dot(centered % wobs, centered % wobs);
-    if (!(denom2 > 0.0)) { z.fill(arma::datum::nan); return; }
-    z = (centered % wobs) / std::sqrt(denom2);
-    col_is_valid = true;
+    col_is_valid = standardise_pearson_column_weighted(x, wobs, Wtot, z);
     return;
   }
 
@@ -1636,14 +1655,8 @@ inline void standardise_bicor_column_weighted(const arma::vec& x,
   const double denom2 = arma::dot(r, r);
   if (!(denom2 > 0.0)) {
     if (pearson_fallback_mode >= 1) {
-      const double mu = arma::dot(x, wobs) / Wtot;
-      arma::vec centered = x - mu;
-      const double d2 = arma::dot(centered % wobs, centered % wobs);
-      if (d2 > 0.0) {
-        z = (centered % wobs) / std::sqrt(d2);
-        col_is_valid = true;
-        return;
-      }
+      col_is_valid = standardise_pearson_column_weighted(x, wobs, Wtot, z);
+      return;
     }
     z.fill(arma::datum::nan);
     return;

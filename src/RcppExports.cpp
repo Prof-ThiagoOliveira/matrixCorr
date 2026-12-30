@@ -26,7 +26,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // bicor_matrix_cpp
-arma::mat bicor_matrix_cpp(const arma::mat& X, const double c_const, const double maxPOutliers, const int pearson_fallback, const int n_threads);
+Rcpp::NumericMatrix bicor_matrix_cpp(const arma::mat& X, const double c_const, const double maxPOutliers, const int pearson_fallback, const int n_threads);
 RcppExport SEXP _matrixCorr_bicor_matrix_cpp(SEXP XSEXP, SEXP c_constSEXP, SEXP maxPOutliersSEXP, SEXP pearson_fallbackSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -90,7 +90,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // bicor_matrix_weighted_cpp
-arma::mat bicor_matrix_weighted_cpp(const arma::mat& X, const arma::vec& w, const double c_const, const double maxPOutliers, const int pearson_fallback, const int n_threads);
+Rcpp::NumericMatrix bicor_matrix_weighted_cpp(const arma::mat& X, const arma::vec& w, const double c_const, const double maxPOutliers, const int pearson_fallback, const int n_threads);
 RcppExport SEXP _matrixCorr_bicor_matrix_weighted_cpp(SEXP XSEXP, SEXP wSEXP, SEXP c_constSEXP, SEXP maxPOutliersSEXP, SEXP pearson_fallbackSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -668,7 +668,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // ccc_cpp
-arma::mat ccc_cpp(const arma::mat& X);
+Rcpp::NumericMatrix ccc_cpp(const arma::mat& X);
 RcppExport SEXP _matrixCorr_ccc_cpp(SEXP XSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -687,6 +687,17 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
     Rcpp::traits::input_parameter< double >::type conf_level(conf_levelSEXP);
     rcpp_result_gen = Rcpp::wrap(ccc_with_ci_cpp(X, conf_level));
+    return rcpp_result_gen;
+END_RCPP
+}
+// largest_magnitude_cpp
+double largest_magnitude_cpp(const Rcpp::NumericMatrix& x);
+RcppExport SEXP _matrixCorr_largest_magnitude_cpp(SEXP xSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    rcpp_result_gen = Rcpp::wrap(largest_magnitude_cpp(x));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1289,7 +1300,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // pearson_matrix_cpp
-arma::mat pearson_matrix_cpp(SEXP X_);
+Rcpp::NumericMatrix pearson_matrix_cpp(SEXP X_);
 RcppExport SEXP _matrixCorr_pearson_matrix_cpp(SEXP X_SEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -1316,7 +1327,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // pearson_cross_matrix_cpp
-arma::mat pearson_cross_matrix_cpp(SEXP X_, const int p_cols, const int block_size, const int n_threads);
+Rcpp::NumericMatrix pearson_cross_matrix_cpp(SEXP X_, const int p_cols, const int block_size, const int n_threads);
 RcppExport SEXP _matrixCorr_pearson_cross_matrix_cpp(SEXP X_SEXP, SEXP p_colsSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -1371,7 +1382,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // pearson_sparse_matrix_cpp
-arma::mat pearson_sparse_matrix_cpp(const Rcpp::S4& S, const int p_cols, const int block_size, const int n_threads);
+Rcpp::NumericMatrix pearson_sparse_matrix_cpp(const Rcpp::S4& S, const int p_cols, const int block_size, const int n_threads);
 RcppExport SEXP _matrixCorr_pearson_sparse_matrix_cpp(SEXP SSEXP, SEXP p_colsSEXP, SEXP block_sizeSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -2011,6 +2022,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_cohen_kappa_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_cohen_kappa_threshold_triplets_cpp, 6},
     {"_matrixCorr_ccc_cpp", (DL_FUNC) &_matrixCorr_ccc_cpp, 1},
     {"_matrixCorr_ccc_with_ci_cpp", (DL_FUNC) &_matrixCorr_ccc_with_ci_cpp, 2},
+    {"_matrixCorr_largest_magnitude_cpp", (DL_FUNC) &_matrixCorr_largest_magnitude_cpp, 1},
     {"_matrixCorr_ccc_pairwise_cpp", (DL_FUNC) &_matrixCorr_ccc_pairwise_cpp, 3},
     {"_matrixCorr_openmp_threads", (DL_FUNC) &_matrixCorr_openmp_threads, 0},
     {"_matrixCorr_ccc_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_ccc_threshold_triplets_cpp, 5},

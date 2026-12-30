@@ -163,7 +163,7 @@ Rcpp::List lowrank_partial_correlation(const arma::mat& X, const std::string& me
   bool estimated = false;
   const lowrank::LowRankPcorFactor f = factor_for(X, method, lambda, shrinkage, estimated);
   const arma::uword p = X.n_cols;
-  arma::mat pcor = matrixCorr_detail::threshold_triplets::dense_from_blocks(
+  Rcpp::NumericMatrix pcor = matrixCorr_detail::threshold_triplets::dense_from_blocks(
     p, p, true, 256u, n_threads, lowrank::LowRankPcorBlocks{f}
   );
   const bool shrink = method == "shrink";
@@ -240,8 +240,9 @@ Rcpp::List lowrank_partial_correlation(const arma::mat& X, const std::string& me
    if (method == "shrink") {
      if (n < 3) Rcpp::stop("method = 'shrink' needs at least 3 observations.");
      const double weight = shrink_weight(shrinkage);
+     Sigma.zeros(p, p);
      matrixCorr_detail::cov_shrinkage::StandardisedCorrelation sc =
-       matrixCorr_detail::cov_shrinkage::standardised_correlation(X);
+       matrixCorr_detail::cov_shrinkage::standardised_correlation(X, Sigma);
      shrink_estimated = weight < 0.0;
      shrink_lambda = shrink_estimated
        ? matrixCorr_detail::cov_shrinkage::schafer_strimmer_lambda(sc.S_A, sc.S_B, static_cast<double>(n))
@@ -251,9 +252,9 @@ Rcpp::List lowrank_partial_correlation(const arma::mat& X, const std::string& me
                   "because the number of non-constant variables is at least the number "
                   "of observations.");
      }
-     Sigma = std::move(sc.R);
      Sigma *= (1.0 - shrink_lambda);
      Sigma.diag().ones();
+     matrixCorr_detail::linalg::copy_upper_to_lower_inplace(Sigma);
      valid = std::move(sc.valid);
    } else {
      // (X - mu)'(X - mu), computed without forming a centered copy.
