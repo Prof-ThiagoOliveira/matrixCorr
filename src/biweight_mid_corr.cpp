@@ -144,7 +144,7 @@ arma::mat bicor_matrix_pairwise_cpp(const arma::mat &X,
       const std::size_t possible = std::min(idx_j.n_elem, idx_k.n_elem);
       if (possible < static_cast<std::size_t>(min_n)) continue;
 
-      static thread_local std::vector<arma::uword> overlap_idx;
+      MC_THREAD_BUFFER(std::vector<arma::uword>, overlap_idx);
       overlap_idx.clear();
       overlap_idx.reserve(possible);
 
@@ -165,8 +165,8 @@ arma::mat bicor_matrix_pairwise_cpp(const arma::mat &X,
       const std::size_t overlap_n = overlap_idx.size();
       if (overlap_n < static_cast<std::size_t>(min_n)) continue;
 
-      static thread_local arma::vec xbuf;
-      static thread_local arma::vec ybuf;
+      MC_THREAD_BUFFER(arma::vec, xbuf);
+      MC_THREAD_BUFFER(arma::vec, ybuf);
       xbuf.set_size(overlap_n);
       ybuf.set_size(overlap_n);
 
@@ -178,8 +178,8 @@ arma::mat bicor_matrix_pairwise_cpp(const arma::mat &X,
         ybuf[t] = colk_ptr[row];
       }
 
-      static thread_local arma::vec zj_buf;
-      static thread_local arma::vec zk_buf;
+      MC_THREAD_BUFFER(arma::vec, zj_buf);
+      MC_THREAD_BUFFER(arma::vec, zk_buf);
       bool okj = false, okk = false;
       standardise_bicor_column(xbuf, zj_buf, pearson_fallback, c_const, maxPOutliers, okj);
       standardise_bicor_column(ybuf, zk_buf, pearson_fallback, c_const, maxPOutliers, okk);
@@ -332,7 +332,7 @@ arma::mat bicor_matrix_weighted_pairwise_cpp(const arma::mat &X,
       const std::size_t possible = std::min(idx_j.n_elem, idx_k.n_elem);
       if (possible < static_cast<std::size_t>(min_n)) continue;
 
-      static thread_local std::vector<arma::uword> overlap_idx;
+      MC_THREAD_BUFFER(std::vector<arma::uword>, overlap_idx);
       overlap_idx.clear();
       overlap_idx.reserve(possible);
 
@@ -353,9 +353,9 @@ arma::mat bicor_matrix_weighted_pairwise_cpp(const arma::mat &X,
       const std::size_t overlap_n = overlap_idx.size();
       if (overlap_n < static_cast<std::size_t>(min_n)) continue;
 
-      static thread_local arma::vec xbuf;
-      static thread_local arma::vec ybuf;
-      static thread_local arma::vec wbuf;
+      MC_THREAD_BUFFER(arma::vec, xbuf);
+      MC_THREAD_BUFFER(arma::vec, ybuf);
+      MC_THREAD_BUFFER(arma::vec, wbuf);
       xbuf.set_size(overlap_n);
       ybuf.set_size(overlap_n);
       wbuf.set_size(overlap_n);
@@ -370,8 +370,8 @@ arma::mat bicor_matrix_weighted_pairwise_cpp(const arma::mat &X,
         wbuf[t] = w_ptr[row];
       }
 
-      static thread_local arma::vec zj_buf;
-      static thread_local arma::vec zk_buf;
+      MC_THREAD_BUFFER(arma::vec, zj_buf);
+      MC_THREAD_BUFFER(arma::vec, zk_buf);
       bool okj = false, okk = false;
       standardise_bicor_column_weighted(xbuf, wbuf, zj_buf, pearson_fallback, c_const, maxPOutliers, okj);
       standardise_bicor_column_weighted(ybuf, wbuf, zk_buf, pearson_fallback, c_const, maxPOutliers, okk);

@@ -166,7 +166,7 @@ public:
 };
 
 inline const int* distance_order(const double* x, int n, int* order = nullptr) {
-  static thread_local std::vector<int> scratch;
+  MC_THREAD_BUFFER(std::vector<int>, scratch);
   if (!order) {
     scratch.resize(n);
     order = scratch.data();
@@ -236,7 +236,7 @@ inline double sum_cross_abs_prod_ranked_ptr(const double* x,
   if (n < 2) return 0.0;
   // Equal x values contribute zero, regardless of their order within a tie.
   if (!order) order = distance_order(x, n);
-  static thread_local std::vector<DistanceMoments> tree;
+  MC_THREAD_BUFFER(std::vector<DistanceMoments>, tree);
   tree.assign(static_cast<std::size_t>(m) + 1, DistanceMoments{});
 
   double total_count = 0.0;
@@ -284,7 +284,9 @@ inline double sum_cross_abs_prod_ranked_ptr(const double* x,
 // cross-product are computed. This also covers pairwise deletion.
 inline double distance_pair_sums(const double* x, const double* y, int n,
                                  double* rx, double* ry, double& sx, double& sy) {
-  static thread_local std::vector<int> x_order, y_order, rank_y;
+  MC_THREAD_BUFFER(std::vector<int>, x_order);
+  MC_THREAD_BUFFER(std::vector<int>, y_order);
+  MC_THREAD_BUFFER(std::vector<int>, rank_y);
   x_order.resize(n);
   y_order.resize(n);
   compute_row_sums_and_total_fast_ptr(x, n, rx, sx, x_order.data());
@@ -321,8 +323,8 @@ inline double conventional_dcor_ptr(
 ) {
   if (n < 4) Rcpp::stop("Sample size must be at least 4 for distance correlation");
 
-  static thread_local std::vector<double> Rx_buf;
-  static thread_local std::vector<double> Ry_buf;
+  MC_THREAD_BUFFER(std::vector<double>, Rx_buf);
+  MC_THREAD_BUFFER(std::vector<double>, Ry_buf);
   Rx_buf.assign(static_cast<std::size_t>(n), 0.0);
   Ry_buf.assign(static_cast<std::size_t>(n), 0.0);
 
@@ -480,7 +482,7 @@ arma::mat dcor_matrix_cpp(const arma::mat& X, const bool squared = false) {
     const double Sj = totals[j];
     const double Y2 = self_vvar[j];
 
-    static thread_local std::vector<int> rank_y;
+    MC_THREAD_BUFFER(std::vector<int>, rank_y);
     const int m = compute_rank_y_ptr(xj, n, orders.column(j), rank_y);
 
     for (int i = 0; i < j; ++i) {
@@ -637,8 +639,8 @@ inline double bcdcor_signed_from_precomputed_quadratic_ptr(
 
 inline double bcdcor_quadratic_ptr(const double* x, const double* y, const int n) {
   if (n < 4) Rcpp::stop("Sample size must be at least 4 for bias-corrected dCor");
-  static thread_local std::vector<double> Rx_buf;
-  static thread_local std::vector<double> Ry_buf;
+  MC_THREAD_BUFFER(std::vector<double>, Rx_buf);
+  MC_THREAD_BUFFER(std::vector<double>, Ry_buf);
   Rx_buf.assign(static_cast<std::size_t>(n), 0.0);
   Ry_buf.assign(static_cast<std::size_t>(n), 0.0);
   double Sx = 0.0;
@@ -652,8 +654,8 @@ inline double bcdcor_quadratic_ptr(const double* x, const double* y, const int n
 
 inline double bcdcor_quadratic_signed_ptr(const double* x, const double* y, const int n) {
   if (n < 4) Rcpp::stop("Sample size must be at least 4 for bias-corrected dCor");
-  static thread_local std::vector<double> Rx_buf;
-  static thread_local std::vector<double> Ry_buf;
+  MC_THREAD_BUFFER(std::vector<double>, Rx_buf);
+  MC_THREAD_BUFFER(std::vector<double>, Ry_buf);
   Rx_buf.assign(static_cast<std::size_t>(n), 0.0);
   Ry_buf.assign(static_cast<std::size_t>(n), 0.0);
   double Sx = 0.0;
@@ -671,8 +673,8 @@ inline double bcdcor_quadratic_signed_ptr(const double* x, const double* y, cons
 inline double bcdcor_fast_ptr(const double* x, const double* y, const int n) {
   if (n < 4) Rcpp::stop("Sample size must be at least 4 for bias-corrected dCor");
 
-  static thread_local std::vector<double> Rx_buf;
-  static thread_local std::vector<double> Ry_buf;
+  MC_THREAD_BUFFER(std::vector<double>, Rx_buf);
+  MC_THREAD_BUFFER(std::vector<double>, Ry_buf);
   Rx_buf.assign(static_cast<std::size_t>(n), 0.0);
   Ry_buf.assign(static_cast<std::size_t>(n), 0.0);
 
@@ -709,7 +711,7 @@ inline double bcdcor_fast_ptr(const double* x, const double* y, const int n) {
 // U-centred distances of the pairs a < b of one column, in row order, and the
 // sum of their squares.
 inline double u_centred_distances(const double* x, const int n, double* out) {
-  static thread_local std::vector<double> rows;
+  MC_THREAD_BUFFER(std::vector<double>, rows);
   rows.resize(static_cast<std::size_t>(n));
   double total = 0.0;
   compute_row_sums_and_total_quadratic_ptr(x, n, rows.data(), total);
@@ -844,7 +846,7 @@ arma::mat bcdcor_matrix_cpp(const arma::mat& X) {
       continue;
     }
 
-    static thread_local std::vector<int> rank_y;
+    MC_THREAD_BUFFER(std::vector<int>, rank_y);
     const int m = compute_rank_y_ptr(xj, n, orders.column(j), rank_y);
     for (int i = 0; i < j; ++i) {
       const double* xi = X.colptr(i);
@@ -1080,7 +1082,7 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
       continue;
     }
 
-    static thread_local std::vector<int> rank_y;
+    MC_THREAD_BUFFER(std::vector<int>, rank_y);
     const int m = compute_rank_y_ptr(xj, n, orders.column(j), rank_y);
     for (int i = 0; i < j; ++i) {
       const double* xi = X.colptr(i);

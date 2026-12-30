@@ -102,6 +102,8 @@
   methods of cccrm and WRS2, or with `tidy()` from broom.
 * `gwet_ac(ci_method = "jackknife")` with 32 or more items no longer stops R on
   builds with OpenMP.
+* Several estimators no longer risk stopping R on Windows with `n_threads` above
+  1.
 * `prob_agree()` stops when the predictor is constant within a group or
   separates the two outcomes, because the curve has no finite estimate.
 * `ba()` reports how many pairs with a missing value it removed, and

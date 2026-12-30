@@ -190,9 +190,9 @@ inline RmStats compute_rmcorr_stats(
   const std::size_t m = groups.start.empty() ? 0u : groups.start.size() - 1u;
   if (m == 0) return out;
 
-  static thread_local std::vector<int> count_buf;
-  static thread_local std::vector<double> sumx_buf;
-  static thread_local std::vector<double> sumy_buf;
+  MC_THREAD_BUFFER(std::vector<int>, count_buf);
+  MC_THREAD_BUFFER(std::vector<double>, sumx_buf);
+  MC_THREAD_BUFFER(std::vector<double>, sumy_buf);
 
   if (count_buf.size() < m) count_buf.resize(m);
   if (sumx_buf.size() < m) sumx_buf.resize(m);
@@ -319,8 +319,8 @@ inline RmStats compute_rmcorr_stats_complete(
   out.df = groups.df;
   if (out.n_subjects < 2 || !(out.df > 0.0)) return out;
 
-  static thread_local std::vector<double> sumx_buf;
-  static thread_local std::vector<double> sumy_buf;
+  MC_THREAD_BUFFER(std::vector<double>, sumx_buf);
+  MC_THREAD_BUFFER(std::vector<double>, sumy_buf);
 
   if (sumx_buf.size() < m) sumx_buf.resize(m);
   if (sumy_buf.size() < m) sumy_buf.resize(m);
@@ -422,9 +422,9 @@ inline RmStats compute_rmcorr_weighted_stats(
   const std::size_t m = groups.start.empty() ? 0u : groups.start.size() - 1u;
   if (m == 0) return out;
 
-  static thread_local std::vector<int> count_buf;
-  static thread_local std::vector<double> sumx_buf;
-  static thread_local std::vector<double> sumy_buf;
+  MC_THREAD_BUFFER(std::vector<int>, count_buf);
+  MC_THREAD_BUFFER(std::vector<double>, sumx_buf);
+  MC_THREAD_BUFFER(std::vector<double>, sumy_buf);
 
   if (count_buf.size() < m) count_buf.resize(m);
   if (sumx_buf.size() < m) sumx_buf.resize(m);

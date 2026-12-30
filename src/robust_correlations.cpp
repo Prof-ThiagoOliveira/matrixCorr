@@ -25,7 +25,7 @@ namespace {
 
 // Working copy of a column, reused by each thread.
 inline std::vector<double>& column_copy(const arma::vec& x) {
-  static thread_local std::vector<double> values;
+  MC_THREAD_BUFFER(std::vector<double>, values);
   values.assign(x.begin(), x.end());
   return values;
 }
@@ -660,19 +660,19 @@ inline arma::mat skipcor_bootstrap_pvalue_matrix_complete(const arma::mat& X,
 #pragma omp parallel for schedule(dynamic)
 #endif
   for (std::ptrdiff_t j = 0; j < static_cast<std::ptrdiff_t>(p); ++j) {
-    static thread_local arma::vec bx;
-    static thread_local arma::vec by;
-    static thread_local arma::vec bot;
-    static thread_local arma::vec xkeep;
-    static thread_local arma::vec ykeep;
-    static thread_local std::vector<unsigned char> outlier;
-    static thread_local std::vector<arma::uword> keep_idx;
-    static thread_local std::vector<double> dist_buf;
-    static thread_local std::vector<double> work_buf;
-    static thread_local arma::vec xboot;
-    static thread_local arma::vec yboot;
-    static thread_local arma::vec xdet_boot;
-    static thread_local arma::vec ydet_boot;
+    MC_THREAD_BUFFER(arma::vec, bx);
+    MC_THREAD_BUFFER(arma::vec, by);
+    MC_THREAD_BUFFER(arma::vec, bot);
+    MC_THREAD_BUFFER(arma::vec, xkeep);
+    MC_THREAD_BUFFER(arma::vec, ykeep);
+    MC_THREAD_BUFFER(std::vector<unsigned char>, outlier);
+    MC_THREAD_BUFFER(std::vector<arma::uword>, keep_idx);
+    MC_THREAD_BUFFER(std::vector<double>, dist_buf);
+    MC_THREAD_BUFFER(std::vector<double>, work_buf);
+    MC_THREAD_BUFFER(arma::vec, xboot);
+    MC_THREAD_BUFFER(arma::vec, yboot);
+    MC_THREAD_BUFFER(arma::vec, xdet_boot);
+    MC_THREAD_BUFFER(arma::vec, ydet_boot);
 
     const double* xorig_ptr = X.colptr(static_cast<arma::uword>(j));
     for (std::size_t k = static_cast<std::size_t>(j + 1u); k < p; ++k) {
@@ -1082,8 +1082,8 @@ arma::mat pbcor_matrix_pairwise_cpp(const arma::mat& X,
     for (std::size_t k = static_cast<std::size_t>(j); k < p; ++k) {
       if (k == static_cast<std::size_t>(j)) continue;
       const arma::uvec& idx_k = finite_idx[k];
-      static thread_local arma::vec xbuf;
-      static thread_local arma::vec ybuf;
+      MC_THREAD_BUFFER(arma::vec, xbuf);
+      MC_THREAD_BUFFER(arma::vec, ybuf);
       const double* colj_ptr = X.colptr(static_cast<arma::uword>(j));
       const double* colk_ptr = X.colptr(static_cast<arma::uword>(k));
       const std::size_t overlap_n = extract_overlap_pair_values(
@@ -1241,8 +1241,8 @@ arma::mat wincor_matrix_pairwise_cpp(const arma::mat& X,
     for (std::size_t k = static_cast<std::size_t>(j); k < p; ++k) {
       if (k == static_cast<std::size_t>(j)) continue;
       const arma::uvec& idx_k = finite_idx[k];
-      static thread_local arma::vec xbuf;
-      static thread_local arma::vec ybuf;
+      MC_THREAD_BUFFER(arma::vec, xbuf);
+      MC_THREAD_BUFFER(arma::vec, ybuf);
       const double* colj_ptr = X.colptr(static_cast<arma::uword>(j));
       const double* colk_ptr = X.colptr(static_cast<arma::uword>(k));
       const std::size_t overlap_n = extract_overlap_pair_values(
@@ -1250,8 +1250,8 @@ arma::mat wincor_matrix_pairwise_cpp(const arma::mat& X,
       );
       if (overlap_n < static_cast<std::size_t>(min_n)) continue;
 
-      static thread_local arma::vec zj;
-      static thread_local arma::vec zk;
+      MC_THREAD_BUFFER(arma::vec, zj);
+      MC_THREAD_BUFFER(arma::vec, zk);
       bool okj = false, okk = false;
       const arma::vec xview(xbuf.memptr(), static_cast<arma::uword>(overlap_n), false, true);
       const arma::vec yview(ybuf.memptr(), static_cast<arma::uword>(overlap_n), false, true);
@@ -1337,20 +1337,20 @@ Rcpp::List skipcor_matrix_cpp(const arma::mat& X,
 #pragma omp parallel for schedule(dynamic)
 #endif
     for (std::ptrdiff_t j = 0; j < static_cast<std::ptrdiff_t>(p); ++j) {
-      static thread_local arma::vec bx;
-      static thread_local arma::vec by;
-      static thread_local arma::vec bot;
-      static thread_local arma::vec xkeep;
-      static thread_local arma::vec ykeep;
-      static thread_local std::vector<unsigned char> outlier;
-      static thread_local std::vector<arma::uword> keep_idx;
-      static thread_local std::vector<double> dist_buf;
-      static thread_local std::vector<double> work_buf;
-      static thread_local std::vector<int> skipped_rows;
-      static thread_local arma::vec xboot;
-      static thread_local arma::vec yboot;
-      static thread_local arma::vec xdet_boot;
-      static thread_local arma::vec ydet_boot;
+      MC_THREAD_BUFFER(arma::vec, bx);
+      MC_THREAD_BUFFER(arma::vec, by);
+      MC_THREAD_BUFFER(arma::vec, bot);
+      MC_THREAD_BUFFER(arma::vec, xkeep);
+      MC_THREAD_BUFFER(arma::vec, ykeep);
+      MC_THREAD_BUFFER(std::vector<unsigned char>, outlier);
+      MC_THREAD_BUFFER(std::vector<arma::uword>, keep_idx);
+      MC_THREAD_BUFFER(std::vector<double>, dist_buf);
+      MC_THREAD_BUFFER(std::vector<double>, work_buf);
+      MC_THREAD_BUFFER(std::vector<int>, skipped_rows);
+      MC_THREAD_BUFFER(arma::vec, xboot);
+      MC_THREAD_BUFFER(arma::vec, yboot);
+      MC_THREAD_BUFFER(arma::vec, xdet_boot);
+      MC_THREAD_BUFFER(arma::vec, ydet_boot);
 
       const double* xorig_ptr = X.colptr(static_cast<arma::uword>(j));
       const double* xdet_ptr = Zdet.colptr(static_cast<arma::uword>(j));
@@ -1490,25 +1490,25 @@ Rcpp::List skipcor_matrix_cpp(const arma::mat& X,
       const arma::uvec& idx_j = finite_idx[static_cast<std::size_t>(j)];
       for (std::size_t k = static_cast<std::size_t>(j + 1); k < p; ++k) {
         const arma::uvec& idx_k = finite_idx[k];
-        static thread_local std::vector<arma::uword> overlap_idx;
-        static thread_local arma::vec xbuf;
-        static thread_local arma::vec ybuf;
+        MC_THREAD_BUFFER(std::vector<arma::uword>, overlap_idx);
+        MC_THREAD_BUFFER(arma::vec, xbuf);
+        MC_THREAD_BUFFER(arma::vec, ybuf);
         const double* colj_ptr = X.colptr(static_cast<arma::uword>(j));
         const double* colk_ptr = X.colptr(static_cast<arma::uword>(k));
         if (!extract_overlap_pair(idx_j, idx_k, colj_ptr, colk_ptr, min_n, overlap_idx, xbuf, ybuf)) continue;
 
-        static thread_local arma::vec xdet;
-        static thread_local arma::vec ydet;
-        static thread_local arma::vec bx;
-        static thread_local arma::vec by;
-        static thread_local arma::vec bot;
-        static thread_local arma::vec xkeep;
-        static thread_local arma::vec ykeep;
-        static thread_local std::vector<unsigned char> outlier;
-        static thread_local std::vector<arma::uword> keep_idx;
-        static thread_local std::vector<double> dist_buf;
-        static thread_local std::vector<double> work_buf;
-        static thread_local std::vector<int> skipped_rows;
+        MC_THREAD_BUFFER(arma::vec, xdet);
+        MC_THREAD_BUFFER(arma::vec, ydet);
+        MC_THREAD_BUFFER(arma::vec, bx);
+        MC_THREAD_BUFFER(arma::vec, by);
+        MC_THREAD_BUFFER(arma::vec, bot);
+        MC_THREAD_BUFFER(arma::vec, xkeep);
+        MC_THREAD_BUFFER(arma::vec, ykeep);
+        MC_THREAD_BUFFER(std::vector<unsigned char>, outlier);
+        MC_THREAD_BUFFER(std::vector<arma::uword>, keep_idx);
+        MC_THREAD_BUFFER(std::vector<double>, dist_buf);
+        MC_THREAD_BUFFER(std::vector<double>, work_buf);
+        MC_THREAD_BUFFER(std::vector<int>, skipped_rows);
         double center_x = 0.0, center_y = 0.0;
         prepare_skip_detection_column(xbuf, xdet, stand, center_x);
         prepare_skip_detection_column(ybuf, ydet, stand, center_y);

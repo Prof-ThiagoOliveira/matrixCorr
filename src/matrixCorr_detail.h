@@ -344,8 +344,10 @@ inline void rank_vector_eps(const arma::vec& x,
 inline bool rank_vector_radix(const double* x, double* out, const arma::uword n) {
   if (n > static_cast<arma::uword>(std::numeric_limits<std::uint32_t>::max()))
     return false;
-  static thread_local std::vector<std::uint64_t> key, key_tmp;
-  static thread_local std::vector<std::uint32_t> pos, pos_tmp;
+  MC_THREAD_BUFFER(std::vector<std::uint64_t>, key);
+  MC_THREAD_BUFFER(std::vector<std::uint64_t>, key_tmp);
+  MC_THREAD_BUFFER(std::vector<std::uint32_t>, pos);
+  MC_THREAD_BUFFER(std::vector<std::uint32_t>, pos_tmp);
   key.resize(n); key_tmp.resize(n); pos.resize(n); pos_tmp.resize(n);
   for (arma::uword i = 0; i < n; ++i) {
     double v = x[i];
@@ -494,8 +496,9 @@ inline double tau_two_vectors_fast(const double* x,
   if (n < 2) return NA_REAL;
 
   // per-thread reusable buffers
-  thread_local std::vector<int>     ord;
-  thread_local std::vector<double>  ybuf, mrg;
+  MC_THREAD_BUFFER(std::vector<int>, ord);
+  MC_THREAD_BUFFER(std::vector<double>, ybuf);
+  MC_THREAD_BUFFER(std::vector<double>, mrg);
   if ((int)ord.capacity() < n) { ord.reserve(n); ybuf.reserve(n); mrg.reserve(n); }
   ord.resize(n); ybuf.resize(n); mrg.resize(n);
 
