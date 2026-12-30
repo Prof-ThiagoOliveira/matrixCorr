@@ -2,7 +2,7 @@
 % Please edit documentation in R/fit_methods.R
 \name{extract_fit}
 \alias{extract_fit}
-\title{Pull one original fitted object out of a workflow.}
+\title{Extract one fitted object from a workflow}
 \usage{
 extract_fit(x, name, grouping = NULL, group = NULL)
 }
@@ -34,9 +34,12 @@ fits <- fit_methods(
 )
 extract_fit(fits, "pearson", group = list(Species = "setosa"))
 
+# Without a group, the result holds every fit of the specification.
+extract_fit(fits, "ccc")
+
 }
 \seealso{
-\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=method_set]{method_set()}}
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=method_spec]{method_spec()}}, \code{\link[=method_set]{method_set()}}
 }
 \author{
 Thiago de Paula Oliveira

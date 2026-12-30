@@ -2,7 +2,7 @@
 % Please edit documentation in R/corr_result_s3.R
 \name{print.corr_edge_list}
 \alias{print.corr_edge_list}
-\title{Print Edge-List Correlation Results}
+\title{Print edge-list correlation results}
 \usage{
 \method{print}{corr_edge_list}(
   x,
@@ -20,18 +20,19 @@
 
 \item{digits}{Number of digits for numeric values.}
 
-\item{n}{Optional preview row threshold.}
+\item{n}{Optional row threshold for compact preview output.}
 
-\item{topn}{Optional number of head/tail rows when preview is truncated.}
+\item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
-\item{max_vars}{Optional maximum number of visible columns in preview.}
+\item{max_vars}{Optional maximum number of visible columns; \code{NULL}
+derives this from console width.}
 
-\item{width}{Optional output width.}
+\item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
 \item{...}{Unused.}
 }
 \description{
-Print Edge-List Correlation Results
+Print edge-list correlation results
 }

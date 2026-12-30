@@ -132,7 +132,7 @@
 #' }
 #' Confidence intervals are reported only when \eqn{n_{ij} > 3}. This standard
 #' error assumes bivariate normal data. Its accuracy depends on the kurtosis of
-#' the joint distribution: with heavy tailed or skewed dependent data the
+#' the joint distribution. With heavy tailed or skewed dependent data the
 #' intervals are too narrow, and a larger sample does not correct them, whereas
 #' with light tails (for example uniform margins) they can be too wide.
 #'
@@ -922,7 +922,7 @@ pearson_corr <- function(data,
 #' @title Print Method for \code{pearson_corr} Objects
 #'
 #' @param x An object of class \code{pearson_corr}.
-#' @param digits Integer; number of decimal places to print in the concordance
+#' @param digits Integer; number of decimal places to print.
 #' @param n Optional row threshold for compact preview output.
 #' @param topn Optional number of leading/trailing rows to show when truncated.
 #' @param max_vars Optional maximum number of visible columns; `NULL` derives this
@@ -962,11 +962,11 @@ print.pearson_corr <- function(x, digits = 4, n = NULL,
 #'
 #' @param x An object of class \code{pearson_corr}.
 #' @param title Plot title. Default is \code{"Pearson correlation heatmap"}.
-#' @param low_color Color for the minimum correlation. Default is
+#' @param low_color Colour for the minimum correlation. Default is
 #' \code{"indianred1"}.
-#' @param high_color Color for the maximum correlation. Default is
+#' @param high_color Colour for the maximum correlation. Default is
 #' \code{"steelblue1"}.
-#' @param mid_color Color for zero correlation. Default is \code{"white"}.
+#' @param mid_color Colour for zero correlation. Default is \code{"white"}.
 #' @param value_text_size Font size for displaying correlation values. Default
 #' is \code{4}.
 #' @param ci_text_size Text size for confidence intervals in the heatmap.

@@ -1,4 +1,4 @@
-#' @title Pairwise Cohen's Kappa for Nominal Ratings
+#' @title Pairwise Cohen's kappa for nominal ratings
 #'
 #' @description
 #' Computes unweighted Cohen's kappa for either a pair of nominal rating
@@ -24,8 +24,7 @@
 #'   Wald test statistics and p-values.
 #' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
 #'   \code{0.95}.
-#' @param n_threads Integer \eqn{\ge 1}. Number of OpenMP threads used by the
-#'   matrix C++ backend. Defaults to
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 #'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param output Output representation for matrix mode.
 #'   \itemize{
@@ -37,8 +36,8 @@
 #' @param threshold Non-negative absolute-value filter for non-matrix outputs:
 #'   retain entries with \code{abs(value) >= threshold}. Must be \code{0} when
 #'   \code{output = "matrix"}.
-#' @param diag Logical; whether to include diagonal entries in sparse and
-#'   edge-list outputs.
+#' @param diag Logical; whether to include diagonal entries in \code{"sparse"}
+#'   and \code{"edge_list"} outputs.
 #' @param ... Reserved for future extensions. Unsupported extra arguments are
 #'   rejected.
 #'
@@ -59,12 +58,9 @@
 #'
 #' In matrix mode, columns are treated as raters/classifiers and rows as shared
 #' observational units. All pairwise Cohen's kappas between columns are
-#' computed. Category labels are encoded in R before dispatch to C++, using a
-#' common label mapping across all columns so that identical labels in different
-#' columns correspond to the same category code.
+#' computed. Identical labels in different columns are the same category.
 #'
-#' Missing values are encoded as \code{NA_integer_} before entering the C++
-#' backend. With \code{na_method = "error"}, missing values are rejected before
+#' With \code{na_method = "error"}, missing values are rejected before
 #' computation. With \code{na_method = "complete"}, listwise deletion is
 #' applied across retained columns. With \code{na_method = "pairwise"}, each
 #' pair uses its own complete observations. Pairwise complete counts are stored
@@ -80,7 +76,7 @@
 #' \deqn{ g_{ab}
 #'       \;=\;
 #'       \frac{\mathbf{1}(a=b)\,D + (p_o - 1)\,(r_a + q_b)}{D^2}. }
-#' The variance estimator used by the code is
+#' The variance estimator is
 #' \deqn{ \widehat{\mathrm{Var}}(\hat\kappa)
 #'       \;=\;
 #'       \frac{1}{n}\left(
@@ -112,7 +108,7 @@
 #'
 #' @seealso
 #' [weighted_kappa()] for two-rater ordered-category agreement with
-#' distance-sensitive disagreement weights; [multirater_kappa()] for
+#' distance-sensitive disagreement weights, and [multirater_kappa()] for
 #' panel-level nominal agreement among three or more raters.
 #'
 #' @examples
@@ -128,6 +124,17 @@
 #' estimate(ck)
 #' tidy(ck)
 #' plot(ck)
+#'
+#' ## Confidence intervals
+#' # Eight bottles are a small sample, so these limits are rough.
+#' ck_ci <- cohen_kappa(raters, ci = TRUE)
+#' ci(ck_ci)
+#' confint(ck_ci)
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(ck)
+#' }
 #'
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -567,10 +574,11 @@ summary.cohen_kappa <- function(object,
 #' @rdname cohen_kappa
 #' @method print summary.cohen_kappa
 #' @param x A \code{summary.cohen_kappa} object.
-#' @param n Optional preview row threshold.
+#' @param n Optional row threshold for compact preview output.
 #' @param topn Optional number of leading/trailing rows to show when truncated.
-#' @param max_vars Optional maximum number of visible columns.
-#' @param width Optional display width.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @export
 print.summary.cohen_kappa <- function(x,
@@ -652,10 +660,11 @@ print.summary.cohen_kappa <- function(x,
 #' @method print cohen_kappa
 #' @param x A scalar or matrix-style \code{cohen_kappa} object.
 #' @param digits Integer; number of decimal places for displayed values.
-#' @param n Optional preview row threshold.
+#' @param n Optional row threshold for compact preview output.
 #' @param topn Optional number of leading/trailing rows to show when truncated.
-#' @param max_vars Optional maximum number of visible columns.
-#' @param width Optional display width.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param ... Additional arguments passed to downstream print helpers.
 #' @export
@@ -692,8 +701,8 @@ print.cohen_kappa <- function(x, digits = 4, n = NULL, topn = NULL,
 #' @method plot cohen_kappa
 #' @param x A scalar or matrix-style \code{cohen_kappa} object.
 #' @param title Optional plot title.
-#' @param low_color Fill/color used for negative agreement.
-#' @param high_color Fill/color used for positive agreement.
+#' @param low_color Fill/colour used for negative agreement.
+#' @param high_color Fill/colour used for positive agreement.
 #' @param mid_color Unused placeholder for API consistency with matrix heatmaps.
 #' @param value_text_size Text size for the estimate label.
 #' @param ci_text_size Text size for the CI label.

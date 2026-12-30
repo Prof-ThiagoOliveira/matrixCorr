@@ -1,7 +1,7 @@
 #' @title Lin's CCC and limits of agreement for repeated-measures averages
 #'
 #' @description
-#' Compute Lin's Concordance Correlation Coefficient (CCC), bias, and limits
+#' Computes Lin's concordance correlation coefficient (CCC), bias, and limits
 #' of agreement (LoA) for two methods' subject averages. All comparisons use
 #' the same fitted joint mixed-effects model.
 #'
@@ -29,13 +29,15 @@
 #'   `NA_real_` to estimate it by Gaussian REML. The fit reports decay and half-life.
 #' @param loa_level Numeric in \eqn{(0,1)}. Coverage of the central LoA
 #'   (default \code{0.95}).
-#' @param ci Logical. Compute pointwise delta-method confidence intervals for
-#'   CCC and both limits of agreement? (default \code{FALSE}).
-#' @param conf_level Numeric in \eqn{(0,1)}. Confidence level for these
-#'   intervals (default \code{0.95}).
+#' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach pointwise
+#'   delta-method confidence intervals for the CCC and both limits of
+#'   agreement.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
 #' @param interaction Logical. Include the method-by-visit fixed interaction?
 #'   (default \code{FALSE}).
-#' @param n_threads Integer. Number of OpenMP threads.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param max_iter Integer. Maximum iterations for variance-component updates
 #'   (default \code{100}).
 #' @param tol Numeric. Convergence tolerance on parameter change
@@ -49,7 +51,7 @@
 #'   \code{weights} list with entries named for the methods to be weighted.
 #'   Named weight vectors are aligned to visit labels. Unnamed vectors follow
 #'   the order of the specified visits. Weights must be finite and nonnegative,
-#'   with a positive sum within method. They are normalized to sum to one.
+#'   with a positive sum within method. They are normalised to sum to one.
 #'   Omitted weights give equal weight to the selected visits. For continuous
 #'   time, each plan can also include an `elapsed` list keyed by method and
 #'   aligned with its visits. Without it, a requested visit must have a
@@ -59,7 +61,7 @@
 #'   and 2 subtracts the first from the second, as in [ba()] and [ba_rm()].
 #'
 #' @details
-#' **Model.** The Gaussian model includes fixed method and visit effects, a
+#' \strong{Model.} The Gaussian model includes fixed method and visit effects, a
 #' random subject intercept, optional subject-by-method and subject-by-visit
 #' effects, and independent residuals by default. With \code{ar = "car1"},
 #' the residual correlation at elapsed distance \eqn{d} is
@@ -72,16 +74,15 @@
 #' made explicitly by the analyst. Convergence failure does not constitute
 #' statistical evidence supporting residual independence. Independent residuals
 #' can be requested with \code{ar = "none"}.
-#' The fixed means are computed by GLS
-#' at the final fitted covariance. The fit uses all supplied readings,
-#' including subjects who contribute no comparison. Omit rows for unobserved
+#' The fixed means are computed by GLS at the final fitted covariance. The fit
+#' uses all supplied readings, including subjects who contribute no comparison. Omit rows for unobserved
 #' readings.
 #'
-#' **Method order.** The order follows the observed levels of \code{method}.
+#' \strong{Method order.} The order follows the observed levels of \code{method}.
 #' Other inputs are converted using [factor()]. Bias and LoA are for
 #' method 1 minus method 2, or the reverse with \code{mode = 2}.
 #'
-#' **Concordance correlation coefficient.** Let \eqn{V_{1s}} and \eqn{V_{2s}}
+#' \strong{Concordance correlation coefficient.} Let \eqn{V_{1s}} and \eqn{V_{2s}}
 #' be the variances of the two averages, \eqn{C_s} their covariance, and
 #' \eqn{b_s} their fitted mean difference for schedule \eqn{s}. The CCC is
 #' \deqn{\frac{2\sum_s p_s C_s}{\sum_s p_s(V_{1s}+V_{2s}+b_s^2)}.}
@@ -94,7 +95,7 @@
 #' and covariance for that comparison. Visits with zero weight make no
 #' contribution.
 #'
-#' **Limits of agreement.** For schedule \eqn{s}, differences have mean
+#' \strong{Limits of agreement.} For schedule \eqn{s}, differences have mean
 #' \eqn{b_s} and variance \eqn{V_{1s}+V_{2s}-2C_s}. The bias is
 #' \eqn{\sum_s p_s b_s}. The LoA are central Gaussian quantiles for a
 #' planned comparison and central quantiles of the mixture over schedules
@@ -110,7 +111,7 @@
 #'     and missing comparison counts.
 #'   \item \code{schedules}: contributing subject IDs, visits, counts,
 #'     weights, and fitted moments for each observed pair of visit sets.
-#'   \item \code{planned}: visits, normalized weights, and fitted moments
+#'   \item \code{planned}: visits, normalised weights, and fitted moments
 #'     for each planned comparison, when requested.
 #'   \item \code{loa_level}, \code{mode}: the LoA coverage probability and
 #'     the direction of the differences.
@@ -133,10 +134,22 @@
 #' The standard errors assume normal random effects and errors. Skewed or heavy
 #' tailed subject effects make the intervals too narrow at any sample size.
 #'
+#' @references
+#' Lin LI-K (1989). A concordance correlation coefficient to evaluate
+#' reproducibility. \emph{Biometrics}, 45(1), 255-268.
+#' \doi{10.2307/2532051}
+#'
+#' Bland JM, Altman DG (1999). Measuring agreement in method comparison studies.
+#' \emph{Statistical Methods in Medical Research}, 8(2), 135-160.
+#' \doi{10.1177/096228029900800204}
+#'
 #' @seealso [agreement_rm_visit()], [ccc_rm_reml()], [ba_rm()]
 #' @examples
+#' # Agreement between averages of up to three visits. Eight subjects have no
+#' # device reading at the first visit.
 #' set.seed(24)
-#' panel <- expand.grid(subject = 1:20, time = 1:3, method = c("reference", "device"))
+#' panel <- expand.grid(subject = 1:20, time = 1:3,
+#'                      method = c("reference", "device"))
 #' panel$method <- factor(panel$method, levels = c("reference", "device"))
 #' subject_effect <- rnorm(20)
 #' panel$value <- subject_effect[panel$subject] + panel$time / 2 +
@@ -146,10 +159,15 @@
 #'                         schedule = c("available", "matched"), ci = TRUE,
 #'                         vc_select = "none", include_subj_method = FALSE,
 #'                         include_subj_time = FALSE)
+#' print(fit)
+#' summary(fit)
 #' estimate(fit)
+#' tidy(fit)
+#' confint(fit)
 #' fit$schedules$available
 #' plot(fit)
 #'
+#' ## Planned schedules
 #' plans <- list(
 #'   same_visits = list(visits = list(reference = 1:2, device = 1:2)),
 #'   later_device = list(visits = list(reference = 1:2, device = 2:3),
@@ -164,7 +182,7 @@
 #' plot(planned_fit)
 #' plot(planned_fit, type = "ccc", title = "Concordance")
 #'
-#' # Compare averages over actual elapsed minutes.
+#' ## Averages over actual elapsed minutes
 #' panel$minutes <- c(0, 3, 10)[panel$time] + panel$subject / 20
 #' continuous_fit <- agreement_rm_avg(
 #'   panel, "value", "subject", "method", "time", schedule = "matched",
@@ -172,6 +190,13 @@
 #'   include_subj_method = FALSE, include_subj_time = FALSE
 #' )
 #' estimate(continuous_fit)
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit)
+#' }
+#'
+#' @author Thiago de Paula Oliveira
 #' @export
 agreement_rm_avg <- function(data, response, subject, method, time,
                              schedule = "available", loa_level = 0.95,
@@ -806,7 +831,7 @@ print.summary.agreement_rm_avg <- function(x, digits = 4, ...) {
 #' have the direction set by \code{mode} in the fit.
 #'
 #' @param x An object from [agreement_rm_avg()] or [agreement_rm_visit()].
-#' @param title Character. Plot title.
+#' @param title Plot title.
 #' @param type Character. Options are:
 #'   \itemize{
 #'     \item \code{"auto"} (default): show a Bland-Altman plot when all

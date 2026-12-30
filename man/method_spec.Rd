@@ -2,7 +2,7 @@
 % Please edit documentation in R/method_spec.R
 \name{method_spec}
 \alias{method_spec}
-\title{Specify one statistical analysis.}
+\title{Specify one statistical analysis}
 \usage{
 method_spec(
   estimator,
@@ -56,13 +56,12 @@ columns when the workflow does not set one.}
 
 \item{design}{Named list of column roles used by this estimator. Supported
 roles include \code{subject}, \code{time}, \code{method}, \code{response}, \code{replicate},
-and \code{key}. \code{NULL} inherits
-the workflow design. A role the estimator does not consume is recorded
-and is not forwarded.}
+and \code{key}. \code{NULL} inherits the workflow design. A role the estimator does
+not consume is recorded and is not forwarded.}
 
 \item{group_by}{Grouping for this estimator only. \code{NULL} inherits the
 workflow grouping. \code{character(0)} disables grouping. A character vector
-is one joint scheme. A named list is several schemes; use
+is one joint scheme. A named list is several schemes. Use
 \code{character(0)} inside that list for an ungrouped scheme.}
 
 \item{native_args}{Native arguments whose names are the same as arguments
@@ -91,10 +90,71 @@ and by a design role under two different names. The workflow reports that
 contradiction and does not choose one.
 }
 \examples{
+# A specification holds the estimator and its settings, not the data.
+method_spec("pearson", ci = TRUE)
+
+## Settings that differ between estimators
+# Maize height (cm) from drone images and by hand, on the same plots over one
+# season. The CCC is estimated by visit, the other two on all visits.
+path <- system.file("extdata", "maize", "paired-2019.csv.gz",
+                    package = "matrixCorr")
+maize <- utils::read.csv(path)
 protocol <- list(
   association = method_spec("pearson", ci = TRUE),
-  agreement = method_spec("ba", vars = c("uav", "manual"))
+  limits      = method_spec("ba", vars = c("manual", "uav")),
+  by_visit    = method_spec("ccc", group_by = "visit", ci = TRUE)
 )
-protocol$association
+protocol$by_visit
 
+fits <- fit_methods(subset(maize, planting == 1), protocol,
+                    vars = c("uav", "manual"))
+summary(fits)
+plot(fits)
+
+## The same protocol on new data
+late <- fit_methods(subset(maize, planting == 2), protocol,
+                    vars = c("uav", "manual"))
+summary(late)
+
+## One estimator with two settings
+# Agreement between judges who scored wines from 1 to 5, first counting only
+# identical scores, then giving credit to scores that are close.
+wine <- utils::read.csv(
+  system.file("extdata", "wine-ratings.csv", package = "matrixCorr")
+)
+kappas <- fit_methods(
+  wine,
+  list(
+    exact = method_spec("cohen_kappa"),
+    close = method_spec("weighted_kappa", weights = "quadratic", levels = 1:5),
+    panel = method_spec("gwet_ac", input = "ratings", weights = "quadratic",
+                        levels = 1:5)
+  ),
+  vars = c("judge1", "judge2", "judge3")
+)
+summary(kappas)
+
+## A repeated-measures estimator with its own design
+flow <- utils::read.csv(
+  system.file("extdata", "peak-flow.csv", package = "matrixCorr")
+)
+meters <- method_spec(
+  "ccc_rm_reml", ci = TRUE,
+  design = list(response = "flow", subject = "subject", method = "meter",
+                time = "reading")
+)
+tidy(fit_methods(flow, list(meters = meters)))
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(kappas, data = wine)
+}
+
+}
+\seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=method_set]{method_set()}}, \code{\link[=workflow_methods]{workflow_methods()}},
+\code{\link[=extract_fit]{extract_fit()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

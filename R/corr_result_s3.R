@@ -1,10 +1,10 @@
-#' S3 Summary for Dense Correlation Results
+#' Summarise dense correlation results
 #'
 #' Representation-first summary for dense correlation outputs.
 #'
 #' @param object A dense correlation result (`corr_matrix`).
-#' @param topn Optional number of head/tail rows when preview is truncated.
-#' @param show_ci One of `"yes"` or `"no"`.
+#' @param topn Optional number of leading/trailing rows to show when truncated.
+#' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param ... Unused.
 #'
 #' @details
@@ -29,14 +29,14 @@
 #' freedom, and p-values only from inference the estimator already stored. It
 #' does not calculate a test from the coefficient. The Fisher transform is not
 #' a universal inference column. Biweight midcorrelation keeps its stored
-#' Student-*t*-like statistic and exposes the stored standardized transform as
+#' Student-*t*-like statistic and exposes the stored standardised transform as
 #' `z_statistic`.
 #'
 #' When the object already stores the matrices, the summary appends
 #' `p_value_adjusted`, `reject`, `skipped_n`, and `skipped_prop` after the
 #' existing columns. Those values are copied. They are not recomputed.
 #'
-#' @return A standardized summary data frame with class
+#' @return A standardised summary data frame with class
 #'   `c("summary.corr_result", "data.frame")` (plus compatibility classes).
 #' @method summary corr_matrix
 #' @export
@@ -74,13 +74,13 @@ Math.corr_matrix <- function(x, ...) {
   `[[<-`(.mc_plain_numeric_matrix(x), ..., value = value)
 }
 
-#' S3 Summary for Sparse Correlation Results
+#' Summarise sparse correlation results
 #'
 #' Representation-first summary for sparse correlation outputs.
 #'
 #' @param object A sparse correlation result.
-#' @param topn Optional number of head/tail rows when preview is truncated.
-#' @param show_ci One of `"yes"` or `"no"`.
+#' @param topn Optional number of leading/trailing rows to show when truncated.
+#' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param ... Unused.
 #'
 #' @details
@@ -94,7 +94,7 @@ Math.corr_matrix <- function(x, ...) {
 #' adjusted-p, rejection, and skipped-correlation diagnostic columns are
 #' appended when those matrices are already present.
 #'
-#' @return A standardized summary data frame with class
+#' @return A standardised summary data frame with class
 #'   `c("summary.corr_result", "data.frame")` (plus compatibility classes).
 #' @method summary corr_sparse
 #' @export
@@ -107,13 +107,13 @@ summary.corr_sparse <- function(object, topn = NULL, show_ci = NULL, ...) {
   )
 }
 
-#' S3 Summary for Edge-List Correlation Results
+#' Summarise edge-list correlation results
 #'
 #' Representation-first summary for edge-list outputs.
 #'
 #' @param object An edge-list correlation result.
-#' @param topn Optional number of head/tail rows when preview is truncated.
-#' @param show_ci One of `"yes"` or `"no"`.
+#' @param topn Optional number of leading/trailing rows to show when truncated.
+#' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param ... Unused.
 #'
 #' @details
@@ -123,7 +123,7 @@ summary.corr_sparse <- function(object, topn = NULL, show_ci = NULL, ...) {
 #' adjusted-p, rejection, and skipped-correlation diagnostic columns are
 #' appended when those matrices are already present.
 #'
-#' @return A standardized summary data frame with class
+#' @return A standardised summary data frame with class
 #'   `c("summary.corr_result", "data.frame")` (plus compatibility classes).
 #' @method summary corr_edge_list
 #' @export
@@ -188,14 +188,15 @@ summary.dgCMatrix <- function(object, topn = NULL, show_ci = NULL, ...) {
   NextMethod()
 }
 
-#' @title Print Edge-List Correlation Results
+#' @title Print edge-list correlation results
 #' @param x An edge-list correlation result.
 #' @param digits Number of digits for numeric values.
-#' @param n Optional preview row threshold.
-#' @param topn Optional number of head/tail rows when preview is truncated.
-#' @param max_vars Optional maximum number of visible columns in preview.
-#' @param width Optional output width.
-#' @param show_ci One of `"yes"` or `"no"`.
+#' @param n Optional row threshold for compact preview output.
+#' @param topn Optional number of leading/trailing rows to show when truncated.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
+#' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param ... Unused.
 #' @method print corr_edge_list
 #' @export
@@ -221,14 +222,15 @@ print.corr_edge_list <- function(x,
   invisible(x)
 }
 
-#' @title Print Standardized Correlation Summaries
+#' @title Print correlation summaries
 #' @param x A `summary.corr_result` object.
 #' @param digits Number of digits for numeric values.
-#' @param n Optional preview row threshold.
-#' @param topn Optional number of head/tail rows when preview is truncated.
-#' @param max_vars Optional maximum number of visible columns in preview.
-#' @param width Optional output width.
-#' @param show_ci One of `"yes"` or `"no"`.
+#' @param n Optional row threshold for compact preview output.
+#' @param topn Optional number of leading/trailing rows to show when truncated.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
+#' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param ... Unused.
 #' @return Invisibly returns `x`.
 #' @method print summary.corr_result
@@ -437,13 +439,13 @@ print.summary.corr_result <- function(x,
   out[, c(preferred, setdiff(names(out), preferred)), drop = FALSE]
 }
 
-#' S3 Plot for Dense Correlation Results
+#' Plot dense correlation results
 #'
 #' @param x A dense correlation result (`corr_matrix`).
 #' @param title Optional plot title.
-#' @param low_color Fill color for -1.
-#' @param high_color Fill color for +1.
-#' @param mid_color Fill color for 0.
+#' @param low_color Fill colour for -1.
+#' @param high_color Fill colour for +1.
+#' @param mid_color Fill colour for 0.
 #' @param value_text_size Text size for optional overlaid values.
 #' @param ci_text_size Text size for optional confidence-interval labels.
 #' @param show_value Logical; overlay values if `TRUE`.
@@ -488,7 +490,7 @@ plot.corr_matrix <- function(x,
   )
 }
 
-#' S3 Plot for Sparse Correlation Results
+#' Plot sparse correlation results
 #'
 #' @inheritParams plot.corr_matrix
 #' @param x A sparse correlation result.
@@ -516,7 +518,7 @@ plot.corr_sparse <- function(x,
   )
 }
 
-#' S3 Plot for Edge-List Correlation Results
+#' Plot edge-list correlation results
 #'
 #' @inheritParams plot.corr_matrix
 #' @param x An edge-list correlation result.
@@ -896,7 +898,7 @@ plot.dgCMatrix <- function(x,
   }
 }
 
-#' Summary Accessor for Correlation Summaries
+#' Summary accessor for correlation summaries
 #' @param x A `summary.corr_result` object.
 #' @param name A column name or summary metadata key.
 #' @return A summary column (if present) or summary metadata entry.
@@ -916,7 +918,7 @@ plot.dgCMatrix <- function(x,
   attr(x, name, exact = TRUE)
 }
 
-#' Summary Accessor for Correlation Summaries
+#' Summary accessor for correlation summaries
 #' @param x A `summary.corr_result` object.
 #' @param i A column name or summary metadata key.
 #' @param ... Unused.

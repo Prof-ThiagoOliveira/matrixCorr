@@ -27,6 +27,6 @@ estimate_rho(
 )
 }
 \description{
-Estimate AR(1) correlation parameter rho by optimizing REML log-likelihood.
+Estimate AR(1) correlation parameter rho by optimising REML log-likelihood.
 }
 \keyword{internal}

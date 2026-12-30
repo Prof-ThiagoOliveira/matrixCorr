@@ -1,11 +1,11 @@
-#' @title Repeated-Measures Correlation (rmcorr)
+#' @title Repeated-measures correlation (rmcorr)
 #'
 #' @description
 #' Computes repeated-measures correlation for two or more continuous responses
 #' observed repeatedly within subjects. Supply a \code{data.frame} plus column
 #' names, or pass the response matrix/data frame and subject vector directly.
-#' The repeated observations are indexed only by \code{subject}, thus no explicit
-#' time variable is modeled, and the method targets a common within-subject
+#' The repeated observations are indexed only by \code{subject}, so no explicit
+#' time variable is modelled, and the method targets a common within-subject
 #' linear association after removing subject-specific means.
 #'
 #' @param data Optional \code{data.frame}/matrix containing the repeated-measures
@@ -23,8 +23,8 @@
 #'   variable \eqn{j} as explanatory and variable \eqn{k} as response).
 #' @param subject Subject identifier (factor/character/integer/numeric) or a
 #'   single character string naming the subject column in \code{data}.
-#' @param conf_level Confidence level used for Wald confidence intervals on the
-#'   repeated-measures correlation (default \code{0.95}).
+#' @param conf_level Confidence level for the intervals of the
+#'   repeated-measures correlation. Default is \code{0.95}.
 #' @param estimator Character scalar selecting the repeated-measures
 #'   correlation estimator. \code{"ancova"} (default) is the classical
 #'   subject-centred repeated-measures correlation. \code{"weighted"} is the
@@ -46,9 +46,8 @@
 #'   subjects with fewer than two complete pairs for the specific contrast.
 #'   \code{"complete"} removes rows with missing or non-finite values in
 #'   \code{subject} and all selected response variables before fitting.
-#' @param n_threads Integer \eqn{\ge 1}. Number of OpenMP threads used by the
-#'   C++ backend in matrix mode. Defaults to
-#'   \code{getOption("matrixCorr.threads", 1L)}.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads used in
+#'   matrix mode. Defaults to \code{getOption("matrixCorr.threads", 1L)}.
 #' @param keep_data Logical (default \code{FALSE}). If \code{TRUE}, returned
 #'   objects retain a compact copy of the numeric response matrix plus encoded
 #'   subject identifiers. For pairwise fits this enables \code{plot()} to
@@ -160,7 +159,7 @@
 #' \eqn{R_{jk} = r_w(X_k \mid X_j)} (row = explanatory, column = response).
 #'
 #' The slope comes from the unweighted ANCOVA. A negative weighted explained
-#' sum of squares beyond floating-point roundoff gives an undefined coefficient
+#' sum of squares beyond floating-point rounding gives an undefined coefficient
 #' and interval. The sums of squares are retained in the diagnostics.
 #' Positive semidefiniteness does not apply to the directed matrix.
 #'
@@ -182,10 +181,32 @@
 #' # How closely does circumference track age within the same orange tree?
 #' fit <- rmcorr(datasets::Orange, response = c("age", "circumference"),
 #'               subject = "Tree", keep_data = TRUE)
+#' print(fit)
+#' summary(fit)
+#' estimate(fit)
 #' tidy(fit)
 #' confint(fit)
 #' plot(fit)
 #'
+#' ## Three or more responses give a matrix
+#' # Simulated plants measured on six visits.
+#' set.seed(1)
+#' visits <- data.frame(plant = rep(1:12, each = 6))
+#' visits$height <- rnorm(12, 50, 8)[visits$plant] + rnorm(72, sd = 3)
+#' visits$leaves <- rnorm(12, 20, 5)[visits$plant] +
+#'   0.4 * visits$height + rnorm(72, sd = 1)
+#' visits$roots <- rnorm(12, 10, 4)[visits$plant] + rnorm(72, sd = 2)
+#' fit_mat <- rmcorr(visits, response = c("height", "leaves", "roots"),
+#'                   subject = "plant", keep_data = TRUE)
+#' summary(fit_mat)
+#' plot(fit_mat)
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit_mat)
+#' }
+#'
+#' @seealso [pearson_corr()], [ba_rm()], [ccc_rm_reml()]
 #' @author Thiago de Paula Oliveira
 #' @export
 rmcorr <- function(data = NULL, response, subject,
@@ -1130,8 +1151,8 @@ names.rmcorr <- function(x) {
   `$.rmcorr`(x, i)
 }
 
-#' @title Methods for Pairwise rmcorr Objects
-#' @description Print, summarize, and plot methods for pairwise
+#' @title Methods for pairwise rmcorr objects
+#' @description Print, summarise, and plot methods for pairwise
 #'   repeated-measures correlation objects of class \code{"rmcorr"} and
 #'   \code{"summary.rmcorr"}.
 #' @param x An object of class \code{"rmcorr"} or \code{"summary.rmcorr"}.
@@ -1350,8 +1371,8 @@ plot.rmcorr <- function(x,
   p
 }
 
-#' @title Methods for rmcorr Matrix Objects
-#' @description Print, summarize, and plot methods for repeated-measures
+#' @title Methods for rmcorr matrix objects
+#' @description Print, summarise, and plot methods for repeated-measures
 #'   correlation matrix objects of class \code{"rmcorr_matrix"} and
 #'   \code{"summary.rmcorr_matrix"}.
 #' @param x An object of class \code{"rmcorr_matrix"} or

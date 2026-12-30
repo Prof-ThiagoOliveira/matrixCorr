@@ -1,4 +1,4 @@
-#' @title Pairwise Weighted Cohen's Kappa for Ordered Ratings
+#' @title Pairwise weighted kappa for ordered ratings
 #'
 #' @description
 #' Computes weighted Cohen's kappa for either a pair of ordinal rating vectors
@@ -30,8 +30,7 @@
 #'   Wald test statistics and p-values for \eqn{H_0: \kappa_w = 0}.
 #' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
 #'   \code{0.95}.
-#' @param n_threads Integer \eqn{\ge 1}. Number of OpenMP threads used by the
-#'   matrix C++ backend. Defaults to
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 #'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param output Output representation for matrix mode.
 #'   \itemize{
@@ -43,13 +42,13 @@
 #' @param threshold Non-negative absolute-value filter for non-matrix outputs:
 #'   retain entries with \code{abs(value) >= threshold}. Must be \code{0} when
 #'   \code{output = "matrix"}.
-#' @param diag Logical; whether to include diagonal entries in sparse and
-#'   edge-list outputs.
+#' @param diag Logical; whether to include diagonal entries in \code{"sparse"}
+#'   and \code{"edge_list"} outputs.
 #' @param ... Reserved for future extensions. Unsupported extra arguments are
 #'   rejected.
 #'
 #' @details
-#' This implementation uses agreement/similarity weights internally:
+#' The available schemes are given as agreement weights.
 #' \itemize{
 #'   \item \code{"unweighted"}: \eqn{w_{ij} = 1(i = j)}
 #'   \item \code{"linear"}: \eqn{w_{ij} = 1 - |i - j| / (K - 1)}
@@ -60,8 +59,7 @@
 #' corresponds to equal-spacing agreement weights.
 #'
 #' For matrix mode, rows are shared observational units and columns are raters
-#' or classifiers. A common category map is resolved in R and the main
-#' computation is performed in C++. Missing-data handling follows the usual
+#' or classifiers that share one set of categories. Missing-data handling follows the usual
 #' \pkg{matrixCorr} \code{na_method} conventions. Pairwise complete counts are
 #' stored in \code{attr(x, "diagnostics")$n_complete}. Thresholded output
 #' without inference shares one sample, so there it is the single count.
@@ -73,7 +71,7 @@
 #' \eqn{E_w = \sum_{a,b} w_{ab} q_a r_b} the expected weighted agreement,
 #' and \eqn{D = 1 - E_w}. Define the weighted margin summaries
 #' \deqn{ u_a = \sum_b w_{ab} r_b, \qquad v_b = \sum_a w_{ab} q_a. }
-#' For each cell \eqn{(a,b)}, the backend uses
+#' For each cell \eqn{(a,b)}, define
 #' \deqn{ g_{ab}
 #'       \;=\;
 #'       \frac{D\,w_{ab} + (A_w - 1)\,(u_a + v_b)}{D^2}. }
@@ -109,7 +107,7 @@
 #' 70(4), 213-220. \doi{10.1037/h0026256}
 #'
 #' @seealso
-#' [cohen_kappa()] for unweighted two-rater nominal agreement;
+#' [cohen_kappa()] for unweighted two-rater nominal agreement, and
 #' [multirater_kappa()] for panel-level nominal agreement among three or more
 #' raters.
 #'
@@ -126,9 +124,19 @@
 #' tidy(wk)
 #' plot(wk)
 #'
-#' x <- raters$judge1
-#' y <- raters$judge2
-#' weighted_kappa(x, y, weights = "linear")
+#' ## Confidence intervals
+#' # Eight bottles are a small sample, so these limits are rough.
+#' wk_ci <- weighted_kappa(raters, ci = TRUE)
+#' ci(wk_ci)
+#' confint(wk_ci)
+#'
+#' ## Two raters with linear weights
+#' weighted_kappa(raters$judge1, raters$judge2, weights = "linear")
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(wk)
+#' }
 #'
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -791,10 +799,11 @@ weighted_kappa <- function(data,
 #' @method print weighted_kappa
 #' @param x A matrix-style \code{weighted_kappa} object.
 #' @param digits Integer; number of decimal places for displayed values.
-#' @param n Optional preview row threshold.
+#' @param n Optional row threshold for compact preview output.
 #' @param topn Optional number of leading/trailing rows to show when truncated.
-#' @param max_vars Optional maximum number of visible columns.
-#' @param width Optional display width.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @export
 print.weighted_kappa <- function(x,

@@ -1,4 +1,4 @@
-#' @title Robust Distance Correlation
+#' @title Pairwise robust distance correlation
 #'
 #' @description
 #' Computes robust distance correlations by applying the biloop transformation
@@ -6,10 +6,10 @@
 #' distance-correlation statistic on the transformed variables.
 #'
 #' @param data A numeric matrix or a data frame with at least two numeric
-#' columns. All non-numeric columns are dropped. Columns must be numeric.
+#'   columns. All non-numeric columns will be excluded.
 #' @param na_method Character scalar controlling missing-data handling.
 #'   \code{"error"} rejects missing, \code{NaN}, and infinite values.
-#'   \code{"pairwise"} recomputes each association on its own pairwise
+#'   \code{"pairwise"} recomputes each estimate on its own pairwise
 #'   complete-case overlap. This is permissive, but different matrix entries
 #'   may be based on different rows. \code{"complete"} performs listwise
 #'   deletion once across the retained numeric columns and then computes the
@@ -29,9 +29,10 @@
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 #' \code{getOption("matrixCorr.threads", 1L)}.
 #' @param output Output representation for the computed estimates:
-#' \code{"matrix"}, \code{"sparse"}, or \code{"edge_list"}.
-#' @param threshold Non-negative absolute-value filter for non-matrix outputs.
-#' Must be \code{0} when \code{output = "matrix"}.
+#'   \code{"matrix"} (default), \code{"sparse"}, or \code{"edge_list"}.
+#' @param threshold Non-negative absolute-value filter for non-matrix outputs:
+#'   keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
+#'   \code{output = "matrix"}.
 #' @param diag Logical; whether to include diagonal entries in
 #' \code{"sparse"} and \code{"edge_list"} outputs.
 #' @param ... Not used. An unknown argument is an error.
@@ -39,11 +40,12 @@
 #' @param digits Integer; number of decimal places to print.
 #' @param n Optional row threshold for compact preview output.
 #' @param topn Optional number of leading/trailing rows to show when truncated.
-#' @param max_vars Optional maximum number of visible columns.
-#' @param width Optional display width.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param title Plot title.
-#' @param low_color,high_color,mid_color Colors used in the heatmap.
+#' @param low_color,high_color,mid_color Colours used in the heatmap.
 #' @param value_text_size,ci_text_size Text sizes for plot labels.
 #' @param show_value Logical; overlay numeric values if \code{TRUE}.
 #'
@@ -59,12 +61,9 @@
 #' U-centred ratio on the biloop coordinates and clips negative values to zero.
 #'
 #' @details
-#' Permutation inference is computed for every unique column pair, so the
-#' workload grows as \eqn{p(p-1)n_\mathrm{perm}/2}. A warning is emitted for
-#' large requests; reduce \code{n_perm}, reduce the number of columns, or run
-#' estimates without permutation p-values when this cost is not intended.
+
 #'
-#' For each variable \eqn{x = (x_1,\ldots,x_n)}, the wrapper first robustly
+#' For each variable \eqn{x = (x_1,\ldots,x_n)}, the function first robustly
 #' standardises values using the median
 #' \deqn{m_x = \mathrm{median}(x)}
 #' and raw median absolute deviation
@@ -111,6 +110,13 @@
 #' distance variance is zero or fewer than four complete pairs are available.
 #' The clipped U-centred ratio is the matrixCorr finite-sample convention
 #' for the biloop transformation of Leyder et al. (2026, Section 5).
+#'
+#' \strong{Computational complexity.} The distances cost \eqn{O(n^2 p)}, and the
+#' products for all pairs cost \eqn{O(n^2 p^2)}. Permutation inference is computed
+#' for every unique column pair, so that work grows as
+#' \eqn{p(p-1)n_\mathrm{perm}/2}. A warning is given for large requests. Reduce
+#' \code{n_perm} or the number of columns, or leave out the p-values, when this
+#' cost is not intended.
 #'
 #' @references
 #' Leyder, S., Raymaekers, J., & Rousseeuw, P. J. (2026). Robust distance
@@ -168,6 +174,11 @@
 #' print(robust_multi)
 #' summary(robust_multi)
 #' plot(robust_multi)
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(robust_multi)
+#' }
 #'
 #' @author Thiago de Paula Oliveira
 #' @export

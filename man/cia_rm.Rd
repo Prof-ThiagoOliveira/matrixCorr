@@ -6,7 +6,7 @@
 \alias{print.cia_rm}
 \alias{print.summary.cia_rm}
 \alias{plot.cia_rm}
-\title{Repeated-Measures Coefficient of Individual Agreement}
+\title{Repeated-measures coefficient of individual agreement}
 \usage{
 cia_rm(
   data,
@@ -87,11 +87,14 @@ cia_rm(
 
 \item{time}{Character scalar naming the repeated condition column. Required.}
 
-\item{ci}{Logical; if \code{TRUE}, attach confidence intervals.}
+\item{ci}{Logical; if \code{TRUE}, attach confidence intervals computed by
+the selected \code{ci_method}.}
 
-\item{conf_level}{Confidence level for intervals when \code{ci = TRUE}.}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
-\item{n_threads}{Positive integer thread hint passed to the C++ backend.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{estimator}{One of \code{"vc_constrained"} or \code{"mom_unconstrained"}.
 \code{"vc_constrained"} is the default bounded variance-component estimator. It
@@ -105,7 +108,8 @@ intervals that are closer to the nominal coverage with few subjects.}
 
 \item{verbose}{Logical; if \code{TRUE}, emit progress messages for CI work.}
 
-\item{digits}{Integer print precision carried on the returned object.}
+\item{digits}{Integer; number of decimal places stored on the result and
+used when it is printed.}
 
 \item{use_message}{Kept for compatibility and has no effect. Verbose
 output always uses \pkg{cli} messages.}
@@ -128,9 +132,10 @@ resampling.}
 
 \item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
-\item{max_vars}{Optional maximum number of visible columns.}
+\item{max_vars}{Optional maximum number of visible columns; \code{NULL}
+derives this from console width.}
 
-\item{width}{Optional display width.}
+\item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{Logical; if \code{TRUE} and confidence intervals are present, show
 them on the plot. By default this is inferred from the object class.}
@@ -162,7 +167,7 @@ If \code{ci = FALSE}, the result is a list of class \code{c("cia_rm", "cia")}.
 If \code{ci = TRUE}, the result is a list of class
 \code{c("cia_rm", "cia_ci", "cia")}.
 
-Main components:
+The main components are listed below.
 \itemize{
 \item \code{est}: condition-specific pairwise CIA estimates.
 \item \code{common}: pairwise overall summary CIA estimates from the reduced
@@ -230,7 +235,7 @@ component, and \eqn{\sigma_e^2} is the residual variance component.
 
 The function fits this estimator separately to every method pair. The
 homogeneity of agreement across conditions is tested by the method-time
-interaction:
+interaction,
 \deqn{
 F = \frac{MS_{\mathrm{method}\times\mathrm{time}}}{MS_{\mathrm{error}}}.
 }
@@ -279,8 +284,7 @@ transformed back by the exponential. The limits use the unconstrained ratio
 and are capped at one under \code{estimator = "vc_constrained"}. They need more
 than three subjects and are missing when a ratio is not positive.
 
-The argument
-\code{estimator} controls whether the reported result is the literal
+The argument \code{estimator} controls whether the reported result is the literal
 method-of-moments ratio or a bounded variance-component variant. Under
 \code{estimator = "vc_constrained"}, the estimated subject-method variance
 component is constrained to be non-negative before converting it back to CIA,
@@ -295,7 +299,7 @@ Use \code{estimator = "mom_unconstrained"} to inspect the literal raw
 method-of-moments estimator and the corresponding unbounded interval on the
 estimator scale.
 
-The current implementation requires exactly one observation in every
+The function requires exactly one observation in every
 subject-method-time cell. It therefore targets the balanced repeated-measures
 ANOVA setting from the cited paper and returns an error otherwise.
 }
@@ -305,10 +309,14 @@ path <- system.file("extdata", "peak-flow.csv", package = "matrixCorr")
 flow <- utils::read.csv(path)
 # Compare disagreement between meters with variation across readings.
 fit <- cia_rm(flow, response = "flow", subject = "subject",
-              method = "meter", time = "reading")
+              method = "meter", time = "reading", ci = TRUE)
+print(fit)
+summary(fit)
+estimate(fit)
 tidy(fit)
+confint(fit)
 
-# Example 2
+## Agreement at each of five visits
 set.seed(2)
 dat_time <- expand.grid(
   id = factor(sprintf("s\%02d", 1:10)),
@@ -320,11 +328,14 @@ dat_time <- expand.grid(
   KEEP.OUT.ATTRS = FALSE
 )
 subj_eff <- rnorm(nlevels(dat_time$id), sd = 0.9)[dat_time$id]
-method_shift <- c(Assay_A = 0, Assay_B = 0.20, Assay_C = -0.10, Assay_D = 0.35)[dat_time$method]
+method_shift <- c(
+  Assay_A = 0, Assay_B = 0.20, Assay_C = -0.10, Assay_D = 0.35
+)[dat_time$method]
 time_shift <- c(
   baseline = 0, week2 = 0.10, month1 = 0.22, month2 = 0.32, month3 = 0.42
 )[dat_time$time]
-interaction_shift <- ifelse(dat_time$method == "Assay_B" & dat_time$time == "month3", 0.10, 0) +
+interaction_shift <-
+  ifelse(dat_time$method == "Assay_B" & dat_time$time == "month3", 0.10, 0) +
   ifelse(dat_time$method == "Assay_D" & dat_time$time == "month2", -0.08, 0)
 dat_time$y <- subj_eff + method_shift + time_shift +
   interaction_shift + rnorm(nrow(dat_time), sd = 0.30)
@@ -340,7 +351,7 @@ fit_time <- cia_rm(
 print(fit_time)
 plot(fit_time)
 
-# Example 3
+## Agreement over 15 days
 set.seed(3)
 dat_days <- expand.grid(
   id = factor(sprintf("s\%02d", 1:12)),
@@ -365,6 +376,11 @@ fit_days <- cia_rm(
   ci = TRUE
 )
 plot(fit_days, facet_by_pair = TRUE)
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit_time)
+}
 
 }
 \references{

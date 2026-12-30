@@ -1,4 +1,4 @@
-#' @title Gwet's AC1 and AC2 Agreement Coefficients
+#' @title Gwet's AC1 and AC2 agreement coefficients
 #'
 #' @description
 #' Estimates Gwet's chance-corrected agreement coefficient for either
@@ -38,14 +38,15 @@
 #'   unweighted coefficient.
 #' @param ci Logical; if \code{TRUE}, attach confidence intervals.
 #' @param p_value Logical; if \code{TRUE}, attach test statistics and p-values.
-#' @param conf_level Confidence level for intervals. Default is \code{0.95}.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
 #' @param ci_method Method for the standard errors behind the confidence
 #'   intervals and p-values. \code{"asymptotic"} uses the
 #'   analytic large-sample formula. \code{"jackknife"} is retained as an
 #'   alternative for panel-level fits. \code{"none"} disables inferential
 #'   output.
-#' @param n_threads Integer \eqn{\ge 1}. Number of OpenMP threads used by the
-#'   C++ backend.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param output One of \code{"matrix"}, \code{"sparse"}, or
 #'   \code{"edge_list"} for pairwise matrix mode.
 #' @param threshold Numeric threshold used only for thresholded pairwise matrix
@@ -93,7 +94,6 @@
 #' retained items.
 #'
 #' \strong{Confidence intervals and inference.}
-#'
 #' The primary inferential path is the analytic large-sample method. For two
 #' raters, define
 #' \deqn{ s_{ab}
@@ -102,7 +102,7 @@
 #'        -
 #'        \frac{2(1-AC)\sum_{u,v} w_{uv}}{q(q-1)}
 #'        \left(1 - \frac{\pi_a + \pi_b}{2}\right). }
-#' The backend variance estimator is
+#' The variance estimator is
 #' \deqn{ \widehat{\mathrm{Var}}(\widehat{AC})
 #'        =
 #'        \frac{1}{n(1-P_e)^2}
@@ -120,7 +120,7 @@
 #'        =
 #'        \frac{\sum_{k,l} w_{kl}}{q(q-1)}
 #'        \sum_{k=1}^q \frac{r_{ik}}{r_i}(1-\pi_k). }
-#' The asymptotic linearised contribution used by the backend is
+#' The linearised contribution of an item is
 #' \deqn{ \xi_i
 #'        =
 #'        AC_i
@@ -167,9 +167,10 @@
 #' Statistical Psychology}, 61, 29-48. \doi{10.1348/000711006X126600}
 #'
 #' @seealso
-#' [cohen_kappa()] for two-rater nominal kappa;
-#' [multirater_kappa()] for panel-level nominal kappa;
-#' [weighted_kappa()] for weighted Cohen-type agreement.
+#' [cohen_kappa()] for two-rater nominal kappa,
+#' [weighted_kappa()] for weighted Cohen-type agreement,
+#' [multirater_kappa()] and [krippendorff_alpha()] for other panel-level
+#' coefficients.
 #'
 #' @examples
 #' # Randall (1989): nine judges scored the same eight wines for bitterness.
@@ -178,13 +179,26 @@
 #' raters <- utils::read.csv(path, row.names = 1)
 #' # AC2 gives partial credit for nearby bitterness categories.
 #' gwet_ac(raters$judge1, raters$judge2, weights = "quadratic", levels = 1:5)
+#' ## Every pair of judges
 #' fit_pw <- gwet_ac(raters)
-#' fit_panel <- gwet_ac(raters, input = "ratings")
 #' print(fit_pw)
-#' print(fit_panel)
+#' summary(fit_pw)
 #' estimate(fit_pw)
 #' tidy(fit_pw)
+#' plot(fit_pw)
+#'
+#' ## One coefficient for the whole panel, with a confidence interval
+#' # Eight bottles are a small sample, so these limits are rough.
+#' fit_panel <- gwet_ac(raters, input = "ratings", ci = TRUE)
+#' summary(fit_panel)
 #' tidy(fit_panel)
+#' ci(fit_panel)
+#' confint(fit_panel)
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit_pw)
+#' }
 #'
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -1045,10 +1059,11 @@ summary.gwet_ac <- function(object,
 #' @rdname gwet_ac
 #' @method print summary.gwet_ac
 #' @param x A \code{summary.gwet_ac} object.
-#' @param n Optional preview row threshold.
+#' @param n Optional row threshold for compact preview output.
 #' @param topn Optional number of leading/trailing rows to show when truncated.
-#' @param max_vars Optional maximum number of visible columns.
-#' @param width Optional display width.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @export
 print.summary.gwet_ac <- function(x,
@@ -1243,8 +1258,8 @@ print.gwet_ac <- function(x,
 #' @rdname gwet_ac
 #' @method plot gwet_ac
 #' @param title Optional plot title.
-#' @param low_color Fill/color used for negative agreement.
-#' @param high_color Fill/color used for positive agreement.
+#' @param low_color Fill/colour used for negative agreement.
+#' @param high_color Fill/colour used for positive agreement.
 #' @param mid_color Unused placeholder for API consistency with matrix heatmaps.
 #' @param value_text_size Text size for estimate labels in matrix plots.
 #' @param ci_text_size Text size for CI labels in matrix plots.

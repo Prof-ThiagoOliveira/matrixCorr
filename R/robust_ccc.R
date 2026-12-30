@@ -1,4 +1,4 @@
-#' MCD based robust concordance correlation coefficient
+#' Robust concordance correlation coefficient
 #'
 #' @description
 #' Computes pairwise robust concordance correlation coefficients from the
@@ -13,16 +13,16 @@
 #' elliptically symmetric and unimodal core distribution. It is not universally
 #' robust or distribution free.
 #'
-#' @param data A numeric matrix or data frame containing at least two numeric
-#'   columns. Non numeric columns in a data frame are ignored.
+#' @param data A numeric matrix or a data frame with at least two numeric
+#'   columns. All non-numeric columns will be excluded.
 #' @param alpha Numeric scalar in \eqn{[0.5, 1]}. This controls the fraction of
 #'   observations used by the minimum covariance determinant estimator.
 #'   Approximately \code{alpha * n} observations define the high quality
 #'   subset. Lower values provide greater resistance to contamination. The
 #'   approximate trimmed fraction is \code{1 - alpha}. Default \code{0.75}.
-#' @param ci Logical. If \code{TRUE}, attach paired nonparametric percentile
-#'   bootstrap confidence intervals. Default \code{FALSE}.
-#' @param conf_level Confidence level used when \code{ci = TRUE}. Default
+#' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach paired
+#'   nonparametric percentile bootstrap confidence intervals.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
 #'   \code{0.95}.
 #' @param n_boot Positive integer giving the number of bootstrap resamples used
 #'   when \code{ci = TRUE}. Default \code{500}.
@@ -30,17 +30,20 @@
 #'   FastMCD point estimates and bootstrap resampling. Stable offsets are used
 #'   for different variable pairs. If \code{NULL}, the current R random number
 #'   stream is used.
-#' @param na_method Character scalar controlling missing data handling.
+#' @param na_method Character scalar controlling missing-data handling.
 #'   \code{"error"} rejects missing, \code{NaN}, and infinite values.
-#'   \code{"complete"} removes rows that are incomplete in any retained
-#'   numeric column before all estimates are calculated. \code{"pairwise"}
-#'   selects finite rows separately for each variable pair.
-#' @param output Output representation. One of \code{"matrix"},
-#'   \code{"sparse"}, or \code{"edge_list"}.
-#' @param threshold Nonnegative absolute value filter for sparse and edge list
-#'   outputs. It must be zero for matrix output.
-#' @param diag Logical. Whether sparse and edge list outputs include diagonal
-#'   entries.
+#'   \code{"pairwise"} recomputes each estimate on its own pairwise
+#'   complete-case overlap. This is permissive, but different matrix entries
+#'   may be based on different rows. \code{"complete"} performs listwise
+#'   deletion once across the retained numeric columns and then computes the
+#'   estimator on the common complete sample.
+#' @param output Output representation for the computed estimates:
+#'   \code{"matrix"} (default), \code{"sparse"}, or \code{"edge_list"}.
+#' @param threshold Non-negative absolute-value filter for non-matrix outputs:
+#'   keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
+#'   \code{output = "matrix"}.
+#' @param diag Logical; whether to include diagonal entries in \code{"sparse"}
+#'   and \code{"edge_list"} outputs.
 #' @param mcd_nsamp Positive integer giving the number of subsets used for
 #'   initial estimates in the FastMCD search. Passed to the \code{nsamp}
 #'   argument of [robustbase::covMcd()]. Default \code{500L}. This is a search
@@ -102,6 +105,16 @@
 #' from the Bayesian robust concordance estimator of Feng, Baumgartner, and
 #' Svetnik, which uses heavy tailed multivariate modelling.
 #'
+#' @param x An object of class \code{robust_ccc}.
+#' @param digits Integer; number of decimal places to print.
+#' @param n Optional row threshold for compact preview output.
+#' @param topn Optional number of leading/trailing rows to show when truncated.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
+#' @param show_ci One of \code{"yes"} or \code{"no"}.
+#' @param ... Additional arguments passed to \code{print()}.
+#'
 #' @return A standard matrixCorr correlation result. Dense output has class
 #'   \code{c("corr_matrix", "robust_ccc", "corr_result", "matrix")}.
 #'   Confidence intervals are stored in the standard \code{ci} attribute with
@@ -113,28 +126,28 @@
 #'
 #' @references
 #' Bulut H, Zobu M, Sağlam V (2026). A High-Breakdown MCD-Based Robust
-#' Concordance Correlation Coefficient. Mathematics 14(1), 196.
+#' Concordance Correlation Coefficient. \emph{Mathematics}, 14(1), 196.
 #' \doi{10.3390/math14010196}
 #'
 #' Hubert M, Debruyne M, Rousseeuw PJ (2018). Minimum covariance determinant
-#' and extensions. WIREs Computational Statistics 10(3), e1421.
+#' and extensions. \emph{WIREs Computational Statistics}, 10(3), e1421.
 #' \doi{10.1002/wics.1421}
 #'
 #' Rousseeuw PJ, Van Driessen K (1999). A Fast Algorithm for the Minimum
-#' Covariance Determinant Estimator. Technometrics 41(3), 212-223.
+#' Covariance Determinant Estimator. \emph{Technometrics}, 41(3), 212-223.
 #' \doi{10.1080/00401706.1999.10485670}
 #'
 #' King TS, Chinchilli VM (2001). Robust estimators of the concordance
-#' correlation coefficient. Journal of Biopharmaceutical Statistics 11(3),
+#' correlation coefficient. \emph{Journal of Biopharmaceutical Statistics}, 11(3),
 #' 83-105. \doi{10.1081/BIP-100107651}
 #'
 #' Feng D, Baumgartner R, Svetnik V (2015). A Robust Bayesian Estimate of the
-#' Concordance Correlation Coefficient. Journal of Biopharmaceutical Statistics
-#' 25(3), 490-507. \doi{10.1080/10543406.2014.920342}
+#' Concordance Correlation Coefficient. \emph{Journal of Biopharmaceutical
+#' Statistics}, 25(3), 490-507. \doi{10.1080/10543406.2014.920342}
 #'
 #' Crawford SB, Kosinski AS, Lin HM, Williamson JM, Barnhart HX (2007).
-#' Computer programs for the concordance correlation coefficient. Computer
-#' Methods and Programs in Biomedicine 88(1), 62-74.
+#' Computer programs for the concordance correlation coefficient. \emph{Computer
+#' Methods and Programs in Biomedicine}, 88(1), 62-74.
 #' \doi{10.1016/j.cmpb.2007.07.003}
 #'
 #' @seealso [robustbase::covMcd()], [ccc()], [pbcor()], [wincor()]
@@ -146,23 +159,21 @@
 #' # Compare meters on the first reading for each of the 17 people.
 #' first <- subset(flow, reading == 1)
 #' meters <- unclass(stats::xtabs(flow ~ subject + meter, data = first))
-#' measurements <- meters
-#' fit <- robust_ccc(measurements, seed = 42)
+#' fit <- robust_ccc(meters, seed = 42)
 #' print(fit)
 #' summary(fit)
 #' estimate(fit)
-#' coef(fit)
 #' tidy(fit)
 #' plot(fit)
 #'
 #' # Compare classical and robust CCC before and after discordant contamination
-#' contaminated <- measurements
+#' contaminated <- meters
 #' contaminated[1, "Mini"] <- 900
 #' contaminated[1, "Wright"] <- 80
 #' fit_contaminated <- robust_ccc(contaminated, seed = 42)
 #' rbind(
 #'   observed = c(
-#'     classical = estimate(ccc(measurements))[1, 2],
+#'     classical = estimate(ccc(meters))[1, 2],
 #'     robust = estimate(fit)[1, 2]
 #'   ),
 #'   contaminated = c(
@@ -180,13 +191,13 @@
 #' attr(fit_more, "mcd_nsamp")
 #' attr(fit_more, "mcd_estimate")
 #'
-#' # Thresholded outputs retain entries with absolute CCC at least 0.9
+#' # Thresholded outputs retain entries with absolute CCC at least 0.5
 #' # Every MCD pair is still fitted before output conversion
 #' fit_sparse <- robust_ccc(
-#'   measurements, seed = 42, output = "sparse", threshold = 0.9, diag = FALSE
+#'   meters, seed = 42, output = "sparse", threshold = 0.5, diag = FALSE
 #' )
 #' fit_edges <- robust_ccc(
-#'   measurements, seed = 42, output = "edge_list", threshold = 0.9, diag = FALSE
+#'   meters, seed = 42, output = "edge_list", threshold = 0.5, diag = FALSE
 #' )
 #' fit_sparse
 #' tidy(fit_edges)
@@ -195,7 +206,7 @@
 #' \donttest{
 #' # A small count keeps this illustration short; the default is 500 resamples
 #' fit_ci <- robust_ccc(
-#'   measurements, ci = TRUE, conf_level = 0.95, n_boot = 100L, seed = 42
+#'   meters, ci = TRUE, n_boot = 100L, seed = 42
 #' )
 #' summary(fit_ci)
 #' tidy(fit_ci)
@@ -208,10 +219,8 @@
 #' attr(fit_ci, "diagnostics")$n_boot_success
 #' }
 #'
-#' # Interactive viewing requires both suggested packages
-#' if (interactive() &&
-#'     requireNamespace("shiny", quietly = TRUE) &&
-#'     requireNamespace("shinyWidgets", quietly = TRUE)) {
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 #'   view_corr_shiny(fit)
 #' }
 #'
@@ -295,6 +304,31 @@ robust_ccc <- function(data,
     n_boot = n_boot,
     seed = seed
   )
+}
+
+#' @rdname robust_ccc
+#' @method print robust_ccc
+#' @export
+print.robust_ccc <- function(x,
+                             digits = 4,
+                             n = NULL,
+                             topn = NULL,
+                             max_vars = NULL,
+                             width = NULL,
+                             show_ci = NULL,
+                             ...) {
+  .mc_print_corr_matrix(
+    x,
+    header = "Robust concordance correlation matrix",
+    digits = digits,
+    n = n,
+    topn = topn,
+    max_vars = max_vars,
+    width = width,
+    show_ci = show_ci,
+    ...
+  )
+  invisible(x)
 }
 
 .mc_robust_ccc_pair <- function(x, y, alpha = 0.75, seed = NULL,

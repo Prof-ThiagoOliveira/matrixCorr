@@ -142,7 +142,7 @@
   )
 }
 
-#' Percentage bend correlation
+#' Pairwise percentage bend correlation
 #'
 #' @description
 #' Computes all pairwise percentage bend correlations for the numeric columns of
@@ -151,7 +151,8 @@
 #' interval \eqn{[-1, 1]}, yielding a Pearson-like measure that is robust to
 #' outliers and heavy tails.
 #'
-#' @param data A numeric matrix or data frame containing numeric columns.
+#' @param data A numeric matrix or a data frame with at least two numeric
+#'   columns. All non-numeric columns will be excluded.
 #' @param beta Bending constant in \code{[0, 0.5)} that sets the cutoff used to
 #'   bend standardised deviations toward the interval \eqn{[-1, 1]}. Larger
 #'   values cause more observations to be bent and increase resistance to
@@ -163,8 +164,6 @@
 #'   may be based on different rows. \code{"complete"} performs listwise
 #'   deletion once across the retained numeric columns and then computes the
 #'   estimator on the common complete sample.
-#'   With \code{"pairwise"}, each correlation is computed on the overlapping
-#'   complete rows for the column pair.
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads for the
 #'   package's own loops, including the block scan of thresholded output.
 #'   Results do not depend on it. The BLAS keeps its own thread count, so with a
@@ -175,7 +174,7 @@
 #' @param p_value Logical (default \code{FALSE}). If \code{TRUE}, attach the
 #'   method-specific large-sample test statistic and two-sided p-value for each
 #'   pairwise estimate.
-#' @param conf_level Confidence level used when \code{ci = TRUE}. Default
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
 #'   \code{0.95}.
 #' @param n_boot Integer \eqn{\geq 1}. Number of bootstrap resamples used when
 #'   \code{ci = TRUE}. Default \code{500}.
@@ -213,7 +212,7 @@
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param ... Additional arguments passed to the underlying print or plot helper.
 #' @param title Character; plot title.
-#' @param low_color,high_color,mid_color Colors used in the heatmap.
+#' @param low_color,high_color,mid_color Colours used in the heatmap.
 #' @param value_text_size Numeric text size for overlaid cell values.
 #' @param show_value Logical; if \code{TRUE} (default), overlay numeric values
 #'   on the heatmap tiles.
@@ -310,9 +309,7 @@
 #'
 #' @references
 #' Wilcox, R. R. (1994). The percentage bend correlation coefficient.
-#' Psychometrika, 59(4), 601-616. \doi{10.1007/BF02294395}
-#'
-#' @seealso [wincor()], [skipped_corr()], [bicor()]
+#' \emph{Psychometrika}, 59(4), 601-616. \doi{10.1007/BF02294395}
 #'
 #' @examples
 #' # Do hotter stars tend to be brighter in the Cygnus OB1 star cluster?
@@ -335,6 +332,7 @@
 #'   view_corr_shiny(R)
 #' }
 #'
+#' @seealso [wincor()], [skipped_corr()], [bicor()]
 #' @author Thiago de Paula Oliveira
 #' @export
 pbcor <- function(data,

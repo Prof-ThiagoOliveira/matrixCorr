@@ -1,4 +1,4 @@
-#' Pairwise Chatterjee Rank Correlation
+#' Pairwise Chatterjee rank correlation
 #'
 #' @description
 #' Computes the directed Chatterjee rank correlation coefficient for numeric
@@ -202,8 +202,8 @@
 #' consider setting \code{m} explicitly when a study protocol requires a
 #' fixed subsample size.
 #'
-#' \strong{Computation.} For complete finite matrices without confidence
-#' intervals, the C++ backend precomputes each column's sorting order and
+#' \strong{Computational complexity.} For complete finite matrices without confidence
+#' intervals, the function precomputes each column's sorting order and
 #' response ranks and reuses them across directed pairs. This costs
 #' \eqn{O(p\,n\log n + p^2 n)} time and \eqn{O(pn + p^2)} memory. Pairwise
 #' missing-data evaluation also sorts each column once and then reads, for
@@ -281,6 +281,7 @@
 #' summary(xi)
 #' estimate(xi)
 #' tidy(xi)
+#' plot(xi)
 #'
 #' ## Example 5: Dette-Kroll bootstrap interval for a moderate sample
 #' \donttest{
@@ -314,8 +315,14 @@
 #' )
 #' }
 #'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(xi)
+#' }
+#'
 #' @useDynLib matrixCorr, .registration = TRUE
 #' @importFrom Rcpp evalCpp
+#' @seealso [dcor()], [hsic()], [spearman_rho()]
 #' @author Thiago de Paula Oliveira
 #' @export
 xi_corr <- function(data,

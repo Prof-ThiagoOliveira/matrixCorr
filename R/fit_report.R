@@ -404,7 +404,7 @@ print.matrixCorr_fitset <- function(x, ...) {
   notes
 }
 
-#' Summarise a fitted workflow.
+#' Summarise a fitted workflow
 #'
 #' The default summary reports estimates and, where the estimator returned
 #' them, confidence intervals. `type = "design"` reports how each
@@ -1055,7 +1055,7 @@ print.summary.matrixCorr_fitset <- function(x, ..., digits = NULL) {
   x[i, j, drop = drop]
 }
 
-#' Rectangular estimates from a fitted workflow.
+#' Tidy estimates from a fitted workflow
 #'
 #' The returned data frame keeps a stable set of columns. Printing it shows
 #' the estimate columns and omits columns that are missing throughout the

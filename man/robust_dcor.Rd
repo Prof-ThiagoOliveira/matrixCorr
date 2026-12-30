@@ -5,7 +5,7 @@
 \alias{print.robust_dcor}
 \alias{summary.robust_dcor}
 \alias{plot.robust_dcor}
-\title{Robust Distance Correlation}
+\title{Pairwise robust distance correlation}
 \usage{
 robust_dcor(
   data,
@@ -48,11 +48,11 @@ robust_dcor(
 }
 \arguments{
 \item{data}{A numeric matrix or a data frame with at least two numeric
-columns. All non-numeric columns are dropped. Columns must be numeric.}
+columns. All non-numeric columns will be excluded.}
 
 \item{na_method}{Character scalar controlling missing-data handling.
 \code{"error"} rejects missing, \code{NaN}, and infinite values.
-\code{"pairwise"} recomputes each association on its own pairwise
+\code{"pairwise"} recomputes each estimate on its own pairwise
 complete-case overlap. This is permissive, but different matrix entries
 may be based on different rows. \code{"complete"} performs listwise
 deletion once across the retained numeric columns and then computes the
@@ -78,10 +78,11 @@ transformation. Default \code{4}.}
 \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{output}{Output representation for the computed estimates:
-\code{"matrix"}, \code{"sparse"}, or \code{"edge_list"}.}
+\code{"matrix"} (default), \code{"sparse"}, or \code{"edge_list"}.}
 
-\item{threshold}{Non-negative absolute-value filter for non-matrix outputs.
-Must be \code{0} when \code{output = "matrix"}.}
+\item{threshold}{Non-negative absolute-value filter for non-matrix outputs:
+keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
+\code{output = "matrix"}.}
 
 \item{diag}{Logical; whether to include diagonal entries in
 \code{"sparse"} and \code{"edge_list"} outputs.}
@@ -96,15 +97,16 @@ Must be \code{0} when \code{output = "matrix"}.}
 
 \item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
-\item{max_vars}{Optional maximum number of visible columns.}
+\item{max_vars}{Optional maximum number of visible columns; \code{NULL}
+derives this from console width.}
 
-\item{width}{Optional display width.}
+\item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
 \item{title}{Plot title.}
 
-\item{low_color, high_color, mid_color}{Colors used in the heatmap.}
+\item{low_color, high_color, mid_color}{Colours used in the heatmap.}
 
 \item{value_text_size, ci_text_size}{Text sizes for plot labels.}
 
@@ -122,12 +124,7 @@ to each numeric variable and then computing a U-centred robust
 distance-correlation statistic on the transformed variables.
 }
 \details{
-Permutation inference is computed for every unique column pair, so the
-workload grows as \eqn{p(p-1)n_\mathrm{perm}/2}. A warning is emitted for
-large requests; reduce \code{n_perm}, reduce the number of columns, or run
-estimates without permutation p-values when this cost is not intended.
-
-For each variable \eqn{x = (x_1,\ldots,x_n)}, the wrapper first robustly
+For each variable \eqn{x = (x_1,\ldots,x_n)}, the function first robustly
 standardises values using the median
 \deqn{m_x = \mathrm{median}(x)}
 and raw median absolute deviation
@@ -174,6 +171,13 @@ An off-diagonal coefficient is \code{NA} when either transformed
 distance variance is zero or fewer than four complete pairs are available.
 The clipped U-centred ratio is the matrixCorr finite-sample convention
 for the biloop transformation of Leyder et al. (2026, Section 5).
+
+\strong{Computational complexity.} The distances cost \eqn{O(n^2 p)}, and the
+products for all pairs cost \eqn{O(n^2 p^2)}. Permutation inference is computed
+for every unique column pair, so that work grows as
+\eqn{p(p-1)n_\mathrm{perm}/2}. A warning is given for large requests. Reduce
+\code{n_perm} or the number of columns, or leave out the p-values, when this
+cost is not intended.
 }
 \section{Relationship to \code{\link[=dcor]{dcor()}} and \code{\link[=bcdcor]{bcdcor()}}}{
 
@@ -228,6 +232,11 @@ robust_multi <- robust_dcor(X_multi)
 print(robust_multi)
 summary(robust_multi)
 plot(robust_multi)
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(robust_multi)
+}
 
 }
 \references{

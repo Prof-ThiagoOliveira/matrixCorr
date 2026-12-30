@@ -1,7 +1,7 @@
-#' @title Coefficient of Individual Agreement
+#' @title Coefficient of individual agreement
 #'
 #' @description
-#' `cia()` estimates the coefficient of individual agreement. CIA assesses
+#' Computes the coefficient of individual agreement (CIA). CIA assesses
 #' individual-level interchangeability by comparing between-method disagreement
 #' with within-method replicate disagreement. Unlike CCC, CIA is not intended
 #' to be driven by between-subject heterogeneity.
@@ -28,9 +28,10 @@
 #'   may exceed 1. `"vc_constrained"` is a bounded package-level
 #'   variance-component variant that constrains the estimated inter-method
 #'   variance component to be non-negative before converting it back to CIA.
-#' @param ci Logical; if `TRUE`, attach confidence intervals using the selected
-#'   `ci_method`.
-#' @param conf_level Confidence level used when `ci = TRUE`. Default is `0.95`.
+#' @param ci Logical; if \code{TRUE}, attach confidence intervals computed by
+#'   the selected \code{ci_method}.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
 #' @param ci_method One of `"delta"`, `"bootstrap"`, `"none"`, or `"jackknife"`. When
 #'   confidence intervals are requested, pairwise CIA uses a delta-method normal
 #'   interval by default and also supports subject-bootstrap percentile
@@ -43,8 +44,8 @@
 #'   `ci_method = "bootstrap"`.
 #' @param seed Optional positive integer seed for reproducible bootstrap
 #'   resampling.
-#' @param n_threads Integer >= 1. Number of OpenMP threads passed to the C++
-#'   backend.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param verbose Logical; if `TRUE`, emit short progress messages.
 #'
 #' @details
@@ -64,7 +65,7 @@
 #'      {\sum_{j=1}^{J-1} E\{(Y_{ij} - Y_{iJ})^2\} / (J - 1)}.
 #' }
 #'
-#' This implementation uses method-of-moments estimators built from
+#' The method-of-moments estimators are built from
 #' subject-level disagreement functions.
 #'
 #' For pairwise CIA, consider two methods `X` and `Y`. For each eligible
@@ -93,7 +94,7 @@
 #' }
 #' where `X` is the reference method.
 #'
-#' For overall CIA, the current implementation follows the balanced replicated
+#' Overall CIA follows the balanced replicated
 #' formulas in the cited papers. This requires `n` common subjects, `J`
 #' retained methods, and the same replicate count `K >= 2` in every retained
 #' subject-method cell. If the data are not balanced in this sense,
@@ -209,11 +210,11 @@
 #' \doi{10.1016/j.cmpb.2009.12.002}
 #'
 #' @seealso \code{\link{ccc}}, \code{\link{ba}}, and \code{\link{prob_agree}}.
-#' \code{cia()} answers the question "Are methods interchangeable for
-#' individual subjects once within-method replicate disagreement is taken into
-#' account?". In contrast, \code{ccc()} answers "How well do two paired
-#' measurements agree overall, combining correlation with location/scale
-#' agreement?".
+#' \code{cia()} asks whether methods are interchangeable for individual subjects
+#' once the disagreement between replicates of one method is taken into account.
+#' In contrast, \code{ccc()} asks how well two paired measurements agree overall,
+#' combining correlation with agreement in location and scale. Use
+#' \code{\link{cia_rm}} for matched repeated measurements.
 #'
 #' @examples
 #' # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).
@@ -221,8 +222,25 @@
 #' flow <- utils::read.csv(path)
 #' # Compare the two meters with the variation between repeats on each meter.
 #' fit <- cia(flow, response = "flow", subject = "subject", method = "meter",
-#'            replicate = "reading", scope = "pairwise")
+#'            replicate = "reading", scope = "pairwise", ci = TRUE)
+#' print(fit)
+#' summary(fit)
+#' estimate(fit)
 #' tidy(fit)
+#' plot(fit)
+#'
+#' ## Confidence intervals
+#' ci(fit)
+#' confint(fit)
+#'
+#' ## One coefficient for the whole set of methods
+#' cia(flow, response = "flow", subject = "subject", method = "meter",
+#'     replicate = "reading", scope = "overall")
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit)
+#' }
 #'
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -1462,10 +1480,11 @@ summary.cia <- function(object,
 #' @method print cia
 #' @param x A `cia` object.
 #' @param digits Integer; number of decimal places for estimates.
-#' @param n Optional preview row threshold.
+#' @param n Optional row threshold for compact preview output.
 #' @param topn Optional number of leading/trailing rows to show when truncated.
-#' @param max_vars Optional maximum number of visible columns.
-#' @param width Optional display width.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
 #' @param show_ci One of `"yes"` or `"no"`.
 #' @param ... Additional arguments passed to downstream print helpers.
 #' @export
@@ -1628,9 +1647,9 @@ print.summary.cia <- function(x,
 #' @method plot cia
 #' @param x A `cia` object.
 #' @param title Optional plot title.
-#' @param low_color Color used for lower agreement values.
-#' @param high_color Color used for higher agreement values.
-#' @param mid_color Midpoint color for pairwise heatmaps.
+#' @param low_color Colour used for lower agreement values.
+#' @param high_color Colour used for higher agreement values.
+#' @param mid_color Midpoint colour for pairwise heatmaps.
 #' @param value_text_size Text size for overlaid estimate labels.
 #' @param ci_text_size Text size for CI labels.
 #' @param show_value Logical; whether to overlay numeric values.

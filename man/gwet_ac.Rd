@@ -6,7 +6,7 @@
 \alias{print.summary.gwet_ac}
 \alias{print.gwet_ac}
 \alias{plot.gwet_ac}
-\title{Gwet's AC1 and AC2 Agreement Coefficients}
+\title{Gwet's AC1 and AC2 agreement coefficients}
 \usage{
 gwet_ac(
   data,
@@ -114,7 +114,8 @@ unweighted coefficient.}
 
 \item{p_value}{Logical; if \code{TRUE}, attach test statistics and p-values.}
 
-\item{conf_level}{Confidence level for intervals. Default is \code{0.95}.}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
 \item{ci_method}{Method for the standard errors behind the confidence
 intervals and p-values. \code{"asymptotic"} uses the
@@ -122,8 +123,8 @@ analytic large-sample formula. \code{"jackknife"} is retained as an
 alternative for panel-level fits. \code{"none"} disables inferential
 output.}
 
-\item{n_threads}{Integer \eqn{\ge 1}. Number of OpenMP threads used by the
-C++ backend.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{output}{One of \code{"matrix"}, \code{"sparse"}, or
 \code{"edge_list"} for pairwise matrix mode.}
@@ -148,13 +149,14 @@ output.}
 
 \item{x}{A \code{gwet_ac} object.}
 
-\item{n}{Optional preview row threshold.}
+\item{n}{Optional row threshold for compact preview output.}
 
 \item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
-\item{max_vars}{Optional maximum number of visible columns.}
+\item{max_vars}{Optional maximum number of visible columns; \code{NULL}
+derives this from console width.}
 
-\item{width}{Optional display width.}
+\item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
@@ -163,9 +165,9 @@ panel results when available.}
 
 \item{title}{Optional plot title.}
 
-\item{low_color}{Fill/color used for negative agreement.}
+\item{low_color}{Fill/colour used for negative agreement.}
 
-\item{high_color}{Fill/color used for positive agreement.}
+\item{high_color}{Fill/colour used for positive agreement.}
 
 \item{mid_color}{Unused placeholder for API consistency with matrix heatmaps.}
 
@@ -231,7 +233,6 @@ chance term uses the average item-wise category proportions
 retained items.
 
 \strong{Confidence intervals and inference.}
-
 The primary inferential path is the analytic large-sample method. For two
 raters, define
 \deqn{ s_{ab}
@@ -240,7 +241,7 @@ raters, define
        -
        \frac{2(1-AC)\sum_{u,v} w_{uv}}{q(q-1)}
        \left(1 - \frac{\pi_a + \pi_b}{2}\right). }
-The backend variance estimator is
+The variance estimator is
 \deqn{ \widehat{\mathrm{Var}}(\widehat{AC})
        =
        \frac{1}{n(1-P_e)^2}
@@ -258,7 +259,7 @@ and define the item-specific chance term
        =
        \frac{\sum_{k,l} w_{kl}}{q(q-1)}
        \sum_{k=1}^q \frac{r_{ik}}{r_i}(1-\pi_k). }
-The asymptotic linearised contribution used by the backend is
+The linearised contribution of an item is
 \deqn{ \xi_i
        =
        AC_i
@@ -299,13 +300,26 @@ path <- system.file("extdata", "wine-ratings.csv", package = "matrixCorr")
 raters <- utils::read.csv(path, row.names = 1)
 # AC2 gives partial credit for nearby bitterness categories.
 gwet_ac(raters$judge1, raters$judge2, weights = "quadratic", levels = 1:5)
+## Every pair of judges
 fit_pw <- gwet_ac(raters)
-fit_panel <- gwet_ac(raters, input = "ratings")
 print(fit_pw)
-print(fit_panel)
+summary(fit_pw)
 estimate(fit_pw)
 tidy(fit_pw)
+plot(fit_pw)
+
+## One coefficient for the whole panel, with a confidence interval
+# Eight bottles are a small sample, so these limits are rough.
+fit_panel <- gwet_ac(raters, input = "ratings", ci = TRUE)
+summary(fit_panel)
 tidy(fit_panel)
+ci(fit_panel)
+confint(fit_panel)
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit_pw)
+}
 
 }
 \references{
@@ -314,9 +328,10 @@ the presence of high agreement. \emph{British Journal of Mathematical and
 Statistical Psychology}, 61, 29-48. \doi{10.1348/000711006X126600}
 }
 \seealso{
-\code{\link[=cohen_kappa]{cohen_kappa()}} for two-rater nominal kappa;
-\code{\link[=multirater_kappa]{multirater_kappa()}} for panel-level nominal kappa;
-\code{\link[=weighted_kappa]{weighted_kappa()}} for weighted Cohen-type agreement.
+\code{\link[=cohen_kappa]{cohen_kappa()}} for two-rater nominal kappa,
+\code{\link[=weighted_kappa]{weighted_kappa()}} for weighted Cohen-type agreement,
+\code{\link[=multirater_kappa]{multirater_kappa()}} and \code{\link[=krippendorff_alpha]{krippendorff_alpha()}} for other panel-level
+coefficients.
 }
 \author{
 Thiago de Paula Oliveira

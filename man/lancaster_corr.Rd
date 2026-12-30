@@ -2,7 +2,7 @@
 % Please edit documentation in R/lancaster_corr.R
 \name{lancaster_corr}
 \alias{lancaster_corr}
-\title{Lancaster correlation}
+\title{Pairwise Lancaster correlation}
 \usage{
 lancaster_corr(
   data,
@@ -22,25 +22,37 @@ lancaster_corr(
 )
 }
 \arguments{
-\item{data}{Numeric matrix or data frame with observations in rows.}
+\item{data}{A numeric matrix or a data frame with at least two numeric
+columns. All non-numeric columns will be excluded.}
 
-\item{method}{With \code{"rank"}, transform each margin to normal scores using
-\code{qnorm(rank(x) / (n + 1))} and correlate the scores and their squares.
-With \code{"moment"}, correlate the observations and their squared standardized
-values. Both transformations use the observations available for that pair.}
+\item{method}{Transformation of each margin. With \code{"rank"}, transform it to
+normal scores using \code{qnorm(rank(x) / (n + 1))} and correlate the scores
+and their squares. With \code{"moment"}, correlate the observations and their
+squared standardised values. Both transformations use the observations
+available for that pair.}
 
-\item{na_method}{Missing-data policy: error, pairwise deletion, or deletion
-of incomplete rows across all columns.}
+\item{na_method}{Character scalar controlling missing-data handling.
+\code{"error"} rejects missing, \code{NaN}, and infinite values.
+\code{"pairwise"} recomputes each estimate on its own pairwise
+complete-case overlap. This is permissive, but different matrix entries
+may be based on different rows. \code{"complete"} performs listwise
+deletion once across the retained numeric columns and then computes the
+estimator on the common complete sample.}
 
-\item{ci}{Compute pointwise covariance-bootstrap confidence intervals.}
+\item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach pointwise
+covariance-bootstrap confidence intervals.}
 
-\item{p_value}{Compute Monte Carlo permutation tests of pairwise independence.}
+\item{p_value}{Logical (default \code{FALSE}). If \code{TRUE}, attach
+p-values of a Monte Carlo permutation test of independence for each pair.}
 
-\item{conf_level}{Confidence level for each interval.}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
-\item{n_boot}{Number of paired bootstrap draws for each interval.}
+\item{n_boot}{Positive integer; number of paired bootstrap draws for each
+interval. Default is \code{999}.}
 
-\item{n_perm}{Number of random permutations per independence test.}
+\item{n_perm}{Positive integer; number of random permutations for each
+independence test. Default is \code{999}.}
 
 \item{seed}{Optional positive integer seed. When omitted, resampling draws
 a seed from R's RNG, so \code{set.seed()} also controls reproducibility. The
@@ -48,13 +60,18 @@ permutations are drawn with the C++ standard library, so a given seed
 reproduces the p-values on one platform but can give slightly different
 p-values under another compiler or standard library.}
 
-\item{n_threads}{Maximum number of C++ worker threads.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
-\item{output}{Output representation: matrix, sparse matrix, or edge list.}
+\item{output}{Output representation for the computed estimates:
+\code{"matrix"} (default), \code{"sparse"}, or \code{"edge_list"}.}
 
-\item{threshold}{Minimum absolute estimate retained in sparse or edge output.}
+\item{threshold}{Non-negative absolute-value filter for non-matrix outputs:
+keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
+\code{output = "matrix"}.}
 
-\item{diag}{Include the diagonal in sparse and edge-list output.}
+\item{diag}{Logical; whether to include diagonal entries in \code{"sparse"}
+and \code{"edge_list"} outputs.}
 
 \item{ci_method}{Covariance-bootstrap interval from equation (18)
 (\code{"conservative"}, default) or equation (17) (\code{"regular"}).}
@@ -67,7 +84,7 @@ components. For sparse results use \code{base::summary()} for the statistical
 summary.
 }
 \description{
-Estimate pairwise dependence through linear association and association
+Computes pairwise dependence through linear association and association
 between squared magnitudes. The coefficient is the larger absolute
 correlation and takes values in \verb{[0, 1]}. For a bivariate normal population
 it equals the absolute Pearson correlation. Zero can occur under dependence.
@@ -85,7 +102,7 @@ different finite-sample estimates. The rank theory assumes continuous
 margins. The implementation assigns average ranks to ties, including
 repeated observations in bootstrap samples.
 
-With \code{method = "moment"}, each variable is centered and scaled before
+With \code{method = "moment"}, each variable is centred and scaled before
 squaring. The first component is therefore the ordinary Pearson correlation.
 The population coefficient requires finite fourth moments and positive
 variances for both components. The moment-based interval additionally
@@ -108,7 +125,7 @@ components. A defined diagonal estimate has both limits equal to one.
 \strong{Independence test.} For each off-diagonal pair, the test permutes one
 variable across rows and recomputes the Lancaster estimate. If \code{b} of
 \code{n_perm} permutations yield an estimate at least as large as the observed
-value (allowing for numerical roundoff), the p-value is
+value (allowing for numerical rounding), the p-value is
 \code{(b + 1) / (n_perm + 1)}. Diagonal p-values are \code{NA}.
 }
 \examples{
@@ -139,17 +156,31 @@ pairs[pairs$item2 == "Volume", c("item1", "item2", "estimate",
 log_timber <- transform(timber, Volume = log(Volume))
 all.equal(estimate(rank_fit), estimate(lancaster_corr(log_timber)))
 
+print(rank_fit, digits = 2)
+summary(rank_fit)
+plot(rank_fit)
+ci(rank_fit)
+confint(rank_fit)
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(rank_fit)
+}
+
 }
 \references{
 Holzmann H, Klar B (2025). Lancaster correlation: A new
-dependence measure linked to maximum correlation. Scandinavian Journal
-of Statistics, 52(1), 145–169. \doi{10.1111/sjos.12733}.
+dependence measure linked to maximum correlation. \emph{Scandinavian Journal
+of Statistics}, 52(1), 145-169. \doi{10.1111/sjos.12733}
 
 Phipson B, Smyth GK (2010). Permutation P-values should never be zero:
 Calculating exact P-values when permutations are randomly drawn.
 \emph{Statistical Applications in Genetics and Molecular Biology}, 9(1),
 Article 39.
 \doi{10.2202/1544-6115.1585}
+}
+\seealso{
+\code{\link[=pearson_corr]{pearson_corr()}}, \code{\link[=dcor]{dcor()}}, \code{\link[=hsic]{hsic()}}
 }
 \author{
 Thiago de Paula Oliveira

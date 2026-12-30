@@ -355,10 +355,10 @@
 #' Poisson GLMM concordance correlation for count agreement
 #'
 #' @description
-#' Computes pairwise generalized concordance correlation coefficients (CCC) for
+#' Computes pairwise generalised concordance correlation coefficients (CCC) for
 #' count outcomes measured repeatedly by two or more methods, observers, or
-#' devices. The current implementation fits Poisson-log generalized linear
-#' mixed models and reports total, inter-method, and intra-method agreement
+#' devices. The function fits Poisson-log generalised linear mixed models and
+#' reports total, inter-method, and intra-method agreement
 #' summaries from the fitted mean and variance components.
 #'
 #' @param data A data frame containing the measurements.
@@ -374,14 +374,15 @@
 #' @param include_subj_method Logical. If \code{TRUE}, include an additional
 #'   subject-by-method random intercept variance component.
 #' @param ... Unused.
-#' @param ci Logical. If \code{TRUE}, compute delta-method confidence intervals
-#'   for the total, inter-method, and intra-method CCC estimates.
-#' @param conf_level Confidence level for delta-method confidence intervals.
+#' @param ci Logical; if \code{TRUE}, attach delta-method confidence intervals
+#'   for the total, inter-method and intra-method CCC estimates.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
 #' @param max_iter Positive integer. Maximum optimiser iterations.
 #' @param tol Positive numeric convergence tolerance.
-#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads to make
-#'   available to compiled code.
-#' @param verbose Logical. If \code{TRUE}, emit progress messages.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#'   \code{getOption("matrixCorr.threads", 1L)}.
+#' @param verbose Logical; if \code{TRUE}, emit progress messages.
 #'
 #' @details
 #' The fitted model for a pair of methods is
@@ -426,7 +427,7 @@
 #'
 #' The main matrix value, \code{rho_ccc}, is the total agreement coefficient.
 #' Use it as the primary overall count-agreement summary when each individual
-#' reading is the unit of inference. It penalizes lack of between-subject
+#' reading is the unit of inference. It penalises lack of between-subject
 #' signal, systematic method bias, subject-by-method disagreement, and Poisson
 #' residual variation.
 #'
@@ -454,12 +455,12 @@
 #' when counts appear more variable than the Poisson model allows; it should
 #' generally reduce CCC when extra-Poisson variation is present.
 #'
-#' ## Confidence intervals
+#' \strong{Confidence intervals.}
 #' When \code{ci = TRUE}, large-sample confidence intervals are computed for
 #' \code{rho_ccc}, \code{rho_ccc_inter}, \code{rho_ccc_intra_method1}, and
 #' \code{rho_ccc_intra_method2}. The implementation uses a delta-method
 #' standard error based on the fitted GLMM parameter vector and the inverse
-#' Hessian of the marginal negative log-likelihood:
+#' Hessian of the marginal negative log-likelihood,
 #' \deqn{
 #' \mathrm{Var}\{g(\hat\theta)\}
 #'   \approx
@@ -488,11 +489,9 @@
 #' confidence intervals therefore treat \eqn{\phi} as fixed and a warning is
 #' issued.
 #'
-#' This function currently implements the Poisson-log count-data case. The
-#' \code{family} and \code{link} arguments are present for API stability and
-#' future extensions, but only \code{family = "poisson"} and
-#' \code{link = "log"} are currently supported. The returned estimates are
-#' variance-component CCCs constrained to \eqn{[0, 1]}; they are not Lin's raw
+#' Only \code{family = "poisson"} and \code{link = "log"} are supported. The
+#' returned estimates are
+#' variance-component CCCs constrained to \eqn{[0, 1]}. They are not Lin's raw
 #' moment CCC and should not be expected to produce negative values.
 #'
 #' @return
@@ -525,12 +524,17 @@
 #' # Compare the counts from two raters across three presentations of each picture.
 #' path <- system.file("extdata", "point-counts.csv", package = "matrixCorr")
 #' counts <- utils::read.csv(path)
-#' fit1 <- ccc_glmm(counts, "score", "item", "rater", replicate = "repl")
+#' fit1 <- ccc_glmm(counts, "score", "item", "rater", replicate = "repl",
+#'                  ci = TRUE)
+#' print(fit1)
+#' summary(fit1)
+#' estimate(fit1)
 #' tidy(fit1)
+#' confint(fit1)
+#' plot(fit1)
 #'
-#' # Example 2: method bias lowers total agreement.
-#' # This tests whether a systematic method shift is reflected in rho_ccc
-#' # and the accuracy component.
+#' ## A systematic difference between methods lowers total agreement
+#' # The shift appears in the accuracy component.
 #' set.seed(2)
 #' df2 <- expand.grid(
 #'   subject = factor(seq_len(12)),
@@ -544,10 +548,9 @@
 #' fit2 <- ccc_glmm(df2, "y", "subject", "method", replicate = "replicate")
 #' summary(fit2)
 #'
-#' # Example 3: subject-by-method variation.
-#' # This tests whether individual subjects respond differently by method.
-#' # The subject-method component is useful when disagreement is not explained
-#' # by a single fixed method bias.
+#' ## Subjects that respond differently to the two methods
+#' # The subject-method component describes disagreement that a single
+#' # method difference does not explain.
 #' set.seed(3)
 #' df3 <- expand.grid(
 #'   subject = factor(seq_len(10)),
@@ -569,9 +572,8 @@
 #' attr(fit3, "sigma2_subject_method")
 #' }
 #'
-#' # Example 4: four methods.
-#' # This tests pairwise agreement across several count methods and helps
-#' # identify which method pairs have the strongest total CCC.
+#' ## Four methods
+#' # Which pairs of methods agree best?
 #' set.seed(4)
 #' df4 <- expand.grid(
 #'   subject = factor(seq_len(10)),
@@ -587,6 +589,13 @@
 #' fit4
 #' summary(fit4, n = 3)
 #'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit4)
+#' }
+#'
+#' @seealso [ccc()], [ccc_rm_reml()], [icc()]
+#' @author Thiago de Paula Oliveira
 #' @export
 ccc_glmm <- function(data,
                      response,

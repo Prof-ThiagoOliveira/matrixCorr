@@ -2,7 +2,7 @@
 % Please edit documentation in R/fit_report.R
 \name{summary.matrixCorr_fitset}
 \alias{summary.matrixCorr_fitset}
-\title{Summarise a fitted workflow.}
+\title{Summarise a fitted workflow}
 \usage{
 \method{summary}{matrixCorr_fitset}(
   object,

@@ -3,7 +3,7 @@
 \name{rmcorr}
 \alias{rmcorr}
 \alias{rmcorr_weighted}
-\title{Repeated-Measures Correlation (rmcorr)}
+\title{Repeated-measures correlation (rmcorr)}
 \usage{
 rmcorr(
   data = NULL,
@@ -49,12 +49,11 @@ subjects with fewer than two complete pairs for the specific contrast.
 \code{"complete"} removes rows with missing or non-finite values in
 \code{subject} and all selected response variables before fitting.}
 
-\item{conf_level}{Confidence level used for Wald confidence intervals on the
-repeated-measures correlation (default \code{0.95}).}
+\item{conf_level}{Confidence level for the intervals of the
+repeated-measures correlation. Default is \code{0.95}.}
 
-\item{n_threads}{Integer \eqn{\ge 1}. Number of OpenMP threads used by the
-C++ backend in matrix mode. Defaults to
-\code{getOption("matrixCorr.threads", 1L)}.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads used in
+matrix mode. Defaults to \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{keep_data}{Logical (default \code{FALSE}). If \code{TRUE}, returned
 objects retain a compact copy of the numeric response matrix plus encoded
@@ -127,8 +126,8 @@ symmetric for \code{estimator = "ancova"} and directed for
 Computes repeated-measures correlation for two or more continuous responses
 observed repeatedly within subjects. Supply a \code{data.frame} plus column
 names, or pass the response matrix/data frame and subject vector directly.
-The repeated observations are indexed only by \code{subject}, thus no explicit
-time variable is modeled, and the method targets a common within-subject
+The repeated observations are indexed only by \code{subject}, so no explicit
+time variable is modelled, and the method targets a common within-subject
 linear association after removing subject-specific means.
 }
 \details{
@@ -196,7 +195,7 @@ reduces to the symmetric classical repeated-measures correlation. In
 \eqn{R_{jk} = r_w(X_k \mid X_j)} (row = explanatory, column = response).
 
 The slope comes from the unweighted ANCOVA. A negative weighted explained
-sum of squares beyond floating-point roundoff gives an undefined coefficient
+sum of squares beyond floating-point rounding gives an undefined coefficient
 and interval. The sums of squares are retained in the diagnostics.
 Positive semidefiniteness does not apply to the directed matrix.
 
@@ -208,9 +207,30 @@ interval is reproducible across variable orders and in two-variable mode.
 # How closely does circumference track age within the same orange tree?
 fit <- rmcorr(datasets::Orange, response = c("age", "circumference"),
               subject = "Tree", keep_data = TRUE)
+print(fit)
+summary(fit)
+estimate(fit)
 tidy(fit)
 confint(fit)
 plot(fit)
+
+## Three or more responses give a matrix
+# Simulated plants measured on six visits.
+set.seed(1)
+visits <- data.frame(plant = rep(1:12, each = 6))
+visits$height <- rnorm(12, 50, 8)[visits$plant] + rnorm(72, sd = 3)
+visits$leaves <- rnorm(12, 20, 5)[visits$plant] +
+  0.4 * visits$height + rnorm(72, sd = 1)
+visits$roots <- rnorm(12, 10, 4)[visits$plant] + rnorm(72, sd = 2)
+fit_mat <- rmcorr(visits, response = c("height", "leaves", "roots"),
+                  subject = "plant", keep_data = TRUE)
+summary(fit_mat)
+plot(fit_mat)
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit_mat)
+}
 
 }
 \references{
@@ -222,6 +242,9 @@ Kondo, M., Nagashima, K., Isono, S., & Sato, Y. (2025). Weighted Repeated
 Measures Correlation Coefficient: A New Correlation Coefficient for Handling
 Missing Data With Repeated Measures. \emph{Statistics in Medicine},
 44(10-12), e70046. \doi{10.1002/sim.70046}
+}
+\seealso{
+\code{\link[=pearson_corr]{pearson_corr()}}, \code{\link[=ba_rm]{ba_rm()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}
 }
 \author{
 Thiago de Paula Oliveira

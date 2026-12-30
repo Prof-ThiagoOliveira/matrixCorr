@@ -1,15 +1,17 @@
-#' Biweight mid-correlation (bicor)
+#' Pairwise biweight mid-correlation (bicor)
 #'
 #' @description
-#' Computes pairwise biweight mid-correlations for numeric data. Bicor is a
-#' robust, Pearson-like correlation that down-weights outliers and heavy-tailed
-#' observations. Optional large-sample confidence intervals are available as a
-#' derived feature.
+#' Computes all pairwise biweight mid-correlations for the numeric columns of a
+#' matrix or data frame. Bicor is a robust, Pearson-like correlation that
+#' down-weights outliers and heavy-tailed observations. Optional confidence
+#' intervals are available.
 #'
 #'
-#' @param data A numeric matrix or a data frame containing numeric columns.
-#'   Factors, logicals and common time classes are dropped in the data-frame
-#'   path. Missing values are not allowed unless \code{na_method = "pairwise"}.
+#' @param data A numeric matrix or a data frame with at least two numeric
+#'   columns. All non-numeric columns will be excluded. Factors, logicals and
+#'   common time classes are among the excluded columns. Missing values are
+#'   rejected unless \code{na_method} is \code{"pairwise"} or
+#'   \code{"complete"}.
 #' @param c_const Positive numeric. Tukey biweight tuning constant applied to the
 #'   \emph{raw} MAD; default \code{9} (Langfelder & Horvath's convention).
 #' @param max_p_outliers Numeric in \code{(0, 1]}. Optional cap on the maximum
@@ -85,13 +87,8 @@
 #'   the standard large-sample summary matrices \code{estimate},
 #'   \code{statistic}, \code{p_value}, \code{Z}, and \code{n_obs}. Pairwise
 #'   complete-case counts are stored in \code{attr(x, "diagnostics")$n_complete}.
-#' Internally, all medians/MADs, Tukey weights, optional pairwise-NA handling,
-#' and OpenMP loops are implemented in the C++ helpers
-#' (\code{bicor_*_cpp()}), so the R wrapper mostly validates arguments and
-#' dispatches to the appropriate backend.
 #'
 #' @details
-#'
 #' For a column \eqn{x = (x_a)_{a=1}^m}, let \eqn{\mathrm{med}(x)} be the median and
 #' \eqn{\mathrm{MAD}(x) = \mathrm{med}(|x - \mathrm{med}(x)|)} the (raw) median
 #' absolute deviation. If \code{mad_consistent = TRUE}, the consistent scale
@@ -116,18 +113,18 @@
 #' positive weight. Note the bound applies per side, so up to \eqn{2\,\text{max\_p\_outliers}}
 #' of observations can be treated as outliers overall.
 #'
-#' \strong{Fallback when for zero MAD / degeneracy (\code{pearson_fallback}).}
+#' \strong{Fallback for zero MAD or degeneracy (\code{pearson_fallback}).}
 #' If a column has \eqn{\mathrm{MAD}=0} or the robust denominator becomes zero,
 #' the following rules apply:
 #' \itemize{
-#'   \item \code{"none"} when correlations involving that column are \code{NA} (diagonal
-#'         remains 1).
-#'   \item \code{"hybrid"} when only the affected column switches to Pearson standardisation
+#'   \item With \code{"none"}, correlations involving that column are \code{NA} and
+#'         the diagonal remains 1.
+#'   \item With \code{"hybrid"}, only the affected column switches to Pearson standardisation
 #'         \eqn{\bar x_a = (x_a - \overline{x}) / \sqrt{\sum_b (x_b - \overline{x})^2}},
 #'         yielding the hybrid correlation
 #'         \deqn{\mathrm{bicor}_{\mathrm{hyb}}(x,y) = \sum_a \bar x_a\,\tilde y_a,}
 #'         with the other column still robust-standardised.
-#'   \item \code{"all"} when all columns use ordinary Pearson standardisation; the result
+#'   \item With \code{"all"}, all columns use ordinary Pearson standardisation, so the result
 #'         equals \code{stats::cor(..., method="pearson")} when the NA policy matches.
 #' }
 #'
@@ -164,10 +161,12 @@
 #' \eqn{c^\star = c \times 1.4826}. The default \code{FALSE} reproduces the convention
 #' in Langfelder & Horvath (2012).
 #'
-#' \strong{Computation and threads.}
-#' Columns are robust-standardised in parallel and the matrix is formed as
-#' \eqn{R = \tilde X^\top \tilde X}. \code{n_threads} selects the number of OpenMP
-#' threads; by default it uses \code{getOption("matrixCorr.threads", 1L)}.
+#' \strong{Computational complexity.}
+#' With complete data, the medians and MADs of a column are found by selection in
+#' \eqn{O(n)} expected time. Columns are standardised in parallel, and the matrix
+#' \eqn{R = \tilde X^\top \tilde X} costs \eqn{O(n p^2)} with \eqn{O(p^2)}
+#' output storage. With pairwise deletion, the columns are standardised again for
+#' each pair.
 #'
 #' \strong{Large-sample inference.}
 #' For a pairwise estimate \eqn{r} computed from \eqn{n_{jk}} observed rows, the
@@ -180,15 +179,15 @@
 #' T_{jk} = \sqrt{n_{jk} - 2}\;\frac{|r|}{\sqrt{1-r^2}}.
 #' }
 #' The reported p-value is the two-sided Student-\eqn{t} tail probability with
-#' \eqn{n_{jk}-2} degrees of freedom. When \code{ci = TRUE}, the package also
-#' reports an approximate Fisher-z confidence interval obtained from
+#' \eqn{n_{jk}-2} degrees of freedom. When \code{ci = TRUE} and
+#' \code{ci_method = "fisher"}, the approximate confidence interval is obtained
+#' from
 #' \deqn{
 #' z_{jk} = \operatorname{atanh}(r), \qquad
 #' \operatorname{SE}(z_{jk}) = \frac{1}{\sqrt{n_{jk}-3}},
 #' }
-#' followed by back-transformation with \code{tanh()}. Confidence intervals are currently available only for dense,
-#' unweighted outputs.
-#' The transformation uses the sampling variance of the Pearson correlation, so
+#' followed by back-transformation with \code{tanh()}. Confidence intervals are
+#' not available when \code{w} is supplied. The transformation uses the sampling variance of the Pearson correlation, so
 #' the interval is too narrow when the association is very strong.
 #'
 #' \strong{Basic properties.}
@@ -200,28 +199,38 @@
 #' @references
 #' Langfelder, P. & Horvath, S. (2012).
 #' Fast R Functions for Robust Correlations and Hierarchical Clustering.
-#' Journal of Statistical Software, 46(11), 1-17. \doi{10.18637/jss.v046.i11}
+#' \emph{Journal of Statistical Software}, 46(11), 1-17. \doi{10.18637/jss.v046.i11}
 #'
 #' @examples
 #' # Do hotter stars tend to be brighter in the Cygnus OB1 star cluster?
 #' # The giant stars have a different temperature-luminosity pattern.
 #' X <- robustbase::starsCYG
-#' R <- bicor(X, c_const = 9, max_p_outliers = 1,
-#'                        pearson_fallback = "hybrid")
-#' print(attr(R, "method"))
+#' R <- bicor(X)
+#' print(R, digits = 2)
 #' summary(R)
+#' estimate(R)
+#' tidy(R)
+#' plot(R)
+#'
+#' # Pearson correlation has the opposite sign, because of the giant stars.
+#' estimate(pearson_corr(X))
+#'
+#' ## Confidence intervals
 #' R_ci <- bicor(X, ci = TRUE)
-#' summary(R_ci)
-#' estimate(R_ci)
-#' tidy(R_ci)
 #' ci(R_ci)
 #' confint(R_ci)
+#' # The jackknife interval allows for the biweight weights
+#' ci(bicor(X, ci = TRUE, ci_method = "jackknife"))
+#'
+#' ## Limit the proportion treated as outliers on each side to 5\%
+#' estimate(bicor(X, max_p_outliers = 0.05))
 #'
 #' # Interactive viewing (requires shiny)
 #' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 #'   view_corr_shiny(R)
 #' }
 #'
+#' @seealso [pbcor()], [wincor()], [skipped_corr()], [pearson_corr()]
 #' @author Thiago de Paula Oliveira
 #' @export
 bicor <- function(

@@ -580,7 +580,7 @@
   diag
 }
 
-#' @title Pairwise Tetrachoric Correlation
+#' @title Pairwise tetrachoric correlation
 #'
 #' @description
 #' Computes the tetrachoric correlation for either a pair of binary variables
@@ -633,9 +633,9 @@
 #' with elements \code{est}, \code{lwr.ci}, \code{upr.ci}, \code{conf.level},
 #' and \code{ci.method}, plus \code{attr(x, "conf.level")}. Scalar outputs keep
 #' the same point estimate and gain the same metadata only when inference is
-#' requested. In matrix mode, \code{output = "edge_list"} returns a data frame with columns
-#' \code{row}, \code{col}, \code{value}; \code{output = "sparse"} returns a
-#' symmetric sparse matrix.
+#' requested. In matrix mode, \code{output = "edge_list"} returns a data frame
+#' with columns \code{row}, \code{col}, \code{value}, and
+#' \code{output = "sparse"} returns a symmetric sparse matrix.
 #'
 #' @details
 #' The tetrachoric correlation assumes that the observed binary variables arise
@@ -656,15 +656,15 @@
 #' \tau_2 = \Phi^{-1}\!\big(P(Y = 0)\big).
 #' }
 #' The estimator returned here is the maximum-likelihood estimate of the latent
-#' correlation \eqn{\rho}, obtained by maximizing the multinomial log-likelihood
+#' correlation \eqn{\rho}, obtained by maximising the multinomial log-likelihood
 #' built from the rectangle probabilities of the bivariate normal distribution:
 #' \deqn{
 #' \ell(\rho) = \sum_{i=0}^1 \sum_{j=0}^1 n_{ij}\log \pi_{ij}(\rho;\tau_1,\tau_2),
 #' }
 #' where \eqn{\pi_{ij}} are the four bivariate-normal cell probabilities implied
 #' by \eqn{\rho} and the fixed thresholds. With both margins fixed, matching
-#' one cell probability determines all four. Safeguarded Newton iteration in \eqn{\arccos(\rho)}
-#' solves this equation for interior estimates.
+#' one cell probability determines all four. Safeguarded Newton iteration in
+#' \eqn{\arccos(\rho)} solves this equation for interior estimates.
 #'
 #' The argument \code{correct} adds a continuity correction only to zero-count
 #' cells before threshold estimation and likelihood evaluation. This stabilises
@@ -728,10 +728,14 @@
 #' summary(tc)
 #' estimate(tc)
 #' tidy(tc)
+#' plot(tc)
+#'
+#' ## Confidence intervals
 #' tc_ci <- tetrachoric(X, ci = TRUE)
 #' ci(tc_ci)
 #' confint(tc_ci)
-#' plot(tc)
+#'
+#' ## Edge-list and sparse output
 #' tetrachoric(X, output = "edge_list", diag = FALSE)
 #' tetrachoric(X, output = "sparse", threshold = 0.4, diag = FALSE)
 #'
@@ -740,6 +744,7 @@
 #'   view_corr_shiny(tc)
 #' }
 #'
+#' @seealso [polychoric()], [biserial()]
 #' @author Thiago de Paula Oliveira
 #' @export
 tetrachoric <- function(data,
@@ -1119,9 +1124,9 @@ print.tetrachoric_corr <- function(x, digits = 4, n = NULL, topn = NULL,
 #' @rdname tetrachoric
 #' @method plot tetrachoric_corr
 #' @param title Plot title. Default is \code{"Tetrachoric correlation heatmap"}.
-#' @param low_color Color for the minimum correlation.
-#' @param high_color Color for the maximum correlation.
-#' @param mid_color Color for zero correlation.
+#' @param low_color Colour for the minimum correlation.
+#' @param high_color Colour for the maximum correlation.
+#' @param mid_color Colour for zero correlation.
 #' @param value_text_size Font size used in tile labels.
 #' @param show_value Logical; if \code{TRUE} (default), overlay numeric values
 #'   on the heatmap tiles.
@@ -1194,7 +1199,7 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
   )
 }
 
-#' @title Pairwise Polychoric Correlation
+#' @title Pairwise polychoric correlation
 #'
 #' @description
 #' Computes the polychoric correlation for either a pair of ordinal variables
@@ -1248,9 +1253,9 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #' with elements \code{est}, \code{lwr.ci}, \code{upr.ci}, \code{conf.level},
 #' and \code{ci.method}, plus \code{attr(x, "conf.level")}. Scalar outputs keep
 #' the same point estimate and gain the same metadata only when inference is
-#' requested. In matrix mode, \code{output = "edge_list"} returns a data frame with columns
-#' \code{row}, \code{col}, \code{value}; \code{output = "sparse"} returns a
-#' symmetric sparse matrix.
+#' requested. In matrix mode, \code{output = "edge_list"} returns a data frame
+#' with columns \code{row}, \code{col}, \code{value}, and
+#' \code{output = "sparse"} returns a symmetric sparse matrix.
 #'
 #' @details
 #' The polychoric correlation generalises the tetrachoric model to ordered
@@ -1286,7 +1291,7 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #'
 #' The argument \code{correct} adds a non-negative continuity correction to
 #' empty cells before marginal threshold estimation and likelihood evaluation.
-#' This avoids numerical failures for sparse tables with structurally zero cells.
+#' This avoids numerical failures for sparse tables with empty cells.
 #' With \code{correct = 0}, if removing empty margins leaves a 2 by 2
 #' table with an empty cell, the function returns the likelihood limit
 #' (-1 for an empty diagonal cell or +1 for an empty off-diagonal cell)
@@ -1342,10 +1347,14 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #' summary(pc)
 #' estimate(pc)
 #' tidy(pc)
+#' plot(pc)
+#'
+#' ## Confidence intervals
 #' pc_ci <- polychoric(Y, ci = TRUE)
 #' ci(pc_ci)
 #' confint(pc_ci)
-#' plot(pc)
+#'
+#' ## Edge-list output
 #' polychoric(Y, output = "edge_list", threshold = 0.3, diag = FALSE)
 #'
 #' # Interactive viewing (requires shiny)
@@ -1353,6 +1362,7 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #'   view_corr_shiny(pc)
 #' }
 #'
+#' @seealso [tetrachoric()], [polyserial()]
 #' @author Thiago de Paula Oliveira
 #' @export
 polychoric <- function(data,
@@ -1741,9 +1751,9 @@ print.polychoric_corr <- function(x, digits = 4, n = NULL, topn = NULL,
 #' @rdname polychoric
 #' @method plot polychoric_corr
 #' @param title Plot title. Default is \code{"Polychoric correlation heatmap"}.
-#' @param low_color Color for the minimum correlation.
-#' @param high_color Color for the maximum correlation.
-#' @param mid_color Color for zero correlation.
+#' @param low_color Colour for the minimum correlation.
+#' @param high_color Colour for the maximum correlation.
+#' @param mid_color Colour for zero correlation.
 #' @param value_text_size Font size used in tile labels.
 #' @param show_value Logical; if \code{TRUE} (default), overlay numeric values
 #'   on the heatmap tiles.
@@ -1816,7 +1826,7 @@ print.summary.polychoric_corr <- function(x, digits = NULL, n = NULL,
   )
 }
 
-#' @title Polyserial Correlation Between Continuous and Ordinal Variables
+#' @title Pairwise polyserial correlation
 #'
 #' @description
 #' Computes polyserial correlations between continuous variables in \code{data}
@@ -1931,11 +1941,19 @@ print.summary.polychoric_corr <- function(x, digits = NULL, n = NULL,
 #' summary(ps)
 #' estimate(ps)
 #' tidy(ps)
+#' plot(ps)
+#'
+#' ## Confidence intervals
 #' ps_ci <- polyserial(X, Y, ci = TRUE)
 #' ci(ps_ci)
 #' confint(ps_ci)
-#' plot(ps)
 #'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(ps)
+#' }
+#'
+#' @seealso [biserial()], [polychoric()]
 #' @author Thiago de Paula Oliveira
 #' @export
 polyserial <- function(data,
@@ -2142,9 +2160,9 @@ print.polyserial_corr <- function(x, digits = 4, n = NULL, topn = NULL,
 #' @rdname polyserial
 #' @method plot polyserial_corr
 #' @param title Plot title. Default is \code{"Polyserial correlation heatmap"}.
-#' @param low_color Color for the minimum correlation.
-#' @param high_color Color for the maximum correlation.
-#' @param mid_color Color for zero correlation.
+#' @param low_color Colour for the minimum correlation.
+#' @param high_color Colour for the maximum correlation.
+#' @param mid_color Colour for zero correlation.
 #' @param value_text_size Font size used in tile labels.
 #' @param show_value Logical; if \code{TRUE} (default), overlay numeric values
 #'   on the heatmap tiles.
@@ -2217,7 +2235,7 @@ print.summary.polyserial_corr <- function(x, digits = NULL, n = NULL,
   )
 }
 
-#' @title Biserial Correlation Between Continuous and Binary Variables
+#' @title Pairwise biserial correlation
 #'
 #' @description
 #' Computes biserial correlations between continuous variables in \code{data}
@@ -2272,7 +2290,6 @@ print.summary.polyserial_corr <- function(x, digits = NULL, n = NULL,
 #' \frac{\bar x_1 - \bar x_0}{s_x}
 #' \frac{pq}{\phi(z_p)}.
 #' }
-#' This is exactly the estimator implemented in the underlying C++ kernel.
 #'
 #' \strong{Assumptions.} The biserial coefficient is appropriate when the
 #' observed binary variable is viewed as a thresholded version of an
@@ -2344,10 +2361,16 @@ print.summary.polyserial_corr <- function(x, digits = NULL, n = NULL,
 #' summary(bs)
 #' estimate(bs)
 #' tidy(bs)
+#' plot(bs)
 #' ci(bs)
 #' confint(bs)
-#' plot(bs)
 #'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(bs)
+#' }
+#'
+#' @seealso [polyserial()], [tetrachoric()]
 #' @author Thiago de Paula Oliveira
 #' @export
 biserial <- function(data,
@@ -2603,9 +2626,9 @@ print.biserial_corr <- function(x, digits = 4, n = NULL, topn = NULL,
 #' @rdname biserial
 #' @method plot biserial_corr
 #' @param title Plot title. Default is \code{"Biserial correlation heatmap"}.
-#' @param low_color Color for the minimum correlation.
-#' @param high_color Color for the maximum correlation.
-#' @param mid_color Color for zero correlation.
+#' @param low_color Colour for the minimum correlation.
+#' @param high_color Colour for the maximum correlation.
+#' @param mid_color Colour for zero correlation.
 #' @param value_text_size Font size used in tile labels.
 #' @param ci_text_size Text size for confidence intervals in the heatmap.
 #' @param show_value Logical; if \code{TRUE} (default), overlay numeric values
@@ -2916,7 +2939,7 @@ print.summary.biserial_corr <- function(x, digits = NULL, n = NULL,
   invisible(x)
 }
 
-#' @title Summary Method for Correlation Matrices
+#' @title Print summaries of correlation matrices
 #'
 #' @description
 #' Prints compact summary statistics returned by matrix-style
@@ -3042,7 +3065,7 @@ print.summary.corr_matrix <- function(x,
 
 print.summary_corr_matrix <- print.summary.corr_matrix
 
-#' @title Summary Method for Latent Correlation Matrices
+#' @title Print summaries of latent correlation matrices
 #'
 #' @description
 #' Prints compact summary statistics returned by

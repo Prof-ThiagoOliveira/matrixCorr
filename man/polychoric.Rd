@@ -6,7 +6,7 @@
 \alias{plot.polychoric_corr}
 \alias{summary.polychoric_corr}
 \alias{print.summary.polychoric_corr}
-\title{Pairwise Polychoric Correlation}
+\title{Pairwise polychoric correlation}
 \usage{
 polychoric(
   data,
@@ -132,11 +132,11 @@ from console width.}
 
 \item{title}{Plot title. Default is \code{"Polychoric correlation heatmap"}.}
 
-\item{low_color}{Color for the minimum correlation.}
+\item{low_color}{Colour for the minimum correlation.}
 
-\item{high_color}{Color for the maximum correlation.}
+\item{high_color}{Colour for the maximum correlation.}
 
-\item{mid_color}{Color for zero correlation.}
+\item{mid_color}{Colour for zero correlation.}
 
 \item{value_text_size}{Font size used in tile labels.}
 
@@ -162,9 +162,9 @@ returned object also carries an \code{inference} attribute with elements
 with elements \code{est}, \code{lwr.ci}, \code{upr.ci}, \code{conf.level},
 and \code{ci.method}, plus \code{attr(x, "conf.level")}. Scalar outputs keep
 the same point estimate and gain the same metadata only when inference is
-requested. In matrix mode, \code{output = "edge_list"} returns a data frame with columns
-\code{row}, \code{col}, \code{value}; \code{output = "sparse"} returns a
-symmetric sparse matrix.
+requested. In matrix mode, \code{output = "edge_list"} returns a data frame
+with columns \code{row}, \code{col}, \code{value}, and
+\code{output = "sparse"} returns a symmetric sparse matrix.
 }
 \description{
 Computes the polychoric correlation for either a pair of ordinal variables
@@ -204,7 +204,7 @@ tetrachoric probability equation for two-by-two tables.
 
 The argument \code{correct} adds a non-negative continuity correction to
 empty cells before marginal threshold estimation and likelihood evaluation.
-This avoids numerical failures for sparse tables with structurally zero cells.
+This avoids numerical failures for sparse tables with empty cells.
 With \code{correct = 0}, if removing empty margins leaves a 2 by 2
 table with an empty cell, the function returns the likelihood limit
 (-1 for an empty diagonal cell or +1 for an empty off-diagonal cell)
@@ -255,10 +255,14 @@ print(pc, digits = 3)
 summary(pc)
 estimate(pc)
 tidy(pc)
+plot(pc)
+
+## Confidence intervals
 pc_ci <- polychoric(Y, ci = TRUE)
 ci(pc_ci)
 confint(pc_ci)
-plot(pc)
+
+## Edge-list output
 polychoric(Y, output = "edge_list", threshold = 0.3, diag = FALSE)
 
 # Interactive viewing (requires shiny)
@@ -271,6 +275,9 @@ if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 Olsson, U. (1979). Maximum likelihood estimation of the polychoric
 correlation coefficient. \emph{Psychometrika}, 44(4), 443-460.
 \doi{10.1007/BF02296207}
+}
+\seealso{
+\code{\link[=tetrachoric]{tetrachoric()}}, \code{\link[=polyserial]{polyserial()}}
 }
 \author{
 Thiago de Paula Oliveira

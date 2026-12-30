@@ -1,35 +1,52 @@
-#' Lancaster correlation
+#' Pairwise Lancaster correlation
 #'
-#' Estimate pairwise dependence through linear association and association
+#' Computes pairwise dependence through linear association and association
 #' between squared magnitudes. The coefficient is the larger absolute
 #' correlation and takes values in `[0, 1]`. For a bivariate normal population
 #' it equals the absolute Pearson correlation. Zero can occur under dependence.
 #'
-#' @param data Numeric matrix or data frame with observations in rows.
-#' @param method With `"rank"`, transform each margin to normal scores using
-#'   `qnorm(rank(x) / (n + 1))` and correlate the scores and their squares.
-#'   With `"moment"`, correlate the observations and their squared standardized
-#'   values. Both transformations use the observations available for that pair.
-#' @param na_method Missing-data policy: error, pairwise deletion, or deletion
-#'   of incomplete rows across all columns.
-#' @param ci Compute pointwise covariance-bootstrap confidence intervals.
-#' @param p_value Compute Monte Carlo permutation tests of pairwise independence.
-#' @param conf_level Confidence level for each interval.
+#' @param data A numeric matrix or a data frame with at least two numeric
+#'   columns. All non-numeric columns will be excluded.
+#' @param method Transformation of each margin. With `"rank"`, transform it to
+#'   normal scores using `qnorm(rank(x) / (n + 1))` and correlate the scores
+#'   and their squares. With `"moment"`, correlate the observations and their
+#'   squared standardised values. Both transformations use the observations
+#'   available for that pair.
+#' @param na_method Character scalar controlling missing-data handling.
+#'   \code{"error"} rejects missing, \code{NaN}, and infinite values.
+#'   \code{"pairwise"} recomputes each estimate on its own pairwise
+#'   complete-case overlap. This is permissive, but different matrix entries
+#'   may be based on different rows. \code{"complete"} performs listwise
+#'   deletion once across the retained numeric columns and then computes the
+#'   estimator on the common complete sample.
+#' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach pointwise
+#'   covariance-bootstrap confidence intervals.
+#' @param p_value Logical (default \code{FALSE}). If \code{TRUE}, attach
+#'   p-values of a Monte Carlo permutation test of independence for each pair.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
 #' @param ci_method Covariance-bootstrap interval from equation (18)
 #'   (`"conservative"`, default) or equation (17) (`"regular"`).
-#' @param n_boot Number of paired bootstrap draws for each interval.
-#' @param n_perm Number of random permutations per independence test.
+#' @param n_boot Positive integer; number of paired bootstrap draws for each
+#'   interval. Default is \code{999}.
+#' @param n_perm Positive integer; number of random permutations for each
+#'   independence test. Default is \code{999}.
 #' @param seed Optional positive integer seed. When omitted, resampling draws
 #'   a seed from R's RNG, so `set.seed()` also controls reproducibility. The
 #'   permutations are drawn with the C++ standard library, so a given seed
 #'   reproduces the p-values on one platform but can give slightly different
 #'   p-values under another compiler or standard library.
-#' @param n_threads Maximum number of C++ worker threads.
-#' @param output Output representation: matrix, sparse matrix, or edge list.
-#' @param threshold Minimum absolute estimate retained in sparse or edge output.
-#' @param diag Include the diagonal in sparse and edge-list output.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#'   \code{getOption("matrixCorr.threads", 1L)}.
+#' @param output Output representation for the computed estimates:
+#'   \code{"matrix"} (default), \code{"sparse"}, or \code{"edge_list"}.
+#' @param threshold Non-negative absolute-value filter for non-matrix outputs:
+#'   keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
+#'   \code{output = "matrix"}.
+#' @param diag Logical; whether to include diagonal entries in \code{"sparse"}
+#'   and \code{"edge_list"} outputs.
 #' @details
-#' **Estimation.** For a pair of transformed variables `u` and `v`, the
+#' \strong{Estimation.} For a pair of transformed variables `u` and `v`, the
 #' estimate is `max(abs(cor(u, v)), abs(cor(u^2, v^2)))`. The second
 #' component can detect association in magnitude even when the first is zero.
 #'
@@ -41,7 +58,7 @@
 #' margins. The implementation assigns average ranks to ties, including
 #' repeated observations in bootstrap samples.
 #'
-#' With `method = "moment"`, each variable is centered and scaled before
+#' With `method = "moment"`, each variable is centred and scaled before
 #' squaring. The first component is therefore the ordinary Pearson correlation.
 #' The population coefficient requires finite fourth moments and positive
 #' variances for both components. The moment-based interval additionally
@@ -49,7 +66,7 @@
 #' than three usable observations or a constant input to either correlation
 #' receives an `NA` estimate.
 #'
-#' **Confidence intervals.** Inference assumes independent, identically
+#' \strong{Confidence intervals.} Inference assumes independent, identically
 #' distributed rows. Each bootstrap draw resamples paired observations and
 #' recomputes both signed components. The regular interval uses the bootstrap
 #' standard error of the component with the larger observed absolute value
@@ -61,10 +78,10 @@
 #' Off-diagonal limits are `NA` if fewer than two bootstrap draws yield both
 #' components. A defined diagonal estimate has both limits equal to one.
 #'
-#' **Independence test.** For each off-diagonal pair, the test permutes one
+#' \strong{Independence test.} For each off-diagonal pair, the test permutes one
 #' variable across rows and recomputes the Lancaster estimate. If `b` of
 #' `n_perm` permutations yield an estimate at least as large as the observed
-#' value (allowing for numerical roundoff), the p-value is
+#' value (allowing for numerical rounding), the p-value is
 #' `(b + 1) / (n_perm + 1)`. Diagonal p-values are `NA`.
 #'
 #' @return A matrixCorr result supporting `print()`, `summary()`, `plot()`,
@@ -74,8 +91,8 @@
 #'   summary.
 #' @references
 #' Holzmann H, Klar B (2025). Lancaster correlation: A new
-#' dependence measure linked to maximum correlation. Scandinavian Journal
-#' of Statistics, 52(1), 145–169. \doi{10.1111/sjos.12733}.
+#' dependence measure linked to maximum correlation. \emph{Scandinavian Journal
+#' of Statistics}, 52(1), 145-169. \doi{10.1111/sjos.12733}
 #'
 #' Phipson B, Smyth GK (2010). Permutation P-values should never be zero:
 #' Calculating exact P-values when permutations are randomly drawn.
@@ -110,6 +127,18 @@
 #' log_timber <- transform(timber, Volume = log(Volume))
 #' all.equal(estimate(rank_fit), estimate(lancaster_corr(log_timber)))
 #'
+#' print(rank_fit, digits = 2)
+#' summary(rank_fit)
+#' plot(rank_fit)
+#' ci(rank_fit)
+#' confint(rank_fit)
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(rank_fit)
+#' }
+#'
+#' @seealso [pearson_corr()], [dcor()], [hsic()]
 #' @author Thiago de Paula Oliveira
 #' @export
 lancaster_corr <- function(data, method = c("rank", "moment"),

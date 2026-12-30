@@ -3,7 +3,7 @@
 \name{summary.ccc_rm_reml}
 \alias{summary.ccc_rm_reml}
 \alias{print.summary.ccc_rm_reml}
-\title{Summary Method for \code{ccc_rm_reml} Objects}
+\title{Summary method for \code{ccc_rm_reml} objects}
 \usage{
 \method{summary}{ccc_rm_reml}(
   object,

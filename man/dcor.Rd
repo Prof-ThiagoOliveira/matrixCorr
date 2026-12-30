@@ -6,7 +6,7 @@
 \alias{plot.dcor}
 \alias{summary.dcor}
 \alias{print.summary.dcor}
-\title{Pairwise Distance Correlation (dCor)}
+\title{Pairwise distance correlation (dCor)}
 \usage{
 dcor(
   data,
@@ -67,16 +67,18 @@ dcor(
 }
 \arguments{
 \item{data}{A numeric matrix or a data frame with at least two numeric
-columns. All non-numeric columns are dropped. Columns must be numeric.}
+columns. All non-numeric columns will be excluded.}
 
-\item{squared}{Logical; if \code{FALSE} (default), return the correlation-scale estimate. If \code{TRUE},
-return the squared-scale result described below.}
+\item{squared}{Logical; if \code{FALSE} (default), return the correlation-scale
+estimate. If \code{TRUE}, return the squared-scale result described below.}
 
 \item{na_method}{Character scalar controlling missing-data handling.
 \code{"error"} rejects missing, \code{NaN}, and infinite values.
-\code{"pairwise"} recomputes each association on its own pairwise
-complete-case overlap. \code{"complete"} performs listwise deletion once
-across the retained numeric columns.}
+\code{"pairwise"} recomputes each estimate on its own pairwise
+complete-case overlap. This is permissive, but different matrix entries
+may be based on different rows. \code{"complete"} performs listwise
+deletion once across the retained numeric columns and then computes the
+estimator on the common complete sample.}
 
 \item{p_value}{Logical (default \code{FALSE}). Compatibility option. If
 \code{TRUE}, attach the Székely-Rizzo t-test metadata computed from the
@@ -87,7 +89,7 @@ estimates in the main matrix.}
 \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{output}{Output representation for the computed estimates:
-\code{"matrix"}, \code{"sparse"}, or \code{"edge_list"}.}
+\code{"matrix"} (default), \code{"sparse"}, or \code{"edge_list"}.}
 
 \item{threshold}{Non-negative absolute-value filter for non-matrix outputs:
 keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
@@ -142,7 +144,8 @@ on the heatmap tiles.}
 A symmetric correlation result where the \code{(i, j)} entry is
 the selected estimate. The \code{estimator} attribute identifies the method.
 For improved estimates, \code{attr(result, "diagnostics")$lambda}
-gives the weight on U for each pair (NA where no weight was fitted). When \code{p_value = TRUE}, the \code{inference} attribute contains
+gives the weight on U for each pair (\code{NA} where no weight was fitted). When
+\code{p_value = TRUE}, the \code{inference} attribute contains
 \code{bcdcor}, \code{statistic}, \code{parameter}, and \code{p_value}; the t-test uses the
 signed U-centred statistic in \code{inference$bcdcor}.
 
@@ -151,10 +154,9 @@ Invisibly returns \code{x}.
 A \code{ggplot} object representing the heatmap.
 }
 \description{
-Computes pairwise distance correlation for numeric columns using
-a high-performance C++ backend. Population distance correlation is a nonnegative
-measure of dependence that can capture nonlinear and nonmonotonic
-relationships. By default, \code{dcor()} returns the conventional sample distance
+Computes pairwise distance correlations for the numeric columns of a matrix or
+data frame. Population distance correlation is a non-negative measure of
+dependence that can capture nonlinear and non-monotonic relationships. By default, \code{dcor()} returns the conventional sample distance
 correlation \eqn{R_n}; set \code{squared = TRUE} to return \eqn{R_n^2}.
 }
 \details{
@@ -173,12 +175,12 @@ By default, \code{dcor()} returns \eqn{R_n=\sqrt{R_n^2}} unless \code{squared = 
 For \code{estimator = "u"}, the squared-scale estimate is the signed ratio
 returned by \code{bcdcor()}. On the correlation scale we use its signed square
 root, following the software convention used in the authors' simulations.
-Unbiasedness applies to squared distance covariance before normalization.
+Unbiasedness applies to squared distance covariance before normalisation.
 
 For \code{estimator = "improved"}, Algorithm 1 of Monroy-Castillo et al. (2025)
 resamples paired rows with replacement and adds independent Gaussian noise
 to each margin. Bootstrap biases use the observed V estimate as reference.
-We use sample variances and covariances (divisor \code{n_boot} - 1) in equation (8)
+We use sample variances and covariances (divisor \code{n_boot - 1}) in equation (8)
 and constrain the weight on U to the unit interval. When bootstrap
 moments are undefined the estimate is NA. When the criterion is flat we
 use V. The combination can be negative. With \code{squared = TRUE} we return
@@ -188,6 +190,11 @@ reporting scale only for the improved estimator.
 Under the required finite first-moment conditions, population distance
 correlation is zero if and only if the variables are independent. This
 population property should not be read as a sample-level test by itself.
+
+\strong{Computational complexity.} A pair costs \eqn{O(n \log n)} time through
+sorted sums. Small samples use the direct \eqn{O(n^2)} sums. The improved
+estimator repeats the calculation for each of the \code{n_boot} replicates of each
+pair.
 }
 \note{
 Requires \eqn{n \ge 4}. Columns with zero distance variance yield
@@ -195,7 +202,7 @@ Requires \eqn{n \ge 4}. Columns with zero distance variance yield
 }
 \section{Difference between \code{dcor()} and \code{bcdcor()}}{
 
-By default, \code{dcor()} returns conventional nonnegative distance correlation \eqn{R_n}.
+By default, \code{dcor()} returns conventional non-negative distance correlation \eqn{R_n}.
 \code{dcor(squared = TRUE)} returns conventional \eqn{R_n^2}. \code{bcdcor()} returns
 a U-centred bias-corrected squared distance-correlation statistic that may be
 negative in finite samples and is used by the bias-corrected dCor t-test. In
@@ -209,40 +216,28 @@ often than the nominal level. \code{hsic()} offers a permutation test.
 \examples{
 # Is eruption duration associated with waiting time to the next eruption?
 X <- datasets::faithful
-dcor(X)
+D <- dcor(X)
+print(D, digits = 2)
+summary(D)
+estimate(D)
+tidy(D)
+plot(D)
+
+## The squared scale and the U-centred estimator
 dcor(X, squared = TRUE)
 dcor(X, estimator = "u")
 
 \donttest{
+## A curved relation that Pearson correlation misses
 set.seed(123)
 n <- 300
 x <- rnorm(n)
 y <- x^2 + rnorm(n, sd = 0.25)
-X <- cbind(x = x, y = y)
 
 cor(x, y)
-dcor(X)
+dcor(cbind(x = x, y = y))
 
-# Pairwise distance-correlation matrix across columns
-if (requireNamespace("MASS", quietly = TRUE)) {
-  set.seed(7)
-  p <- 5
-  n <- 150
-  rho <- 0.6
-  Sigma <- rho^abs(outer(seq_len(p), seq_len(p), "-"))
-
-  X <- MASS::mvrnorm(
-    n,
-    mu = rep(0, p),
-    Sigma = Sigma
-  )
-  colnames(X) <- paste0("V", seq_len(p))
-
-  D <- dcor(X)
-  D[1:3, 1:3]
-}
-
-# Backward-compatible inference through dcor()
+## Test of independence through dcor()
 fit <- dcor(cbind(x = x, y = y), p_value = TRUE)
 fit
 
@@ -252,7 +247,7 @@ inf <- attr(fit, "inference")
 inf$bcdcor
 inf$p_value
 
-# Missing-data modes
+## Missing-data modes
 X_miss <- cbind(
   a = c(1, 2, NA, 4, 5, 6),
   b = c(2, 3, 4, 5, NA, 7),
@@ -262,7 +257,7 @@ X_miss <- cbind(
 dcor(X_miss, na_method = "complete")
 dcor(X_miss, na_method = "pairwise")
 
-# Edge-list output for larger matrices
+## Edge-list output for larger matrices
 set.seed(11)
 X <- matrix(rnorm(500), nrow = 100, ncol = 5)
 colnames(X) <- paste0("V", seq_len(ncol(X)))
@@ -273,6 +268,11 @@ dcor(
   threshold = 0.2,
   diag = FALSE
 )
+}
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(D)
 }
 
 }
@@ -288,10 +288,11 @@ independence in high dimension. \emph{Journal of Multivariate Analysis},
 \doi{10.1016/j.jmva.2013.02.012}
 
 Monroy-Castillo, B. E., Jácome, M. A., & Cao, R. (2025). Improved distance
-correlation estimation. Applied Intelligence, 55(4), 263. \doi{10.1007/s10489-024-05940-x}.
+correlation estimation. \emph{Applied Intelligence}, 55(4), 263.
+\doi{10.1007/s10489-024-05940-x}
 }
 \seealso{
-\code{\link[=bcdcor]{bcdcor()}}, \code{\link[=robust_dcor]{robust_dcor()}}
+\code{\link[=bcdcor]{bcdcor()}}, \code{\link[=robust_dcor]{robust_dcor()}}, \code{\link[=hsic]{hsic()}}
 }
 \author{
 Thiago de Paula Oliveira

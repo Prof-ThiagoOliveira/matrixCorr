@@ -2,7 +2,7 @@
 % Please edit documentation in R/prob_agree.R
 \name{prob_agree}
 \alias{prob_agree}
-\title{Probability of Agreement for Reliability Curves}
+\title{Probability of agreement for reliability curves}
 \usage{
 prob_agree(
   data,
@@ -52,7 +52,8 @@ observed predictor range is used.}
 
 \item{ci}{Logical; if \code{TRUE}, attach pointwise confidence limits.}
 
-\item{conf_level}{Confidence level for intervals.}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
 \item{max_iter}{Maximum number of IRLS iterations for each fitted curve.}
 
@@ -66,8 +67,8 @@ A data frame with class
 \code{group2}, the predictor, \code{prob_agree}, and optional \code{lwr.ci}, \code{upr.ci}.
 }
 \description{
-\code{prob_agree()} implements the probability of agreement following Stevens and
-Anderson-Cook (2017). It fits binomial reliability curves by population or
+Computes the probability of agreement of Stevens and Anderson-Cook (2017).
+The function fits binomial reliability curves by population or
 generation and estimates, for each pair, the probability that the fitted
 reliabilities differ by no more than a user-specified practically negligible
 amount.
@@ -82,9 +83,9 @@ For each pair of fitted reliability curves \eqn{\hat\pi_1(a)} and
 \eqn{\hat\pi_2(a)}, Stevens and Anderson-Cook define
 \deqn{\theta(a) = P\{|\tilde\pi_1(a) - \tilde\pi_2(a)| \le \delta(a) \mid a\}.}
 The models are fit with a binomial GLM using either a logit or probit link,
-with \eqn{g(\pi_i) = \beta_0 + \beta_1 a_i}. The C++ backend evaluates the
+with \eqn{g(\pi_i) = \beta_0 + \beta_1 a_i}. The probability uses the
 two-population large-sample normal approximation described in the paper and
-Supplementary Material A; when more than two groups are supplied, \code{prob_agree()}
+Supplementary Material A. When more than two groups are supplied, \code{prob_agree()}
 applies that calculation to all pairwise group comparisons.
 
 Missing rows in \code{response}, \code{predictor}, or \code{group} are removed before model
@@ -113,11 +114,9 @@ if (requireNamespace("MASS", quietly = TRUE)) {
   plot(risks)
 }
 
-# Stevens and Anderson-Cook's probability of agreement evaluates whether
-# two related populations have reliability curves that are similar enough
-# to be treated as practically homogeneous. At each age, the agreement
-# hypothesis is that the difference between the two fitted reliabilities
-# lies inside the user-specified practical tolerance interval.
+## Reliability curves of two generations of a product
+# At each age, is the difference between the two fitted reliabilities
+# inside the practical tolerance of five percentage points?
 set.seed(1)
 n <- 160
 dat <- data.frame(
@@ -147,7 +146,7 @@ tidy(fit_pa)
 confint(fit_pa)
 plot(fit_pa)
 
-# Four generations are compared as all pairwise two-generation contrasts.
+## Four generations, compared as pairs
 set.seed(2)
 n4 <- 120
 dat4 <- data.frame(
@@ -172,12 +171,20 @@ fit4 <- prob_agree(
 print(fit4)
 plot(fit4)
 
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit_pa)
+}
+
 }
 \references{
 Stevens, N. T. and Anderson-Cook, C. M. (2017). Comparing the Reliability of
 Related Populations With the Probability of Agreement. \emph{Technometrics},
 59(3), 371-380.
 \doi{10.1080/00401706.2016.1214180}
+}
+\seealso{
+\code{\link[=ccc]{ccc()}}, \code{\link[=ba]{ba()}}, \code{\link[=cia]{cia()}}
 }
 \author{
 Thiago de Paula Oliveira

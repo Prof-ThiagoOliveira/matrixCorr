@@ -2,7 +2,7 @@
 % Please edit documentation in R/ccc_repeated.R
 \name{print.ccc_ci}
 \alias{print.ccc_ci}
-\title{S3 print for legacy class \code{ccc_ci}}
+\title{Print method for class \code{ccc_ci}}
 \usage{
 \method{print}{ccc_ci}(x, ...)
 }

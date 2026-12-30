@@ -6,7 +6,7 @@
 \alias{summary.multirater_kappa}
 \alias{print.summary.multirater_kappa}
 \alias{plot.multirater_kappa}
-\title{Multi-Rater Kappa for Nominal Ratings}
+\title{Multi-rater kappa for nominal ratings}
 \usage{
 multirater_kappa(
   data,
@@ -91,7 +91,8 @@ selected \code{ci_method}.}
 \item{p_value}{Logical; if \code{TRUE}, attach z statistics and two-sided
 p-values using the selected \code{ci_method}.}
 
-\item{conf_level}{Confidence level for intervals. Default is \code{0.95}.}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
 \item{ci_method}{Method for the standard errors behind the confidence
 intervals and p-values. \code{"asymptotic"} uses the
@@ -106,8 +107,8 @@ unavailable for the chosen estimator/data combination. \code{ci_method}
 and \code{conf_level} are validated only when \code{ci} or \code{p_value}
 requests inferential output.}
 
-\item{n_threads}{Integer \eqn{\ge 1}. Number of OpenMP threads used by the
-C++ backend.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{verbose}{Logical; if \code{TRUE}, emit short progress messages.}
 
@@ -122,13 +123,14 @@ kappa table when available.}
 
 \item{object}{A \code{multirater_kappa} object.}
 
-\item{n}{Optional preview row threshold.}
+\item{n}{Optional row threshold for compact preview output.}
 
-\item{topn}{Optional number of leading/trailing rows when truncated.}
+\item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
-\item{max_vars}{Optional maximum number of visible columns.}
+\item{max_vars}{Optional maximum number of visible columns; \code{NULL}
+derives this from console width.}
 
-\item{width}{Optional display width.}
+\item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
@@ -194,8 +196,8 @@ fall in one category. The coverage of a nominal 95\% interval can then be
 close to 80\%.
 
 If \code{ci_method = "asymptotic"}, the closed-form variance is available
-only for the standard non-exact Fleiss estimator
-with a common number of raters per item. Let \eqn{m} be the number of items,
+only for the standard non-exact Fleiss estimator with a common number of
+raters per item. Let \eqn{m} be the number of items,
 \eqn{n} the common number of raters, \eqn{p_j} the pooled category
 proportions, and define
 \deqn{ S = \sum_j p_j(1-p_j), \qquad
@@ -239,6 +241,17 @@ tidy(fit)
 # chose that category for that item.
 plot(fit)
 
+## Confidence intervals
+# Eight bottles are a small sample, so these limits are rough.
+fit_ci <- multirater_kappa(raters, ci = TRUE)
+ci(fit_ci)
+confint(fit_ci)
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit)
+}
+
 }
 \references{
 Fleiss, J. L. (1971). Measuring nominal scale agreement among many raters.
@@ -253,12 +266,13 @@ Advanced Analytics, LLC.
 
 Randolph, J. J. (2005). Free-Marginal Multirater Kappa (multirater
 \code{K[free]}): An Alternative to Fleiss' Fixed-Marginal Multirater Kappa.
-Joensuu Learning and Instruction Symposium. ERIC ED490661.
+\emph{Joensuu Learning and Instruction Symposium}. ERIC ED490661.
 \url{https://eric.ed.gov/?id=ED490661}
 }
 \seealso{
-\code{\link[=cohen_kappa]{cohen_kappa()}} for unweighted two-rater nominal agreement;
-\code{\link[=weighted_kappa]{weighted_kappa()}} for two-rater ordered-category agreement.
+\code{\link[=cohen_kappa]{cohen_kappa()}} for unweighted two-rater nominal agreement,
+\code{\link[=weighted_kappa]{weighted_kappa()}} for two-rater ordered-category agreement,
+\code{\link[=gwet_ac]{gwet_ac()}} and \code{\link[=krippendorff_alpha]{krippendorff_alpha()}} for other panel-level coefficients.
 }
 \author{
 Thiago de Paula Oliveira

@@ -12,7 +12,7 @@
 \arguments{
 \item{x}{An object from \code{\link[=agreement_rm_avg]{agreement_rm_avg()}} or \code{\link[=agreement_rm_visit]{agreement_rm_visit()}}.}
 
-\item{title}{Character. Plot title.}
+\item{title}{Plot title.}
 
 \item{type}{Character. Options are:
 \itemize{

@@ -2,7 +2,8 @@
 % Please edit documentation in R/robust_ccc.R
 \name{robust_ccc}
 \alias{robust_ccc}
-\title{MCD based robust concordance correlation coefficient}
+\alias{print.robust_ccc}
+\title{Robust concordance correlation coefficient}
 \usage{
 robust_ccc(
   data,
@@ -17,10 +18,21 @@ robust_ccc(
   diag = TRUE,
   mcd_nsamp = 500L
 )
+
+\method{print}{robust_ccc}(
+  x,
+  digits = 4,
+  n = NULL,
+  topn = NULL,
+  max_vars = NULL,
+  width = NULL,
+  show_ci = NULL,
+  ...
+)
 }
 \arguments{
-\item{data}{A numeric matrix or data frame containing at least two numeric
-columns. Non numeric columns in a data frame are ignored.}
+\item{data}{A numeric matrix or a data frame with at least two numeric
+columns. All non-numeric columns will be excluded.}
 
 \item{alpha}{Numeric scalar in \eqn{[0.5, 1]}. This controls the fraction of
 observations used by the minimum covariance determinant estimator.
@@ -28,10 +40,10 @@ Approximately \code{alpha * n} observations define the high quality
 subset. Lower values provide greater resistance to contamination. The
 approximate trimmed fraction is \code{1 - alpha}. Default \code{0.75}.}
 
-\item{ci}{Logical. If \code{TRUE}, attach paired nonparametric percentile
-bootstrap confidence intervals. Default \code{FALSE}.}
+\item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach paired
+nonparametric percentile bootstrap confidence intervals.}
 
-\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
 \code{0.95}.}
 
 \item{n_boot}{Positive integer giving the number of bootstrap resamples used
@@ -42,20 +54,23 @@ FastMCD point estimates and bootstrap resampling. Stable offsets are used
 for different variable pairs. If \code{NULL}, the current R random number
 stream is used.}
 
-\item{na_method}{Character scalar controlling missing data handling.
+\item{na_method}{Character scalar controlling missing-data handling.
 \code{"error"} rejects missing, \code{NaN}, and infinite values.
-\code{"complete"} removes rows that are incomplete in any retained
-numeric column before all estimates are calculated. \code{"pairwise"}
-selects finite rows separately for each variable pair.}
+\code{"pairwise"} recomputes each estimate on its own pairwise
+complete-case overlap. This is permissive, but different matrix entries
+may be based on different rows. \code{"complete"} performs listwise
+deletion once across the retained numeric columns and then computes the
+estimator on the common complete sample.}
 
-\item{output}{Output representation. One of \code{"matrix"},
-\code{"sparse"}, or \code{"edge_list"}.}
+\item{output}{Output representation for the computed estimates:
+\code{"matrix"} (default), \code{"sparse"}, or \code{"edge_list"}.}
 
-\item{threshold}{Nonnegative absolute value filter for sparse and edge list
-outputs. It must be zero for matrix output.}
+\item{threshold}{Non-negative absolute-value filter for non-matrix outputs:
+keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
+\code{output = "matrix"}.}
 
-\item{diag}{Logical. Whether sparse and edge list outputs include diagonal
-entries.}
+\item{diag}{Logical; whether to include diagonal entries in \code{"sparse"}
+and \code{"edge_list"} outputs.}
 
 \item{mcd_nsamp}{Positive integer giving the number of subsets used for
 initial estimates in the FastMCD search. Passed to the \code{nsamp}
@@ -64,6 +79,23 @@ count, not the subset size controlled by \code{alpha} or the number of
 bootstrap resamples controlled by \code{n_boot}. Only numeric counts up to
 \code{.Machine$integer.max} are supported, not the character modes of
 \code{covMcd()}.}
+
+\item{x}{An object of class \code{robust_ccc}.}
+
+\item{digits}{Integer; number of decimal places to print.}
+
+\item{n}{Optional row threshold for compact preview output.}
+
+\item{topn}{Optional number of leading/trailing rows to show when truncated.}
+
+\item{max_vars}{Optional maximum number of visible columns; \code{NULL}
+derives this from console width.}
+
+\item{width}{Optional display width; defaults to \code{getOption("width")}.}
+
+\item{show_ci}{One of \code{"yes"} or \code{"no"}.}
+
+\item{...}{Additional arguments passed to \code{print()}.}
 }
 \value{
 A standard matrixCorr correlation result. Dense output has class
@@ -146,23 +178,21 @@ flow <- utils::read.csv(path)
 # Compare meters on the first reading for each of the 17 people.
 first <- subset(flow, reading == 1)
 meters <- unclass(stats::xtabs(flow ~ subject + meter, data = first))
-measurements <- meters
-fit <- robust_ccc(measurements, seed = 42)
+fit <- robust_ccc(meters, seed = 42)
 print(fit)
 summary(fit)
 estimate(fit)
-coef(fit)
 tidy(fit)
 plot(fit)
 
 # Compare classical and robust CCC before and after discordant contamination
-contaminated <- measurements
+contaminated <- meters
 contaminated[1, "Mini"] <- 900
 contaminated[1, "Wright"] <- 80
 fit_contaminated <- robust_ccc(contaminated, seed = 42)
 rbind(
   observed = c(
-    classical = estimate(ccc(measurements))[1, 2],
+    classical = estimate(ccc(meters))[1, 2],
     robust = estimate(fit)[1, 2]
   ),
   contaminated = c(
@@ -180,13 +210,13 @@ fit_more <- robust_ccc(contaminated, mcd_nsamp = 1000L, seed = 42)
 attr(fit_more, "mcd_nsamp")
 attr(fit_more, "mcd_estimate")
 
-# Thresholded outputs retain entries with absolute CCC at least 0.9
+# Thresholded outputs retain entries with absolute CCC at least 0.5
 # Every MCD pair is still fitted before output conversion
 fit_sparse <- robust_ccc(
-  measurements, seed = 42, output = "sparse", threshold = 0.9, diag = FALSE
+  meters, seed = 42, output = "sparse", threshold = 0.5, diag = FALSE
 )
 fit_edges <- robust_ccc(
-  measurements, seed = 42, output = "edge_list", threshold = 0.9, diag = FALSE
+  meters, seed = 42, output = "edge_list", threshold = 0.5, diag = FALSE
 )
 fit_sparse
 tidy(fit_edges)
@@ -195,7 +225,7 @@ tidy(fit_edges)
 \donttest{
 # A small count keeps this illustration short; the default is 500 resamples
 fit_ci <- robust_ccc(
-  measurements, ci = TRUE, conf_level = 0.95, n_boot = 100L, seed = 42
+  meters, ci = TRUE, n_boot = 100L, seed = 42
 )
 summary(fit_ci)
 tidy(fit_ci)
@@ -208,38 +238,36 @@ attr(fit_ci, "diagnostics")$n_complete
 attr(fit_ci, "diagnostics")$n_boot_success
 }
 
-# Interactive viewing requires both suggested packages
-if (interactive() &&
-    requireNamespace("shiny", quietly = TRUE) &&
-    requireNamespace("shinyWidgets", quietly = TRUE)) {
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
   view_corr_shiny(fit)
 }
 
 }
 \references{
 Bulut H, Zobu M, Sağlam V (2026). A High-Breakdown MCD-Based Robust
-Concordance Correlation Coefficient. Mathematics 14(1), 196.
+Concordance Correlation Coefficient. \emph{Mathematics}, 14(1), 196.
 \doi{10.3390/math14010196}
 
 Hubert M, Debruyne M, Rousseeuw PJ (2018). Minimum covariance determinant
-and extensions. WIREs Computational Statistics 10(3), e1421.
+and extensions. \emph{WIREs Computational Statistics}, 10(3), e1421.
 \doi{10.1002/wics.1421}
 
 Rousseeuw PJ, Van Driessen K (1999). A Fast Algorithm for the Minimum
-Covariance Determinant Estimator. Technometrics 41(3), 212-223.
+Covariance Determinant Estimator. \emph{Technometrics}, 41(3), 212-223.
 \doi{10.1080/00401706.1999.10485670}
 
 King TS, Chinchilli VM (2001). Robust estimators of the concordance
-correlation coefficient. Journal of Biopharmaceutical Statistics 11(3),
+correlation coefficient. \emph{Journal of Biopharmaceutical Statistics}, 11(3),
 83-105. \doi{10.1081/BIP-100107651}
 
 Feng D, Baumgartner R, Svetnik V (2015). A Robust Bayesian Estimate of the
-Concordance Correlation Coefficient. Journal of Biopharmaceutical Statistics
-25(3), 490-507. \doi{10.1080/10543406.2014.920342}
+Concordance Correlation Coefficient. \emph{Journal of Biopharmaceutical
+Statistics}, 25(3), 490-507. \doi{10.1080/10543406.2014.920342}
 
 Crawford SB, Kosinski AS, Lin HM, Williamson JM, Barnhart HX (2007).
-Computer programs for the concordance correlation coefficient. Computer
-Methods and Programs in Biomedicine 88(1), 62-74.
+Computer programs for the concordance correlation coefficient. \emph{Computer
+Methods and Programs in Biomedicine}, 88(1), 62-74.
 \doi{10.1016/j.cmpb.2007.07.003}
 }
 \seealso{

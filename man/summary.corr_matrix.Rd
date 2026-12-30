@@ -2,21 +2,21 @@
 % Please edit documentation in R/corr_result_s3.R
 \name{summary.corr_matrix}
 \alias{summary.corr_matrix}
-\title{S3 Summary for Dense Correlation Results}
+\title{Summarise dense correlation results}
 \usage{
 \method{summary}{corr_matrix}(object, topn = NULL, show_ci = NULL, ...)
 }
 \arguments{
 \item{object}{A dense correlation result (\code{corr_matrix}).}
 
-\item{topn}{Optional number of head/tail rows when preview is truncated.}
+\item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
 \item{...}{Unused.}
 }
 \value{
-A standardized summary data frame with class
+A standardised summary data frame with class
 \code{c("summary.corr_result", "data.frame")} (plus compatibility classes).
 }
 \description{
@@ -44,7 +44,7 @@ For every other estimator, the summary retrieves statistic, degrees of
 freedom, and p-values only from inference the estimator already stored. It
 does not calculate a test from the coefficient. The Fisher transform is not
 a universal inference column. Biweight midcorrelation keeps its stored
-Student-\emph{t}-like statistic and exposes the stored standardized transform as
+Student-\emph{t}-like statistic and exposes the stored standardised transform as
 \code{z_statistic}.
 
 When the object already stores the matrices, the summary appends

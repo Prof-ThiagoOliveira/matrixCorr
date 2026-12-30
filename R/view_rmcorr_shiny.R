@@ -1,4 +1,4 @@
-#' Interactive Shiny Viewer for Repeated-Measures Correlation
+#' Interactive viewer for repeated-measures correlation
 #'
 #' Deprecated. [view_corr_shiny()] shows repeated-measures correlation matrices,
 #' with the same pair plots, so use it instead. This function will be removed on
@@ -8,16 +8,18 @@
 #'   objects, created with \code{keep_data = TRUE}.
 #' @inheritParams view_corr_shiny
 #'
-#' @return Invisibly returns \code{NULL}; the function is called for its side
+#' @return Invisibly returns \code{NULL}. The function is called for its side
 #'   effect of launching a Shiny gadget.
 #'
+#' @seealso [view_corr_shiny()], [rmcorr()]
 #' @examples
-#' if (interactive()) {
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 #'   fit <- rmcorr(datasets::Orange, response = c("age", "circumference"),
 #'                 subject = "Tree", keep_data = TRUE)
 #'   view_corr_shiny(fit)
 #' }
 #'
+#' @author Thiago de Paula Oliveira
 #' @export
 view_rmcorr_shiny <- function(x, title = NULL, default_max_vars = 40L) {
   .mc_deprecate("view_rmcorr_shiny")

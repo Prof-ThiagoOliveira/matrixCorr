@@ -2,21 +2,21 @@
 % Please edit documentation in R/corr_result_s3.R
 \name{summary.corr_sparse}
 \alias{summary.corr_sparse}
-\title{S3 Summary for Sparse Correlation Results}
+\title{Summarise sparse correlation results}
 \usage{
 \method{summary}{corr_sparse}(object, topn = NULL, show_ci = NULL, ...)
 }
 \arguments{
 \item{object}{A sparse correlation result.}
 
-\item{topn}{Optional number of head/tail rows when preview is truncated.}
+\item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
 \item{...}{Unused.}
 }
 \value{
-A standardized summary data frame with class
+A standardised summary data frame with class
 \code{c("summary.corr_result", "data.frame")} (plus compatibility classes).
 }
 \description{

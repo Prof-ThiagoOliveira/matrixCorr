@@ -5,9 +5,15 @@
 #'
 #' @return A data frame with one row per identifier and columns `id`, `fun`,
 #'   `domain`, `role`, `estimand` and `independent_ci`.
+#' @seealso [method_spec()], [method_set()], [fit_methods()]
 #' @examples
-#' head(workflow_methods())
-#' nrow(workflow_methods())
+#' available <- workflow_methods()
+#' head(available)
+#'
+#' # Which estimators describe agreement?
+#' subset(available, role == "agreement", select = c(id, fun, estimand))
+#'
+#' @author Thiago de Paula Oliveira
 #' @export
 workflow_methods <- function() {
   registry <- .mc_workflow_registry()

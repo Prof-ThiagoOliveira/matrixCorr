@@ -1,10 +1,9 @@
 #' @title Pairwise Lin's concordance correlation coefficient
 #'
 #' @description
-#' Computes all pairwise Lin's Concordance Correlation Coefficients (CCC)
-#' from the numeric columns of a matrix or data frame. CCC measures both
-#' precision (Pearson correlation) and accuracy (closeness to the 45-degree line).
-#' This function is backed by a high-performance 'C++' implementation.
+#' Computes all pairwise Lin's concordance correlation coefficients (CCC) for the
+#' numeric columns of a matrix or data frame. CCC measures both precision
+#' (Pearson correlation) and accuracy (closeness to the 45-degree line).
 #'
 #' Lin's CCC quantifies the concordance between a new test/measurement
 #' and a gold-standard for the same variable. Like a correlation, CCC
@@ -13,8 +12,8 @@
 #' legitimately computed even with small samples (e.g., 10 observations),
 #' and results are often similar to intraclass correlation coefficients.
 #' CCC provides a single summary of agreement, but it may not capture
-#' systematic bias; a Bland-Altman plot (differences vs. means) is recommended
-#' to visualize bias, proportional trends, and heteroscedasticity (see
+#' systematic bias. A Bland-Altman plot (differences against means) is recommended
+#' to show bias, proportional trends, and heteroscedasticity (see
 #' \code{\link{ba}}).
 #'
 #' @details
@@ -81,30 +80,38 @@
 #' computed on its own complete finite overlap, and \code{n_complete}
 #' diagnostics may vary by pair. Thresholded output with a positive threshold
 #' and complete data shares one sample, so
-#' \code{attr(x, "diagnostics")$n_complete} is then the single count. Pairwise CIs require at least three complete
-#' observations for that pair.
+#' \code{attr(x, "diagnostics")$n_complete} is then the single count. Pairwise
+#' confidence intervals require at least three complete observations for that
+#' pair.
 #'
 #' Negative CCC estimates are fully supported. Matrix output preserves the
 #' signed estimate, while thresholded \code{"sparse"} and \code{"edge_list"}
 #' outputs retain entries according to \code{abs(CCC) >= threshold}.
 #'
 #' Probability of agreement, available through \code{\link{prob_agree}},
-#' answers a
-#' different question from CCC. CCC is a coefficient-based summary of
+#' answers a different question from CCC. CCC is a coefficient-based summary of
 #' concordance between paired measurements. `prob_agree()` follows Stevens and
 #' Anderson-Cook (2017) and estimates the probability that two estimated
 #' quantities or curves differ by no more than a user-specified practical
 #' tolerance.
 #'
-#' @param data A numeric matrix or data frame with at least two numeric columns.
-#' Non-numeric columns will be ignored.
-#' @param ci Logical; if TRUE, return lower and upper confidence bounds
-#' @param conf_level Confidence level for CI, default = 0.95
+#' \strong{Computational complexity.} The estimates come from the column means,
+#' variances and cross-products, at a cost of \eqn{O(n p^2)} with \eqn{O(p^2)}
+#' output storage. Confidence intervals add work for each pair.
+#'
+#' @param data A numeric matrix or a data frame with at least two numeric
+#'   columns. All non-numeric columns will be excluded.
+#' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach confidence
+#'   intervals for the CCC of each pair.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
 #' @param na_method Character scalar controlling missing-data handling.
 #'   \code{"error"} rejects missing, \code{NaN}, and infinite values.
-#'   \code{"complete"} removes rows incomplete in any retained numeric column
-#'   before computing all CCC estimates. \code{"pairwise"} recomputes each
-#'   method pair on its own complete finite overlap.
+#'   \code{"pairwise"} recomputes each estimate on its own pairwise
+#'   complete-case overlap. This is permissive, but different matrix entries
+#'   may be based on different rows. \code{"complete"} performs listwise
+#'   deletion once across the retained numeric columns and then computes the
+#'   estimator on the common complete sample.
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads for the
 #'   package's own loops, including the block scan of thresholded output.
 #'   Results do not depend on it. The BLAS keeps its own thread count, so with a
@@ -128,33 +135,25 @@
 #'   \code{output = "matrix"}.
 #' @param diag Logical; whether to include diagonal entries in
 #'   \code{"sparse"} and \code{"edge_list"} outputs.
-#' @param verbose Logical; if TRUE, prints how many threads are used
+#' @param verbose Logical; if \code{TRUE}, print how many threads are used.
 #' @param ci_method Character; interval used when \code{ci = TRUE}. \code{"delta"}
 #'   (default) uses the standard error of Lin, which assumes bivariate normal
 #'   data. \code{"jackknife"} suits data with heavy tails or skewness. See
 #'   Details.
 #'
-#' @return A symmetric numeric matrix with class \code{"ccc"} and attributes:
-#' \itemize{
-#'   \item \code{method}: The method used ("Lin's concordance")
-#'   \item \code{description}: Description string
-#' }
-#'  If \code{ci = FALSE}, returns matrix of class \code{"ccc"}.
-#'         If \code{ci = TRUE}, returns a list with elements: \code{est},
-#'         \code{lwr.ci}, \code{upr.ci}.
+#' @return With \code{ci = FALSE}, a symmetric numeric matrix of class
+#' \code{"ccc"} (or a sparse matrix or edge list, as set by \code{output}) with
+#' attributes \code{method} and \code{description}. With \code{ci = TRUE} and
+#' matrix output, a list of class \code{"ccc"} with the matrices \code{est},
+#' \code{lwr.ci} and \code{upr.ci}.
 #'
 #' @seealso \code{\link{print.mc_ccc}}, \code{\link{plot.ccc}},
-#' \code{\link{ba}}, \code{\link{prob_agree}}, and \code{\link{cia}}.
-#' See \code{\link{robust_ccc}} for MCD based robust concordance using joint
-#' reweighted location and scatter estimates.
-#' \code{ccc()} answers the question "How well do two paired measurements
-#' agree overall, accounting for both correlation and mean/scale bias?".
-#' In contrast, \code{cia()} answers "Are two or more methods
-#' interchangeable at the individual level relative to within-method
-#' replicate disagreement?".
-#'
-#' @seealso For repeated measurements look at \code{\link{ccc_rm_reml}},
-#' \code{\link{ccc_rm_ustat}} or \code{\link{ba_rm}}
+#' \code{\link{ba}}, \code{\link{prob_agree}}, and \code{\link{icc}}.
+#' See \code{\link{robust_ccc}} for concordance that resists outliers,
+#' \code{\link{cia}} for the interchangeability of methods relative to
+#' their own replicate error, and \code{\link{ccc_rm_reml}},
+#' \code{\link{ccc_rm_ustat}} or \code{\link{ba_rm}} for repeated
+#' measurements.
 #'
 #' @examples
 #' # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).
@@ -168,9 +167,13 @@
 #' summary(fit)
 #' estimate(fit)
 #' tidy(fit)
+#' plot(fit)
+#'
+#' ## Confidence intervals
 #' ci(fit)
 #' confint(fit)
-#' plot(fit)
+#' # Interval that does not assume normal data
+#' ci(ccc(meters, ci = TRUE, ci_method = "jackknife"))
 #'
 #' # Interactive viewing (requires shiny)
 #' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
@@ -186,10 +189,10 @@
 #' Lin LI-K (1989). A concordance correlation coefficient to evaluate
 #' reproducibility. \emph{Biometrics}, 45(1), 255-268.
 #' \doi{10.2307/2532051}
-#' @references
+#'
 #' Corrections (2000). \emph{Biometrics}, 56(1), 324-325.
 #' \doi{10.1111/j.0006-341X.2000.00324.x}
-#' @references
+#'
 #' Bland JM, Altman DG (1986). Statistical methods for assessing agreement
 #' between two methods of clinical measurement. \emph{The Lancet}, 327(8476),
 #' 307-310.
@@ -607,7 +610,7 @@ print.mc_ccc <- function(x,
 
 #' @rdname ccc
 #' @method summary mc_ccc
-#' @param object A \code{"ccc"} or \code{"ccc_ci"} object to summarize.
+#' @param object A \code{"ccc"} or \code{"ccc_ci"} object to summarise.
 #' @param digits Integer; decimals for CCC estimates (default 4).
 #' @param ci_digits Integer; decimals for CI bounds (default 2).
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
@@ -747,9 +750,9 @@ print.summary.ccc <- function(x, digits = NULL, n = NULL,
 #' @method plot ccc
 #' @param x An object of class \code{"ccc"} (either a matrix or a list with CIs).
 #' @param title Title for the plot.
-#' @param low_color Color for low CCC values.
-#' @param high_color Color for high CCC values.
-#' @param mid_color Color for mid CCC values.
+#' @param low_color Colour for low CCC values.
+#' @param high_color Colour for high CCC values.
+#' @param mid_color Colour for mid CCC values.
 #' @param value_text_size Text size for CCC values in the heatmap.
 #' @param ci_text_size Text size for confidence intervals.
 #' @param show_value Logical; if \code{TRUE} (default), overlay numeric values

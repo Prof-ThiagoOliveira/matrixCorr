@@ -1,8 +1,8 @@
-#' Probability of Agreement for Reliability Curves
+#' Probability of agreement for reliability curves
 #'
 #' @description
-#' `prob_agree()` implements the probability of agreement following Stevens and
-#' Anderson-Cook (2017). It fits binomial reliability curves by population or
+#' Computes the probability of agreement of Stevens and Anderson-Cook (2017).
+#' The function fits binomial reliability curves by population or
 #' generation and estimates, for each pair, the probability that the fitted
 #' reliabilities differ by no more than a user-specified practically negligible
 #' amount.
@@ -17,9 +17,9 @@
 #' \eqn{\hat\pi_2(a)}, Stevens and Anderson-Cook define
 #' \deqn{\theta(a) = P\{|\tilde\pi_1(a) - \tilde\pi_2(a)| \le \delta(a) \mid a\}.}
 #' The models are fit with a binomial GLM using either a logit or probit link,
-#' with \eqn{g(\pi_i) = \beta_0 + \beta_1 a_i}. The C++ backend evaluates the
+#' with \eqn{g(\pi_i) = \beta_0 + \beta_1 a_i}. The probability uses the
 #' two-population large-sample normal approximation described in the paper and
-#' Supplementary Material A; when more than two groups are supplied, `prob_agree()`
+#' Supplementary Material A. When more than two groups are supplied, `prob_agree()`
 #' applies that calculation to all pairwise group comparisons.
 #'
 #' Missing rows in `response`, `predictor`, or `group` are removed before model
@@ -57,8 +57,9 @@
 #'   probability of agreement is evaluated. If `NULL`, a regular grid over the
 #'   observed predictor range is used.
 #' @param grid_size Integer number of evaluation points when `newdata = NULL`.
-#' @param ci Logical; if `TRUE`, attach pointwise confidence limits.
-#' @param conf_level Confidence level for intervals.
+#' @param ci Logical; if \code{TRUE}, attach pointwise confidence limits.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
 #' @param max_iter Maximum number of IRLS iterations for each fitted curve.
 #' @param tol Convergence tolerance for IRLS coefficient updates.
 #' @param verbose Logical; if `TRUE`, emits a short `cli` message.
@@ -69,7 +70,7 @@
 #'
 #' @references
 #' Stevens, N. T. and Anderson-Cook, C. M. (2017). Comparing the Reliability of
-#' Related Populations With the Probability of Agreement. *Technometrics*,
+#' Related Populations With the Probability of Agreement. \emph{Technometrics},
 #' 59(3), 371-380.
 #' \doi{10.1080/00401706.2016.1214180}
 #'
@@ -83,11 +84,9 @@
 #'   plot(risks)
 #' }
 #'
-#' # Stevens and Anderson-Cook's probability of agreement evaluates whether
-#' # two related populations have reliability curves that are similar enough
-#' # to be treated as practically homogeneous. At each age, the agreement
-#' # hypothesis is that the difference between the two fitted reliabilities
-#' # lies inside the user-specified practical tolerance interval.
+#' ## Reliability curves of two generations of a product
+#' # At each age, is the difference between the two fitted reliabilities
+#' # inside the practical tolerance of five percentage points?
 #' set.seed(1)
 #' n <- 160
 #' dat <- data.frame(
@@ -117,7 +116,7 @@
 #' confint(fit_pa)
 #' plot(fit_pa)
 #'
-#' # Four generations are compared as all pairwise two-generation contrasts.
+#' ## Four generations, compared as pairs
 #' set.seed(2)
 #' n4 <- 120
 #' dat4 <- data.frame(
@@ -142,6 +141,12 @@
 #' print(fit4)
 #' plot(fit4)
 #'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit_pa)
+#' }
+#'
+#' @seealso [ccc()], [ba()], [cia()]
 #' @author Thiago de Paula Oliveira
 #' @export
 prob_agree <- function(data,

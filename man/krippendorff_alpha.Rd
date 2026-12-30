@@ -6,7 +6,7 @@
 \alias{summary.krippendorff_alpha}
 \alias{print.summary.krippendorff_alpha}
 \alias{plot.krippendorff_alpha}
-\title{Krippendorff's Alpha Reliability Coefficient}
+\title{Krippendorff's alpha reliability coefficient}
 \usage{
 krippendorff_alpha(
   data,
@@ -84,7 +84,8 @@ item. Must be at least \code{2}.}
 This is available only for \code{method = "analytical"} with jackknife
 inference.}
 
-\item{conf_level}{Confidence level for intervals. Default is \code{0.95}.}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
 \item{ci_method}{Method for the standard errors behind the confidence
 intervals and p-values. \code{"auto"} resolves to
@@ -100,8 +101,8 @@ alpha. \code{"none"} disables uncertainty output.}
 \item{seed}{Optional positive integer seed used for reproducible bootstrap
 resampling.}
 
-\item{n_threads}{Integer \eqn{\ge 1}. Number of OpenMP threads used by the
-C++ backend.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{return_matrices}{Logical; if \code{TRUE}, attach the retained count
 matrix, observed coincidence matrix, expected coincidence matrix, and
@@ -117,13 +118,14 @@ disagreement matrix in \code{attr(x, "matrices")}.}
 
 \item{object}{A \code{krippendorff_alpha} object.}
 
-\item{n}{Optional preview row threshold.}
+\item{n}{Optional row threshold for compact preview output.}
 
 \item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
-\item{max_vars}{Optional maximum number of visible columns.}
+\item{max_vars}{Optional maximum number of visible columns; \code{NULL}
+derives this from console width.}
 
-\item{width}{Optional display width.}
+\item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
@@ -160,7 +162,7 @@ Let \eqn{n_c = \sum_k O_{ck}} and \eqn{n = \sum_c n_c}. Then
 \deqn{ D_e = \frac{1}{n(n-1)}\sum_{c,k} n_c n_k\,\delta^2_{ck}, }
 where \eqn{\delta^2_{ck}} is the level-specific disagreement matrix.
 
-The disagreement functions implemented here are:
+The disagreement functions are listed below.
 \itemize{
 \item nominal: \eqn{\delta^2_{ck} = 1(c \ne k)}
 \item ordinal: Krippendorff's cumulative-margin disagreement based on the
@@ -191,8 +193,7 @@ alpha estimate is
 \deqn{ \alpha =
        \frac{\theta - 1}{\theta + \bar n - 1}. }
 
-When analytical inference is requested, the implementation uses the
-delete-one-item jackknife on \eqn{\eta}. If \eqn{\eta_{(-i)}} is the
+Analytical inference uses the delete-one-item jackknife on \eqn{\eta}. If \eqn{\eta_{(-i)}} is the
 leave-one-item-out transform and \eqn{a} is the number of retained items,
 the jackknife pseudo-values are
 \deqn{ p_i = a\,\hat\eta - (a-1)\,\hat\eta_{(-i)}, }
@@ -221,6 +222,19 @@ estimate(fit)
 tidy(fit)
 plot(fit)
 
+## Bootstrap confidence interval
+# Eight bottles are a small sample, so these limits are rough.
+fit_ci <- krippendorff_alpha(raters, level = "ordinal",
+                             na_method = "available", ci = TRUE,
+                             n_boot = 199, seed = 1)
+ci(fit_ci)
+confint(fit_ci)
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit)
+}
+
 }
 \references{
 Krippendorff, K. (2011). Computing Krippendorff's alpha-reliability.
@@ -238,8 +252,8 @@ Inference}, 233, 106170.
 \doi{10.1016/j.jspi.2024.106170}
 }
 \seealso{
-\code{\link[=multirater_kappa]{multirater_kappa()}} for nominal multi-rater kappa;
-\code{\link[=gwet_ac]{gwet_ac()}} for AC1/AC2 agreement coefficients.
+\code{\link[=multirater_kappa]{multirater_kappa()}} for nominal multi-rater kappa, and
+\code{\link[=gwet_ac]{gwet_ac()}} for AC1 and AC2 agreement coefficients.
 }
 \author{
 Thiago de Paula Oliveira

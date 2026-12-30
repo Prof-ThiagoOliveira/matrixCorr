@@ -155,7 +155,7 @@ given. See Details.}
 
 \item{x}{An object of class \code{summary.pearson_corr}.}
 
-\item{digits}{Integer; number of decimal places to print in the concordance}
+\item{digits}{Integer; number of decimal places to print.}
 
 \item{n}{Optional row threshold for compact preview output.}
 
@@ -173,13 +173,13 @@ pairwise summary.}
 
 \item{title}{Plot title. Default is \code{"Pearson correlation heatmap"}.}
 
-\item{low_color}{Color for the minimum correlation. Default is
+\item{low_color}{Colour for the minimum correlation. Default is
 \code{"indianred1"}.}
 
-\item{high_color}{Color for the maximum correlation. Default is
+\item{high_color}{Colour for the maximum correlation. Default is
 \code{"steelblue1"}.}
 
-\item{mid_color}{Color for zero correlation. Default is \code{"white"}.}
+\item{mid_color}{Colour for zero correlation. Default is \code{"white"}.}
 
 \item{value_text_size}{Font size for displaying correlation values. Default
 is \code{4}.}
@@ -264,7 +264,7 @@ With \eqn{z_{1-\alpha/2} = \Phi^{-1}(1 - \alpha/2)}, the confidence limits are
 }
 Confidence intervals are reported only when \eqn{n_{ij} > 3}. This standard
 error assumes bivariate normal data. Its accuracy depends on the kurtosis of
-the joint distribution: with heavy tailed or skewed dependent data the
+the joint distribution. With heavy tailed or skewed dependent data the
 intervals are too narrow, and a larger sample does not correct them, whereas
 with light tails (for example uniform margins) they can be too wide.
 

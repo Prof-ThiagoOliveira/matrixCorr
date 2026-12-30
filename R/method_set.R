@@ -36,8 +36,16 @@
 #' )
 #' protocol <- list(within = by_species, pooled = method_spec("pearson"))
 #' fits <- fit_methods(iris, protocol, vars = c("Sepal.Length", "Petal.Length"))
+#' summary(fits)
 #' summary(fits, type = "design")
 #' extract_fit(fits, "pearson", group = list(Species = "setosa"))
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fits)
+#' }
+#'
+#' @author Thiago de Paula Oliveira
 #' @export
 method_set <- function(methods, dataset = NULL, vars = NULL, design = NULL,
                        group_by = NULL, defaults = NULL) {

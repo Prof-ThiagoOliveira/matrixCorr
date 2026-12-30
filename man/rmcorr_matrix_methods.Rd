@@ -5,7 +5,7 @@
 \alias{plot.rmcorr_matrix}
 \alias{summary.rmcorr_matrix}
 \alias{print.summary.rmcorr_matrix}
-\title{Methods for rmcorr Matrix Objects}
+\title{Methods for rmcorr matrix objects}
 \usage{
 \method{print}{rmcorr_matrix}(
   x,
@@ -83,7 +83,7 @@ on heatmap tiles when the plot type supports them.}
 \item{object}{An object of class \code{"rmcorr_matrix"}.}
 }
 \description{
-Print, summarize, and plot methods for repeated-measures
+Print, summarise, and plot methods for repeated-measures
 correlation matrix objects of class \code{"rmcorr_matrix"} and
 \code{"summary.rmcorr_matrix"}.
 }

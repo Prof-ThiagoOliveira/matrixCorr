@@ -47,7 +47,7 @@ difference and covariance are estimable from the observed design.}
 
 \item{weights}{Numeric vector. Named weights are aligned to visit labels.
 Unnamed weights follow the order of the selected visits. Weights must be
-finite and nonnegative, with a positive sum. They are normalized to sum
+finite and nonnegative, with a positive sum. They are normalised to sum
 to one. The default gives equal weight to the selected visits. Visits
 with zero weight have missing fitted moments in the output.}
 
@@ -57,7 +57,8 @@ with zero weight have missing fitted moments in the output.}
 \item{interaction}{Logical. Include the method-by-visit fixed interaction?
 (default \code{FALSE}).}
 
-\item{n_threads}{Integer. Number of OpenMP threads.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{max_iter}{Integer. Maximum iterations for variance-component updates
 (default \code{100}).}
@@ -71,11 +72,12 @@ with zero weight have missing fitted moments in the output.}
 the subject-by-method and subject-by-visit effects when
 \code{vc_select = "none"}.}
 
-\item{ci}{Logical. Compute pointwise delta-method confidence intervals for
-CCC and both limits of agreement? (default \code{FALSE}).}
+\item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach pointwise
+delta-method confidence intervals for the CCC and both limits of
+agreement.}
 
-\item{conf_level}{Numeric in \eqn{(0,1)}. Confidence level for these
-intervals (default \code{0.95}).}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
 \item{ar}{Character. Residual model, either \code{"none"} (default) or \code{"car1"}.}
 
@@ -94,7 +96,7 @@ A list of class \code{"agreement_rm_visit"} with components:
 \item \code{estimates}: a row with the method labels, CCC
 (\code{estimate}), \code{bias}, \code{lower_limit}, and
 \code{upper_limit}. \code{\link[=estimate]{estimate()}} and \code{\link[=tidy]{tidy()}} return this table.
-\item \code{visits}: selected visit labels, normalized weights, counts
+\item \code{visits}: selected visit labels, normalised weights, counts
 of observed complete pairs, and fitted moments.
 \item \code{loa_level}, \code{mode}: the LoA coverage probability and
 the direction of the differences.
@@ -111,7 +113,7 @@ effects and errors. Skewed or heavy tailed subject effects make the intervals
 too narrow at any sample size. See \code{\link[=agreement_rm_avg]{agreement_rm_avg()}} for fit diagnostics.
 }
 \description{
-Compute Lin's Concordance Correlation Coefficient (CCC), bias, and limits
+Computes Lin's concordance correlation coefficient (CCC), bias, and limits
 of agreement (LoA) for two readings taken on the same subject at the
 same visit. The fit uses all supplied readings in the joint mixed-effects
 model described in \code{\link[=agreement_rm_avg]{agreement_rm_avg()}}.
@@ -138,6 +140,8 @@ distributions with means \eqn{b_t} and variances
 for one pair of readings.
 }
 \examples{
+# Two methods read at three visits. Their difference changes sign between
+# the first and the second visit.
 set.seed(24)
 data <- expand.grid(id = 1:20, visit = 1:3, method = c("A", "B"))
 id_effect <- rnorm(20)
@@ -145,15 +149,36 @@ data$y <- id_effect[data$id] + data$visit +
   (data$method == "B") * c(1, -1, 0)[data$visit] + rnorm(nrow(data), sd = 0.4)
 # Use 95\% limits of agreement and 90\% confidence intervals.
 fit <- agreement_rm_visit(data, "y", "id", "method", "visit",
-                          visits = c(1, 2), weights = c(1, 2), interaction = TRUE,
-                          ci = TRUE, conf_level = 0.90, vc_select = "none",
+                          visits = c(1, 2), weights = c(1, 2),
+                          interaction = TRUE, ci = TRUE, conf_level = 0.90, vc_select = "none",
                           include_subj_method = FALSE, include_subj_time = FALSE)
+print(fit)
+summary(fit)
 estimate(fit)
+tidy(fit)
 confint(fit)
 fit$visits
 plot(fit)
 plot(fit, type = "ccc", title = "Concordance")
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit)
+}
+
+}
+\references{
+Lin LI-K (1989). A concordance correlation coefficient to evaluate
+reproducibility. \emph{Biometrics}, 45(1), 255-268.
+\doi{10.2307/2532051}
+
+Bland JM, Altman DG (1999). Measuring agreement in method comparison studies.
+\emph{Statistical Methods in Medical Research}, 8(2), 135-160.
+\doi{10.1177/096228029900800204}
 }
 \seealso{
 \code{\link[=agreement_rm_avg]{agreement_rm_avg()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=ba_rm]{ba_rm()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

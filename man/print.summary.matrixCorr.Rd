@@ -2,7 +2,7 @@
 % Please edit documentation in R/latent_corr.R
 \name{print.summary.matrixCorr}
 \alias{print.summary.matrixCorr}
-\title{Summary Method for Correlation Matrices}
+\title{Print summaries of correlation matrices}
 \usage{
 \method{print}{summary.matrixCorr}(
   x,

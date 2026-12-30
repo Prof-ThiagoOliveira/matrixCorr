@@ -9,7 +9,7 @@
 \alias{plot.schafer_corr}
 \alias{summary.shrinkage_corr}
 \alias{summary.schafer_corr}
-\title{Shrinkage Correlation}
+\title{Pairwise shrinkage correlation}
 \usage{
 shrinkage_corr(
   data,
@@ -183,10 +183,9 @@ Invisibly returns \code{x}.
 A \code{ggplot} object.
 }
 \description{
-Computes a shrinkage correlation matrix for numeric data using a
-high-performance 'C++' backend. The current implementation uses the
-Schafer-Strimmer shrinkage estimator to stabilise Pearson correlation
-estimates by shrinking off-diagonal entries towards zero.
+Computes a shrinkage correlation matrix for the numeric columns of a matrix or
+data frame. The Schafer-Strimmer estimator stabilises the Pearson correlations
+by shrinking the off-diagonal entries towards zero.
 }
 \details{
 Let \eqn{R} be the sample Pearson correlation matrix. The Schafer-Strimmer
@@ -202,6 +201,10 @@ the target is the identity, the convex combination remains positive
 semidefinite when every coefficient is defined and finite. The result
 records that structural guarantee. A later hard threshold or edge-list
 representation is classified separately.
+
+\strong{Computational complexity.} The correlation matrix and the shrinkage
+intensity both come from cross-products of the standardised columns, at a cost
+of \eqn{O(n p^2)} with \eqn{O(p^2)} output storage.
 }
 \note{
 No missing values are permitted. Columns with fewer than two observations
@@ -209,7 +212,14 @@ or zero variance are flagged as \code{NA} (row/column).
 }
 \examples{
 # Shrink correlations among seven survey percentages from 30 departments.
-estimate(shrinkage_corr(datasets::attitude))
+survey <- shrinkage_corr(datasets::attitude)
+print(survey, digits = 2)
+summary(survey)
+estimate(survey)
+tidy(survey)
+plot(survey)
+# Weight given to the identity matrix
+attr(survey, "lambda")
 
 ## Multivariate normal with AR(1) dependence (Toeplitz correlation)
 set.seed(1)
@@ -222,10 +232,7 @@ colnames(X) <- paste0("V", seq_len(p))
 
 Rshr <- shrinkage_corr(X)
 print(Rshr, digits = 2, n = 6, max_vars = 6)
-summary(Rshr)
-estimate(Rshr)
-tidy(Rshr)
-plot(Rshr)
+plot(Rshr, show_value = FALSE)
 
 ## Shrinkage typically moves the sample correlation closer to the truth
 Rraw <- stats::cor(X)
@@ -233,7 +240,6 @@ off  <- upper.tri(Sigma, diag = FALSE)
 mae_raw <- mean(abs(Rraw[off] - Sigma[off]))
 mae_shr <- mean(abs(Rshr[off] - Sigma[off]))
 print(c(MAE_raw = mae_raw, MAE_shrunk = mae_shr))
-plot(Rshr, title = "Schafer-Strimmer shrinkage correlation")
 
 # Interactive viewing (requires shiny)
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {

@@ -2,7 +2,7 @@
 % Please edit documentation in R/corr_result_s3.R
 \name{print.summary.corr_result}
 \alias{print.summary.corr_result}
-\title{Print Standardized Correlation Summaries}
+\title{Print correlation summaries}
 \usage{
 \method{print}{summary.corr_result}(
   x,
@@ -20,13 +20,14 @@
 
 \item{digits}{Number of digits for numeric values.}
 
-\item{n}{Optional preview row threshold.}
+\item{n}{Optional row threshold for compact preview output.}
 
-\item{topn}{Optional number of head/tail rows when preview is truncated.}
+\item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
-\item{max_vars}{Optional maximum number of visible columns in preview.}
+\item{max_vars}{Optional maximum number of visible columns; \code{NULL}
+derives this from console width.}
 
-\item{width}{Optional output width.}
+\item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
@@ -36,5 +37,5 @@
 Invisibly returns \code{x}.
 }
 \description{
-Print Standardized Correlation Summaries
+Print correlation summaries
 }

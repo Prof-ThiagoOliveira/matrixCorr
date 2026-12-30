@@ -6,7 +6,7 @@
 \alias{plot.biserial_corr}
 \alias{summary.biserial_corr}
 \alias{print.summary.biserial_corr}
-\title{Biserial Correlation Between Continuous and Binary Variables}
+\title{Pairwise biserial correlation}
 \usage{
 biserial(data, y, na_method = c("error", "pairwise"), ci = FALSE, p_value = FALSE,
   conf_level = 0.95, ...)
@@ -98,11 +98,11 @@ from console width.}
 
 \item{title}{Plot title. Default is \code{"Biserial correlation heatmap"}.}
 
-\item{low_color}{Color for the minimum correlation.}
+\item{low_color}{Colour for the minimum correlation.}
 
-\item{high_color}{Color for the maximum correlation.}
+\item{high_color}{Colour for the maximum correlation.}
 
-\item{mid_color}{Color for zero correlation.}
+\item{mid_color}{Colour for zero correlation.}
 
 \item{value_text_size}{Font size used in tile labels.}
 
@@ -153,7 +153,6 @@ r_b =
 \frac{\bar x_1 - \bar x_0}{s_x}
 \frac{pq}{\phi(z_p)}.
 }
-This is exactly the estimator implemented in the underlying C++ kernel.
 
 \strong{Assumptions.} The biserial coefficient is appropriate when the
 observed binary variable is viewed as a thresholded version of an
@@ -215,9 +214,14 @@ print(bs, digits = 3)
 summary(bs)
 estimate(bs)
 tidy(bs)
+plot(bs)
 ci(bs)
 confint(bs)
-plot(bs)
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(bs)
+}
 
 }
 \references{
@@ -228,6 +232,9 @@ correlation coefficient. \emph{Psychometrika}, 47(3), 337-347.
 Tate, R. F. (1955). The theory of correlation between two continuous
 variables when one is dichotomized. \emph{Biometrika}, 42(1-2), 205-216.
 \doi{10.1093/biomet/42.1-2.205}
+}
+\seealso{
+\code{\link[=polyserial]{polyserial()}}, \code{\link[=tetrachoric]{tetrachoric()}}
 }
 \author{
 Thiago de Paula Oliveira

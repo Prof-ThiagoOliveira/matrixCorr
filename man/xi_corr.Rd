@@ -6,7 +6,7 @@
 \alias{print.chatterjee_xi_scalar}
 \alias{summary.chatterjee_xi_scalar}
 \alias{print.summary.chatterjee_xi_scalar}
-\title{Pairwise Chatterjee Rank Correlation}
+\title{Pairwise Chatterjee rank correlation}
 \usage{
 xi_corr(
   data,
@@ -284,8 +284,8 @@ coverage in some settings. Therefore \code{ci_method = "auto"} uses
 consider setting \code{m} explicitly when a study protocol requires a
 fixed subsample size.
 
-\strong{Computation.} For complete finite matrices without confidence
-intervals, the C++ backend precomputes each column's sorting order and
+\strong{Computational complexity.} For complete finite matrices without confidence
+intervals, the function precomputes each column's sorting order and
 response ranks and reuses them across directed pairs. This costs
 \eqn{O(p\,n\log n + p^2 n)} time and \eqn{O(pn + p^2)} memory. Pairwise
 missing-data evaluation also sorts each column once and then reads, for
@@ -345,6 +345,7 @@ print(xi, digits = 3)
 summary(xi)
 estimate(xi)
 tidy(xi)
+plot(xi)
 
 ## Example 5: Dette-Kroll bootstrap interval for a moderate sample
 \donttest{
@@ -378,6 +379,11 @@ xi_corr(
 )
 }
 
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(xi)
+}
+
 }
 \references{
 Chatterjee, S. (2021). A New Coefficient of Correlation. \emph{Journal of
@@ -396,6 +402,9 @@ Dalitz, C., Arning, J. and Goebbels, S. (2024). A simple bias reduction for
 Chatterjee's correlation. \emph{Journal of Statistical Theory and Practice},
 18(4), Article 51.
 \doi{10.1007/s42519-024-00399-y}
+}
+\seealso{
+\code{\link[=dcor]{dcor()}}, \code{\link[=hsic]{hsic()}}, \code{\link[=spearman_rho]{spearman_rho()}}
 }
 \author{
 Thiago de Paula Oliveira

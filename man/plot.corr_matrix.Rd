@@ -2,7 +2,7 @@
 % Please edit documentation in R/corr_result_s3.R
 \name{plot.corr_matrix}
 \alias{plot.corr_matrix}
-\title{S3 Plot for Dense Correlation Results}
+\title{Plot dense correlation results}
 \usage{
 \method{plot}{corr_matrix}(
   x,
@@ -21,11 +21,11 @@
 
 \item{title}{Optional plot title.}
 
-\item{low_color}{Fill color for -1.}
+\item{low_color}{Fill colour for -1.}
 
-\item{high_color}{Fill color for +1.}
+\item{high_color}{Fill colour for +1.}
 
-\item{mid_color}{Fill color for 0.}
+\item{mid_color}{Fill colour for 0.}
 
 \item{value_text_size}{Text size for optional overlaid values.}
 
@@ -39,5 +39,5 @@
 A \code{ggplot} heatmap.
 }
 \description{
-S3 Plot for Dense Correlation Results
+Plot dense correlation results
 }

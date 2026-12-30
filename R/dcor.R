@@ -1,16 +1,15 @@
-#' @title Pairwise Distance Correlation (dCor)
+#' @title Pairwise distance correlation (dCor)
 #'
 #' @description
-#' Computes pairwise distance correlation for numeric columns using
-#' a high-performance C++ backend. Population distance correlation is a nonnegative
-#' measure of dependence that can capture nonlinear and nonmonotonic
-#' relationships. By default, `dcor()` returns the conventional sample distance
+#' Computes pairwise distance correlations for the numeric columns of a matrix or
+#' data frame. Population distance correlation is a non-negative measure of
+#' dependence that can capture nonlinear and non-monotonic relationships. By default, `dcor()` returns the conventional sample distance
 #' correlation \eqn{R_n}; set `squared = TRUE` to return \eqn{R_n^2}.
 #'
 #' @param data A numeric matrix or a data frame with at least two numeric
-#' columns. All non-numeric columns are dropped. Columns must be numeric.
-#' @param squared Logical; if `FALSE` (default), return the correlation-scale estimate. If `TRUE`,
-#'   return the squared-scale result described below.
+#'   columns. All non-numeric columns will be excluded.
+#' @param squared Logical; if `FALSE` (default), return the correlation-scale
+#'   estimate. If `TRUE`, return the squared-scale result described below.
 #' @param estimator One of `v` (conventional, default), `u` (U-centred), or
 #'   `improved` (bootstrap-weighted U/V combination).
 #' @param n_boot Number of smoothed bootstrap replicates per pair for `improved`
@@ -21,9 +20,11 @@
 #'   the package default. The source paper does not prescribe a rule.
 #' @param na_method Character scalar controlling missing-data handling.
 #'   \code{"error"} rejects missing, \code{NaN}, and infinite values.
-#'   \code{"pairwise"} recomputes each association on its own pairwise
-#'   complete-case overlap. \code{"complete"} performs listwise deletion once
-#'   across the retained numeric columns.
+#'   \code{"pairwise"} recomputes each estimate on its own pairwise
+#'   complete-case overlap. This is permissive, but different matrix entries
+#'   may be based on different rows. \code{"complete"} performs listwise
+#'   deletion once across the retained numeric columns and then computes the
+#'   estimator on the common complete sample.
 #' @param p_value Logical (default \code{FALSE}). Compatibility option. If
 #'   \code{TRUE}, attach the Székely-Rizzo t-test metadata computed from the
 #'   signed bias-corrected statistic returned by `bcdcor()`, not from the
@@ -31,7 +32,7 @@
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 #'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param output Output representation for the computed estimates:
-#'   \code{"matrix"}, \code{"sparse"}, or \code{"edge_list"}.
+#'   \code{"matrix"} (default), \code{"sparse"}, or \code{"edge_list"}.
 #' @param threshold Non-negative absolute-value filter for non-matrix outputs:
 #'   keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
 #'   \code{output = "matrix"}.
@@ -42,7 +43,8 @@
 #' @return A symmetric correlation result where the \code{(i, j)} entry is
 #' the selected estimate. The `estimator` attribute identifies the method.
 #' For improved estimates, `attr(result, "diagnostics")$lambda`
-#' gives the weight on U for each pair (NA where no weight was fitted). When `p_value = TRUE`, the `inference` attribute contains
+#' gives the weight on U for each pair (`NA` where no weight was fitted). When
+#' `p_value = TRUE`, the `inference` attribute contains
 #' `bcdcor`, `statistic`, `parameter`, and `p_value`; the t-test uses the
 #' signed U-centred statistic in `inference$bcdcor`.
 #'
@@ -62,12 +64,12 @@
 #' For `estimator = "u"`, the squared-scale estimate is the signed ratio
 #' returned by `bcdcor()`. On the correlation scale we use its signed square
 #' root, following the software convention used in the authors' simulations.
-#' Unbiasedness applies to squared distance covariance before normalization.
+#' Unbiasedness applies to squared distance covariance before normalisation.
 #'
 #' For `estimator = "improved"`, Algorithm 1 of Monroy-Castillo et al. (2025)
 #' resamples paired rows with replacement and adds independent Gaussian noise
 #' to each margin. Bootstrap biases use the observed V estimate as reference.
-#' We use sample variances and covariances (divisor `n_boot` - 1) in equation (8)
+#' We use sample variances and covariances (divisor `n_boot - 1`) in equation (8)
 #' and constrain the weight on U to the unit interval. When bootstrap
 #' moments are undefined the estimate is NA. When the criterion is flat we
 #' use V. The combination can be negative. With `squared = TRUE` we return
@@ -78,8 +80,13 @@
 #' correlation is zero if and only if the variables are independent. This
 #' population property should not be read as a sample-level test by itself.
 #'
+#' \strong{Computational complexity.} A pair costs \eqn{O(n \log n)} time through
+#' sorted sums. Small samples use the direct \eqn{O(n^2)} sums. The improved
+#' estimator repeats the calculation for each of the `n_boot` replicates of each
+#' pair.
+#'
 #' @section Difference between `dcor()` and `bcdcor()`:
-#' By default, `dcor()` returns conventional nonnegative distance correlation \eqn{R_n}.
+#' By default, `dcor()` returns conventional non-negative distance correlation \eqn{R_n}.
 #' `dcor(squared = TRUE)` returns conventional \eqn{R_n^2}. `bcdcor()` returns
 #' a U-centred bias-corrected squared distance-correlation statistic that may be
 #' negative in finite samples and is used by the bias-corrected dCor t-test. In
@@ -104,47 +111,36 @@
 #' \doi{10.1016/j.jmva.2013.02.012}
 #'
 #' Monroy-Castillo, B. E., Jácome, M. A., & Cao, R. (2025). Improved distance
-#' correlation estimation. Applied Intelligence, 55(4), 263. \doi{10.1007/s10489-024-05940-x}.
+#' correlation estimation. \emph{Applied Intelligence}, 55(4), 263.
+#' \doi{10.1007/s10489-024-05940-x}
 #'
-#' @seealso [bcdcor()], [robust_dcor()]
+#' @seealso [bcdcor()], [robust_dcor()], [hsic()]
 #'
 #' @examples
 #' # Is eruption duration associated with waiting time to the next eruption?
 #' X <- datasets::faithful
-#' dcor(X)
+#' D <- dcor(X)
+#' print(D, digits = 2)
+#' summary(D)
+#' estimate(D)
+#' tidy(D)
+#' plot(D)
+#'
+#' ## The squared scale and the U-centred estimator
 #' dcor(X, squared = TRUE)
 #' dcor(X, estimator = "u")
 #'
 #' \donttest{
+#' ## A curved relation that Pearson correlation misses
 #' set.seed(123)
 #' n <- 300
 #' x <- rnorm(n)
 #' y <- x^2 + rnorm(n, sd = 0.25)
-#' X <- cbind(x = x, y = y)
 #'
 #' cor(x, y)
-#' dcor(X)
+#' dcor(cbind(x = x, y = y))
 #'
-#' # Pairwise distance-correlation matrix across columns
-#' if (requireNamespace("MASS", quietly = TRUE)) {
-#'   set.seed(7)
-#'   p <- 5
-#'   n <- 150
-#'   rho <- 0.6
-#'   Sigma <- rho^abs(outer(seq_len(p), seq_len(p), "-"))
-#'
-#'   X <- MASS::mvrnorm(
-#'     n,
-#'     mu = rep(0, p),
-#'     Sigma = Sigma
-#'   )
-#'   colnames(X) <- paste0("V", seq_len(p))
-#'
-#'   D <- dcor(X)
-#'   D[1:3, 1:3]
-#' }
-#'
-#' # Backward-compatible inference through dcor()
+#' ## Test of independence through dcor()
 #' fit <- dcor(cbind(x = x, y = y), p_value = TRUE)
 #' fit
 #'
@@ -154,7 +150,7 @@
 #' inf$bcdcor
 #' inf$p_value
 #'
-#' # Missing-data modes
+#' ## Missing-data modes
 #' X_miss <- cbind(
 #'   a = c(1, 2, NA, 4, 5, 6),
 #'   b = c(2, 3, 4, 5, NA, 7),
@@ -164,7 +160,7 @@
 #' dcor(X_miss, na_method = "complete")
 #' dcor(X_miss, na_method = "pairwise")
 #'
-#' # Edge-list output for larger matrices
+#' ## Edge-list output for larger matrices
 #' set.seed(11)
 #' X <- matrix(rnorm(500), nrow = 100, ncol = 5)
 #' colnames(X) <- paste0("V", seq_len(ncol(X)))
@@ -177,8 +173,12 @@
 #' )
 #' }
 #'
-#' @author Thiago de Paula Oliveira
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(D)
+#' }
 #'
+#' @author Thiago de Paula Oliveira
 #' @export
 dcor <- function(data,
                  squared = FALSE,
@@ -405,11 +405,11 @@ dcor <- function(data,
   "Pairwise bias-corrected squared distance correlation matrix"
 }
 
-#' @title Pairwise Bias-Corrected Squared Distance Correlation
+#' @title Pairwise bias-corrected squared distance correlation
 #'
 #' @description
 #' Computes the U-centred bias-corrected squared distance-correlation statistic
-#' for numeric columns using a high-performance C++ backend. Unlike
+#' for every pair of numeric columns of a matrix or data frame. Unlike
 #' conventional distance correlation, this finite-sample statistic may be
 #' negative. It is the statistic used by the Székely-Rizzo bias-corrected
 #' distance-correlation t-test.
@@ -445,7 +445,7 @@ dcor <- function(data,
 #' freedom. The signed statistic is not clipped before inference.
 #'
 #' @section Difference between `dcor()` and `bcdcor()`:
-#' By default, `dcor()` returns conventional nonnegative distance correlation \eqn{R_n}.
+#' By default, `dcor()` returns conventional non-negative distance correlation \eqn{R_n}.
 #' `dcor(squared = TRUE)` returns conventional \eqn{R_n^2}. `bcdcor()` returns
 #' the U-centred bias-corrected squared statistic used by the t-test. In finite
 #' samples, `bcdcor(x)` is not generally equal to `dcor(x)^2`.
@@ -460,23 +460,26 @@ dcor <- function(data,
 #' 117, 193-213.
 #' \doi{10.1016/j.jmva.2013.02.012}
 #'
-#' @seealso [dcor()], [robust_dcor()]
+#' @seealso [dcor()], [robust_dcor()], [hsic()]
 #'
 #' @examples
 #' # Is eruption duration associated with waiting time to the next eruption?
 #' X <- datasets::faithful
 #' dcor(X, squared = TRUE)
-#' bcdcor(X)
+#'
+#' B <- bcdcor(X)
+#' print(B, digits = 2)
+#' summary(B)
+#' estimate(B)
+#' tidy(B)
+#' plot(B)
 #'
 #' \donttest{
+#' ## Two independent variables can give a negative value
 #' set.seed(3)
-#' x <- rnorm(80)
-#' y <- rnorm(80)
-#' X <- cbind(x = x, y = y)
+#' bcdcor(cbind(x = rnorm(80), y = rnorm(80)))
 #'
-#' bcdcor(X)
-#'
-#' # Bias-corrected dCor t-test
+#' ## Bias-corrected dCor t-test
 #' set.seed(2026)
 #' n <- 80
 #' x <- rnorm(n)
@@ -494,7 +497,7 @@ dcor <- function(data,
 #' inf$parameter
 #' inf$p_value
 #'
-#' # bcdcor() supports the same missing-data modes as dcor().
+#' ## Missing-data modes
 #' X_miss <- cbind(
 #'   a = c(1, 2, NA, 4, 5, 6),
 #'   b = c(2, 3, 4, 5, NA, 7),
@@ -504,7 +507,7 @@ dcor <- function(data,
 #' bcdcor(X_miss, na_method = "complete")
 #' bcdcor(X_miss, na_method = "pairwise")
 #'
-#' # Edge-list thresholding uses absolute magnitude and preserves signs.
+#' ## Edge-list thresholding uses absolute magnitude and preserves signs
 #' set.seed(3)
 #' X <- cbind(x = rnorm(80), y = rnorm(80), z = rnorm(80))
 #'
@@ -516,8 +519,12 @@ dcor <- function(data,
 #' )
 #' }
 #'
-#' @author Thiago de Paula Oliveira
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(B)
+#' }
 #'
+#' @author Thiago de Paula Oliveira
 #' @export
 bcdcor <- function(data,
                    na_method = c("error", "pairwise", "complete"),

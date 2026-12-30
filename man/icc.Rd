@@ -9,7 +9,7 @@
 \alias{print.icc_overall}
 \alias{summary.icc_overall}
 \alias{print.summary.icc_overall}
-\title{Intraclass Correlation for Wide Data}
+\title{Intraclass correlation for wide data}
 \usage{
 icc(
   data,
@@ -99,7 +99,8 @@ icc(
 )
 }
 \arguments{
-\item{data}{A numeric matrix or data frame with at least two numeric columns.}
+\item{data}{A numeric matrix or a data frame with at least two numeric
+columns. All non-numeric columns will be excluded.}
 
 \item{model}{Character scalar selecting the classical ICC model.
 \code{"oneway"} uses the one-way random-effects formulation,
@@ -107,7 +108,7 @@ icc(
 \code{"twoway_mixed"} uses the two-way mixed-effects formulation.}
 
 \item{type}{Character scalar selecting the reliability target.
-\code{"consistency"} does not penalize systematic column mean differences in
+\code{"consistency"} does not penalise systematic column mean differences in
 the same way as absolute agreement, whereas \code{"agreement"} targets absolute
 agreement and therefore incorporates those differences.}
 
@@ -131,14 +132,17 @@ estimation. \code{"pairwise"} uses pair-specific complete cases for
 for \code{scope = "overall"}. \code{"complete"} performs listwise
 deletion once across all analysed columns before ICC estimation.}
 
-\item{ci}{Logical; if \code{TRUE}, return confidence intervals.}
+\item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach confidence
+intervals.}
 
-\item{conf_level}{Confidence level for the interval output. Ignored when
-\code{ci = FALSE}.}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
-\item{n_threads}{Integer number of OpenMP threads.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
-\item{verbose}{Logical; if \code{TRUE}, report how many threads are requested.}
+\item{verbose}{Logical; if \code{TRUE}, report how many threads are
+requested.}
 
 \item{ci_method}{Character; interval used when \code{ci = TRUE}. \code{"anova"}
 (default) uses the classical F-based formulas, which assume normal data.
@@ -197,11 +201,11 @@ row is treated as a subject.
 
 The function supports two distinct analysis targets.
 \itemize{
-\item \code{scope = "pairwise"} answers: "how reliable is each specific column pair?"
-Each estimate is based on exactly two columns and the output is a symmetric
+\item \code{scope = "pairwise"} asks how reliable each specific column pair is. Each
+estimate is based on exactly two columns and the output is a symmetric
 matrix.
-\item \code{scope = "overall"} answers: "how reliable is the full set of columns when
-analysed jointly?" The output is the standard six-form overall ANOVA table
+\item \code{scope = "overall"} asks how reliable the full set of columns is when
+analysed jointly. The output is the standard six-form overall ANOVA table
 (\code{ICC1}, \code{ICC2}, \code{ICC3}, \code{ICC1k}, \code{ICC2k}, \code{ICC3k}).
 }
 
@@ -211,26 +215,26 @@ obtained by averaging or otherwise aggregating the pairwise matrix.
 
 The three main choice arguments determine the classical ICC form.
 \itemize{
-\item \code{model} controls the rater structure:
+\item \code{model} controls the rater structure.
 \itemize{
 \item \code{"oneway"} uses the one-way random-effects formulation.
 \item \code{"twoway_random"} uses the two-way random-effects formulation.
 \item \code{"twoway_mixed"} uses the two-way mixed-effects formulation.
 }
-\item \code{type} controls whether systematic column mean differences are penalized:
+\item \code{type} controls whether systematic column mean differences are penalised.
 \itemize{
 \item \code{"consistency"} targets consistency across columns.
 \item \code{"agreement"} targets absolute agreement across columns.
 }
 \item \code{unit} controls whether reliability refers to one measurement or to the
-average of multiple measurements:
+average of multiple measurements.
 \itemize{
 \item \code{"single"} returns the single-measure coefficient.
 \item \code{"average"} returns the average-measure coefficient.
 }
 }
 
-The supported mappings are:
+The supported combinations are listed below.
 \itemize{
 \item \verb{model = "oneway", type = "consistency", unit = "single"} gives \code{ICC1}.
 \item \verb{model = "oneway", type = "consistency", unit = "average"} gives \code{ICC1k}.
@@ -250,8 +254,7 @@ corresponding average-measure analogue.
 The combination \verb{model = "oneway", type = "agreement"} is not defined here
 and returns an error.
 
-For \code{scope = "pairwise"}, the point estimates are computed in \verb{C++} directly
-from the two-column ANOVA mean squares for each complete pair. For
+For \code{scope = "pairwise"}, the point estimates are computed directly from the two-column ANOVA mean squares for each complete pair. For
 \code{unit = "average"}, the implementation uses \code{k = 2} because each estimate is
 based on exactly two columns.
 
@@ -260,12 +263,12 @@ full wide matrix using the classical ANOVA decomposition over all columns.
 Here the average-measure coefficients use \code{k = ncol(data)} after any row
 filtering required by \code{na_method}.
 
-Missing-data handling depends on \code{scope}:
+Missing-data handling depends on \code{scope}.
 \itemize{
-\item with \code{na_method = "error"}, missing values are rejected before estimation;
-\item with \code{na_method = "pairwise"} and \code{scope = "pairwise"}, each pair uses its
-own complete-case overlap;
-\item with \code{na_method = "pairwise"} and \code{scope = "overall"}, rows are restricted
+\item With \code{na_method = "error"}, missing values are rejected before estimation.
+\item With \code{na_method = "pairwise"} and \code{scope = "pairwise"}, each pair uses its
+own complete-case overlap.
+\item With \code{na_method = "pairwise"} and \code{scope = "overall"}, rows are restricted
 to complete cases across all columns because the overall ANOVA requires a
 common wide matrix.
 }
@@ -311,36 +314,45 @@ flow <- utils::read.csv(path)
 # Compare meters on the first reading for each of the 17 people.
 first <- subset(flow, reading == 1)
 meters <- unclass(stats::xtabs(flow ~ subject + meter, data = first))
-dat <- meters
-fit_icc <- icc(dat,
-  model = "twoway_random",
-  type = "agreement",
-  unit = "single",
-  scope = "pairwise"
-)
+fit_icc <- icc(meters, model = "twoway_random", type = "agreement",
+               unit = "single", scope = "pairwise", ci = TRUE)
 print(fit_icc)
 summary(fit_icc)
 estimate(fit_icc)
 tidy(fit_icc)
+plot(fit_icc)
 
-fit_icc_overall <- icc(dat, scope = "overall", ci = TRUE)
+## Confidence intervals
+ci(fit_icc)
+confint(fit_icc)
+
+## All six coefficients for the full set of columns
+fit_icc_overall <- icc(meters, scope = "overall", ci = TRUE)
 print(fit_icc_overall)
 summary(fit_icc_overall)
 confint(fit_icc_overall)
 
 # Interval that does not assume normal data
-confint(icc(dat, scope = "overall", ci = TRUE, ci_method = "jackknife"))
+confint(icc(meters, scope = "overall", ci = TRUE, ci_method = "jackknife"))
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit_icc)
+}
 
 }
 \references{
 Shrout PE, Fleiss JL (1979). Intraclass correlations: uses in assessing
-rater reliability. Psychological Bulletin, 86(2), 420-428.
+rater reliability. \emph{Psychological Bulletin}, 86(2), 420-428.
 \doi{10.1037/0033-2909.86.2.420}
 
 McGraw KO, Wong SP (1996). Forming inferences about some intraclass
-correlation coefficients. Psychological Methods, 1(1), 30-46.
+correlation coefficients. \emph{Psychological Methods}, 1(1), 30-46.
 \doi{10.1037/1082-989X.1.1.30}
 }
 \seealso{
 \code{\link[=ccc]{ccc()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=ba]{ba()}}, \code{\link[=ba_rm]{ba_rm()}}, \code{\link[=rmcorr]{rmcorr()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

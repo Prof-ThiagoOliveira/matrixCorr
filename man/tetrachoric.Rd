@@ -6,7 +6,7 @@
 \alias{plot.tetrachoric_corr}
 \alias{summary.tetrachoric_corr}
 \alias{print.summary.tetrachoric_corr}
-\title{Pairwise Tetrachoric Correlation}
+\title{Pairwise tetrachoric correlation}
 \usage{
 tetrachoric(
   data,
@@ -131,11 +131,11 @@ from console width.}
 
 \item{title}{Plot title. Default is \code{"Tetrachoric correlation heatmap"}.}
 
-\item{low_color}{Color for the minimum correlation.}
+\item{low_color}{Colour for the minimum correlation.}
 
-\item{high_color}{Color for the maximum correlation.}
+\item{high_color}{Colour for the maximum correlation.}
 
-\item{mid_color}{Color for zero correlation.}
+\item{mid_color}{Colour for zero correlation.}
 
 \item{value_text_size}{Font size used in tile labels.}
 
@@ -161,9 +161,9 @@ returned object also carries an \code{inference} attribute with elements
 with elements \code{est}, \code{lwr.ci}, \code{upr.ci}, \code{conf.level},
 and \code{ci.method}, plus \code{attr(x, "conf.level")}. Scalar outputs keep
 the same point estimate and gain the same metadata only when inference is
-requested. In matrix mode, \code{output = "edge_list"} returns a data frame with columns
-\code{row}, \code{col}, \code{value}; \code{output = "sparse"} returns a
-symmetric sparse matrix.
+requested. In matrix mode, \code{output = "edge_list"} returns a data frame
+with columns \code{row}, \code{col}, \code{value}, and
+\code{output = "sparse"} returns a symmetric sparse matrix.
 }
 \description{
 Computes the tetrachoric correlation for either a pair of binary variables
@@ -188,15 +188,15 @@ the thresholds:
 \tau_2 = \Phi^{-1}\!\big(P(Y = 0)\big).
 }
 The estimator returned here is the maximum-likelihood estimate of the latent
-correlation \eqn{\rho}, obtained by maximizing the multinomial log-likelihood
+correlation \eqn{\rho}, obtained by maximising the multinomial log-likelihood
 built from the rectangle probabilities of the bivariate normal distribution:
 \deqn{
 \ell(\rho) = \sum_{i=0}^1 \sum_{j=0}^1 n_{ij}\log \pi_{ij}(\rho;\tau_1,\tau_2),
 }
 where \eqn{\pi_{ij}} are the four bivariate-normal cell probabilities implied
 by \eqn{\rho} and the fixed thresholds. With both margins fixed, matching
-one cell probability determines all four. Safeguarded Newton iteration in \eqn{\arccos(\rho)}
-solves this equation for interior estimates.
+one cell probability determines all four. Safeguarded Newton iteration in
+\eqn{\arccos(\rho)} solves this equation for interior estimates.
 
 The argument \code{correct} adds a continuity correction only to zero-count
 cells before threshold estimation and likelihood evaluation. This stabilises
@@ -248,10 +248,14 @@ print(tc, digits = 3)
 summary(tc)
 estimate(tc)
 tidy(tc)
+plot(tc)
+
+## Confidence intervals
 tc_ci <- tetrachoric(X, ci = TRUE)
 ci(tc_ci)
 confint(tc_ci)
-plot(tc)
+
+## Edge-list and sparse output
 tetrachoric(X, output = "edge_list", diag = FALSE)
 tetrachoric(X, output = "sparse", threshold = 0.4, diag = FALSE)
 
@@ -272,6 +276,9 @@ Series A, Containing Papers of a Mathematical or Physical Character}, 195,
 Olsson, U. (1979). Maximum likelihood estimation of the polychoric
 correlation coefficient. \emph{Psychometrika}, 44(4), 443-460.
 \doi{10.1007/BF02296207}
+}
+\seealso{
+\code{\link[=polychoric]{polychoric()}}, \code{\link[=biserial]{biserial()}}
 }
 \author{
 Thiago de Paula Oliveira

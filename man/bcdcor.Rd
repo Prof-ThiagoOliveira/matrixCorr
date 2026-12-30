@@ -6,7 +6,7 @@
 \alias{plot.bcdcor}
 \alias{summary.bcdcor}
 \alias{print.summary.bcdcor}
-\title{Pairwise Bias-Corrected Squared Distance Correlation}
+\title{Pairwise bias-corrected squared distance correlation}
 \usage{
 bcdcor(
   data,
@@ -64,13 +64,15 @@ bcdcor(
 }
 \arguments{
 \item{data}{A numeric matrix or a data frame with at least two numeric
-columns. All non-numeric columns are dropped. Columns must be numeric.}
+columns. All non-numeric columns will be excluded.}
 
 \item{na_method}{Character scalar controlling missing-data handling.
 \code{"error"} rejects missing, \code{NaN}, and infinite values.
-\code{"pairwise"} recomputes each association on its own pairwise
-complete-case overlap. \code{"complete"} performs listwise deletion once
-across the retained numeric columns.}
+\code{"pairwise"} recomputes each estimate on its own pairwise
+complete-case overlap. This is permissive, but different matrix entries
+may be based on different rows. \code{"complete"} performs listwise
+deletion once across the retained numeric columns and then computes the
+estimator on the common complete sample.}
 
 \item{p_value}{Logical (default \code{FALSE}). If \code{TRUE}, attach
 pairwise p-values, test statistics, and degrees of freedom from the
@@ -80,7 +82,7 @@ bias-corrected distance-correlation t-test.}
 \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{output}{Output representation for the computed estimates:
-\code{"matrix"}, \code{"sparse"}, or \code{"edge_list"}.}
+\code{"matrix"} (default), \code{"sparse"}, or \code{"edge_list"}.}
 
 \item{threshold}{Non-negative absolute-value filter for non-matrix outputs:
 keep entries with \code{abs(value) >= threshold}. Must be \code{0} when
@@ -126,7 +128,7 @@ attribute contains \code{bcdcor}, \code{statistic}, \code{parameter}, and \code{
 }
 \description{
 Computes the U-centred bias-corrected squared distance-correlation statistic
-for numeric columns using a high-performance C++ backend. Unlike
+for every pair of numeric columns of a matrix or data frame. Unlike
 conventional distance correlation, this finite-sample statistic may be
 negative. It is the statistic used by the Székely-Rizzo bias-corrected
 distance-correlation t-test.
@@ -152,7 +154,7 @@ freedom. The signed statistic is not clipped before inference.
 }
 \section{Difference between \code{dcor()} and \code{bcdcor()}}{
 
-By default, \code{dcor()} returns conventional nonnegative distance correlation \eqn{R_n}.
+By default, \code{dcor()} returns conventional non-negative distance correlation \eqn{R_n}.
 \code{dcor(squared = TRUE)} returns conventional \eqn{R_n^2}. \code{bcdcor()} returns
 the U-centred bias-corrected squared statistic used by the t-test. In finite
 samples, \code{bcdcor(x)} is not generally equal to \code{dcor(x)^2}.
@@ -166,17 +168,20 @@ often than the nominal level. \code{hsic()} offers a permutation test.
 # Is eruption duration associated with waiting time to the next eruption?
 X <- datasets::faithful
 dcor(X, squared = TRUE)
-bcdcor(X)
+
+B <- bcdcor(X)
+print(B, digits = 2)
+summary(B)
+estimate(B)
+tidy(B)
+plot(B)
 
 \donttest{
+## Two independent variables can give a negative value
 set.seed(3)
-x <- rnorm(80)
-y <- rnorm(80)
-X <- cbind(x = x, y = y)
+bcdcor(cbind(x = rnorm(80), y = rnorm(80)))
 
-bcdcor(X)
-
-# Bias-corrected dCor t-test
+## Bias-corrected dCor t-test
 set.seed(2026)
 n <- 80
 x <- rnorm(n)
@@ -194,7 +199,7 @@ inf$statistic
 inf$parameter
 inf$p_value
 
-# bcdcor() supports the same missing-data modes as dcor().
+## Missing-data modes
 X_miss <- cbind(
   a = c(1, 2, NA, 4, 5, 6),
   b = c(2, 3, 4, 5, NA, 7),
@@ -204,7 +209,7 @@ X_miss <- cbind(
 bcdcor(X_miss, na_method = "complete")
 bcdcor(X_miss, na_method = "pairwise")
 
-# Edge-list thresholding uses absolute magnitude and preserves signs.
+## Edge-list thresholding uses absolute magnitude and preserves signs
 set.seed(3)
 X <- cbind(x = rnorm(80), y = rnorm(80), z = rnorm(80))
 
@@ -216,6 +221,11 @@ bcdcor(
 )
 }
 
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(B)
+}
+
 }
 \references{
 Székely, G. J., & Rizzo, M. L. (2013). The distance correlation t-test of
@@ -224,7 +234,7 @@ independence in high dimension. \emph{Journal of Multivariate Analysis},
 \doi{10.1016/j.jmva.2013.02.012}
 }
 \seealso{
-\code{\link[=dcor]{dcor()}}, \code{\link[=robust_dcor]{robust_dcor()}}
+\code{\link[=dcor]{dcor()}}, \code{\link[=robust_dcor]{robust_dcor()}}, \code{\link[=hsic]{hsic()}}
 }
 \author{
 Thiago de Paula Oliveira

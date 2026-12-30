@@ -101,7 +101,7 @@
 \alias{confint.weighted_kappa}
 \alias{estimate.icc_overall}
 \alias{coef.icc_overall}
-\title{Access MatrixCorr Estimates, Confidence Intervals, and Tidy Results}
+\title{Access estimates, confidence intervals and tidy results}
 \usage{
 estimate(x, ...)
 
@@ -332,7 +332,7 @@ objects store pre-computed intervals; if \code{level} differs from the
 stored level, recompute the original object with the desired level.}
 }
 \value{
-\code{estimate()} returns the primary estimate in its natural shape: a
+\code{estimate()} returns the primary estimate in its natural shape. A
 dense matrix-like result returns a plain numeric matrix, an edge-list
 result returns a data frame, and a scalar result returns a numeric value.
 For \code{cia_rm()} it is an array with one method-by-method matrix per
@@ -394,6 +394,17 @@ tidy(fit)
 ci(fit)
 confint(fit)
 
+# Each pair once, or the diagonal as well
+tidy(fit, diag = TRUE)
+
+# The same calls work on agreement results.
+agreement <- ba(X$Girth, X$Height / 6)
+estimate(agreement)
+confint(agreement)
+
+}
+\seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=extract_fit]{extract_fit()}}
 }
 \author{
 Thiago de Paula Oliveira

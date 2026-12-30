@@ -6,7 +6,7 @@
 \alias{plot.pbcor}
 \alias{summary.pbcor}
 \alias{print.summary.pbcor}
-\title{Percentage bend correlation}
+\title{Pairwise percentage bend correlation}
 \usage{
 pbcor(
   data,
@@ -69,7 +69,8 @@ pbcor(
 )
 }
 \arguments{
-\item{data}{A numeric matrix or data frame containing numeric columns.}
+\item{data}{A numeric matrix or a data frame with at least two numeric
+columns. All non-numeric columns will be excluded.}
 
 \item{na_method}{Character scalar controlling missing-data handling.
 \code{"error"} rejects missing, \code{NaN}, and infinite values.
@@ -77,9 +78,7 @@ pbcor(
 complete-case overlap. This is permissive, but different matrix entries
 may be based on different rows. \code{"complete"} performs listwise
 deletion once across the retained numeric columns and then computes the
-estimator on the common complete sample.
-With \code{"pairwise"}, each correlation is computed on the overlapping
-complete rows for the column pair.}
+estimator on the common complete sample.}
 
 \item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach percentile
 bootstrap confidence intervals for each pairwise estimate.}
@@ -88,7 +87,7 @@ bootstrap confidence intervals for each pairwise estimate.}
 method-specific large-sample test statistic and two-sided p-value for each
 pairwise estimate.}
 
-\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
 \code{0.95}.}
 
 \item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads for the
@@ -149,7 +148,7 @@ from console width.}
 
 \item{title}{Character; plot title.}
 
-\item{low_color, high_color, mid_color}{Colors used in the heatmap.}
+\item{low_color, high_color, mid_color}{Colours used in the heatmap.}
 
 \item{value_text_size}{Numeric text size for overlaid cell values.}
 
@@ -285,7 +284,7 @@ if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 }
 \references{
 Wilcox, R. R. (1994). The percentage bend correlation coefficient.
-Psychometrika, 59(4), 601-616. \doi{10.1007/BF02294395}
+\emph{Psychometrika}, 59(4), 601-616. \doi{10.1007/BF02294395}
 }
 \seealso{
 \code{\link[=wincor]{wincor()}}, \code{\link[=skipped_corr]{skipped_corr()}}, \code{\link[=bicor]{bicor()}}

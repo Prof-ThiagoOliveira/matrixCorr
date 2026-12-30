@@ -1,4 +1,4 @@
-#' Access MatrixCorr Estimates, Confidence Intervals, and Tidy Results
+#' Access estimates, confidence intervals and tidy results
 #'
 #' @description
 #' Lightweight accessors for matrixCorr result objects. These functions do not
@@ -29,7 +29,7 @@
 #'   stored level, recompute the original object with the desired level.
 #'
 #' @return
-#' \code{estimate()} returns the primary estimate in its natural shape: a
+#' \code{estimate()} returns the primary estimate in its natural shape. A
 #' dense matrix-like result returns a plain numeric matrix, an edge-list
 #' result returns a data frame, and a scalar result returns a numeric value.
 #' For \code{cia_rm()} it is an array with one method-by-method matrix per
@@ -80,6 +80,15 @@
 #' ci(fit)
 #' confint(fit)
 #'
+#' # Each pair once, or the diagonal as well
+#' tidy(fit, diag = TRUE)
+#'
+#' # The same calls work on agreement results.
+#' agreement <- ba(X$Girth, X$Height / 6)
+#' estimate(agreement)
+#' confint(agreement)
+#'
+#' @seealso [fit_methods()], [extract_fit()]
 #' @author Thiago de Paula Oliveira
 #' @export
 estimate <- function(x, ...) {
@@ -191,6 +200,9 @@ ci.corr_result <- function(x, ...) {
   if (inherits(x, "corr_edge_list") && is.null(out$lwr.ci)) {
     limits <- .mc_ci_limit_matrices(x)
     if (!is.null(limits)) out <- c(list(lwr.ci = limits$lwr, upr.ci = limits$upr), out)
+  }
+  if (is.list(out) && is.matrix(out$est)) {
+    out$est <- matrix(as.numeric(out$est), nrow(out$est), dimnames = dimnames(out$est))
   }
   .mc_name_ci_limits(out)
 }
@@ -1625,8 +1637,10 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     abort_bad_arg("object", message = "does not contain confidence limits.")
   }
   .mc_check_confint_level(df, level = level)
-  keep <- intersect(c("item1", "item2", "lwr", "upr"), names(df))
-  out <- df[, keep, drop = FALSE]
+  # Identifiers precede the estimate, such as a visit or an evaluation point.
+  ids <- names(df)[seq_len(match("estimate", names(df), nomatch = 1L) - 1L)]
+  ids <- union(intersect(c("item1", "item2"), names(df)), setdiff(ids, c("method", "label")))
+  out <- df[, c(ids, "lwr", "upr"), drop = FALSE]
   rownames(out) <- NULL
   attr(out, "conf.level") <- attr(df, "conf.level", exact = TRUE)
   out <- .mc_clean_extractor_metadata(out)

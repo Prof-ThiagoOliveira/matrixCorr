@@ -1,9 +1,9 @@
-#' @title Pairwise (or Two-Vector) Kendall's Tau Rank Correlation
+#' @title Pairwise Kendall's tau rank correlation
 #'
 #' @description
-#' Computes pairwise Kendall's tau correlations for numeric data using a
-#' high-performance 'C++' backend. Optional confidence intervals are available
-#' for matrix and data-frame input.
+#' Computes pairwise Kendall's tau correlations for the numeric columns of a
+#' matrix or data frame, or a single correlation for two numeric vectors.
+#' Optional confidence intervals are available for matrix and data-frame input.
 #'
 #' @param data
 #' For matrix/data frame mode, a numeric matrix or a data frame with at least
@@ -92,8 +92,8 @@
 #' \deqn{ \operatorname{SE}(z) = \sqrt{\frac{0.437}{n - 4}}, }
 #' where \eqn{n} is the pairwise complete-case sample size. The interval is then
 #' mapped back with \code{tanh()} and clipped to \eqn{[-1, 1]} for numerical
-#' safety. This is the default Kendall CI and is intended to be the fast,
-#' production-oriented choice.
+#' safety. This is the default interval, and it needs no calculation beyond the
+#' estimate itself.
 #' The constant 0.437 was derived for continuous data without ties
 #' (Fieller, Hartley and Pearson, 1957), so this interval ignores the variance
 #' change caused by ties. For tied or ordinal data use
@@ -115,9 +115,9 @@
 #' \eqn{\chi^2_1}-cutoff implied by \code{conf_level}. This method is slower
 #' than \code{"fieller"} and is intended for specialised inference.
 #'
-#' \strong{Performance:}
+#' \strong{Computational complexity.}
 #' \itemize{
-#'   \item In the \strong{two-vector mode} (\code{y} supplied), the C++ backend uses a
+#'   \item In the \strong{two-vector mode} (\code{y} supplied), the function uses a
 #'   raw-double path with minimal overhead.
 #'   \item For complete matrices with at least three columns and no intervals,
 #'   each column is sorted once, in \eqn{O(p\,n \log n)} time. For each pair,
@@ -170,25 +170,25 @@
 #' # Concordance of the ordering of trees by girth, height and volume.
 #' mat <- datasets::trees
 #' kt <- kendall_tau(mat)
-#' print(kt)
+#' print(kt, digits = 2)
 #' summary(kt)
+#' estimate(kt)
+#' tidy(kt)
 #' plot(kt)
 #'
-#' # Confidence intervals
-#' kt_ci <- kendall_tau(mat[, 1:3], ci = TRUE)
+#' ## Confidence intervals
+#' kt_ci <- kendall_tau(mat, ci = TRUE)
 #' print(kt_ci, show_ci = "yes")
-#' summary(kt_ci)
-#' estimate(kt_ci)
-#' tidy(kt_ci)
 #' ci(kt_ci)
 #' confint(kt_ci)
 #'
-#' # Two-vector mode (scalar path)
+#' ## Two-vector mode returns a single number
 #' with(datasets::cars, kendall_tau(speed, dist))
 #'
-#' # Cars tested at the same speed contribute tied ranks.
-#' tied_df <- datasets::cars
-#' kt_tied <- kendall_tau(tied_df, ci = TRUE, ci_method = "fieller")
+#' ## Cars tested at the same speed contribute tied ranks
+#' # The Brown-Benedetti interval allows for the ties.
+#' kt_tied <- kendall_tau(datasets::cars, ci = TRUE,
+#'                        ci_method = "brown_benedetti")
 #' print(kt_tied, show_ci = "yes")
 #'
 #' # Interactive viewing (requires shiny)
@@ -196,7 +196,8 @@
 #'   view_corr_shiny(kt)
 #' }
 #'
-#' @seealso \code{\link{print.kendall_matrix}}, \code{\link{plot.kendall_matrix}}
+#' @seealso [spearman_rho()], [pearson_corr()],
+#'   \code{\link{print.kendall_matrix}}, \code{\link{plot.kendall_matrix}}
 #' @author Thiago de Paula Oliveira
 #' @export
 kendall_tau <- function(data,
@@ -413,11 +414,11 @@ print.kendall_matrix <- function(x, digits = 4, n = NULL,
 #' @param x An object of class \code{kendall_matrix}.
 #' @param title Plot title. Default is \code{"Kendall's Tau correlation
 #' heatmap"}.
-#' @param low_color Color for the minimum tau value. Default is
+#' @param low_color Colour for the minimum tau value. Default is
 #' \code{"indianred1"}.
-#' @param high_color Color for the maximum tau value. Default is
+#' @param high_color Colour for the maximum tau value. Default is
 #' \code{"steelblue1"}.
-#' @param mid_color Color for zero correlation. Default is \code{"white"}.
+#' @param mid_color Colour for zero correlation. Default is \code{"white"}.
 #' @param value_text_size Font size for displaying correlation values. Default
 #' is \code{4}.
 #' @param ci_text_size Text size for confidence intervals in the heatmap.

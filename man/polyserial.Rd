@@ -6,7 +6,7 @@
 \alias{plot.polyserial_corr}
 \alias{summary.polyserial_corr}
 \alias{print.summary.polyserial_corr}
-\title{Polyserial Correlation Between Continuous and Ordinal Variables}
+\title{Pairwise polyserial correlation}
 \usage{
 polyserial(data, y, na_method = c("error", "pairwise"), ci = FALSE, p_value = FALSE,
   conf_level = 0.95, ...)
@@ -97,11 +97,11 @@ from console width.}
 
 \item{title}{Plot title. Default is \code{"Polyserial correlation heatmap"}.}
 
-\item{low_color}{Color for the minimum correlation.}
+\item{low_color}{Colour for the minimum correlation.}
 
-\item{high_color}{Color for the maximum correlation.}
+\item{high_color}{Colour for the maximum correlation.}
 
-\item{mid_color}{Color for zero correlation.}
+\item{mid_color}{Colour for zero correlation.}
 
 \item{value_text_size}{Font size used in tile labels.}
 
@@ -203,16 +203,26 @@ print(ps, digits = 3)
 summary(ps)
 estimate(ps)
 tidy(ps)
+plot(ps)
+
+## Confidence intervals
 ps_ci <- polyserial(X, Y, ci = TRUE)
 ci(ps_ci)
 confint(ps_ci)
-plot(ps)
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(ps)
+}
 
 }
 \references{
 Olsson, U., Drasgow, F., & Dorans, N. J. (1982). The polyserial
 correlation coefficient. \emph{Psychometrika}, 47(3), 337-347.
 \doi{10.1007/BF02294164}
+}
+\seealso{
+\code{\link[=biserial]{biserial()}}, \code{\link[=polychoric]{polychoric()}}
 }
 \author{
 Thiago de Paula Oliveira

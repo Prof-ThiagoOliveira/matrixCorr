@@ -1,7 +1,7 @@
 #' @title Bland-Altman for repeated measurements
 #' @description
 #' Repeated-measures Bland-Altman (BA) analysis for method comparison based on a
-#' mixed-effects model fitted to **subject-time matched paired differences**.
+#' mixed-effects model fitted to subject-time matched paired differences.
 #' The fitted model includes a subject-specific random intercept and, optionally,
 #' an AR(1) residual correlation structure within subject.
 #'
@@ -10,7 +10,7 @@
 #' \eqn{\ge 3} methods it fits the same model to every unordered method pair and
 #' returns pairwise matrices of results.
 #'
-#' **Required variables**
+#' The analysis uses four variables.
 #' \itemize{
 #'   \item \code{response}: numeric measurements.
 #'   \item \code{subject}: subject identifier.
@@ -39,14 +39,15 @@
 #' @param loa_multiplier Positive scalar giving the SD multiplier used to form
 #'   the limits of agreement. Default is `1.96`. In the exported `ba_rm()`
 #'   interface this default is fixed and does not depend on `conf_level`.
-#' @param conf_level Confidence level for Wald confidence intervals for the
-#'   reported bias and both LoA endpoints. Must lie in `(0, 1)`. Default `0.95`.
+#' @param conf_level Confidence level for the Wald intervals of the bias and
+#'   both limits of agreement. Must lie in \code{(0, 1)}. Default is
+#'   \code{0.95}.
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 #'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param include_slope Logical. If `TRUE`, the model includes the paired mean as
 #'   a fixed effect and estimates a proportional-bias slope. The reported BA
-#'   centre remains the fitted mean difference at the centred reference paired
-#'   mean used internally by the backend; the returned LoA remain horizontal
+#'   centre remains the fitted mean difference at the mean of the observed
+#'   paired means. The returned LoA remain horizontal
 #'   bands and are not regression-adjusted curves.
 #' @param ar Residual model, one of `"none"` (default), `"ar1"` for discrete
 #'   AR(1) residuals within subject over contiguous integer time blocks, or
@@ -67,7 +68,7 @@
 #'   continuous-time `ar = "car1"` model requires unique keys and accepts only
 #'   `"error"`.
 #' @param ar_rho Optional AR(1) parameter. Must satisfy `abs(ar_rho) < 0.999`
-#'   when supplied. If `NA` and `ar = "ar1"`, the backend estimates `rho`
+#'   when supplied. If `NA` and `ar = "ar1"`, `rho` is estimated
 #'   separately for each analysed pair.
 #'   Automatic estimation searches \eqn{[-0.99, 0.99]}. The \code{ar1_profile}
 #'   component records the sampled likelihood, bias and limits for each
@@ -79,13 +80,14 @@
 #'   sensitivity diagnostic.
 #' @param mode Integer; for each pair of method levels, 1 (default) uses the
 #'   first level minus the second and 2 uses the second minus the first, as in
-#'   [ba()]. Versions before 1.0.0 always used the second minus the first.
-#' @param max_iter Maximum number of iterations in the search for the variance ratio.
-#' @param tol Convergence tolerance on the log ratio of the subject to the residual
-#' variance.
-#' @param verbose Logical. If `TRUE`, print progress for the pairwise
-#'   \eqn{\ge 3}-method path. It has no material effect in the exactly-two-method
-#'   path.
+#'   [ba()].
+#' @param max_iter Maximum number of iterations in the search for the variance
+#'   ratio.
+#' @param tol Convergence tolerance on the log ratio of the subject to the
+#'   residual variance.
+#' @param verbose Logical; if \code{TRUE}, print progress for the pairwise path
+#'   with three or more methods. It has no material effect with exactly two
+#'   methods.
 #'
 #' @return
 #' Either a \code{"ba_repeated"} object (exactly two methods) or a
@@ -107,8 +109,7 @@
 #'   \item \code{mean.diffs}: scalar model-based BA centre. When
 #'   `include_slope = FALSE`, this is the fitted intercept of the paired-
 #'   difference model. When `include_slope = TRUE`, this is the fitted mean
-#'   difference at the centred reference paired mean used internally by the
-#'   backend.
+#'   difference at the mean of the observed paired means.
 #'   \item \code{lower.limit}, \code{upper.limit}: scalar limits of agreement,
 #'   computed as
 #'   \eqn{\mu_0 \pm \texttt{loa\_multiplier}\sqrt{\sigma_u^2 + \sigma_e^2}}.
@@ -210,7 +211,7 @@
 #' }
 #'
 #' @details
-#' For a selected pair of methods \eqn{(a, b)}, the backend first forms complete
+#' For a selected pair of methods \eqn{(a, b)}, the function first forms complete
 #' within-subject pairs at matched \code{subject} and integer-coerced
 #' \code{time}. Let
 #' \deqn{
@@ -240,7 +241,7 @@
 #' random intercept; and the within-subject residual vector satisfies
 #' \eqn{\mathrm{Cov}(\varepsilon_i) = \sigma_e^2 R_i}.
 #'
-#' With independent residuals, \eqn{R_i = I}. With discrete AR(1), the backend
+#' With independent residuals, \eqn{R_i = I}. With discrete AR(1), the function
 #' works with the residual \emph{precision} matrix \eqn{C_i = R_i^{-1}} over
 #' contiguous time blocks within subject and uses \eqn{\sigma_e^2 C_i^{-1}} as
 #' the residual covariance.
@@ -278,10 +279,9 @@
 #' with a very small ridge added to the diagonal for numerical stability.
 #'
 #' If `ar = "ar1"` and `ar_rho` is supplied, that value is used after
-#' validation and clipping to the admissible numerical range handled by the
-#' backend.
+#' validation and clipping to the admissible numerical range.
 #'
-#' If `ar = "ar1"` and `ar_rho = NA`, the backend estimates `rho`
+#' If `ar = "ar1"` and `ar_rho = NA`, `rho` is estimated
 #' separately for each analysed pair by:
 #' \enumerate{
 #'   \item fitting the corresponding iid model;
@@ -301,7 +301,7 @@
 #' \subsection{Internal centring and scaling for the proportional-bias slope}{
 #' When `include_slope = TRUE`, the paired mean regressor is centred and scaled
 #' internally before fitting. Let \eqn{\bar m} be the mean of the observed paired
-#' means. The backend chooses a scaling denominator from:
+#' means. The scaling denominator is chosen from three candidates.
 #' \itemize{
 #'   \item the sample SD;
 #'   \item the IQR-based scale \eqn{\mathrm{IQR}(m)/1.349};
@@ -347,8 +347,8 @@
 #' When `include_slope = FALSE`, it is the fitted intercept of the paired-
 #' difference mixed model.
 #'
-#' When `include_slope = TRUE`, it is the fitted mean difference at the centred
-#' reference paired mean used internally by the backend.
+#' When `include_slope = TRUE`, it is the fitted mean difference at the mean of
+#' the observed paired means.
 #'
 #' The reported limits of agreement are
 #' \deqn{
@@ -365,10 +365,10 @@
 #' }
 #'
 #' \subsection{Confidence intervals}{
-#' The backend returns Wald confidence intervals for the reported BA centre and
+#' The function returns Wald confidence intervals for the reported BA centre and
 #' for both LoA endpoints.
 #'
-#' These intervals combine:
+#' These intervals combine two sources of uncertainty.
 #' \itemize{
 #'   \item the conditional GLS uncertainty in the fixed effects at the fitted
 #'   covariance parameters; and
@@ -397,7 +397,7 @@
 #' that contrast is skipped and the corresponding matrix entries remain `NA`.
 #'
 #' For a fitted contrast between methods in matrix positions \eqn{(j, k)} with
-#' \eqn{j < k}, the stored orientation is:
+#' \eqn{j < k}, the stored orientation is
 #' \deqn{
 #' \texttt{bias}[j,k] \approx \mathrm{method}_j - \mathrm{method}_k.
 #' }
@@ -417,6 +417,18 @@
 #' residual covariance structure.
 #' }
 #'
+#' @references
+#' Bland JM, Altman DG (1999). Measuring agreement in method comparison studies.
+#' \emph{Statistical Methods in Medical Research}, 8(2), 135-160.
+#' \doi{10.1177/096228029900800204}
+#'
+#' Bland JM, Altman DG (2007). Agreement between methods of measurement with
+#' multiple observations per individual. \emph{Journal of Biopharmaceutical
+#' Statistics}, 17(4), 571-582.
+#' \doi{10.1080/10543400701329422}
+#'
+#' @seealso [ba()], [ccc_rm_reml()], [agreement_rm_avg()], [agreement_rm_visit()]
+#'
 #' @examples
 #' # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).
 #' path <- system.file("extdata", "peak-flow.csv", package = "matrixCorr")
@@ -424,9 +436,15 @@
 #' # Estimate bias and limits of agreement using both readings.
 #' fit <- ba_rm(flow, response = "flow", subject = "subject",
 #'              method = "meter", time = "reading")
+#' print(fit)
+#' summary(fit)
+#' estimate(fit)
 #' tidy(fit)
+#' confint(fit)
+#' plot(fit)
 #'
-#' # -------- Simulate repeated-measures with AR(1) data --------
+#' ## Three methods with AR(1) errors
+#' # Simulated readings for each subject over time.
 #' set.seed(123)
 #' S <- 40L                      # subjects
 #' Tm <- 50L                     # replicates per subject
@@ -466,11 +484,9 @@
 #' data <- do.call(rbind, lapply(methods, make_method))
 #' data$method <- factor(data$method, levels = methods)
 #'
-#' # -------- Repeated BA (pairwise matrix) ---------------------
+#' # One analysis per pair of methods
 #' baN <- ba_rm(
 #'   response = data$y, subject = data$subject, method = data$method, time = data$time,
-#'   loa_multiplier = 1.96, conf_level = 0.95,
-#'   include_slope = FALSE,         # estimate proportional bias per pair
 #'   ar = "ar1", ar_rho = rho
 #' )
 #'
@@ -482,17 +498,19 @@
 #' # Faceted BA scatter by pair
 #' plot(baN, smoother = "lm", facet_scales = "free_y")
 #'
-#' # -------- Two-method AR(1) path (A vs B only) ------------------------------
-#' data_AB <- subset(data, method %in% c("A","B"))
-#' baAB <- ba_rm(
-#'   response = data_AB$y, subject = data_AB$subject,
-#'   method = droplevels(data_AB$method), time = data_AB$time,
-#'   include_slope = FALSE, ar = "ar1", ar_rho = 0.4
+#' ## Two methods with a proportional-bias slope
+#' # Method C differs more from A at higher values.
+#' data_AC <- subset(data, method %in% c("A", "C"))
+#' baAC <- ba_rm(
+#'   response = data_AC$y, subject = data_AC$subject,
+#'   method = droplevels(data_AC$method), time = data_AC$time,
+#'   include_slope = TRUE, ar = "ar1", ar_rho = rho
 #' )
-#' print(baAB)
-#' plot(baAB)
+#' print(baAC)
+#' baAC$beta_slope
+#' plot(baAC)
 #'
-#' # Continuous-time AR(1) on a short, irregular schedule.
+#' ## Continuous-time AR(1) on a short, irregular schedule
 #' # Method B differs from A by a subject-specific shift plus CAR(1) noise.
 #' set.seed(7)
 #' decay <- log(2) / 4
@@ -517,6 +535,11 @@
 #' )
 #' print(ba_continuous)
 #' ba_continuous$car1
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(baN)
+#' }
 #'
 #' @author Thiago de Paula Oliveira
 #' @export

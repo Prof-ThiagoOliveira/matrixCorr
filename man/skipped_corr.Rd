@@ -105,7 +105,7 @@ resampling scheme. Default \code{FALSE}.}
 \item{p_value}{Logical; if \code{TRUE}, attach bootstrap p-values for testing
 whether each skipped correlation is zero. Default \code{FALSE}.}
 
-\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
 \code{0.95}.}
 
 \item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
@@ -203,7 +203,7 @@ use \code{"yes"} to also print pairwise p-values.}
 
 \item{title}{Character; plot title.}
 
-\item{low_color, high_color, mid_color}{Colors used in the heatmap.}
+\item{low_color, high_color, mid_color}{Colours used in the heatmap.}
 
 \item{value_text_size}{Numeric text size for overlaid cell values.}
 
@@ -226,7 +226,7 @@ attached via attributes.
 }
 \description{
 Computes all pairwise skipped correlation coefficients for the numeric
-columns of a matrix or data frame using a high-performance 'C++' backend.
+columns of a matrix or data frame.
 
 Skipped correlation detects bivariate outliers using a projection rule and
 then computes Pearson or Spearman correlation on the retained observations.
@@ -243,7 +243,7 @@ estimate before outlier detection; otherwise the original pair is used. The
 robust scale is the MAD when positive, with fallback to
 \eqn{\mathrm{IQR}/1.34898} and then the usual sample standard deviation if
 needed. Let \eqn{\tilde u_i} denote the resulting points and let \eqn{c} be
-the componentwise median center of the detection cloud.
+the componentwise median centre of the detection cloud.
 
 For each observation \eqn{i}, define the direction vector
 \eqn{b_i = \tilde u_i - c}. When \eqn{\|b_i\| > 0}, all observations are
@@ -254,7 +254,6 @@ d_{ij} \;=\; \frac{|(\tilde u_j - c)^\top b_i|}{\|b_i\|},
 \qquad j=1,\ldots,n.
 }
 For each direction \eqn{i}, observation \eqn{j} is flagged as an outlier if
-
 \deqn{
 d_{ij} \;>\; \mathrm{med}(d_{i\cdot}) + g\, s(d_{i\cdot}),
 \qquad g = \code{cutoff},
@@ -286,10 +285,11 @@ the matrix as constructed by matrixCorr. Replacing entries outside the
 package methods can invalidate it. Indexed replacement already returns an
 ordinary numeric matrix, so the recorded classification is not retained.
 
-\strong{Computational notes.} In the complete-data path, each column pair
-requires a full bivariate projection search, so the dominant cost is higher
-than for marginal robust methods. The implementation evaluates pairs in
-'C++'; where available, pairs are processed with 'OpenMP' parallelism. With
+\strong{Computational complexity.} In the complete-data path, each column pair
+projects all \eqn{n} points onto \eqn{n} directions, so the cost is at least
+\eqn{O(n^2)} per pair and \eqn{O(n^2 p^2)} for the matrix. This is higher than
+for the marginal robust methods. Pairs are processed in parallel with 'OpenMP'
+where it is available. With
 \code{na_method = "pairwise"}, each pair is recomputed on its overlap of
 non-missing rows. With \code{na_method = "complete"}, rows with any
 non-finite value across the retained numeric columns are removed before any
@@ -324,21 +324,23 @@ X <- robustbase::starsCYG
 R <- skipped_corr(X, method = "pearson")
 print(R, digits = 2)
 summary(R)
+estimate(R)
+tidy(R)
 plot(R)
 
+## Which stars were set aside?
 Rm <- skipped_corr(X, method = "pearson", return_masks = TRUE)
 skipped_corr_masks(Rm, 1, 2)
 
-# Example 1:
+## Spearman correlation after the same outlier rule
 Xm <- as.matrix(datasets::mtcars[, c("mpg", "disp", "hp", "wt")])
 Rm2 <- skipped_corr(Xm, method = "spearman")
 print(Rm2, digits = 2)
 
-# Example 2:
+## Bootstrap confidence intervals
 Ri <- skipped_corr(Xm, method = "pearson", ci = TRUE, n_boot = 40, seed = 1)
 ci(Ri)
 confint(Ri)
-tidy(Ri)
 
 # Interactive viewing (requires shiny)
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
@@ -348,17 +350,17 @@ if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 }
 \references{
 Wilcox, R. R. (2004). Inferences based on a skipped correlation coefficient.
-Journal of Applied Statistics, 31(2), 131-143.
+\emph{Journal of Applied Statistics}, 31(2), 131-143.
 \doi{10.1080/0266476032000148821}
 
 Wilcox, R. R. (2015). Inferences about the skipped correlation coefficient:
-Dealing with heteroscedasticity and non-normality. Journal of Modern Applied
-Statistical Methods, 14(2), 2-8.
+Dealing with heteroscedasticity and non-normality. \emph{Journal of Modern
+Applied Statistical Methods}, 14(2), 2-8.
 \doi{10.22237/jmasm/1446350580}
 
 Wilcox, R. R., Rousselet, G. A., & Pernet, C. R. (2018). Improved methods
-for making inferences about multiple skipped correlations. Journal of
-Statistical Computation and Simulation, 88(16), 3116-3131.
+for making inferences about multiple skipped correlations. \emph{Journal of
+Statistical Computation and Simulation}, 88(16), 3116-3131.
 \doi{10.1080/00949655.2018.1501051}
 }
 \seealso{

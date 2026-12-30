@@ -2,7 +2,7 @@
 % Please edit documentation in R/corr_result_s3.R
 \name{[[.summary.corr_result}
 \alias{[[.summary.corr_result}
-\title{Summary Accessor for Correlation Summaries}
+\title{Summary accessor for correlation summaries}
 \usage{
 \method{[[}{summary.corr_result}(x, i, ...)
 }
@@ -17,5 +17,5 @@
 A summary column (if present) or summary metadata entry.
 }
 \description{
-Summary Accessor for Correlation Summaries
+Summary accessor for correlation summaries
 }

@@ -2,21 +2,21 @@
 % Please edit documentation in R/corr_result_s3.R
 \name{summary.corr_edge_list}
 \alias{summary.corr_edge_list}
-\title{S3 Summary for Edge-List Correlation Results}
+\title{Summarise edge-list correlation results}
 \usage{
 \method{summary}{corr_edge_list}(object, topn = NULL, show_ci = NULL, ...)
 }
 \arguments{
 \item{object}{An edge-list correlation result.}
 
-\item{topn}{Optional number of head/tail rows when preview is truncated.}
+\item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
 \item{...}{Unused.}
 }
 \value{
-A standardized summary data frame with class
+A standardised summary data frame with class
 \code{c("summary.corr_result", "data.frame")} (plus compatibility classes).
 }
 \description{

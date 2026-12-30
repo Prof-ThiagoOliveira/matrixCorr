@@ -6,7 +6,7 @@
 \alias{plot.kendall_matrix}
 \alias{summary.kendall_matrix}
 \alias{print.summary.kendall_matrix}
-\title{Pairwise (or Two-Vector) Kendall's Tau Rank Correlation}
+\title{Pairwise Kendall's tau rank correlation}
 \usage{
 kendall_tau(
   data,
@@ -145,13 +145,13 @@ pairwise summary.}
 \item{title}{Plot title. Default is \code{"Kendall's Tau correlation
 heatmap"}.}
 
-\item{low_color}{Color for the minimum tau value. Default is
+\item{low_color}{Colour for the minimum tau value. Default is
 \code{"indianred1"}.}
 
-\item{high_color}{Color for the maximum tau value. Default is
+\item{high_color}{Colour for the maximum tau value. Default is
 \code{"steelblue1"}.}
 
-\item{mid_color}{Color for zero correlation. Default is \code{"white"}.}
+\item{mid_color}{Colour for zero correlation. Default is \code{"white"}.}
 
 \item{value_text_size}{Font size for displaying correlation values. Default
 is \code{4}.}
@@ -181,9 +181,9 @@ Invisibly returns the \code{kendall_matrix} object.
 A \code{ggplot} object representing the heatmap.
 }
 \description{
-Computes pairwise Kendall's tau correlations for numeric data using a
-high-performance 'C++' backend. Optional confidence intervals are available
-for matrix and data-frame input.
+Computes pairwise Kendall's tau correlations for the numeric columns of a
+matrix or data frame, or a single correlation for two numeric vectors.
+Optional confidence intervals are available for matrix and data-frame input.
 }
 \details{
 Kendall's tau is a rank-based measure of association between two variables.
@@ -215,8 +215,8 @@ asymptotic standard error
 \deqn{ \operatorname{SE}(z) = \sqrt{\frac{0.437}{n - 4}}, }
 where \eqn{n} is the pairwise complete-case sample size. The interval is then
 mapped back with \code{tanh()} and clipped to \eqn{[-1, 1]} for numerical
-safety. This is the default Kendall CI and is intended to be the fast,
-production-oriented choice.
+safety. This is the default interval, and it needs no calculation beyond the
+estimate itself.
 The constant 0.437 was derived for continuous data without ties
 (Fieller, Hartley and Pearson, 1957), so this interval ignores the variance
 change caused by ties. For tied or ordinal data use
@@ -238,9 +238,9 @@ by solving the empirical-likelihood ratio equation against the
 \eqn{\chi^2_1}-cutoff implied by \code{conf_level}. This method is slower
 than \code{"fieller"} and is intended for specialised inference.
 
-\strong{Performance:}
+\strong{Computational complexity.}
 \itemize{
-\item In the \strong{two-vector mode} (\code{y} supplied), the C++ backend uses a
+\item In the \strong{two-vector mode} (\code{y} supplied), the function uses a
 raw-double path with minimal overhead.
 \item For complete matrices with at least three columns and no intervals,
 each column is sorted once, in \eqn{O(p\,n \log n)} time. For each pair,
@@ -265,25 +265,25 @@ are not available in the two-vector interface.
 # Concordance of the ordering of trees by girth, height and volume.
 mat <- datasets::trees
 kt <- kendall_tau(mat)
-print(kt)
+print(kt, digits = 2)
 summary(kt)
+estimate(kt)
+tidy(kt)
 plot(kt)
 
-# Confidence intervals
-kt_ci <- kendall_tau(mat[, 1:3], ci = TRUE)
+## Confidence intervals
+kt_ci <- kendall_tau(mat, ci = TRUE)
 print(kt_ci, show_ci = "yes")
-summary(kt_ci)
-estimate(kt_ci)
-tidy(kt_ci)
 ci(kt_ci)
 confint(kt_ci)
 
-# Two-vector mode (scalar path)
+## Two-vector mode returns a single number
 with(datasets::cars, kendall_tau(speed, dist))
 
-# Cars tested at the same speed contribute tied ranks.
-tied_df <- datasets::cars
-kt_tied <- kendall_tau(tied_df, ci = TRUE, ci_method = "fieller")
+## Cars tested at the same speed contribute tied ranks
+# The Brown-Benedetti interval allows for the ties.
+kt_tied <- kendall_tau(datasets::cars, ci = TRUE,
+                       ci_method = "brown_benedetti")
 print(kt_tied, show_ci = "yes")
 
 # Interactive viewing (requires shiny)
@@ -322,6 +322,7 @@ Kendall correlation measures. \emph{Statistical Methods & Applications},
 \doi{10.1007/s10260-010-0142-z}
 }
 \seealso{
+\code{\link[=spearman_rho]{spearman_rho()}}, \code{\link[=pearson_corr]{pearson_corr()}},
 \code{\link{print.kendall_matrix}}, \code{\link{plot.kendall_matrix}}
 }
 \author{

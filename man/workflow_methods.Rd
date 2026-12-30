@@ -15,6 +15,16 @@ Lists the estimator identifiers that \code{\link[=method_spec]{method_spec()}} a
 accept, with the function each one calls and its role in a workflow.
 }
 \examples{
-head(workflow_methods())
-nrow(workflow_methods())
+available <- workflow_methods()
+head(available)
+
+# Which estimators describe agreement?
+subset(available, role == "agreement", select = c(id, fun, estimand))
+
+}
+\seealso{
+\code{\link[=method_spec]{method_spec()}}, \code{\link[=method_set]{method_set()}}, \code{\link[=fit_methods]{fit_methods()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

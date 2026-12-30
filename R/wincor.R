@@ -2,7 +2,7 @@
 #'
 #' @description
 #' Computes all pairwise Winsorized correlation coefficients for the numeric
-#' columns of a matrix or data frame using a high-performance 'C++' backend.
+#' columns of a matrix or data frame.
 #'
 #' This function Winsorizes each margin at proportion \code{tr} and then
 #' computes ordinary Pearson correlation on the Winsorized values. It is a
@@ -33,7 +33,7 @@
 #' @param p_value Logical (default \code{FALSE}). If \code{TRUE}, attach the
 #'   method-specific large-sample test statistic and two-sided p-value for each
 #'   pairwise estimate.
-#' @param conf_level Confidence level used when \code{ci = TRUE}. Default
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
 #'   \code{0.95}.
 #' @param n_boot Integer \eqn{\geq 1}. Number of bootstrap resamples used when
 #'   \code{ci = TRUE}. Default \code{500}.
@@ -71,7 +71,7 @@
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @param ... Additional arguments passed to the underlying print or plot helper.
 #' @param title Character; plot title.
-#' @param low_color,high_color,mid_color Colors used in the heatmap.
+#' @param low_color,high_color,mid_color Colours used in the heatmap.
 #' @param value_text_size Numeric text size for overlaid cell values.
 #' @param show_value Logical; if \code{TRUE} (default), overlay numeric values
 #'   on the heatmap tiles.
@@ -165,14 +165,12 @@
 #'
 #' @references
 #' Wilcox, R. R. (1993). Some results on a Winsorized correlation coefficient.
-#' British Journal of Mathematical and Statistical Psychology, 46(2), 339-349.
+#' \emph{British Journal of Mathematical and Statistical Psychology}, 46(2), 339-349.
 #' \doi{10.1111/j.2044-8317.1993.tb01020.x}
 #'
-#' Wilcox, R. R. (2012). Introduction to Robust Estimation and Hypothesis
-#' Testing (3rd ed.). Academic Press.
+#' Wilcox, R. R. (2012). \emph{Introduction to Robust Estimation and Hypothesis
+#' Testing} (3rd ed.). Academic Press.
 #' \doi{10.1016/C2010-0-67044-1}
-#'
-#' @seealso [pbcor()], [skipped_corr()], [bicor()]
 #'
 #' @examples
 #' # Do hotter stars tend to be brighter in the Cygnus OB1 star cluster?
@@ -195,6 +193,7 @@
 #'   view_corr_shiny(R)
 #' }
 #'
+#' @seealso [pbcor()], [skipped_corr()], [bicor()]
 #' @author Thiago de Paula Oliveira
 #' @export
 wincor <- function(data,

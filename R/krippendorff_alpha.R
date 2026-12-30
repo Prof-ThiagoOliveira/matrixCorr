@@ -1,4 +1,4 @@
-#' @title Krippendorff's Alpha Reliability Coefficient
+#' @title Krippendorff's alpha reliability coefficient
 #'
 #' @description
 #' Estimates Krippendorff's alpha as a panel-level reliability/agreement
@@ -31,7 +31,8 @@
 #' @param p_value Logical; if \code{TRUE}, attach test statistics and p-values.
 #'   This is available only for \code{method = "analytical"} with jackknife
 #'   inference.
-#' @param conf_level Confidence level for intervals. Default is \code{0.95}.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
 #' @param ci_method Method for the standard errors behind the confidence
 #'   intervals and p-values. \code{"auto"} resolves to
 #'   \code{"bootstrap"} for customary alpha when \code{ci = TRUE}, and to
@@ -43,8 +44,8 @@
 #'   \code{ci = TRUE}.
 #' @param seed Optional positive integer seed used for reproducible bootstrap
 #'   resampling.
-#' @param n_threads Integer \eqn{\ge 1}. Number of OpenMP threads used by the
-#'   C++ backend.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param return_matrices Logical; if \code{TRUE}, attach the retained count
 #'   matrix, observed coincidence matrix, expected coincidence matrix, and
 #'   disagreement matrix in \code{attr(x, "matrices")}.
@@ -68,7 +69,7 @@
 #' \deqn{ D_e = \frac{1}{n(n-1)}\sum_{c,k} n_c n_k\,\delta^2_{ck}, }
 #' where \eqn{\delta^2_{ck}} is the level-specific disagreement matrix.
 #'
-#' The disagreement functions implemented here are:
+#' The disagreement functions are listed below.
 #' \itemize{
 #'   \item nominal: \eqn{\delta^2_{ck} = 1(c \ne k)}
 #'   \item ordinal: Krippendorff's cumulative-margin disagreement based on the
@@ -99,8 +100,7 @@
 #' \deqn{ \alpha =
 #'        \frac{\theta - 1}{\theta + \bar n - 1}. }
 #'
-#' When analytical inference is requested, the implementation uses the
-#' delete-one-item jackknife on \eqn{\eta}. If \eqn{\eta_{(-i)}} is the
+#' Analytical inference uses the delete-one-item jackknife on \eqn{\eta}. If \eqn{\eta_{(-i)}} is the
 #' leave-one-item-out transform and \eqn{a} is the number of retained items,
 #' the jackknife pseudo-values are
 #' \deqn{ p_i = a\,\hat\eta - (a-1)\,\hat\eta_{(-i)}, }
@@ -141,8 +141,8 @@
 #' \doi{10.1016/j.jspi.2024.106170}
 #'
 #' @seealso
-#' [multirater_kappa()] for nominal multi-rater kappa;
-#' [gwet_ac()] for AC1/AC2 agreement coefficients.
+#' [multirater_kappa()] for nominal multi-rater kappa, and
+#' [gwet_ac()] for AC1 and AC2 agreement coefficients.
 #'
 #' @examples
 #' # Randall (1989): nine judges scored the same eight wines for bitterness.
@@ -155,6 +155,19 @@
 #' estimate(fit)
 #' tidy(fit)
 #' plot(fit)
+#'
+#' ## Bootstrap confidence interval
+#' # Eight bottles are a small sample, so these limits are rough.
+#' fit_ci <- krippendorff_alpha(raters, level = "ordinal",
+#'                              na_method = "available", ci = TRUE,
+#'                              n_boot = 199, seed = 1)
+#' ci(fit_ci)
+#' confint(fit_ci)
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit)
+#' }
 #'
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -1066,10 +1079,11 @@ summary.krippendorff_alpha <- function(object,
 
 #' @method print summary.krippendorff_alpha
 #' @rdname krippendorff_alpha
-#' @param n Optional preview row threshold.
+#' @param n Optional row threshold for compact preview output.
 #' @param topn Optional number of leading/trailing rows to show when truncated.
-#' @param max_vars Optional maximum number of visible columns.
-#' @param width Optional display width.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @export
 print.summary.krippendorff_alpha <- function(x,

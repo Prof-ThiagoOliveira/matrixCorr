@@ -7,7 +7,7 @@
 \alias{print.summary.cia}
 \alias{plot.cia}
 \alias{print.cia_ci}
-\title{Coefficient of Individual Agreement}
+\title{Coefficient of individual agreement}
 \usage{
 cia(
   data,
@@ -93,10 +93,11 @@ may exceed 1. \code{"vc_constrained"} is a bounded package-level
 variance-component variant that constrains the estimated inter-method
 variance component to be non-negative before converting it back to CIA.}
 
-\item{ci}{Logical; if \code{TRUE}, attach confidence intervals using the selected
-\code{ci_method}.}
+\item{ci}{Logical; if \code{TRUE}, attach confidence intervals computed by
+the selected \code{ci_method}.}
 
-\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is \code{0.95}.}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
 \item{ci_method}{One of \code{"delta"}, \code{"bootstrap"}, \code{"none"}, or \code{"jackknife"}. When
 confidence intervals are requested, pairwise CIA uses a delta-method normal
@@ -113,8 +114,8 @@ with few subjects, and is available for both scopes and both estimators.}
 \item{seed}{Optional positive integer seed for reproducible bootstrap
 resampling.}
 
-\item{n_threads}{Integer >= 1. Number of OpenMP threads passed to the C++
-backend.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{verbose}{Logical; if \code{TRUE}, emit short progress messages.}
 
@@ -128,23 +129,24 @@ backend.}
 
 \item{x}{A \code{cia} object.}
 
-\item{n}{Optional preview row threshold.}
+\item{n}{Optional row threshold for compact preview output.}
 
 \item{topn}{Optional number of leading/trailing rows to show when truncated.}
 
-\item{max_vars}{Optional maximum number of visible columns.}
+\item{max_vars}{Optional maximum number of visible columns; \code{NULL}
+derives this from console width.}
 
-\item{width}{Optional display width.}
+\item{width}{Optional display width; defaults to \code{getOption("width")}.}
 
 \item{show_ci}{One of \code{"yes"} or \code{"no"}.}
 
 \item{title}{Optional plot title.}
 
-\item{low_color}{Color used for lower agreement values.}
+\item{low_color}{Colour used for lower agreement values.}
 
-\item{high_color}{Color used for higher agreement values.}
+\item{high_color}{Colour used for higher agreement values.}
 
-\item{mid_color}{Midpoint color for pairwise heatmaps.}
+\item{mid_color}{Midpoint colour for pairwise heatmaps.}
 
 \item{value_text_size}{Text size for overlaid estimate labels.}
 
@@ -161,7 +163,7 @@ a list with elements \code{est}, \code{lwr.ci}, and \code{upr.ci}, classed as
 \code{c("cia", "cia_ci")}.
 }
 \description{
-\code{cia()} estimates the coefficient of individual agreement. CIA assesses
+Computes the coefficient of individual agreement (CIA). CIA assesses
 individual-level interchangeability by comparing between-method disagreement
 with within-method replicate disagreement. Unlike CCC, CIA is not intended
 to be driven by between-subject heterogeneity.
@@ -187,7 +189,7 @@ With a reference method \code{J}, CIA is defined by
      {\sum_{j=1}^{J-1} E\{(Y_{ij} - Y_{iJ})^2\} / (J - 1)}.
 }
 
-This implementation uses method-of-moments estimators built from
+The method-of-moments estimators are built from
 subject-level disagreement functions.
 
 For pairwise CIA, consider two methods \code{X} and \code{Y}. For each eligible
@@ -216,7 +218,7 @@ and the reference pairwise estimator is
 }
 where \code{X} is the reference method.
 
-For overall CIA, the current implementation follows the balanced replicated
+Overall CIA follows the balanced replicated
 formulas in the cited papers. This requires \code{n} common subjects, \code{J}
 retained methods, and the same replicate count \code{K >= 2} in every retained
 subject-method cell. If the data are not balanced in this sense,
@@ -313,8 +315,25 @@ path <- system.file("extdata", "peak-flow.csv", package = "matrixCorr")
 flow <- utils::read.csv(path)
 # Compare the two meters with the variation between repeats on each meter.
 fit <- cia(flow, response = "flow", subject = "subject", method = "meter",
-           replicate = "reading", scope = "pairwise")
+           replicate = "reading", scope = "pairwise", ci = TRUE)
+print(fit)
+summary(fit)
+estimate(fit)
 tidy(fit)
+plot(fit)
+
+## Confidence intervals
+ci(fit)
+confint(fit)
+
+## One coefficient for the whole set of methods
+cia(flow, response = "flow", subject = "subject", method = "meter",
+    replicate = "reading", scope = "overall")
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit)
+}
 
 }
 \references{
@@ -335,11 +354,11 @@ R. \emph{Computer Methods and Programs in Biomedicine}, 98(2), 214-219.
 }
 \seealso{
 \code{\link{ccc}}, \code{\link{ba}}, and \code{\link{prob_agree}}.
-\code{cia()} answers the question "Are methods interchangeable for
-individual subjects once within-method replicate disagreement is taken into
-account?". In contrast, \code{ccc()} answers "How well do two paired
-measurements agree overall, combining correlation with location/scale
-agreement?".
+\code{cia()} asks whether methods are interchangeable for individual subjects
+once the disagreement between replicates of one method is taken into account.
+In contrast, \code{ccc()} asks how well two paired measurements agree overall,
+combining correlation with agreement in location and scale. Use
+\code{\link{cia_rm}} for matched repeated measurements.
 }
 \author{
 Thiago de Paula Oliveira

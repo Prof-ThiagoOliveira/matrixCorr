@@ -1,15 +1,15 @@
-#' @title Repeated-Measures Lin's Concordance Correlation Coefficient (CCC)
+#' @title Repeated-measures concordance correlation via U-statistics
 #'
 #' @description
-#' Computes all pairwise Lin's Concordance Correlation Coefficients (CCC)
-#' across multiple methods (L \eqn{\geq} 2) for repeated-measures data.
+#' Computes all pairwise Lin's concordance correlation coefficients (CCC)
+#' between two or more methods for repeated-measures data.
 #' Each subject must be measured by all methods across the same set of time
 #' points or replicates.
 #'
 #' CCC measures both accuracy (how close measurements are to the line of
-#' equality) and precision (Pearson correlation). Confidence intervals are
-#' optionally computed using a U-statistics-based estimator with Fisher's Z
-#' transformation
+#' equality) and precision (Pearson correlation). Optional confidence intervals
+#' use the jackknife over subjects or the large-sample U-statistic standard
+#' error, both on Fisher's z scale.
 #'
 #' @param data A data frame containing the repeated-measures dataset.
 #' @param response Character. Name of the numeric outcome column.
@@ -40,33 +40,35 @@
 #'   In most applications, \code{delta = 1} should be used because it matches
 #'   the usual quadratic distance used in repeated-measures CCC.
 #
-#' @param ci Logical. If TRUE, returns confidence intervals (default FALSE).
-#' @param conf_level Confidence level for CI (default 0.95).
-#' @param n_threads Integer (\eqn{\geq} 1). Number of OpenMP threads to use for computation.
-#'   Defaults to \code{getOption("matrixCorr.threads", 1L)}.
-#' @param verbose Logical. If TRUE, prints diagnostic output (default FALSE).
-#' @param ci_method Interval method. `"jackknife"` (default since 1.0.0)
+#' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach confidence
+#'   intervals. See \code{ci_method}.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#'   \code{getOption("matrixCorr.threads", 1L)}.
+#' @param verbose Logical (default \code{FALSE}). If \code{TRUE}, print
+#'   diagnostic output.
+#' @param ci_method Interval method. `"jackknife"` (default)
 #'   removes one subject at a time and uses the \eqn{t_{n-1}} quantile on the
 #'   Fisher scale. `"delta"` uses the large-sample U-statistic standard error of
 #'   Carrasco et al. (2013), which undercovers in finite samples even for
 #'   Gaussian data (about 92.5% for a nominal 95% interval with 60 subjects).
 #'
 #' @return
-#' If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} (estimates only).
-#' If \code{ci = TRUE}, a list of class \code{"ccc"}, \code{"ccc_ci"} with elements:
+#' If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} with the
+#' estimates. If \code{ci = TRUE}, a list of class \code{"ccc"} and
+#' \code{"ccc_ci"} with three matrices.
 #' \itemize{
-#'   \item \code{est}: CCC estimate matrix
-#'   \item \code{lwr.ci}: Lower bound matrix
-#'   \item \code{upr.ci}: Upper bound matrix
+#'   \item \code{est}: CCC estimates
+#'   \item \code{lwr.ci}: lower confidence limits
+#'   \item \code{upr.ci}: upper confidence limits
 #' }
 #'
 #' @details
-#' This function computes pairwise Lin's Concordance Correlation Coefficient
-#' (CCC) between methods in a repeated-measures design using a
-#' U-statistics-based nonparametric estimator described by
-#' Carrasco et al. (2013). With squared differences it is a moment estimator
-#' and is not robust to outlying readings; see [robust_ccc()] for a
-#' resistant alternative. With nonnegative diagonal weights it is
+#' The estimator is the nonparametric U-statistic of Carrasco et al. (2013).
+#' With squared differences it is a moment estimator
+#' and is not robust to outlying readings. See [robust_ccc()] for a
+#' resistant alternative. With non-negative diagonal weights it is
 #' computationally efficient for large balanced longitudinal designs.
 #'
 #' Lin's CCC is defined as
@@ -76,14 +78,11 @@
 #' }{
 #' CCC = 2 * cov(X, Y) / [var(X) + var(Y) + (mean(X) - mean(Y))^2]
 #' }
-#' where:
-#' \itemize{
-#'   \item \eqn{X} and \eqn{Y} are paired measurements from two methods.
-#'   \item \eqn{\mu_X}, \eqn{\mu_Y} are means, and \eqn{\sigma_X^2},
-#'   \eqn{\sigma_Y^2} are variances.
-#' }
+#' where \eqn{X} and \eqn{Y} are paired measurements from two methods,
+#' \eqn{\mu_X} and \eqn{\mu_Y} are their means, and \eqn{\sigma_X^2} and
+#' \eqn{\sigma_Y^2} are their variances.
 #'
-#' ## U-statistics Estimation
+#' \strong{U-statistics estimation.}
 #' For repeated measures across \eqn{T} time points and \eqn{n} subjects we
 #' assume
 #' \itemize{
@@ -94,7 +93,7 @@
 #'   \item if `delta = 0`, the method reduces to a version similar to a
 #'   repeated-measures kappa.
 #' }
-#' With `delta` equal to 0, 1 or 2 and nonnegative diagonal weights, the sums
+#' With `delta` equal to 0, 1 or 2 and non-negative diagonal weights, the sums
 #' over pairs follow from counts of equal readings or from power sums of each
 #' visit. The work is then proportional to the number of subjects, apart from a
 #' sort when `delta = 0`. Other settings evaluate every pair.
@@ -104,19 +103,23 @@
 #' strictly between -1 and 1 for the Fisher transformation. Otherwise the
 #' function warns and returns missing limits when intervals are requested.
 #'
-#' ## Confidence Intervals
-#' Confidence intervals are constructed using a **Fisher Z-transformation**
-#' of the CCC. Specifically,
-#' \itemize{
-#'   \item The CCC is transformed using
-#'   \eqn{Z = 0.5 \log((1 + \rho_c) / (1 - \rho_c))}.
-#'   \item Standard errors use the delta method with the asymptotic covariance
-#'   \eqn{4 S/n} of the two U-statistics, where \eqn{S} is the covariance of
-#'   their subject-level projections.
-#'   \item Normal-based intervals are computed on the Z-scale and then
-#'   back-transformed to the CCC scale.
-#' }
-#' The factor four applies because both U-statistics average over pairs of
+#' \strong{Confidence intervals.}
+#' Both intervals are formed on the Fisher scale
+#' \eqn{Z = 0.5 \log((1 + \rho_c) / (1 - \rho_c))} and then back-transformed
+#' to the CCC scale.
+#'
+#' With `ci_method = "jackknife"` (the default), the standard error on the Z-scale
+#' is
+#' \deqn{\sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}\bigl(Z_{(i)} - \bar Z\bigr)^2},}
+#' where \eqn{Z_{(i)}} is the transformed CCC without subject \eqn{i} and
+#' \eqn{\bar Z} is the mean of these values. The limits use the \eqn{t}
+#' distribution with \eqn{n - 1} degrees of freedom. They need more than three
+#' subjects, and can still be too narrow when subject effects are skewed.
+#'
+#' With `ci_method = "delta"`, the standard error uses the delta method with the
+#' asymptotic covariance \eqn{4 S/n} of the two U-statistics, where \eqn{S} is
+#' the covariance of their subject-level projections. The limits use the normal
+#' distribution, and they are too narrow with few subjects. The factor four applies because both U-statistics average over pairs of
 #' subjects. \code{cccrm::cccUst()} (version 3.0.6, \code{R/cccUst.R} lines
 #' 111 and 116) forms \eqn{C S C} with \eqn{C = \mathrm{diag}(1, 2)}, which
 #' multiplies the variance of the first U-statistic by one, the covariance by
@@ -124,27 +127,13 @@
 #' (line 218) uses \eqn{C = \mathrm{diag}(2, 2)}, giving four throughout. The
 #' estimates agree, but \code{cccUst()} standard errors are too small.
 #'
-#' The delta intervals are too narrow with few subjects. With
-#' `ci_method = "jackknife"`, the standard error on the Z-scale is
-#' \deqn{\sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}\bigl(Z_{(i)} - \bar Z\bigr)^2},}
-#' where \eqn{Z_{(i)}} is the transformed CCC without subject \eqn{i} and
-#' \eqn{\bar Z} is the mean of these values. The limits use the \eqn{t}
-#' distribution with \eqn{n - 1} degrees of freedom. They need more than three
-#' subjects, and can still be too narrow when subject effects are skewed.
-#'
-#' ## Assumptions
-#' \itemize{
-#'   \item The design must be **balanced**, where all subjects must have
-#'   complete observations for all methods and time points.
-#'   \item The method is **nonparametric** and does not require assumptions
-#'   of normality or linear mixed effects.
-#'   \item Weights (`Dmat`) allow differential importance of time points.
-#' }
-#'
-#' For **unbalanced** or **complex hierarchical** data (e.g.,
-#' missing timepoints, covariate adjustments), consider using
-#' \code{\link{ccc_rm_reml}}, which uses a variance components approach
-#' via linear mixed models.
+#' \strong{Assumptions.}
+#' The design must be balanced, so every subject needs complete observations for
+#' all methods and time points. The method does not assume normality or a linear
+#' mixed model. The weights in `Dmat` allow some time points to count more than
+#' others. For unbalanced data, for example with missing visits, use
+#' \code{\link{ccc_rm_reml}}, which estimates variance components with a linear
+#' mixed model.
 #'
 #' @references
 #' Lin LI-K (1989). A concordance correlation coefficient to evaluate
@@ -171,7 +160,7 @@
 #' \doi{10.1016/j.cmpb.2012.09.002}
 #'
 #' @seealso \code{\link{ccc}}, \code{\link{ccc_rm_reml}},
-#' \code{\link{plot.ccc}}, \code{\link{print.mc_ccc}}
+#' \code{\link{icc_rm_reml}}, \code{\link{ba_rm}}
 #'
 #' @examples
 #' # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).
@@ -180,7 +169,25 @@
 #' # Estimate concordance across meters using both readings.
 #' fit <- ccc_rm_ustat(flow, response = "flow", subject = "subject",
 #'                     method = "meter", time = "reading", ci = TRUE)
+#' print(fit)
+#' summary(fit)
+#' estimate(fit)
 #' tidy(fit)
+#' plot(fit)
+#'
+#' ## Confidence intervals
+#' ci(fit)
+#' confint(fit)
+#'
+#' ## Give the second reading twice the weight of the first
+#' estimate(ccc_rm_ustat(flow, response = "flow", subject = "subject",
+#'                       method = "meter", time = "reading",
+#'                       Dmat = diag(c(1, 2))))
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit)
+#' }
 #'
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -413,17 +420,17 @@ ccc_rm_ustat <- function(data,
   return(result)
 }
 
-#' @title Concordance Correlation via REML (Linear Mixed-Effects Model)
+#' @title Repeated-measures concordance correlation via REML
 #'
 #' @description
-#' Compute Lin's Concordance Correlation Coefficient (CCC) from a linear
-#' mixed-effects model fitted by REML. The fixed-effects part can include
+#' Computes Lin's concordance correlation coefficient (CCC) for each pair of
+#' methods from a linear mixed-effects model fitted by REML. The fixed-effects part can include
 #' \code{method} and/or \code{time} (optionally their interaction), with a
 #' subject-specific random intercept to capture between-subject variation.
 #' Large \eqn{n \times n} inversions are avoided by solving small per-subject
 #' systems.
 #'
-#' \strong{Assumption:} time levels are treated as \emph{regular, equally spaced}
+#' \strong{Assumption.} Time levels are treated as \emph{regular, equally spaced}
 #' visits indexed by their order within subject. The AR(1) residual model is
 #' in discrete time on the visit index (not calendar time). \code{NA} time codes
 #' break the serial run, and so does a missed visit, after which a new run
@@ -451,7 +458,7 @@ ccc_rm_ustat <- function(data,
 #'   least two \emph{present} time levels exist; otherwise it is ignored. \strong{If
 #'   \code{Dmat} is \code{NULL}}, a canonical kernel \eqn{D_m} is \emph{constructed}
 #'   from \code{Dmat_type} and \code{Dmat_weights} (see below). \code{Dmat} should be
-#'   symmetric positive semidefinite; small asymmetries are symmetrized internally.
+#'   symmetric positive semidefinite; small asymmetries are symmetrised internally.
 #'
 #' @param Dmat_type Character, one of \code{c("time-avg","typical-visit",
 #'   "weighted-avg","weighted-sq")}. Only used when \code{Dmat = NULL}.
@@ -473,7 +480,7 @@ ccc_rm_ustat <- function(data,
 #'   finite. If \code{names(w)} are provided, they should match the \emph{full} time
 #'   levels in \code{data}; they are aligned to the \emph{present} time subset per fit.
 #'   If unnamed, the length must equal the number of present time levels. In all cases
-#'   \eqn{w} is internally normalized to sum to 1.
+#'   \eqn{w} is internally normalised to sum to 1.
 #'
 #' @param Dmat_rescale Logical. When \code{TRUE} (default), the supplied/built
 #'   \eqn{D_m} is rescaled to satisfy the simple mass rule
@@ -482,10 +489,12 @@ ccc_rm_ustat <- function(data,
 #'
 #' @param ci Logical. If \code{TRUE}, return a CI container; limits are computed
 #'   by a large-sample delta method for CCC (see \strong{CIs} note below).
-#' @param conf_level Numeric in \eqn{(0,1)}. Confidence level when
-#'   \code{ci = TRUE} (default \code{0.95}).
-#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads to use for
-#'   computation. Defaults to \code{getOption("matrixCorr.threads", 1L)}.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads requested.
+#'   The mixed model runs on one thread unless parallel fitting is enabled; see
+#'   the section on threads. Defaults to
+#'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param ci_method Character scalar; one of
 #'   \code{c("fisher","auto","raw","logit")}. Controls how confidence intervals
 #'   are computed when \code{ci = TRUE}. If \code{"fisher"} (default), the
@@ -495,8 +504,8 @@ ccc_rm_ustat <- function(data,
 #'   If \code{"raw"}, a Wald CI is formed on the CCC scale and truncated to
 #'   \code{[0,1]}. If \code{"logit"}, a Wald CI is computed on the
 #'   \eqn{\mathrm{logit}(\mathrm{CCC})} scale and back-transformed to the
-#'   original scale (often more stable near 0 or 1). If \code{"auto"}, the method is chosen per estimate based on simple diagnostics
-#'   (e.g., proximity to the \code{[0,1]} boundary / numerical stability),
+#'   original scale (often more stable near 0 or 1). If \code{"auto"}, the
+#'   method is chosen per estimate based on simple diagnostics (e.g., proximity to the \code{[0,1]} boundary / numerical stability),
 #'   typically preferring \code{"logit"} near the boundaries and \code{"raw"}
 #'   otherwise.
 #' @param verbose Logical. If \code{TRUE}, prints a structured summary of the
@@ -536,7 +545,7 @@ ccc_rm_ustat <- function(data,
 #'   \code{c("none","subject","method","custom")}.
 #' @param slope_var For \code{slope \%in\% c("subject","method")}, a character
 #'   string giving the name of a column in \code{data} used as the slope regressor
-#'   (e.g., centered time). It is looked up inside \code{data}; do not
+#'   (e.g., centred time). It is looked up inside \code{data}; do not
 #'   pass the vector itself. NAs are treated as zeros in \eqn{Z}.
 #' @param slope_Z For \code{slope = "custom"}, a numeric matrix with \eqn{n}
 #'   rows (same order as \code{data}) providing the full extra random-effect
@@ -628,8 +637,9 @@ ccc_rm_ustat <- function(data,
 #' retain input order. A run is a set of consecutive time levels observed for
 #' one subject and method, so an \code{NA} time code or a missed visit ends the
 #' run, and residuals in different runs are uncorrelated. Within a run the
-#' correlation at lag \eqn{k} is \eqn{\rho^k}. Calendar time is not used. Internally we work with the \emph{precision} of the AR(1)
-#' correlation: for a run of length \eqn{L\ge 2}, the tridiagonal inverse has
+#' correlation at lag \eqn{k} is \eqn{\rho^k}. Calendar time is not used.
+#' Internally we work with the \emph{precision} of the AR(1) correlation. For a
+#' run of length \eqn{L\ge 2}, the tridiagonal inverse has
 #' \deqn{ (C^{-1})_{11}=(C^{-1})_{LL}=\frac{1}{1-\rho^2},\quad
 #'        (C^{-1})_{tt}=\frac{1+\rho^2}{1-\rho^2}\ (2\le t\le L-1),\quad
 #'        (C^{-1})_{t,t+1}=(C^{-1})_{t+1,t}=\frac{-\rho}{1-\rho^2}. }
@@ -679,8 +689,7 @@ ccc_rm_ustat <- function(data,
 #' the sum of the components, falls below \code{tol}. A warning is issued when
 #' this does not happen within \code{max_iter} iterations.
 #'
-#' \strong{Fixed-effect dispersion \eqn{S_B}: choosing the time-kernel \eqn{D_m}.}
-#'
+#' \strong{Fixed-effect dispersion \eqn{S_B} and the time kernel \eqn{D_m}.}
 #' Let \eqn{d = L^\top \hat\beta} stack the within-time, pairwise method differences,
 #' grouped by time as \eqn{d=(d_1^\top,\ldots,d_{n_t}^\top)^\top} with
 #' \eqn{d_t \in \mathbb{R}^{P}} and \eqn{P = n_m(n_m-1)/2}. The symmetric
@@ -771,7 +780,7 @@ ccc_rm_ustat <- function(data,
 #'            {\sigma_A^2 + \sigma_{A\times M}^2 +
 #'             \kappa_T^{(g)}\,\sigma_{A\times T}^2 + S_B +
 #'             \kappa_T^{(e)}\,\sigma_E^2}. }
-#' Special cases: with no method factor, \eqn{S_B=\sigma_{A\times M}^2=0}; with
+#' With no method factor, \eqn{S_B=\sigma_{A\times M}^2=0}. With
 #' a single time level, \eqn{\sigma_{A\times T}^2=0} (no \eqn{\kappa}-shrinkage).
 #' Both \eqn{\kappa}-factors equal 1 when \eqn{T=1} or for the single
 #' occasion targets, and \eqn{\rho=0} gives
@@ -873,18 +882,18 @@ ccc_rm_ustat <- function(data,
 #' rescaling changes the implied prior on \eqn{b_{i,\text{extra}}} but does not
 #' introduce correlations.
 #'
-#' @section Threading and BLAS guards:
-#' The C++ backend uses OpenMP loops while also forcing vendor BLAS libraries to
-#' run single-threaded so that overall CPU usage stays predictable. This guard
-#' is applied to OpenBLAS, Apple's Accelerate, and Intel MKL when their runtime
-#' controls are available. You can opt out manually by setting
-#' \code{MATRIXCORR_DISABLE_BLAS_GUARD=1} in the environment before loading
-#' \pkg{matrixCorr}.
+#' @section Threads:
+#' The mixed model runs on one thread by default, whatever \code{n_threads} is.
+#' Set the environment variable \code{MATRIXCORR_ENABLE_PARALLEL_VC_CPP=1} to let
+#' it use the requested number of OpenMP threads. The BLAS keeps its own thread
+#' count. Set \code{MATRIXCORR_ENABLE_VC_BLAS_GUARD=1} to hold the BLAS to one
+#' thread during the fit, where its run-time controls are available. The estimates
+#' do not depend on the number of threads.
 #'
-#' @seealso \code{build_L_Dm_Z_cpp}
-#' for constructing \eqn{L}/\eqn{D_m}/\eqn{Z}; \code{\link{ccc_rm_ustat}}
-#' for a U-statistic alternative; and \pkg{cccrm} for a reference approach via
-#' \pkg{nlme}.
+#' @seealso \code{\link{ccc_rm_ustat}} for a U-statistic alternative,
+#' \code{\link{icc_rm_reml}} for the intraclass correlation from the same model,
+#' \code{\link{agreement_rm_avg}} for averages over the actual schedules, and
+#' \pkg{cccrm} for a reference approach via \pkg{nlme}.
 #'
 #' @references
 #' Lin LI-K (1989). A concordance correlation coefficient to evaluate
@@ -911,14 +920,19 @@ ccc_rm_ustat <- function(data,
 #' flow <- utils::read.csv(path)
 #' # Estimate concordance across meters with a mixed model.
 #' fit <- ccc_rm_reml(flow, response = "flow", subject = "subject",
-#'                    method = "meter", time = "reading")
+#'                    method = "meter", time = "reading", ci = TRUE)
+#' print(fit)
+#' summary(fit)
+#' estimate(fit)
 #' tidy(fit)
+#' plot(fit)
+#' ci(fit)
+#' confint(fit)
 #'
-#' # ====================================================================
-#' # 1) Subject x METHOD variance present, no time
-#' #     y_{i,m} = mu + b_m + u_i + w_{i,m} + e_{i,m}
+#' ## 1) Subject by method and subject by time variance
+#' #     y_{i,m,t} = mu + b_m + u_i + w_{i,m} + g_{i,t} + e_{i,m,t}
 #' #     with u_i ~ N(0, s_A^2), w_{i,m} ~ N(0, s_{AxM}^2)
-#' # ====================================================================
+#' #     and g_{i,t} ~ N(0, s_{AxT}^2) shared by the methods at time t
 #' set.seed(102)
 #' n_subj <- 60
 #' n_time <- 8
@@ -956,22 +970,10 @@ ccc_rm_ustat <- function(data,
 #' fit_both <- ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
 #'                          vc_select = "auto", ci = TRUE, verbose = TRUE)
 #' summary(fit_both)
-#' estimate(fit_both)
-#' tidy(fit_both)
-#' ci(fit_both)
-#' confint(fit_both)
 #' plot(fit_both)
 #'
-#' # Interactive viewing (requires shiny)
-#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
-#'   view_corr_shiny(fit_both)
-#' }
-#'
-#' # ====================================================================
-#' # 2) Subject x TIME variance present (sag > 0) with two methods
+#' ## 2) Subject by time variance without subject by method variance
 #' #     y_{i,m,t} = mu + b_m + u_i + g_{i,t} + e_{i,m,t}
-#' #     where g_{i,t} ~ N(0, s_{AxT}^2) shared across methods at time t
-#' # ====================================================================
 #' set.seed(202)
 #' n_subj <- 60; n_time <- 14
 #' id     <- factor(rep(seq_len(n_subj), each = 2 * n_time))
@@ -995,48 +997,14 @@ ccc_rm_ustat <- function(data,
 #' summary(fit_sag)
 #' plot(fit_sag)
 #'
-#' # ====================================================================
-#' # 3) BOTH components present: sab > 0 and sag > 0 (2 methods x T times)
-#' #     y_{i,m,t} = mu + b_m + u_i + w_{i,m} + g_{i,t} + e_{i,m,t}
-#' # ====================================================================
-#' set.seed(303)
-#' n_subj <- 60; n_time <- 4
-#' id     <- factor(rep(seq_len(n_subj), each = 2 * n_time))
-#' method <- factor(rep(rep(c("A","B"), each = n_time), times = n_subj))
-#' time   <- factor(rep(rep(seq_len(n_time), times = 2), times = n_subj))
-#'
-#' sigA  <- 0.8
-#' sigAM <- 0.3
-#' sigAT <- 0.4
-#' sigE  <- 0.5
-#' biasB <- 0.2
-#'
-#' u   <- rnorm(n_subj, 0, sqrt(sigA))[as.integer(id)]
-#' # (subject, method) random deviations: repeat per (i,m) across its times
-#' wIM <- rnorm(n_subj * 2, 0, sqrt(sigAM))
-#' w   <- wIM[ (as.integer(id) - 1L) * 2 + as.integer(method) ]
-#' # (subject, time) random deviations: shared across methods at time t
-#' gIT <- rnorm(n_subj * n_time, 0, sqrt(sigAT))
-#' g   <- gIT[ (as.integer(id) - 1L) * n_time + as.integer(time) ]
-#' y   <- (method == "B") * biasB + u + w + g + rnorm(length(id), 0, sqrt(sigE))
-#' dat_both <- data.frame(y, id, method, time)
-#'
-#' fit_both <- ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
-#'                          vc_select = "auto", verbose = TRUE, ci = TRUE)
-#' summary(fit_both)
-#' plot(fit_both)
-#'
-#' # State the fitted components explicitly:
+#' ## 3) State the fitted components explicitly
 #' fit_both_forced <-
 #'  ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
 #'               vc_select = "none", include_subj_method  = TRUE,
 #'               include_subj_time  = TRUE, verbose = TRUE)
 #' summary(fit_both_forced)
-#' plot(fit_both_forced)
 #'
-#' # ====================================================================
-#' # 4) D_m choices: time-averaged (default) vs typical visit
-#' # ====================================================================
+#' ## 4) Time-averaged target (default) and typical-visit target
 #' # Time-average
 #' ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
 #'              vc_select = "none", include_subj_method  = TRUE,
@@ -1047,9 +1015,7 @@ ccc_rm_ustat <- function(data,
 #'              vc_select = "none", include_subj_method  = TRUE,
 #'              include_subj_time  = TRUE, Dmat_type = "typical-visit")
 #'
-#' # ====================================================================
-#' # 5) AR(1) residual correlation with fixed rho (larger example)
-#' # ====================================================================
+#' ## 5) AR(1) residual correlation with fixed rho
 #' \donttest{
 #' set.seed(10)
 #' n_subj   <- 40
@@ -1093,11 +1059,9 @@ ccc_rm_ustat <- function(data,
 #' plot(fit4)
 #' }
 #'
-#' # ====================================================================
-#' # 6) Random slope variants (subject, method, custom Z)
-#' # ====================================================================
+#' ## 6) Random slopes by subject and by method
 #' \donttest{
-#' ## By SUBJECT
+#' # By subject
 #' set.seed(2)
 #' n_subj <- 60; n_time <- 4
 #' id  <- factor(rep(seq_len(n_subj), each = 2 * n_time))
@@ -1116,7 +1080,7 @@ ccc_rm_ustat <- function(data,
 #' ccc_rm_reml(dat_s, "y", "id", method = "method", time = "time",
 #'              slope = "subject", slope_var = "t_c", verbose = TRUE)
 #'
-#' ## By METHOD
+#' # By method
 #' set.seed(3)
 #' n_subj <- 60; n_time <- 4
 #' id  <- factor(rep(seq_len(n_subj), each = 2 * n_time))
@@ -1133,7 +1097,7 @@ ccc_rm_ustat <- function(data,
 #' ccc_rm_reml(dat_m, "y", "id", method = "method", time = "time",
 #'              slope = "method", slope_var = "t_c", verbose = TRUE)
 #'
-#' ## SUBJECT + METHOD random slopes (custom Z)
+#' # By subject and method, with a custom design matrix
 #' set.seed(4)
 #' n_subj <- 50; n_time <- 4
 #' id  <- factor(rep(seq_len(n_subj), each = 2 * n_time))
@@ -1149,7 +1113,8 @@ ccc_rm_ustat <- function(data,
 #'      rnorm(length(id), 0, 0.5)
 #' dat_bothRS <- data.frame(y, id, method, time = tim)
 #' dat_bothRS$t_num <- as.integer(dat_bothRS$time)
-#' dat_bothRS$t_c   <- ave(dat_bothRS$t_num, dat_bothRS$id, FUN = function(v) v - mean(v))
+#' dat_bothRS$t_c   <- ave(dat_bothRS$t_num, dat_bothRS$id,
+#'                         FUN = function(v) v - mean(v))
 #' MM <- model.matrix(~ 0 + method, data = dat_bothRS)
 #' Z_custom <- cbind(
 #'   subj_slope = dat_bothRS$t_c,
@@ -1157,6 +1122,11 @@ ccc_rm_ustat <- function(data,
 #' )
 #' ccc_rm_reml(dat_bothRS, "y", "id", method = "method", time = "time",
 #'              slope = "custom", slope_Z = Z_custom, verbose = TRUE)
+#' }
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit_both)
 #' }
 #'
 #' @author Thiago de Paula Oliveira
@@ -1874,7 +1844,7 @@ ci_mode_name <- function(code) {
 }
 
 #' @title estimate_rho
-#' @description Estimate AR(1) correlation parameter rho by optimizing REML log-likelihood.
+#' @description Estimate AR(1) correlation parameter rho by optimising REML log-likelihood.
 #' @keywords internal
 estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
                          rho_lo = -0.99, rho_hi = 0.99,
@@ -2589,7 +2559,7 @@ print.matrixCorr_ccc_ci <- function(x, ...) {
   print.matrixCorr_ccc(x, ...)
 }
 
-#' S3 print for legacy class `ccc_ci`
+#' Print method for class `ccc_ci`
 #'
 #' For compatibility with objects that still carry class `"ccc_ci"`.
 #' @inheritParams print.matrixCorr_ccc
@@ -2599,7 +2569,7 @@ print.ccc_ci <- function(x, ...) {
   print.matrixCorr_ccc(x, ...)
 }
 
-#' @title Summary Method for `ccc_rm_reml` Objects
+#' @title Summary method for `ccc_rm_reml` objects
 #'
 #' @description Produces a detailed summary of a `"ccc_rm_reml"` object, including
 #' Lin's CCC estimates and associated variance component estimates per method pair.

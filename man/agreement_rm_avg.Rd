@@ -58,7 +58,8 @@ Supply several options to compare them at the same fit.}
 \item{interaction}{Logical. Include the method-by-visit fixed interaction?
 (default \code{FALSE}).}
 
-\item{n_threads}{Integer. Number of OpenMP threads.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{max_iter}{Integer. Maximum iterations for variance-component updates
 (default \code{100}).}
@@ -77,18 +78,19 @@ the subject-by-method and subject-by-visit effects when
 \code{weights} list with entries named for the methods to be weighted.
 Named weight vectors are aligned to visit labels. Unnamed vectors follow
 the order of the specified visits. Weights must be finite and nonnegative,
-with a positive sum within method. They are normalized to sum to one.
+with a positive sum within method. They are normalised to sum to one.
 Omitted weights give equal weight to the selected visits. For continuous
 time, each plan can also include an \code{elapsed} list keyed by method and
 aligned with its visits. Without it, a requested visit must have a
 unique observed elapsed time within the method, or across the data
 when that method has no readings at the visit.}
 
-\item{ci}{Logical. Compute pointwise delta-method confidence intervals for
-CCC and both limits of agreement? (default \code{FALSE}).}
+\item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach pointwise
+delta-method confidence intervals for the CCC and both limits of
+agreement.}
 
-\item{conf_level}{Numeric in \eqn{(0,1)}. Confidence level for these
-intervals (default \code{0.95}).}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
 \item{ar}{Character. Residual model, either \code{"none"} (default) or \code{"car1"}.}
 
@@ -112,7 +114,7 @@ return this table. Planned comparisons have a \code{scenario} label
 and missing comparison counts.
 \item \code{schedules}: contributing subject IDs, visits, counts,
 weights, and fitted moments for each observed pair of visit sets.
-\item \code{planned}: visits, normalized weights, and fitted moments
+\item \code{planned}: visits, normalised weights, and fitted moments
 for each planned comparison, when requested.
 \item \code{loa_level}, \code{mode}: the LoA coverage probability and
 the direction of the differences.
@@ -136,7 +138,7 @@ The standard errors assume normal random effects and errors. Skewed or heavy
 tailed subject effects make the intervals too narrow at any sample size.
 }
 \description{
-Compute Lin's Concordance Correlation Coefficient (CCC), bias, and limits
+Computes Lin's concordance correlation coefficient (CCC), bias, and limits
 of agreement (LoA) for two methods' subject averages. All comparisons use
 the same fitted joint mixed-effects model.
 }
@@ -154,9 +156,8 @@ informative error. Any decision to fit a simpler statistical model must be
 made explicitly by the analyst. Convergence failure does not constitute
 statistical evidence supporting residual independence. Independent residuals
 can be requested with \code{ar = "none"}.
-The fixed means are computed by GLS
-at the final fitted covariance. The fit uses all supplied readings,
-including subjects who contribute no comparison. Omit rows for unobserved
+The fixed means are computed by GLS at the final fitted covariance. The fit
+uses all supplied readings, including subjects who contribute no comparison. Omit rows for unobserved
 readings.
 
 \strong{Method order.} The order follows the observed levels of \code{method}.
@@ -183,8 +184,11 @@ planned comparison and central quantiles of the mixture over schedules
 for an observed comparison.
 }
 \examples{
+# Agreement between averages of up to three visits. Eight subjects have no
+# device reading at the first visit.
 set.seed(24)
-panel <- expand.grid(subject = 1:20, time = 1:3, method = c("reference", "device"))
+panel <- expand.grid(subject = 1:20, time = 1:3,
+                     method = c("reference", "device"))
 panel$method <- factor(panel$method, levels = c("reference", "device"))
 subject_effect <- rnorm(20)
 panel$value <- subject_effect[panel$subject] + panel$time / 2 +
@@ -194,10 +198,15 @@ fit <- agreement_rm_avg(panel, "value", "subject", "method", "time",
                         schedule = c("available", "matched"), ci = TRUE,
                         vc_select = "none", include_subj_method = FALSE,
                         include_subj_time = FALSE)
+print(fit)
+summary(fit)
 estimate(fit)
+tidy(fit)
+confint(fit)
 fit$schedules$available
 plot(fit)
 
+## Planned schedules
 plans <- list(
   same_visits = list(visits = list(reference = 1:2, device = 1:2)),
   later_device = list(visits = list(reference = 1:2, device = 2:3),
@@ -212,7 +221,7 @@ confint(planned_fit)
 plot(planned_fit)
 plot(planned_fit, type = "ccc", title = "Concordance")
 
-# Compare averages over actual elapsed minutes.
+## Averages over actual elapsed minutes
 panel$minutes <- c(0, 3, 10)[panel$time] + panel$subject / 20
 continuous_fit <- agreement_rm_avg(
   panel, "value", "subject", "method", "time", schedule = "matched",
@@ -220,7 +229,25 @@ continuous_fit <- agreement_rm_avg(
   include_subj_method = FALSE, include_subj_time = FALSE
 )
 estimate(continuous_fit)
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit)
+}
+
+}
+\references{
+Lin LI-K (1989). A concordance correlation coefficient to evaluate
+reproducibility. \emph{Biometrics}, 45(1), 255-268.
+\doi{10.2307/2532051}
+
+Bland JM, Altman DG (1999). Measuring agreement in method comparison studies.
+\emph{Statistical Methods in Medical Research}, 8(2), 135-160.
+\doi{10.1177/096228029900800204}
 }
 \seealso{
 \code{\link[=agreement_rm_visit]{agreement_rm_visit()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=ba_rm]{ba_rm()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

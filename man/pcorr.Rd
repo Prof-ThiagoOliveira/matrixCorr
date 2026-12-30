@@ -6,7 +6,7 @@
 \alias{summary.partial_corr}
 \alias{print.summary.partial_corr}
 \alias{plot.partial_corr}
-\title{Partial correlation matrix (sample / ridge / OAS / shrinkage / graphical lasso)}
+\title{Partial correlation matrix}
 \usage{
 pcorr(
   data,
@@ -74,8 +74,8 @@ pcorr(
 )
 }
 \arguments{
-\item{data}{A numeric matrix or data frame with at least two numeric columns.
-Non-numeric columns are ignored.}
+\item{data}{A numeric matrix or a data frame with at least two numeric
+columns. All non-numeric columns will be excluded.}
 
 \item{method}{Character; one of \code{"sample"}, \code{"oas"},
 \code{"ridge"}, \code{"glasso"}, or \code{"shrink"}. Default
@@ -107,13 +107,12 @@ components. If \code{FALSE} (default), \code{output = "matrix"} returns the
 standard matrixCorr estimate matrix, consistent with other correlation
 methods.}
 
-\item{p_value}{Logical; if \code{TRUE}, compute two-sided p-values
-for testing whether each sample partial correlation is zero. With the
-default matrix result, p-values are stored in the inference metadata and
-exposed by \code{tidy()}. With \code{return_details = TRUE}, they are also
-returned as the \code{p_value} matrix. This option is available only for
-\code{method = "sample"} and requires \eqn{n > p}. Default to
-\code{FALSE}.}
+\item{p_value}{Logical (default \code{FALSE}). If \code{TRUE}, compute
+two-sided p-values for testing whether each sample partial correlation is
+zero. With the default matrix result, p-values are stored in the inference
+metadata and exposed by \code{tidy()}. With \code{return_details = TRUE},
+they are also returned as the \code{p_value} matrix. This option is
+available only for \code{method = "sample"} and requires \eqn{n > p}.}
 
 \item{lambda}{Numeric \eqn{\ge 0}; regularisation strength. For
 \code{method = "ridge"}, this is the penalty added to the covariance
@@ -208,8 +207,8 @@ hierarchical clustering of \eqn{1 - |pcor|}. Default \code{FALSE}.}
 }
 \value{
 With the default \code{return_details = FALSE}, a standard
-matrixCorr correlation result: a dense \code{corr_matrix}, sparse matrix,
-or \code{corr_edge_list}, depending on \code{output}. With
+matrixCorr correlation result, which is a dense \code{corr_matrix}, a sparse
+matrix or a \code{corr_edge_list}, depending on \code{output}. With
 \code{return_details = TRUE}, an object of class \code{"partial_corr"} (a
 list) with elements:
 \itemize{
@@ -252,13 +251,11 @@ A \code{ggplot} object.
 }
 \description{
 Computes Gaussian partial correlations for the numeric columns of a matrix
-or data frame using a high-performance 'C++' backend. Covariance estimation
-is available via the classical sample estimator, ridge regularisation, OAS
-shrinkage, shrinkage of the correlation matrix towards the identity, or
-graphical lasso. Optional p-values and Fisher-z confidence
-intervals are available for the classical sample estimator in the ordinary
-low-dimensional setting. Jackknife intervals are available for the same
-setting.
+or data frame. The covariance matrix is estimated by the classical sample
+estimator, ridge regularisation, OAS shrinkage, shrinkage of the correlation
+matrix towards the identity, or graphical lasso. Optional p-values and
+confidence intervals (Fisher-z or jackknife) are available for the classical
+sample estimator in the ordinary low-dimensional setting.
 }
 \details{
 \strong{Statistical overview.} Given an \eqn{n \times p} data matrix \eqn{X}
@@ -344,8 +341,8 @@ error
 \deqn{\operatorname{SE}(z) = \frac{1}{\sqrt{n - 3 - c}},}
 where \eqn{n} is the effective complete-case sample size used for the
 estimate. The two-sided normal-theory interval is formed on the transformed
-scale using \code{conf_level} and then mapped back with \code{tanh()}. In
-the full matrix path implemented here, each off-diagonal entry conditions on
+scale using \code{conf_level} and then mapped back with \code{tanh()}. Each
+off-diagonal entry of the matrix conditions on
 all remaining variables, so \eqn{c = p - 2} and the classical CI requires
 \eqn{n > p + 1}. This inference is only supported for
 \code{method = "sample"} without positive-definiteness repair; in
@@ -381,14 +378,15 @@ scale, so their estimates change when variables are rescaled separately.
 As the intensity grows, \code{"shrink"} values move from the partial
 correlations towards the marginal correlations scaled by \eqn{1 - \lambda},
 since \eqn{R_\lambda = I_p + (1-\lambda)(R - I_p)} has inverse close to
-\eqn{I_p - (1-\lambda)(R - I_p)} when \eqn{\lambda} is near 1. A pair that is conditionally independent can
-therefore receive a nonzero value, and the order of the values can differ
+\eqn{I_p - (1-\lambda)(R - I_p)} when \eqn{\lambda} is near 1. A pair that is
+conditionally independent can therefore receive a nonzero value, and the order of the values can differ
 from the order of both the partial and the marginal correlations.
 
 \strong{Degenerate data.} For \code{"sample"} and \code{"shrink"}, a constant
 column has no correlation, so its row and column of the result are
-\code{NA}, and it does not enter the shrinkage intensity; for \code{"ridge"} and \code{"oas"} a constant
-column has zero partial correlation with every other variable. The
+\code{NA}, and it does not enter the shrinkage intensity. For \code{"ridge"}
+and \code{"oas"} a constant column has zero partial correlation with every
+other variable. The
 shrinkage estimator needs \eqn{n \ge 3}. When \eqn{\lambda = 0}, whether
 supplied or estimated, and the number of non constant columns is at least
 \eqn{n}, \eqn{R} is singular and the function stops with an error rather
@@ -401,30 +399,27 @@ Shrinkage biases these estimates, and neither the usual sampling theory nor a
 jackknife accounts for that bias, so an interval around the shrunken value can
 cover a nonzero partial correlation far less often than its nominal level.
 
-\strong{Why shrinkage/regularisation?} When \eqn{p \ge n}, the sample
+\strong{Choice of estimator.} When \eqn{p \ge n}, the sample
 covariance is singular and inversion is ill-posed. Ridge and OAS both yield
 well-conditioned \eqn{\Sigma}. Ridge adds a fixed \eqn{\lambda} on the
 diagonal, whereas OAS shrinks adaptively towards \eqn{\mu_I I_p} with a
 weight chosen to minimise (approximately) the Frobenius risk under a
 Gaussian model, often improving mean-square accuracy in high dimension.
 
-\strong{Why glasso?} Glasso is useful when the goal is not just to
-stabilise a covariance estimate, but to recover a manageable network of
-direct relationships rather than a dense matrix of overall associations. In
+The graphical lasso is useful when the goal is a sparse network of direct
+relationships rather than a dense matrix of overall associations. In
 Gaussian models, zeros in the precision matrix correspond to conditional
-independences, so glasso can suppress indirect associations that are
-explained by the other variables and return a smaller, more interpretable
-conditional-dependence graph. This is especially practical in
-high-dimensional settings, where the sample covariance may be unstable or
-singular. Glasso yields a positive-definite precision estimate and supports
-edge selection, graph recovery, and downstream network analysis.
+independences. The penalty sets small entries to exactly zero, which removes
+indirect associations that are explained by the other variables. The
+estimated precision matrix is positive definite, also when the sample
+covariance is singular.
 
-\strong{Computational notes.} The implementation forms \eqn{S} using 'BLAS'
+\strong{Computational complexity.} The implementation forms \eqn{S} using 'BLAS'
 \code{syrk} when available and constructs partial correlations by traversing
-only the upper triangle with 'OpenMP' parallelism. Positive definiteness is
-verified via a Cholesky factorisation; if it fails, a tiny diagonal jitter is
-increased geometrically up to a small cap, at which point the routine
-signals an error.
+only the upper triangle with 'OpenMP' parallelism. The dense route costs
+\eqn{O(n p^2 + p^3)}. Positive definiteness is verified via a Cholesky
+factorisation. If it fails, a tiny diagonal jitter is increased geometrically
+up to a small cap, at which point the routine signals an error.
 
 When \eqn{p > n}, \code{"shrink"}, \code{"ridge"} and \code{"oas"} use a low
 rank route (\code{route = "low_rank"}). Each of these covariance estimates has
@@ -482,19 +477,18 @@ X <- Z \%*\% L
 colnames(X) <- sprintf("V\%02d", seq_len(p))
 
 pc <- pcorr(X)
+print(pc, digits = 2)
 summary(pc)
 estimate(pc)
 tidy(pc)
+plot(pc)
 
-## Fisher-z confidence intervals for sample partial correlations
+## Confidence intervals for sample partial correlations
 pc_ci <- pcorr(X[, 1:5], ci = TRUE)
 ci(pc_ci)
 confint(pc_ci)
-
-# Interactive viewing (requires shiny)
-if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
-  view_corr_shiny(pc)
-}
+# The jackknife does not assume Gaussian data
+ci(pcorr(timber, ci = TRUE, ci_method = "jackknife"))
 
 ## True partial correlation from Omega
 pcor_true <- -Omega / sqrt(diag(Omega) \%o\% diag(Omega))
@@ -503,9 +497,6 @@ diag(pcor_true) <- 1
 ## Quick visual check (first 5x5 block)
 round(estimate(pc)[1:5, 1:5], 2)
 round(pcor_true[1:5, 1:5], 2)
-
-## Plot method
-plot(pc)
 
 ## Graphical-lasso example
 set.seed(100)
@@ -544,7 +535,7 @@ head(data.frame(
   pcor = round(pcor_g[idx][ord], 2)
 ))
 
-## High-dimensional case p >> n
+## More variables than observations
 set.seed(7)
 n <- 60; p <- 120
 
@@ -604,36 +595,48 @@ pc_shrink <- pcorr(X_hd, method = "shrink", output = "edge_list",
 attr(pc_shrink, "shrinkage")
 head(pc_shrink)
 
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(pc)
+}
+
 }
 \references{
 Chen, Y., Wiesel, A., Eldar, Y. C., & Hero, A. O. (2010).
 Shrinkage algorithms for MMSE covariance estimation.
-IEEE Transactions on Signal Processing, 58(10), 5016-5029.
+\emph{IEEE Transactions on Signal Processing}, 58(10), 5016-5029.
 \doi{10.1109/TSP.2010.2053029}
 
 Friedman, J., Hastie, T., & Tibshirani, R. (2008).
 Sparse inverse covariance estimation with the graphical lasso.
-Biostatistics, 9(3), 432-441. \doi{10.1093/biostatistics/kxm045}
+\emph{Biostatistics}, 9(3), 432-441. \doi{10.1093/biostatistics/kxm045}
 
 Hager, W. W. (1989). Updating the inverse of a matrix.
-SIAM Review, 31(2), 221-239. \doi{10.1137/1031049}
+\emph{SIAM Review}, 31(2), 221-239. \doi{10.1137/1031049}
 
 Ledoit, O., & Wolf, M. (2004).
 A well-conditioned estimator for large-dimensional covariance matrices.
-Journal of Multivariate Analysis, 88(2), 365-411.
+\emph{Journal of Multivariate Analysis}, 88(2), 365-411.
 \doi{10.1016/S0047-259X(03)00096-4}
 
 Schäfer, J., & Strimmer, K. (2005).
 A shrinkage approach to large-scale covariance matrix estimation and
 implications for functional genomics.
-Statistical Applications in Genetics and Molecular Biology, 4(1), Article 32.
+\emph{Statistical Applications in Genetics and Molecular Biology}, 4(1),
+Article 32.
 \doi{10.2202/1544-6115.1175}
 
 Warton, D. I. (2008). Penalized normal likelihood and ridge regularization
-of correlation and covariance matrices. Journal of the American Statistical
-Association, 103(481), 340-349. \doi{10.1198/016214508000000021}
+of correlation and covariance matrices. \emph{Journal of the American
+Statistical Association}, 103(481), 340-349. \doi{10.1198/016214508000000021}
 
 Zuber, V., & Strimmer, K. (2009). Gene ranking and biomarker discovery
-under correlation. Bioinformatics, 25(20), 2700-2707.
+under correlation. \emph{Bioinformatics}, 25(20), 2700-2707.
 \doi{10.1093/bioinformatics/btp460}
+}
+\seealso{
+\code{\link[=pearson_corr]{pearson_corr()}}, \code{\link[=shrinkage_corr]{shrinkage_corr()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

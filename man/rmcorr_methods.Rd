@@ -5,7 +5,7 @@
 \alias{summary.rmcorr}
 \alias{print.summary.rmcorr}
 \alias{plot.rmcorr}
-\title{Methods for Pairwise rmcorr Objects}
+\title{Methods for pairwise rmcorr objects}
 \usage{
 \method{print}{rmcorr}(
   x,
@@ -85,7 +85,7 @@ Pairwise repeated-measures plots do not overlay numeric cell values, so this
 argument currently has no effect.}
 }
 \description{
-Print, summarize, and plot methods for pairwise
+Print, summarise, and plot methods for pairwise
 repeated-measures correlation objects of class \code{"rmcorr"} and
 \code{"summary.rmcorr"}.
 }

@@ -1,17 +1,17 @@
 #' @title Bland-Altman statistics with confidence intervals
 #'
 #' @description
-#' Computes Bland-Altman mean difference and limits of agreement (LoA)
-#' between two numeric measurement vectors, including t-based confidence
-#' intervals for the mean difference and for each LoA using 'C++' backend.
+#' Computes the Bland-Altman mean difference and limits of agreement (LoA)
+#' between two numeric measurement vectors, with t-based confidence intervals
+#' for the mean difference and for each LoA.
 #' If `group2` is omitted and `group1` is a numeric matrix or data frame with
 #' at least two numeric columns, `ba()` computes all pairwise contrasts across
 #' methods and returns a pairwise Bland-Altman matrix object.
 #'
-#' Note: Lin's concordance correlation coefficient (CCC) is a complementary,
-#' single-number summary of agreement (precision + accuracy). It is useful for
-#' quick screening or reporting an overall CI, but may miss systematic or
-#' magnitude-dependent bias; consider reporting CCC alongside Bland-Altman.
+#' Lin's concordance correlation coefficient (CCC) is a complementary,
+#' single-number summary of agreement that combines precision and accuracy. It
+#' may miss systematic or magnitude-dependent bias, so consider reporting it
+#' alongside the Bland-Altman analysis.
 #'
 #' @details
 #' Given paired measurements \eqn{(x_i, y_i)}, Bland-Altman analysis uses
@@ -23,8 +23,8 @@
 #'
 #' When `group2` is omitted and `group1` is a wide numeric matrix or data
 #' frame, the same two-method calculation is applied to every unordered column
-#' pair. The returned pairwise matrices follow the requested `mode`: with
-#' `mode = 1`, upper-triangle entries represent row minus column; with
+#' pair. The returned pairwise matrices follow the requested `mode`. With
+#' `mode = 1`, upper-triangle entries represent row minus column. With
 #' `mode = 2`, upper-triangle entries represent column minus row. In `print()`,
 #' `summary()` and `tidy()`, each difference is `item1` minus `item2`.
 #'
@@ -43,9 +43,8 @@
 #' tailed differences, the intervals for the limits of agreement are too narrow
 #' at any sample size, and the limits themselves need not contain the intended
 #' share of the differences. `limits = "percentile"` avoids the normal model.
-#' Missing values are
-#' removed pairwise (rows with an \code{NA} in either input are dropped before
-#' calling the C++ backend).
+#' Missing values are removed pairwise, so a row with an \code{NA} in either
+#' input is dropped.
 #'
 #' \strong{Percentile limits (`limits = "percentile"`).} The limits are the
 #' sample quantiles of the differences at probabilities \eqn{p = \Phi(-z)} and
@@ -89,7 +88,7 @@
 #' `nlme::gls()` using `varExp()`. Pointwise intervals for the conditional bias
 #' and limits use the delta method with the observed information, standard
 #' errors scaled by \eqn{\sqrt{n/(n-4)}} and a \eqn{t_{n-4}} quantile. They
-#' remain approximate: in simulations at nominal 95%, intervals for the
+#' remain approximate. In simulations at nominal 95%, intervals for the
 #' conditional limits covered about 90% with 20 pairs, 92% with 30 and 94% with
 #' 55 or 200, and intervals for the conditional bias covered 94% to 95%.
 #' A likelihood-ratio test compares the model with constant bias and SD (two
@@ -99,18 +98,18 @@
 #' of samples with 10 pairs, 10% with 20, 6% with 30 and 7% with 55; `ba()`
 #' warns below 30 pairs. With 10 pairs a higher maximum than the one returned
 #' existed in about 0.3% of simulated samples. With few pairs the likelihood
-#' may have no finite
-#' maximum, and `ba()` then stops with an error. Because the maximum-likelihood SD divides by \eqn{n}, the fitted limits
-#' are slightly narrower than unbiased ones in small samples.
+#' may have no finite maximum, and `ba()` then stops with an error. Because the
+#' maximum-likelihood SD divides by \eqn{n}, the fitted limits are slightly
+#' narrower than unbiased ones in small samples.
 #' The original Bland-Altman proposal regresses absolute residuals on the mean
-#' in a second step; maximum likelihood estimates the mean and the SD jointly.
+#' in a second step, whereas maximum likelihood estimates the mean and the SD jointly.
 #'
 #' A slope of the difference on the paired mean does not by itself identify a
 #' biased method. Because \eqn{\mathrm{Cov}(D, M) = [\mathrm{Var}(X) -
 #' \mathrm{Var}(Y)]/2}, unequal method variances also produce a slope.
 #' Separating proportional from differential bias requires repeated readings
 #' by at least one method. The linear model is available for two paired
-#' vectors only, and it estimates a smooth trend: it describes how agreement
+#' vectors only, and it estimates a smooth trend. It describes how agreement
 #' varies over the observed range and should not be extrapolated.
 #'
 #' Probability of agreement, available through \code{\link{prob_agree}}, is a
@@ -129,7 +128,8 @@
 #'   define the LoA (default 1.96 for nominal 95% agreement). The confidence
 #'   intervals always use \eqn{t_{n-1,\,1-\alpha/2}} regardless of this choice.
 #' @param mode Integer; 1 uses \code{group1 - group2}, 2 uses \code{group2 - group1}.
-#' @param conf_level Confidence level for CIs (default 0.95).
+#' @param conf_level Confidence level for the reported intervals. Default is
+#'   \code{0.95}.
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 #'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param verbose Logical; if TRUE, prints how many OpenMP threads are used.
@@ -194,9 +194,9 @@
 #'   every pair.
 #' }
 #'
-#' @seealso \code{\link{print.ba}}, \code{\link{plot.ba}},
-#'  \code{\link{ccc}}, \code{\link{prob_agree}}, \code{\link{ccc_rm_ustat}},
-#'  \code{\link{ccc_rm_reml}}
+#' @seealso \code{\link{ba_rm}} for repeated measurements,
+#'  \code{\link{print.ba}}, \code{\link{plot.ba}}, \code{\link{ccc}} and
+#'  \code{\link{prob_agree}}
 #'
 #' @examples
 #' # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).
@@ -206,37 +206,53 @@
 #' first <- subset(flow, reading == 1)
 #' meters <- unclass(stats::xtabs(flow ~ subject + meter, data = first))
 #' # Bias and limits of agreement are in litres per minute.
-#' fit <- ba(meters)
+#' fit <- ba(meters[, "Wright"], meters[, "Mini"])
+#' print(fit)
+#' summary(fit)
+#' estimate(fit)
 #' tidy(fit)
 #' plot(fit)
 #'
-#' # Regression-based limits: bias and SD as linear functions of the mean.
+#' ## Confidence intervals of the bias and of both limits
+#' confint(fit)
+#'
+#' ## Every pair of columns at once
+#' fit_all <- ba(meters)
+#' summary(fit_all)
+#'
+#' ## Regression-based limits
+#' # Bias and SD are linear functions of the mean.
 #' linear <- ba(meters[, 1], meters[, 2], model = "linear")
 #' summary(linear)
 #' plot(linear)
 #'
-#' # Limits for skewed differences, without a normal model.
+#' ## Limits for skewed differences, without a normal model
 #' set.seed(1)
 #' reference <- rnorm(200, 50, 8)
 #' ba(reference + rexp(200), reference, limits = "percentile")
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit)
+#' }
 #'
 #' @references
 #' Bland JM, Altman DG (1986). Statistical methods for assessing agreement
 #' between two methods of clinical measurement. \emph{The Lancet}, 327(8476),
 #' 307-310.
 #' \doi{10.1016/S0140-6736(86)90837-8}
-#' @references
+#'
 #' Bland JM, Altman DG (1999). Measuring agreement in method comparison studies.
-#' *Statistical Methods in Medical Research*, 8(2), 135-160.
+#' \emph{Statistical Methods in Medical Research}, 8(2), 135-160.
 #' \doi{10.1177/096228029900800204}
-#' @references
+#'
 #' Hutson AD (1999). Calculating nonparametric confidence intervals for quantiles
-#' using fractional order statistics. *Journal of Applied Statistics*, 26(3),
+#' using fractional order statistics. \emph{Journal of Applied Statistics}, 26(3),
 #' 343-353. \doi{10.1080/02664769922458}
-#' @references
+#'
 #' Gerke O (2020). Nonparametric limits of agreement in method comparison
-#' studies: a simulation study on extreme quantile estimation. *International
-#' Journal of Environmental Research and Public Health*, 17(22), 8330.
+#' studies: a simulation study on extreme quantile estimation. \emph{International
+#' Journal of Environmental Research and Public Health}, 17(22), 8330.
 #' \doi{10.3390/ijerph17228330}
 #'
 #' @author Thiago de Paula Oliveira
@@ -1195,7 +1211,7 @@ print.summary.ba <- function(x, digits = NULL, n = NULL,
 #' @param smoother One of "none", "loess" or "lm", for a line through the differences.
 #'   Either line only describes the plotted points. The fitted trend is that of
 #'   `ba(model = "linear")`.
-#' @param symmetrize_y Logical; if TRUE, y-axis centered at mean difference
+#' @param symmetrize_y Logical; if TRUE, y-axis centred at mean difference
 #' with symmetric limits.
 #' @param show_value Logical; included for a consistent plotting interface.
 #'   Bland-Altman plots do not overlay numeric cell values, so this argument

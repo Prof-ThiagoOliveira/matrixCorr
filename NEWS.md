@@ -111,6 +111,11 @@
   matrices with intervals in one line when they have more than 15 pairs, as it
   does for the other coefficients. It previously listed every pair. A closing
   line points to `tidy()` for the estimates.
+* `confint()` keeps the visit of a `cia_rm()` result, the coefficient of an
+  overall `icc()` and the predictor value of a `prob_agree()` result.
+* `print()` shows `robust_ccc()` results as a matrix, without the internal
+  attributes. `ci()` also returns a plain estimate matrix for the latent
+  correlations.
 * All errors, warnings and messages are raised through cli and name the
   function that was called. Column and method names may contain braces.
 * Loading matrixCorr no longer interferes with the `print()` and `summary()`

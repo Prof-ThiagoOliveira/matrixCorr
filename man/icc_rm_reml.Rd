@@ -5,7 +5,7 @@
 \alias{print.icc_rm_reml}
 \alias{summary.icc_rm_reml}
 \alias{print.summary.icc_rm_reml}
-\title{Repeated-Measures Intraclass Correlation via REML}
+\title{Repeated-measures intraclass correlation via REML}
 \usage{
 icc_rm_reml(
   data,
@@ -91,23 +91,26 @@ icc_rm_reml(
 
 \item{type}{Character scalar; one of \code{c("consistency","agreement")}.
 For \code{"consistency"}, systematic fixed method differences are not
-penalized through \eqn{S_B}. For \code{"agreement"}, the fixed-effect
+penalised through \eqn{S_B}. For \code{"agreement"}, the fixed-effect
 dispersion term \eqn{S_B} is added to the denominator.}
 
-\item{ci}{Logical. If \code{TRUE}, return a CI container for the repeated ICC.}
+\item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach confidence
+intervals for the repeated-measures ICC.}
 
-\item{conf_level}{Numeric in \eqn{(0,1)}. Confidence level when
-\code{ci = TRUE} (default \code{0.95}).}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads to use for
-computation. Defaults to \code{getOption("matrixCorr.threads", 1L)}.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads requested.
+The mixed model runs on one thread unless parallel fitting is enabled; see
+the section on threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{ci_method}{Character scalar; one of \code{c("auto","raw","logit")}.
 Controls how confidence intervals are computed when \code{ci = TRUE}.
 If \code{"raw"}, a Wald CI is formed on the ICC scale and truncated to
 \code{[0,1]}. If \code{"logit"}, a Wald CI is computed on the
 \eqn{\mathrm{logit}(\mathrm{ICC})} scale and back-transformed to the
-original scale. If \code{"auto"} (default), the backend chooses per estimate
+original scale. If \code{"auto"} (default), the choice is made per estimate
 between the raw-scale and logit-scale interval.}
 
 \item{verbose}{Logical. If \code{TRUE}, prints a structured summary of the
@@ -134,7 +137,7 @@ is used (after optional mass rescaling; see \code{Dmat_rescale}) whenever at
 least two \emph{present} time levels exist; otherwise it is ignored. \strong{If
 \code{Dmat} is \code{NULL}}, a canonical kernel \eqn{D_m} is \emph{constructed}
 from \code{Dmat_type} and \code{Dmat_weights} (see below). \code{Dmat} should be
-symmetric positive semidefinite; small asymmetries are symmetrized internally.}
+symmetric positive semidefinite; small asymmetries are symmetrised internally.}
 
 \item{Dmat_type}{Character, one of \code{c("time-avg","typical-visit",
   "weighted-avg","weighted-sq")}. Only used when \code{Dmat = NULL}.
@@ -156,7 +159,7 @@ occasion). Default \code{"time-avg"}.}
 finite. If \code{names(w)} are provided, they should match the \emph{full} time
 levels in \code{data}; they are aligned to the \emph{present} time subset per fit.
 If unnamed, the length must equal the number of present time levels. In all cases
-\eqn{w} is internally normalized to sum to 1.}
+\eqn{w} is internally normalised to sum to 1.}
 
 \item{Dmat_rescale}{Logical. When \code{TRUE} (default), the supplied/built
 \eqn{D_m} is rescaled to satisfy the simple mass rule
@@ -184,7 +187,7 @@ with \code{"method"} one column per method level is added; with
 
 \item{slope_var}{For \code{slope \%in\% c("subject","method")}, a character
 string giving the name of a column in \code{data} used as the slope regressor
-(e.g., centered time). It is looked up inside \code{data}; do not
+(e.g., centred time). It is looked up inside \code{data}; do not
 pass the vector itself. NAs are treated as zeros in \eqn{Z}.}
 
 \item{slope_Z}{For \code{slope = "custom"}, a numeric matrix with \eqn{n}
@@ -252,13 +255,12 @@ variance-component matrices as attributes.
 }
 \description{
 Computes pairwise repeated-measures intraclass correlation coefficients from
-long-format data using the same REML backend used by
-the repeated-measures agreement models.
+long-format data. The variance components come from the linear mixed-effects
+model fitted by REML in \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}.
 }
 \details{
-The repeated-measures model is fit separately for each method pair using the
-same REML backend used by the repeated-measures
-concordance estimator.
+The model of \code{\link[=ccc_rm_reml]{ccc_rm_reml()}} is fitted separately for each method pair. That
+page describes the likelihood and the residual correlation structures.
 
 \strong{Kernel \eqn{D_m} and the fixed-bias term \eqn{S_B}.}
 Let \eqn{d = L^\top \hat\beta} stack the within-time, pairwise method
@@ -293,8 +295,8 @@ and \eqn{\sigma_E^2}, stored respectively as \code{sigma2_subject},
 \code{sigma2_subject_method}, \code{sigma2_subject_time}, and \code{sigma2_error}.
 
 The repeated-measures ICC always uses \eqn{\sigma_S^2} in the numerator only.
-The denominator uses the same time-averaging logic already used by the
-repeated-measures concordance backend, through two pair-specific factors
+The denominator uses the time averaging of \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, through two
+pair-specific factors
 \eqn{\bar{\kappa}_g} and \eqn{\bar{\kappa}_e}.
 
 If \code{time} is absent, the implementation sets
@@ -313,7 +315,7 @@ subject-method unit with \eqn{T} distinct observed visits:
 \deqn{ \kappa_g = \frac{1}{T}, \qquad
          \kappa_e = \frac{T + 2\sum_{h=1}^{T-1}(T-h)\rho^h}{T^2}, }
 with \eqn{\kappa_e=\kappa_g} when residuals are iid;
-\item with normalized visit weights \eqn{w_1,\ldots,w_T},
+\item with normalised visit weights \eqn{w_1,\ldots,w_T},
 \deqn{ \kappa_g = \sum_{t=1}^{T} w_t^2, \qquad
          \kappa_e = \sum_{t=1}^{T}\sum_{s=1}^{T} w_t w_s \rho^{|t-s|}, }
 with \eqn{\kappa_e=\kappa_g} when residuals are iid.
@@ -349,8 +351,7 @@ For \code{type = "agreement"}, the denominator additionally includes \eqn{S_B}:
 This differs from repeated-measures concordance because ICC uses only
 \eqn{\sigma_S^2} in the numerator, whereas the concordance numerator also
 includes the time-averaged subject-time term. Extra random-effect variances
-\eqn{\{\sigma_{Z,j}^2\}} from \code{slope} / \code{slope_Z} are estimated by the shared
-backend but are not included in the ICC denominator.
+\eqn{\{\sigma_{Z,j}^2\}} from \code{slope} or \code{slope_Z} are estimated but are not included in the ICC denominator.
 
 \strong{CIs / SEs (delta method for ICC).}
 Let \eqn{I_A = 1} for \code{type = "agreement"} and \eqn{I_A = 0} for
@@ -390,7 +391,7 @@ where \eqn{g} is the gradient for the variance components.
 If \code{ci_method = "raw"}, a Wald interval is formed on the ICC scale,
 \deqn{ \widehat{\mathrm{ICC}} \;\pm\; z_{1-\alpha/2}\,
       \widehat{\mathrm{se}}\{\widehat{\mathrm{ICC}}\}, }
-and truncated to \eqn{[0,1]}. If \code{ci_method = "logit"}, the backend applies
+and truncated to \eqn{[0,1]}. If \code{ci_method = "logit"}, the function applies
 the same Wald construction after the transform
 \eqn{\phi = \mathrm{logit}(\mathrm{ICC})}, with
 \deqn{ \widehat{\mathrm{se}}(\hat\phi)
@@ -399,7 +400,7 @@ the same Wald construction after the transform
 and then back-transforms
 \deqn{ \mathrm{logit}^{-1}\!\Big(
       \hat\phi \pm z_{1-\alpha/2}\,\widehat{\mathrm{se}}(\hat\phi)\Big). }
-If \code{ci_method = "auto"}, the backend selects between the raw-scale and
+If \code{ci_method = "auto"}, the function selects between the raw-scale and
 logit-scale interval per estimate, typically preferring the logit form near
 the boundaries.
 
@@ -422,28 +423,25 @@ can be requested with \code{ar = "none"}.
 }
 \section{Notes on stability and performance}{
 
-All per-subject solves are \eqn{r\times r} with
-\eqn{r = 1 + n_m + n_t + q_Z}, so cost scales with the number of subjects and
-the fixed-effects dimension rather than the total number of observations.
-Solvers use symmetric positive-definite paths with a small diagonal ridge and
-pseudo-inverse fallback, which helps for very small or unbalanced subsets and
-near-boundary estimates. For \code{AR(1)}, observations are ordered by time
-within subject; \code{NA} time codes break the run, and gaps between factor
-levels are treated as regular steps.
+Subjects with the same methods, times and slope values share one marginal
+covariance matrix, which is factorised once per iteration. The cost of each
+factorisation grows with the cube of the number of rows per subject. For
+\code{AR(1)}, observations are ordered by time within subject. An \code{NA}
+time code or a missed visit ends the run.
 
 Heteroscedastic slopes across \eqn{Z} columns are supported. Each \eqn{Z}
 column has its own variance component \eqn{\sigma_{Z,j}^2}, but
 cross-covariances among \eqn{Z} columns are set to zero.
 }
 
-\section{Threading and BLAS guards}{
+\section{Threads}{
 
-The C++ backend uses OpenMP loops while also forcing vendor BLAS libraries to
-run single-threaded so that overall CPU usage stays predictable. This guard
-is applied to OpenBLAS, Apple's Accelerate, and Intel MKL when their runtime
-controls are available. You can opt out manually by setting
-\code{MATRIXCORR_DISABLE_BLAS_GUARD=1} in the environment before loading the
-package.
+The mixed model runs on one thread by default, whatever \code{n_threads} is.
+Set the environment variable \code{MATRIXCORR_ENABLE_PARALLEL_VC_CPP=1} to let
+it use the requested number of OpenMP threads. The BLAS keeps its own thread
+count. Set \code{MATRIXCORR_ENABLE_VC_BLAS_GUARD=1} to hold the BLAS to one
+thread during the fit, where its run-time controls are available. The estimates
+do not depend on the number of threads.
 }
 
 \examples{
@@ -452,19 +450,42 @@ path <- system.file("extdata", "peak-flow.csv", package = "matrixCorr")
 flow <- utils::read.csv(path)
 # Estimate absolute agreement across meters using both readings.
 fit <- icc_rm_reml(flow, response = "flow", subject = "subject",
-                   method = "meter", time = "reading", type = "agreement")
+                   method = "meter", time = "reading", type = "agreement",
+                   ci = TRUE)
+print(fit)
+summary(fit)
+estimate(fit)
 tidy(fit)
+plot(fit)
+
+## Confidence intervals
+ci(fit)
+confint(fit)
+
+## Consistency ignores the systematic difference between meters
+estimate(icc_rm_reml(flow, response = "flow", subject = "subject",
+                     method = "meter", time = "reading",
+                     type = "consistency"))
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit)
+}
 
 }
 \references{
 Shrout PE, Fleiss JL (1979). Intraclass correlations: uses in assessing
-rater reliability. Psychological Bulletin, 86(2), 420-428.
+rater reliability. \emph{Psychological Bulletin}, 86(2), 420-428.
 \doi{10.1037/0033-2909.86.2.420}
 
 McGraw KO, Wong SP (1996). Forming inferences about some intraclass
-correlation coefficients. Psychological Methods, 1(1), 30-46.
+correlation coefficients. \emph{Psychological Methods}, 1(1), 30-46.
 \doi{10.1037/1082-989X.1.1.30}
 }
 \seealso{
-\code{icc()}, \code{\link[=ccc]{ccc()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=ba]{ba()}}, \code{\link[=ba_rm]{ba_rm()}}, \code{\link[=rmcorr]{rmcorr()}}
+\code{\link[=icc]{icc()}} for one reading per subject and method, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}},
+\code{\link[=ba_rm]{ba_rm()}}, \code{\link[=rmcorr]{rmcorr()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

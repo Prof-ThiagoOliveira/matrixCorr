@@ -2,9 +2,8 @@
 #'
 #' @description
 #' Computes pairwise Spearman's rank correlations for the numeric columns of a
-#' matrix or data frame using a high-performance 'C++' backend. Optional
-#' confidence intervals are available via a jackknife Euclidean-likelihood
-#' method.
+#' matrix or data frame. Optional confidence intervals are available via a
+#' jackknife Euclidean-likelihood method.
 #'
 #' @param data A numeric matrix or a data frame with at least two numeric
 #' columns. All non-numeric columns will be excluded. Each column must have
@@ -95,7 +94,7 @@
 #' Spearman's correlation is invariant to strictly monotone transformations
 #' applied separately to each variable.
 #'
-#' \strong{Computation.} Each column is ranked (mid-ranks) to form \eqn{R}.
+#' \strong{Computational complexity.} Each column is ranked (mid-ranks) to form \eqn{R}.
 #' The product \eqn{R^\top R} is computed via a 'BLAS' symmetric rank update
 #' ('SYRK'), and centred using
 #' \deqn{
@@ -146,12 +145,12 @@
 #'
 #' @references
 #' Spearman, C. (1904). The proof and measurement of association between
-#' two things. The American Journal of Psychology, 15(1), 72-101.
+#' two things. \emph{The American Journal of Psychology}, 15(1), 72-101.
 #' \doi{10.2307/1412159}
 #'
 #' de Carvalho, M., & Marques, F. J. (2012). Jackknife Euclidean
-#' likelihood-based inference for Spearman's rho. North American Actuarial
-#' Journal, 16(4), 487-492.
+#' likelihood-based inference for Spearman's rho. \emph{North American Actuarial
+#' Journal}, 16(4), 487-492.
 #' \doi{10.1080/10920277.2012.10597644}
 #'
 #' @examples
@@ -160,16 +159,17 @@
 #' X_mono <- transform(X, Volume = log(Volume))
 #' sp_X <- spearman_rho(X)
 #' sp_m <- spearman_rho(X_mono)
-#' summary(sp_X)
 #' round(max(abs(sp_X - sp_m)), 3)
+#'
+#' print(sp_X, digits = 2)
+#' summary(sp_X)
+#' estimate(sp_X)
+#' tidy(sp_X)
 #' plot(sp_X)
 #'
 #' ## Confidence intervals
-#' sp_ci <- spearman_rho(X[, 1:3], ci = TRUE)
+#' sp_ci <- spearman_rho(X, ci = TRUE)
 #' print(sp_ci, show_ci = "yes")
-#' summary(sp_ci)
-#' estimate(sp_ci)
-#' tidy(sp_ci)
 #' ci(sp_ci)
 #' confint(sp_ci)
 #'
@@ -186,7 +186,8 @@
 #'
 #' @useDynLib matrixCorr, .registration = TRUE
 #' @importFrom Rcpp evalCpp
-#' @seealso \code{\link{print.spearman_rho}}, \code{\link{plot.spearman_rho}}
+#' @seealso [kendall_tau()], [pearson_corr()], \code{\link{print.spearman_rho}},
+#'   \code{\link{plot.spearman_rho}}
 #' @author Thiago de Paula Oliveira
 #' @export
 spearman_rho <- function(data,
@@ -300,11 +301,11 @@ print.spearman_rho <- function(x,
 #' @param x An object of class \code{spearman_rho}.
 #' @param title Plot title. Default is \code{"Spearman's rank correlation
 #' heatmap"}.
-#' @param low_color Color for the minimum rho value. Default is
+#' @param low_color Colour for the minimum rho value. Default is
 #'  \code{"indianred1"}.
-#' @param high_color Color for the maximum rho value. Default is
+#' @param high_color Colour for the maximum rho value. Default is
 #' \code{"steelblue1"}.
-#' @param mid_color Color for zero correlation. Default is \code{"white"}.
+#' @param mid_color Colour for zero correlation. Default is \code{"white"}.
 #' @param value_text_size Font size for displaying correlation values. Default
 #' is \code{4}.
 #' @param ci_text_size Text size for confidence intervals in the heatmap.

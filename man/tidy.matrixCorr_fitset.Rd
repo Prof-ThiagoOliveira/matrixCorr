@@ -2,7 +2,7 @@
 % Please edit documentation in R/fit_report.R
 \name{tidy.matrixCorr_fitset}
 \alias{tidy.matrixCorr_fitset}
-\title{Rectangular estimates from a fitted workflow.}
+\title{Tidy estimates from a fitted workflow}
 \usage{
 \method{tidy}{matrixCorr_fitset}(
   x,

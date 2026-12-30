@@ -1,7 +1,7 @@
 #' @title Lin's CCC and limits of agreement at matched visits
 #'
 #' @description
-#' Compute Lin's Concordance Correlation Coefficient (CCC), bias, and limits
+#' Computes Lin's concordance correlation coefficient (CCC), bias, and limits
 #' of agreement (LoA) for two readings taken on the same subject at the
 #' same visit. The fit uses all supplied readings in the joint mixed-effects
 #' model described in [agreement_rm_avg()].
@@ -13,16 +13,16 @@
 #'   difference and covariance are estimable from the observed design.
 #' @param weights Numeric vector. Named weights are aligned to visit labels.
 #'   Unnamed weights follow the order of the selected visits. Weights must be
-#'   finite and nonnegative, with a positive sum. They are normalized to sum
+#'   finite and nonnegative, with a positive sum. They are normalised to sum
 #'   to one. The default gives equal weight to the selected visits. Visits
 #'   with zero weight have missing fitted moments in the output.
 #'
 #' @details
-#' **Method order.** The order follows the observed factor levels of
+#' \strong{Method order.} The order follows the observed factor levels of
 #' \code{method}. Other inputs are converted using [factor()]. Bias and LoA
 #' are for method 1 minus method 2, or the reverse with \code{mode = 2}.
 #'
-#' **Concordance correlation coefficient.** With several selected visits,
+#' \strong{Concordance correlation coefficient.} With several selected visits,
 #' draw a visit using weights \eqn{w_t}. Use the same selected visit for the
 #' paired and independent-subject comparisons. Let \eqn{b_t} be the fitted
 #' mean difference, \eqn{V_{1t}} and \eqn{V_{2t}} the marginal variances,
@@ -32,7 +32,7 @@
 #' averages over shared visits, use [agreement_rm_avg()] with
 #' \code{schedule = "matched"}.
 #'
-#' **Limits of agreement.** The bias is \eqn{\sum_t w_t b_t}. The LoA are
+#' \strong{Limits of agreement.} The bias is \eqn{\sum_t w_t b_t}. The LoA are
 #' central quantiles of the visit-weighted mixture of difference
 #' distributions with means \eqn{b_t} and variances
 #' \eqn{V_{1t}+V_{2t}-2C_t}. At a single visit, these are Gaussian limits
@@ -43,7 +43,7 @@
 #'   \item \code{estimates}: a row with the method labels, CCC
 #'     (\code{estimate}), \code{bias}, \code{lower_limit}, and
 #'     \code{upper_limit}. [estimate()] and [tidy()] return this table.
-#'   \item \code{visits}: selected visit labels, normalized weights, counts
+#'   \item \code{visits}: selected visit labels, normalised weights, counts
 #'     of observed complete pairs, and fitted moments.
 #'   \item \code{loa_level}, \code{mode}: the LoA coverage probability and
 #'     the direction of the differences.
@@ -59,8 +59,19 @@
 #' effects and errors. Skewed or heavy tailed subject effects make the intervals
 #' too narrow at any sample size. See [agreement_rm_avg()] for fit diagnostics.
 #'
+#' @references
+#' Lin LI-K (1989). A concordance correlation coefficient to evaluate
+#' reproducibility. \emph{Biometrics}, 45(1), 255-268.
+#' \doi{10.2307/2532051}
+#'
+#' Bland JM, Altman DG (1999). Measuring agreement in method comparison studies.
+#' \emph{Statistical Methods in Medical Research}, 8(2), 135-160.
+#' \doi{10.1177/096228029900800204}
+#'
 #' @seealso [agreement_rm_avg()], [ccc_rm_reml()], [ba_rm()]
 #' @examples
+#' # Two methods read at three visits. Their difference changes sign between
+#' # the first and the second visit.
 #' set.seed(24)
 #' data <- expand.grid(id = 1:20, visit = 1:3, method = c("A", "B"))
 #' id_effect <- rnorm(20)
@@ -68,14 +79,24 @@
 #'   (data$method == "B") * c(1, -1, 0)[data$visit] + rnorm(nrow(data), sd = 0.4)
 #' # Use 95% limits of agreement and 90% confidence intervals.
 #' fit <- agreement_rm_visit(data, "y", "id", "method", "visit",
-#'                           visits = c(1, 2), weights = c(1, 2), interaction = TRUE,
-#'                           ci = TRUE, conf_level = 0.90, vc_select = "none",
+#'                           visits = c(1, 2), weights = c(1, 2),
+#'                           interaction = TRUE, ci = TRUE, conf_level = 0.90, vc_select = "none",
 #'                           include_subj_method = FALSE, include_subj_time = FALSE)
+#' print(fit)
+#' summary(fit)
 #' estimate(fit)
+#' tidy(fit)
 #' confint(fit)
 #' fit$visits
 #' plot(fit)
 #' plot(fit, type = "ccc", title = "Concordance")
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit)
+#' }
+#'
+#' @author Thiago de Paula Oliveira
 #' @export
 agreement_rm_visit <- function(data, response, subject, method, time,
                                visits = NULL, weights = NULL, loa_level = 0.95,

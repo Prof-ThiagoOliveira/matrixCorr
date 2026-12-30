@@ -1,6 +1,6 @@
 # Orchestration for method_spec(). Estimation stays in the native functions.
 
-#' Fit several matrixCorr estimators on one protocol.
+#' Fit several estimators to the same data
 #'
 #' `fit_methods()` binds data to a statistical protocol, expands grouping
 #' schemes into estimation tasks, and calls the existing estimators. When
@@ -8,7 +8,7 @@
 #' required by each estimator.
 #'
 #' @param data A data frame or matrix, or a named list of those.
-#'   A grouped data frame is rejected: ungroup it and set `group_by` if
+#'   A grouped data frame is rejected. Ungroup it and set `group_by` if
 #'   stratification is intended. Datasets in a list are never merged.
 #' @param methods Estimators to fit. A character vector uses each estimator's
 #'   own defaults. A named list of argument lists uses the list names as the
@@ -56,22 +56,24 @@
 #' ## Precedence
 #'
 #' \itemize{
-#'   \item **Estimator arguments:** specification, then set defaults, then workflow defaults, then
-#'     the estimator.
-#'   \item **Measurement columns:** specification `vars`, then set `vars`, then workflow
-#'     `vars`, then numeric columns that are neither design columns nor
-#'     grouping columns in any grouping scheme of that specification.
-#'     A numeric time column used to stratify one scheme is therefore
-#'     excluded from the measurements in the ungrouped scheme.
-#'   \item **Response selection:** for `rmcorr()` and `ba_rm()`, an explicit
-#'     `response` argument and `design$response` compete with `vars`.
-#'     Conflicting selections result in an error.
-#'   \item **Grouping:** specification, then set, then workflow, then a single
-#'     ungrouped fit. A specification with `NULL` inherits the workflow
-#'     grouping, whereas `character(0)` explicitly disables grouping.
-#'   \item **Design:** an explicit estimator argument, then the specification
-#'     design, then the set design, then the workflow design. Assigning different columns to
-#'     the same design role results in an error.
+#'   \item Estimator arguments come from the specification, then the set
+#'     defaults, then the workflow defaults, then the estimator.
+#'   \item Measurement columns come from the `vars` of the specification, then
+#'     of the set, then of the workflow. Without any `vars`, they are the
+#'     numeric columns that are neither design columns nor grouping columns in
+#'     any grouping scheme of that specification. A numeric time column used
+#'     to stratify one scheme is therefore excluded from the measurements in
+#'     the ungrouped scheme.
+#'   \item For `rmcorr()` and `ba_rm()`, an explicit `response` argument and
+#'     `design$response` compete with `vars`. Conflicting selections result in
+#'     an error.
+#'   \item Grouping comes from the specification, then the set, then the
+#'     workflow, then a single ungrouped fit. A specification with `NULL`
+#'     inherits the workflow grouping, whereas `character(0)` explicitly
+#'     disables grouping.
+#'   \item Design roles come from an explicit estimator argument, then the
+#'     design of the specification, of the set and of the workflow. Assigning
+#'     different columns to the same design role results in an error.
 #' }
 #'
 #' ## Preparing repeated observations
@@ -107,7 +109,7 @@
 #'
 #' Intervals are requested only when the specification, the defaults, or the
 #' estimator's own default requests them. `ba()` always returns an interval
-#' because that is what `ba()` does; it has no `ci` argument. When a subject
+#' because that is what `ba()` does, and it has no `ci` argument. When a subject
 #' column is supplied and a task's rows repeat subjects, an estimator whose
 #' inference assumes independent pairs keeps that inference and records a
 #' warning. A task that has one row per subject does not get that warning.
@@ -156,26 +158,81 @@
 #'   return the native extractions. For overall ICC they return the requested
 #'   coefficient and its interval. The original fitted object retains all six
 #'   coefficients. [plot()] draws the native plot of a single fit and
-#'   otherwise compares the estimates in one figure; see
-#'   [plot.matrixCorr_fitset()].
+#'   otherwise compares the estimates in one figure, as described in
+#'   [plot.matrixCorr_fitset()]. [view_corr_shiny()] explores all the fits.
 #'
-#' @seealso [method_spec()], [method_set()], [extract_fit()], [cluster_ci()]
+#' @seealso [method_spec()], [method_set()], [workflow_methods()],
+#'   [extract_fit()], [cluster_ci()], [view_corr_shiny()]
 #'
 #' @examples
-#' measurements <- data.frame(
-#'   subject = rep(c("S1", "S2"), each = 4),
-#'   time = rep(1:4, times = 2),
-#'   gender = rep(c("Female", "Male"), each = 4),
-#'   uav = c(10, 12, 13, 15, 8, 9, 11, 14),
-#'   manual = c(9, 11, 12, 14, 8, 10, 11, 13)
+#' # Maize height (cm) from drone images and by hand, on the same plots over one
+#' # season. Only the early planting is used here.
+#' path <- system.file("extdata", "maize", "paired-2019.csv.gz",
+#'                     package = "matrixCorr")
+#' maize <- subset(utils::read.csv(path), planting == 1)
+#' maize$day <- as.integer(as.Date(maize$visit) - as.Date("2019-06-25"))
+#' heights <- c("uav", "manual")
+#'
+#' ## Association and agreement on the same plots
+#' # The heights are strongly correlated, but the drone reads higher.
+#' fits <- fit_methods(maize, c("pearson", "ccc", "ba"), vars = heights,
+#'                     defaults = list(ci = TRUE))
+#' print(fits)
+#' summary(fits)
+#' tidy(fits)
+#' plot(fits)
+#'
+#' # Each result keeps its own class and methods. The plot shows that the
+#' # difference grows with height.
+#' fits$ba
+#' plot(fits$ba)
+#'
+#' ## One analysis per visit
+#' # Pooling the visits mixes growth with agreement within a visit.
+#' by_visit <- fit_methods(maize, c("pearson", "ccc"), vars = heights,
+#'                         group_by = "visit", defaults = list(ci = TRUE))
+#' summary(by_visit)
+#' plot(by_visit)
+#' extract_fit(by_visit, "ccc", group = list(visit = "2019-07-08"))
+#'
+#' ## Repeated measurements of the same plots
+#' # The design names the columns once, and each estimator takes what it needs.
+#' repeated <- fit_methods(
+#'   maize,
+#'   list(within_plot = "rmcorr", agreement = "ba_rm"),
+#'   vars = heights,
+#'   design = list(subject = "plot_id", time = "day")
 #' )
-#' fits <- fit_methods(
-#'   measurements,
-#'   vars = c("uav", "manual"),
-#'   design = list(subject = "subject", time = "time"),
-#'   methods = c("pearson", "rmcorr")
+#' summary(repeated)
+#' summary(repeated, type = "design")
+#'
+#' ## Two seasons and two plantings, with one protocol
+#' path_2018 <- system.file("extdata", "maize", "paired-2018.csv.gz",
+#'                          package = "matrixCorr")
+#' seasons <- list(y2018 = utils::read.csv(path_2018),
+#'                 y2019 = utils::read.csv(path))
+#' both <- fit_methods(
+#'   seasons,
+#'   list(method_set(c(r_2018 = "pearson", ccc_2018 = "ccc"), dataset = "y2018"),
+#'        method_set(c(r_2019 = "pearson", ccc_2019 = "ccc"), dataset = "y2019")),
+#'   vars = heights, group_by = "planting"
 #' )
-#' fits
+#' summary(both)
+#'
+#' ## Keep going when one group cannot be fitted
+#' # The last visit is cut to a single plot, so its two fits fail.
+#' short <- subset(maize, day < 44 | plot_id == plot_id[day == 44][1])
+#' partial <- fit_methods(short, c("pearson", "ccc"), vars = heights,
+#'                        group_by = "visit", on_error = "continue")
+#' summary(partial)
+#' summary(partial, type = "diagnostics")
+#'
+#' # Interactive viewing (requires shiny)
+#' # The viewer lists every fit and group. With the data, clicking a cell of a
+#' # heatmap also shows the scatterplot of that pair.
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(by_visit, data = maize)
+#' }
 #'
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -265,7 +322,7 @@ fit_methods <- function(data,
   )
 }
 
-#' Pull one original fitted object out of a workflow.
+#' Extract one fitted object from a workflow
 #'
 #' `$` is enough when a specification was fitted once. A grouped specification
 #' holds several original objects, and this function selects one of them.
@@ -280,7 +337,7 @@ fit_methods <- function(data,
 #' @return The object returned by the native estimator, or a
 #'   `matrixCorr_grouped_fit` when several groups remain.
 #'
-#' @seealso [fit_methods()], [method_set()]
+#' @seealso [fit_methods()], [method_spec()], [method_set()]
 #'
 #' @examples
 #' fits <- fit_methods(
@@ -290,6 +347,9 @@ fit_methods <- function(data,
 #'   methods = c("pearson", "ccc")
 #' )
 #' extract_fit(fits, "pearson", group = list(Species = "setosa"))
+#'
+#' # Without a group, the result holds every fit of the specification.
+#' extract_fit(fits, "ccc")
 #'
 #' @author Thiago de Paula Oliveira
 #' @export

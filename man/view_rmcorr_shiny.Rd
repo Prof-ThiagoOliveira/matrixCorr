@@ -2,7 +2,7 @@
 % Please edit documentation in R/view_rmcorr_shiny.R
 \name{view_rmcorr_shiny}
 \alias{view_rmcorr_shiny}
-\title{Interactive Shiny Viewer for Repeated-Measures Correlation}
+\title{Interactive viewer for repeated-measures correlation}
 \usage{
 view_rmcorr_shiny(x, title = NULL, default_max_vars = 40L)
 }
@@ -18,7 +18,7 @@ number of variables pre-selected when the app opens. Defaults to 40 so very
 wide matrices start collapsed.}
 }
 \value{
-Invisibly returns \code{NULL}; the function is called for its side
+Invisibly returns \code{NULL}. The function is called for its side
 effect of launching a Shiny gadget.
 }
 \description{
@@ -27,10 +27,16 @@ with the same pair plots, so use it instead. This function will be removed on
 31 December 2027.
 }
 \examples{
-if (interactive()) {
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
   fit <- rmcorr(datasets::Orange, response = c("age", "circumference"),
                 subject = "Tree", keep_data = TRUE)
   view_corr_shiny(fit)
 }
 
+}
+\seealso{
+\code{\link[=view_corr_shiny]{view_corr_shiny()}}, \code{\link[=rmcorr]{rmcorr()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

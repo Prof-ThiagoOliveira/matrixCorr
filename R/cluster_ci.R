@@ -1,7 +1,7 @@
 #' Confidence intervals that delete whole clusters
 #'
-#' Refits a workflow once without each cluster and builds jackknife confidence
-#' intervals from the changes. Use it when the rows of a table are not
+#' Computes jackknife confidence intervals by refitting a workflow once without
+#' each cluster. Use it when the rows of a table are not
 #' independent because they share a higher level, such as plots of the same
 #' hybrid or patients of the same clinic.
 #'
@@ -50,7 +50,7 @@
 #'     confidence level.}
 #' }
 #'
-#' @seealso [fit_methods()]
+#' @seealso [fit_methods()], [method_spec()]
 #' @examples
 #' # Eight hybrids with five plots each.
 #' set.seed(7)
@@ -64,12 +64,19 @@
 #' }
 #' by_hybrid <- cluster_ci(plots, "hybrid", protocol)
 #' by_hybrid
+#' tidy(by_hybrid)
+#'
+#' # The intervals of the workflow itself treat the plots as independent.
+#' tidy(fit_methods(plots, c("ccc", "ba"), vars = c("uav", "manual"),
+#'                  defaults = list(ci = TRUE)))
 #'
 #' # The estimates without each hybrid give an interval for a new quantity,
 #' # here the width of the limits of agreement.
 #' width <- by_hybrid$without[4, ] - by_hybrid$without[3, ]
 #' se <- sqrt(7 / 8 * sum((width - mean(width))^2))
 #' with(tidy(by_hybrid), estimate[4] - estimate[3]) + c(-1, 1) * qt(0.975, 7) * se
+#'
+#' @author Thiago de Paula Oliveira
 #' @export
 cluster_ci <- function(data, cluster, fit, conf_level = 0.95) {
   if (!is.data.frame(data)) {

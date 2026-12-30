@@ -2,7 +2,7 @@
 % Please edit documentation in R/view_corr_shiny.R
 \name{view_corr_shiny}
 \alias{view_corr_shiny}
-\title{Interactive Shiny viewer for matrixCorr objects}
+\title{Interactive viewer for matrixCorr results}
 \usage{
 view_corr_shiny(x, title = NULL, default_max_vars = 40L, data = NULL)
 }
@@ -25,7 +25,7 @@ the object passed to \code{\link[=fit_methods]{fit_methods()}}, a data frame or 
 datasets; each scatterplot then uses the rows of the selected group.}
 }
 \value{
-Invisibly returns \code{NULL}; the function is called for its side
+Invisibly returns \code{NULL}. The function is called for its side
 effect of launching a Shiny gadget.
 }
 \description{
@@ -39,9 +39,13 @@ are shown as a table of estimates and their own plot. A workflow adds an
 overview of every task, including the failed ones.
 }
 \details{
-This helper lives in \code{Suggests}; it requires the \code{shiny} and
-\code{shinyWidgets} packages at runtime and will optionally convert the plot to
-an interactive widget when \code{plotly} is installed.
+The viewer needs the suggested packages \code{shiny} and \code{shinyWidgets}.
+The heatmap is interactive when \code{plotly} is installed.
+
+\strong{Workflows.} For a result of \code{\link[=fit_methods]{fit_methods()}}, the Overview tab lists
+every fit with its status, and the menus select the fit, the grouping scheme
+and the group. The Code tab then gives the \code{\link[=extract_fit]{extract_fit()}} call for the
+selected result. Fits that failed stay in the overview with their message.
 
 \strong{Scale of each estimand.} The colour scale, legend, hover text,
 sliders and summaries follow the estimand recorded on the result, not the
@@ -49,7 +53,7 @@ signs of the values. Signed coefficients (Pearson, Spearman, Kendall,
 robust and partial correlations, CCC, kappa, AC1, ICC, latent
 correlations) use a diverging scale on \eqn{[-1, 1]}. Dependence measures
 without a direction (distance correlation, normalised HSIC, Lancaster,
-Chatterjee's xi) use a one sided scale; their estimates can fall slightly
+Chatterjee's xi) use a one sided scale. Their estimates can fall slightly
 below 0 through sampling variation around independence, and the scale
 then starts at the smallest value. Estimands without a fixed range, such as
 \code{\link[=hsic]{hsic()}} with \code{normalise = FALSE}, take the colour scale and the slider
@@ -74,8 +78,8 @@ set in the viewer, the summaries describe only the pairs at or above it,
 so their centre and spread are pushed away from zero. Clustering treats a
 pair without a value as no association (0). Complete, average and single
 linkage are offered. The structural positive semidefiniteness
-classification stored on the result is shown under Matrix properties;
-objects without that metadata are described as unknown, and the masked
+classification stored on the result is shown under Matrix properties.
+Objects without that metadata are described as unknown, and the masked
 display is not described as a verified positive semidefinite matrix.
 
 \strong{Exploring pairs.} The Pairs tab lists the displayed pairs with
@@ -84,7 +88,7 @@ the size of the estimate, the width of the interval or the p-value.
 Clicking a heatmap cell shows the details of that pair.
 
 \strong{Significance filters.} When intervals are stored, the heatmap can
-show only the pairs whose interval excludes 0; these intervals are
+show only the pairs whose interval excludes 0. These intervals are
 pointwise. When p-values are stored, it can show only the pairs whose
 Benjamini and Hochberg adjusted p-value is at most a chosen level. The
 adjustment covers every pair of the result that has a p-value, whatever
@@ -105,14 +109,31 @@ order and the clustering dendrogram can be downloaded. A colour blind safe
 palette is available.
 }
 \examples{
-if (interactive()) {
-  data <- mtcars
-  results <- list(
-    Pearson = pearson_corr(data),
-    Spearman = spearman_rho(data),
-    Kendall = kendall_tau(data)
-  )
-  view_corr_shiny(results)
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  ## One result, with the data for the scatterplot of each pair
+  view_corr_shiny(pearson_corr(mtcars, ci = TRUE), data = mtcars)
+
+  ## Several results on the same variables, for the Compare tab
+  view_corr_shiny(list(
+    Pearson = pearson_corr(mtcars),
+    Spearman = spearman_rho(mtcars),
+    Kendall = kendall_tau(mtcars)
+  ))
+
+  ## A workflow with groups
+  fits <- fit_methods(iris, c("pearson", "spearman", "ccc"),
+                      group_by = "Species", defaults = list(ci = TRUE))
+  view_corr_shiny(fits, data = iris)
+
+  ## An agreement analysis, shown as a table and its own plot
+  view_corr_shiny(ba(trees$Girth, trees$Height / 6))
 }
 
+}
+\seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=extract_fit]{extract_fit()}}, \code{\link[=tidy]{tidy()}}
+}
+\author{
+Thiago de Paula Oliveira
 }

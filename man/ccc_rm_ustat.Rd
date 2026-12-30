@@ -2,7 +2,7 @@
 % Please edit documentation in R/ccc_repeated.R
 \name{ccc_rm_ustat}
 \alias{ccc_rm_ustat}
-\title{Repeated-Measures Lin's Concordance Correlation Coefficient (CCC)}
+\title{Repeated-measures concordance correlation via U-statistics}
 \usage{
 ccc_rm_ustat(
   data,
@@ -34,14 +34,17 @@ incomplete \{subject, time, method\} coverage are dropped per pair.}
 \item{time}{Character or NULL. Name of the time/repetition column. If NULL,
 one time point is assumed.}
 
-\item{ci}{Logical. If TRUE, returns confidence intervals (default FALSE).}
+\item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach confidence
+intervals. See \code{ci_method}.}
 
-\item{conf_level}{Confidence level for CI (default 0.95).}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
-\item{n_threads}{Integer (\eqn{\geq} 1). Number of OpenMP threads to use for computation.
-Defaults to \code{getOption("matrixCorr.threads", 1L)}.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
-\item{verbose}{Logical. If TRUE, prints diagnostic output (default FALSE).}
+\item{verbose}{Logical (default \code{FALSE}). If \code{TRUE}, print
+diagnostic output.}
 
 \item{Dmat}{Optional numeric weight matrix (T \eqn{\times} T) for
 timepoints. Defaults to identity.}
@@ -64,39 +67,38 @@ aggregation, analogous to a repeated-measures kappa-type distance.
 In most applications, \code{delta = 1} should be used because it matches
 the usual quadratic distance used in repeated-measures CCC.}
 
-\item{ci_method}{Interval method. \code{"jackknife"} (default since 1.0.0)
+\item{ci_method}{Interval method. \code{"jackknife"} (default)
 removes one subject at a time and uses the \eqn{t_{n-1}} quantile on the
 Fisher scale. \code{"delta"} uses the large-sample U-statistic standard error of
 Carrasco et al. (2013), which undercovers in finite samples even for
 Gaussian data (about 92.5\% for a nominal 95\% interval with 60 subjects).}
 }
 \value{
-If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} (estimates only).
-If \code{ci = TRUE}, a list of class \code{"ccc"}, \code{"ccc_ci"} with elements:
+If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} with the
+estimates. If \code{ci = TRUE}, a list of class \code{"ccc"} and
+\code{"ccc_ci"} with three matrices.
 \itemize{
-\item \code{est}: CCC estimate matrix
-\item \code{lwr.ci}: Lower bound matrix
-\item \code{upr.ci}: Upper bound matrix
+\item \code{est}: CCC estimates
+\item \code{lwr.ci}: lower confidence limits
+\item \code{upr.ci}: upper confidence limits
 }
 }
 \description{
-Computes all pairwise Lin's Concordance Correlation Coefficients (CCC)
-across multiple methods (L \eqn{\geq} 2) for repeated-measures data.
+Computes all pairwise Lin's concordance correlation coefficients (CCC)
+between two or more methods for repeated-measures data.
 Each subject must be measured by all methods across the same set of time
 points or replicates.
 
 CCC measures both accuracy (how close measurements are to the line of
-equality) and precision (Pearson correlation). Confidence intervals are
-optionally computed using a U-statistics-based estimator with Fisher's Z
-transformation
+equality) and precision (Pearson correlation). Optional confidence intervals
+use the jackknife over subjects or the large-sample U-statistic standard
+error, both on Fisher's z scale.
 }
 \details{
-This function computes pairwise Lin's Concordance Correlation Coefficient
-(CCC) between methods in a repeated-measures design using a
-U-statistics-based nonparametric estimator described by
-Carrasco et al. (2013). With squared differences it is a moment estimator
-and is not robust to outlying readings; see \code{\link[=robust_ccc]{robust_ccc()}} for a
-resistant alternative. With nonnegative diagonal weights it is
+The estimator is the nonparametric U-statistic of Carrasco et al. (2013).
+With squared differences it is a moment estimator
+and is not robust to outlying readings. See \code{\link[=robust_ccc]{robust_ccc()}} for a
+resistant alternative. With non-negative diagonal weights it is
 computationally efficient for large balanced longitudinal designs.
 
 Lin's CCC is defined as
@@ -106,14 +108,11 @@ Lin's CCC is defined as
 }{
 CCC = 2 * cov(X, Y) / [var(X) + var(Y) + (mean(X) - mean(Y))^2]
 }
-where:
-\itemize{
-\item \eqn{X} and \eqn{Y} are paired measurements from two methods.
-\item \eqn{\mu_X}, \eqn{\mu_Y} are means, and \eqn{\sigma_X^2},
-\eqn{\sigma_Y^2} are variances.
-}
-\subsection{U-statistics Estimation}{
+where \eqn{X} and \eqn{Y} are paired measurements from two methods,
+\eqn{\mu_X} and \eqn{\mu_Y} are their means, and \eqn{\sigma_X^2} and
+\eqn{\sigma_Y^2} are their variances.
 
+\strong{U-statistics estimation.}
 For repeated measures across \eqn{T} time points and \eqn{n} subjects we
 assume
 \itemize{
@@ -124,7 +123,7 @@ applying a time-weighted kernel matrix \eqn{D}.
 \item if \code{delta = 0}, the method reduces to a version similar to a
 repeated-measures kappa.
 }
-With \code{delta} equal to 0, 1 or 2 and nonnegative diagonal weights, the sums
+With \code{delta} equal to 0, 1 or 2 and non-negative diagonal weights, the sums
 over pairs follow from counts of equal readings or from power sums of each
 visit. The work is then proportional to the number of subjects, apart from a
 sort when \code{delta = 0}. Other settings evaluate every pair.
@@ -133,22 +132,24 @@ Generalised losses can produce agreement ratios below -1 or above 1.
 The ratio is retained. Both interval methods require a finite estimate
 strictly between -1 and 1 for the Fisher transformation. Otherwise the
 function warns and returns missing limits when intervals are requested.
-}
 
-\subsection{Confidence Intervals}{
+\strong{Confidence intervals.}
+Both intervals are formed on the Fisher scale
+\eqn{Z = 0.5 \log((1 + \rho_c) / (1 - \rho_c))} and then back-transformed
+to the CCC scale.
 
-Confidence intervals are constructed using a \strong{Fisher Z-transformation}
-of the CCC. Specifically,
-\itemize{
-\item The CCC is transformed using
-\eqn{Z = 0.5 \log((1 + \rho_c) / (1 - \rho_c))}.
-\item Standard errors use the delta method with the asymptotic covariance
-\eqn{4 S/n} of the two U-statistics, where \eqn{S} is the covariance of
-their subject-level projections.
-\item Normal-based intervals are computed on the Z-scale and then
-back-transformed to the CCC scale.
-}
-The factor four applies because both U-statistics average over pairs of
+With \code{ci_method = "jackknife"} (the default), the standard error on the Z-scale
+is
+\deqn{\sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}\bigl(Z_{(i)} - \bar Z\bigr)^2},}
+where \eqn{Z_{(i)}} is the transformed CCC without subject \eqn{i} and
+\eqn{\bar Z} is the mean of these values. The limits use the \eqn{t}
+distribution with \eqn{n - 1} degrees of freedom. They need more than three
+subjects, and can still be too narrow when subject effects are skewed.
+
+With \code{ci_method = "delta"}, the standard error uses the delta method with the
+asymptotic covariance \eqn{4 S/n} of the two U-statistics, where \eqn{S} is
+the covariance of their subject-level projections. The limits use the normal
+distribution, and they are too narrow with few subjects. The factor four applies because both U-statistics average over pairs of
 subjects. \code{cccrm::cccUst()} (version 3.0.6, \code{R/cccUst.R} lines
 111 and 116) forms \eqn{C S C} with \eqn{C = \mathrm{diag}(1, 2)}, which
 multiplies the variance of the first U-statistic by one, the covariance by
@@ -156,30 +157,13 @@ two and the variance of the second by four. Its unexported \code{cccUst2()}
 (line 218) uses \eqn{C = \mathrm{diag}(2, 2)}, giving four throughout. The
 estimates agree, but \code{cccUst()} standard errors are too small.
 
-The delta intervals are too narrow with few subjects. With
-\code{ci_method = "jackknife"}, the standard error on the Z-scale is
-\deqn{\sqrt{\frac{n - 1}{n}\sum_{i=1}^{n}\bigl(Z_{(i)} - \bar Z\bigr)^2},}
-where \eqn{Z_{(i)}} is the transformed CCC without subject \eqn{i} and
-\eqn{\bar Z} is the mean of these values. The limits use the \eqn{t}
-distribution with \eqn{n - 1} degrees of freedom. They need more than three
-subjects, and can still be too narrow when subject effects are skewed.
-}
-
-\subsection{Assumptions}{
-
-\itemize{
-\item The design must be \strong{balanced}, where all subjects must have
-complete observations for all methods and time points.
-\item The method is \strong{nonparametric} and does not require assumptions
-of normality or linear mixed effects.
-\item Weights (\code{Dmat}) allow differential importance of time points.
-}
-
-For \strong{unbalanced} or \strong{complex hierarchical} data (e.g.,
-missing timepoints, covariate adjustments), consider using
-\code{\link{ccc_rm_reml}}, which uses a variance components approach
-via linear mixed models.
-}
+\strong{Assumptions.}
+The design must be balanced, so every subject needs complete observations for
+all methods and time points. The method does not assume normality or a linear
+mixed model. The weights in \code{Dmat} allow some time points to count more than
+others. For unbalanced data, for example with missing visits, use
+\code{\link{ccc_rm_reml}}, which estimates variance components with a linear
+mixed model.
 }
 \examples{
 # Bland and Altman (1986): two peak-flow readings per meter per person (L/min).
@@ -188,7 +172,25 @@ flow <- utils::read.csv(path)
 # Estimate concordance across meters using both readings.
 fit <- ccc_rm_ustat(flow, response = "flow", subject = "subject",
                     method = "meter", time = "reading", ci = TRUE)
+print(fit)
+summary(fit)
+estimate(fit)
 tidy(fit)
+plot(fit)
+
+## Confidence intervals
+ci(fit)
+confint(fit)
+
+## Give the second reading twice the weight of the first
+estimate(ccc_rm_ustat(flow, response = "flow", subject = "subject",
+                      method = "meter", time = "reading",
+                      Dmat = diag(c(1, 2))))
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit)
+}
 
 }
 \references{
@@ -217,7 +219,7 @@ using SAS and R. \emph{Computer Methods and Programs in Biomedicine},
 }
 \seealso{
 \code{\link{ccc}}, \code{\link{ccc_rm_reml}},
-\code{\link{plot.ccc}}, \code{\link{print.mc_ccc}}
+\code{\link{icc_rm_reml}}, \code{\link{ba_rm}}
 }
 \author{
 Thiago de Paula Oliveira

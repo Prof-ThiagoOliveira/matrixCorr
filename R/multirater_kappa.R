@@ -1,4 +1,4 @@
-#' @title Multi-Rater Kappa for Nominal Ratings
+#' @title Multi-rater kappa for nominal ratings
 #'
 #' @description
 #' Estimates panel-level chance-corrected agreement among multiple raters
@@ -35,7 +35,8 @@
 #'   selected \code{ci_method}.
 #' @param p_value Logical; if \code{TRUE}, attach z statistics and two-sided
 #'   p-values using the selected \code{ci_method}.
-#' @param conf_level Confidence level for intervals. Default is \code{0.95}.
+#' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
+#'   \code{0.95}.
 #' @param ci_method Method for the standard errors behind the confidence
 #'   intervals and p-values. \code{"asymptotic"} uses the
 #'   closed-form large-sample variance for the standard non-exact Fleiss kappa
@@ -48,8 +49,8 @@
 #'   unavailable for the chosen estimator/data combination. \code{ci_method}
 #'   and \code{conf_level} are validated only when \code{ci} or \code{p_value}
 #'   requests inferential output.
-#' @param n_threads Integer \eqn{\ge 1}. Number of OpenMP threads used by the
-#'   C++ backend.
+#' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
+#'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param verbose Logical; if \code{TRUE}, emit short progress messages.
 #' @param ... Reserved for future extensions. Unsupported extra arguments are
 #'   rejected.
@@ -99,8 +100,8 @@
 #' close to 80%.
 #'
 #' If \code{ci_method = "asymptotic"}, the closed-form variance is available
-#' only for the standard non-exact Fleiss estimator
-#' with a common number of raters per item. Let \eqn{m} be the number of items,
+#' only for the standard non-exact Fleiss estimator with a common number of
+#' raters per item. Let \eqn{m} be the number of items,
 #' \eqn{n} the common number of raters, \eqn{p_j} the pooled category
 #' proportions, and define
 #' \deqn{ S = \sum_j p_j(1-p_j), \qquad
@@ -147,12 +148,13 @@
 #'
 #' Randolph, J. J. (2005). Free-Marginal Multirater Kappa (multirater
 #' \code{K[free]}): An Alternative to Fleiss' Fixed-Marginal Multirater Kappa.
-#' Joensuu Learning and Instruction Symposium. ERIC ED490661.
+#' \emph{Joensuu Learning and Instruction Symposium}. ERIC ED490661.
 #' \url{https://eric.ed.gov/?id=ED490661}
 #'
 #' @seealso
-#' [cohen_kappa()] for unweighted two-rater nominal agreement;
-#' [weighted_kappa()] for two-rater ordered-category agreement.
+#' [cohen_kappa()] for unweighted two-rater nominal agreement,
+#' [weighted_kappa()] for two-rater ordered-category agreement,
+#' [gwet_ac()] and [krippendorff_alpha()] for other panel-level coefficients.
 #'
 #' @examples
 #' # Randall (1989): nine judges scored the same eight wines for bitterness.
@@ -170,6 +172,17 @@
 #' # category to that item, and darker fill means a larger share of raters
 #' # chose that category for that item.
 #' plot(fit)
+#'
+#' ## Confidence intervals
+#' # Eight bottles are a small sample, so these limits are rough.
+#' fit_ci <- multirater_kappa(raters, ci = TRUE)
+#' ci(fit_ci)
+#' confint(fit_ci)
+#'
+#' # Interactive viewing (requires shiny)
+#' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+#'   view_corr_shiny(fit)
+#' }
 #'
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -822,10 +835,11 @@ summary.multirater_kappa <- function(object,
 
 #' @method print summary.multirater_kappa
 #' @rdname multirater_kappa
-#' @param n Optional preview row threshold.
-#' @param topn Optional number of leading/trailing rows when truncated.
-#' @param max_vars Optional maximum number of visible columns.
-#' @param width Optional display width.
+#' @param n Optional row threshold for compact preview output.
+#' @param topn Optional number of leading/trailing rows to show when truncated.
+#' @param max_vars Optional maximum number of visible columns; \code{NULL}
+#'   derives this from console width.
+#' @param width Optional display width; defaults to \code{getOption("width")}.
 #' @param show_ci One of \code{"yes"} or \code{"no"}.
 #' @export
 print.summary.multirater_kappa <- function(x,

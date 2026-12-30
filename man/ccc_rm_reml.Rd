@@ -2,7 +2,7 @@
 % Please edit documentation in R/ccc_repeated.R
 \name{ccc_rm_reml}
 \alias{ccc_rm_reml}
-\title{Concordance Correlation via REML (Linear Mixed-Effects Model)}
+\title{Repeated-measures concordance correlation via REML}
 \usage{
 ccc_rm_reml(
   data,
@@ -56,11 +56,13 @@ effects). It is required. For one reading per subject and method use
 \item{ci}{Logical. If \code{TRUE}, return a CI container; limits are computed
 by a large-sample delta method for CCC (see \strong{CIs} note below).}
 
-\item{conf_level}{Numeric in \eqn{(0,1)}. Confidence level when
-\code{ci = TRUE} (default \code{0.95}).}
+\item{conf_level}{Confidence level used when \code{ci = TRUE}. Default is
+\code{0.95}.}
 
-\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads to use for
-computation. Defaults to \code{getOption("matrixCorr.threads", 1L)}.}
+\item{n_threads}{Integer \eqn{\geq 1}. Number of OpenMP threads requested.
+The mixed model runs on one thread unless parallel fitting is enabled; see
+the section on threads. Defaults to
+\code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{ci_method}{Character scalar; one of
 \code{c("fisher","auto","raw","logit")}. Controls how confidence intervals
@@ -71,8 +73,8 @@ transformed with \eqn{\tanh}, so it stays inside the parameter space.
 If \code{"raw"}, a Wald CI is formed on the CCC scale and truncated to
 \code{[0,1]}. If \code{"logit"}, a Wald CI is computed on the
 \eqn{\mathrm{logit}(\mathrm{CCC})} scale and back-transformed to the
-original scale (often more stable near 0 or 1). If \code{"auto"}, the method is chosen per estimate based on simple diagnostics
-(e.g., proximity to the \code{[0,1]} boundary / numerical stability),
+original scale (often more stable near 0 or 1). If \code{"auto"}, the
+method is chosen per estimate based on simple diagnostics (e.g., proximity to the \code{[0,1]} boundary / numerical stability),
 typically preferring \code{"logit"} near the boundaries and \code{"raw"}
 otherwise.}
 
@@ -100,7 +102,7 @@ is used (after optional mass rescaling; see \code{Dmat_rescale}) whenever at
 least two \emph{present} time levels exist; otherwise it is ignored. \strong{If
 \code{Dmat} is \code{NULL}}, a canonical kernel \eqn{D_m} is \emph{constructed}
 from \code{Dmat_type} and \code{Dmat_weights} (see below). \code{Dmat} should be
-symmetric positive semidefinite; small asymmetries are symmetrized internally.}
+symmetric positive semidefinite; small asymmetries are symmetrised internally.}
 
 \item{Dmat_type}{Character, one of \code{c("time-avg","typical-visit",
   "weighted-avg","weighted-sq")}. Only used when \code{Dmat = NULL}.
@@ -122,7 +124,7 @@ Default \code{"time-avg"}.}
 finite. If \code{names(w)} are provided, they should match the \emph{full} time
 levels in \code{data}; they are aligned to the \emph{present} time subset per fit.
 If unnamed, the length must equal the number of present time levels. In all cases
-\eqn{w} is internally normalized to sum to 1.}
+\eqn{w} is internally normalised to sum to 1.}
 
 \item{Dmat_rescale}{Logical. When \code{TRUE} (default), the supplied/built
 \eqn{D_m} is rescaled to satisfy the simple mass rule
@@ -157,7 +159,7 @@ with \code{"method"} one column per method level is added; with
 
 \item{slope_var}{For \code{slope \%in\% c("subject","method")}, a character
 string giving the name of a column in \code{data} used as the slope regressor
-(e.g., centered time). It is looked up inside \code{data}; do not
+(e.g., centred time). It is looked up inside \code{data}; do not
 pass the vector itself. NAs are treated as zeros in \eqn{Z}.}
 
 \item{slope_Z}{For \code{slope = "custom"}, a numeric matrix with \eqn{n}
@@ -224,14 +226,14 @@ standard error \code{se_ccc} and the counts \code{n_obs} and \code{n_subjects}. 
 model could not be fitted is \code{NA}.
 }
 \description{
-Compute Lin's Concordance Correlation Coefficient (CCC) from a linear
-mixed-effects model fitted by REML. The fixed-effects part can include
+Computes Lin's concordance correlation coefficient (CCC) for each pair of
+methods from a linear mixed-effects model fitted by REML. The fixed-effects part can include
 \code{method} and/or \code{time} (optionally their interaction), with a
 subject-specific random intercept to capture between-subject variation.
 Large \eqn{n \times n} inversions are avoided by solving small per-subject
 systems.
 
-\strong{Assumption:} time levels are treated as \emph{regular, equally spaced}
+\strong{Assumption.} Time levels are treated as \emph{regular, equally spaced}
 visits indexed by their order within subject. The AR(1) residual model is
 in discrete time on the visit index (not calendar time). \code{NA} time codes
 break the serial run, and so does a missed visit, after which a new run
@@ -271,8 +273,9 @@ process along the visit index after sorting by increasing time level. Ties
 retain input order. A run is a set of consecutive time levels observed for
 one subject and method, so an \code{NA} time code or a missed visit ends the
 run, and residuals in different runs are uncorrelated. Within a run the
-correlation at lag \eqn{k} is \eqn{\rho^k}. Calendar time is not used. Internally we work with the \emph{precision} of the AR(1)
-correlation: for a run of length \eqn{L\ge 2}, the tridiagonal inverse has
+correlation at lag \eqn{k} is \eqn{\rho^k}. Calendar time is not used.
+Internally we work with the \emph{precision} of the AR(1) correlation. For a
+run of length \eqn{L\ge 2}, the tridiagonal inverse has
 \deqn{ (C^{-1})_{11}=(C^{-1})_{LL}=\frac{1}{1-\rho^2},\quad
        (C^{-1})_{tt}=\frac{1+\rho^2}{1-\rho^2}\ (2\le t\le L-1),\quad
        (C^{-1})_{t,t+1}=(C^{-1})_{t+1,t}=\frac{-\rho}{1-\rho^2}. }
@@ -322,8 +325,7 @@ that the design cannot separate share a generalised inverse of
 the sum of the components, falls below \code{tol}. A warning is issued when
 this does not happen within \code{max_iter} iterations.
 
-\strong{Fixed-effect dispersion \eqn{S_B}: choosing the time-kernel \eqn{D_m}.}
-
+\strong{Fixed-effect dispersion \eqn{S_B} and the time kernel \eqn{D_m}.}
 Let \eqn{d = L^\top \hat\beta} stack the within-time, pairwise method differences,
 grouped by time as \eqn{d=(d_1^\top,\ldots,d_{n_t}^\top)^\top} with
 \eqn{d_t \in \mathbb{R}^{P}} and \eqn{P = n_m(n_m-1)/2}. The symmetric
@@ -414,7 +416,7 @@ randomly sampled occasion instead.
            {\sigma_A^2 + \sigma_{A\times M}^2 +
             \kappa_T^{(g)}\,\sigma_{A\times T}^2 + S_B +
             \kappa_T^{(e)}\,\sigma_E^2}. }
-Special cases: with no method factor, \eqn{S_B=\sigma_{A\times M}^2=0}; with
+With no method factor, \eqn{S_B=\sigma_{A\times M}^2=0}. With
 a single time level, \eqn{\sigma_{A\times T}^2=0} (no \eqn{\kappa}-shrinkage).
 Both \eqn{\kappa}-factors equal 1 when \eqn{T=1} or for the single
 occasion targets, and \eqn{\rho=0} gives
@@ -518,14 +520,14 @@ rescaling changes the implied prior on \eqn{b_{i,\text{extra}}} but does not
 introduce correlations.
 }
 
-\section{Threading and BLAS guards}{
+\section{Threads}{
 
-The C++ backend uses OpenMP loops while also forcing vendor BLAS libraries to
-run single-threaded so that overall CPU usage stays predictable. This guard
-is applied to OpenBLAS, Apple's Accelerate, and Intel MKL when their runtime
-controls are available. You can opt out manually by setting
-\code{MATRIXCORR_DISABLE_BLAS_GUARD=1} in the environment before loading
-\pkg{matrixCorr}.
+The mixed model runs on one thread by default, whatever \code{n_threads} is.
+Set the environment variable \code{MATRIXCORR_ENABLE_PARALLEL_VC_CPP=1} to let
+it use the requested number of OpenMP threads. The BLAS keeps its own thread
+count. Set \code{MATRIXCORR_ENABLE_VC_BLAS_GUARD=1} to hold the BLAS to one
+thread during the fit, where its run-time controls are available. The estimates
+do not depend on the number of threads.
 }
 
 \section{Model overview}{
@@ -549,14 +551,19 @@ path <- system.file("extdata", "peak-flow.csv", package = "matrixCorr")
 flow <- utils::read.csv(path)
 # Estimate concordance across meters with a mixed model.
 fit <- ccc_rm_reml(flow, response = "flow", subject = "subject",
-                   method = "meter", time = "reading")
+                   method = "meter", time = "reading", ci = TRUE)
+print(fit)
+summary(fit)
+estimate(fit)
 tidy(fit)
+plot(fit)
+ci(fit)
+confint(fit)
 
-# ====================================================================
-# 1) Subject x METHOD variance present, no time
-#     y_{i,m} = mu + b_m + u_i + w_{i,m} + e_{i,m}
+## 1) Subject by method and subject by time variance
+#     y_{i,m,t} = mu + b_m + u_i + w_{i,m} + g_{i,t} + e_{i,m,t}
 #     with u_i ~ N(0, s_A^2), w_{i,m} ~ N(0, s_{AxM}^2)
-# ====================================================================
+#     and g_{i,t} ~ N(0, s_{AxT}^2) shared by the methods at time t
 set.seed(102)
 n_subj <- 60
 n_time <- 8
@@ -594,22 +601,10 @@ dat_both <- data.frame(y, id, method, time)
 fit_both <- ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
                          vc_select = "auto", ci = TRUE, verbose = TRUE)
 summary(fit_both)
-estimate(fit_both)
-tidy(fit_both)
-ci(fit_both)
-confint(fit_both)
 plot(fit_both)
 
-# Interactive viewing (requires shiny)
-if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
-  view_corr_shiny(fit_both)
-}
-
-# ====================================================================
-# 2) Subject x TIME variance present (sag > 0) with two methods
+## 2) Subject by time variance without subject by method variance
 #     y_{i,m,t} = mu + b_m + u_i + g_{i,t} + e_{i,m,t}
-#     where g_{i,t} ~ N(0, s_{AxT}^2) shared across methods at time t
-# ====================================================================
 set.seed(202)
 n_subj <- 60; n_time <- 14
 id     <- factor(rep(seq_len(n_subj), each = 2 * n_time))
@@ -633,48 +628,14 @@ fit_sag <- ccc_rm_reml(dat_sag, "y", "id", method = "method", time = "time",
 summary(fit_sag)
 plot(fit_sag)
 
-# ====================================================================
-# 3) BOTH components present: sab > 0 and sag > 0 (2 methods x T times)
-#     y_{i,m,t} = mu + b_m + u_i + w_{i,m} + g_{i,t} + e_{i,m,t}
-# ====================================================================
-set.seed(303)
-n_subj <- 60; n_time <- 4
-id     <- factor(rep(seq_len(n_subj), each = 2 * n_time))
-method <- factor(rep(rep(c("A","B"), each = n_time), times = n_subj))
-time   <- factor(rep(rep(seq_len(n_time), times = 2), times = n_subj))
-
-sigA  <- 0.8
-sigAM <- 0.3
-sigAT <- 0.4
-sigE  <- 0.5
-biasB <- 0.2
-
-u   <- rnorm(n_subj, 0, sqrt(sigA))[as.integer(id)]
-# (subject, method) random deviations: repeat per (i,m) across its times
-wIM <- rnorm(n_subj * 2, 0, sqrt(sigAM))
-w   <- wIM[ (as.integer(id) - 1L) * 2 + as.integer(method) ]
-# (subject, time) random deviations: shared across methods at time t
-gIT <- rnorm(n_subj * n_time, 0, sqrt(sigAT))
-g   <- gIT[ (as.integer(id) - 1L) * n_time + as.integer(time) ]
-y   <- (method == "B") * biasB + u + w + g + rnorm(length(id), 0, sqrt(sigE))
-dat_both <- data.frame(y, id, method, time)
-
-fit_both <- ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
-                         vc_select = "auto", verbose = TRUE, ci = TRUE)
-summary(fit_both)
-plot(fit_both)
-
-# State the fitted components explicitly:
+## 3) State the fitted components explicitly
 fit_both_forced <-
  ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
               vc_select = "none", include_subj_method  = TRUE,
               include_subj_time  = TRUE, verbose = TRUE)
 summary(fit_both_forced)
-plot(fit_both_forced)
 
-# ====================================================================
-# 4) D_m choices: time-averaged (default) vs typical visit
-# ====================================================================
+## 4) Time-averaged target (default) and typical-visit target
 # Time-average
 ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
              vc_select = "none", include_subj_method  = TRUE,
@@ -685,9 +646,7 @@ ccc_rm_reml(dat_both, "y", "id", method = "method", time = "time",
              vc_select = "none", include_subj_method  = TRUE,
              include_subj_time  = TRUE, Dmat_type = "typical-visit")
 
-# ====================================================================
-# 5) AR(1) residual correlation with fixed rho (larger example)
-# ====================================================================
+## 5) AR(1) residual correlation with fixed rho
 \donttest{
 set.seed(10)
 n_subj   <- 40
@@ -731,11 +690,9 @@ summary(fit4)
 plot(fit4)
 }
 
-# ====================================================================
-# 6) Random slope variants (subject, method, custom Z)
-# ====================================================================
+## 6) Random slopes by subject and by method
 \donttest{
-## By SUBJECT
+# By subject
 set.seed(2)
 n_subj <- 60; n_time <- 4
 id  <- factor(rep(seq_len(n_subj), each = 2 * n_time))
@@ -754,7 +711,7 @@ dat_s$t_c   <- ave(dat_s$t_num, dat_s$id, FUN = function(v) v - mean(v))
 ccc_rm_reml(dat_s, "y", "id", method = "method", time = "time",
              slope = "subject", slope_var = "t_c", verbose = TRUE)
 
-## By METHOD
+# By method
 set.seed(3)
 n_subj <- 60; n_time <- 4
 id  <- factor(rep(seq_len(n_subj), each = 2 * n_time))
@@ -771,7 +728,7 @@ dat_m$t_c   <- ave(dat_m$t_num, dat_m$id, FUN = function(v) v - mean(v))
 ccc_rm_reml(dat_m, "y", "id", method = "method", time = "time",
              slope = "method", slope_var = "t_c", verbose = TRUE)
 
-## SUBJECT + METHOD random slopes (custom Z)
+# By subject and method, with a custom design matrix
 set.seed(4)
 n_subj <- 50; n_time <- 4
 id  <- factor(rep(seq_len(n_subj), each = 2 * n_time))
@@ -787,7 +744,8 @@ y <- base + 0.3*(method=="B") +
      rnorm(length(id), 0, 0.5)
 dat_bothRS <- data.frame(y, id, method, time = tim)
 dat_bothRS$t_num <- as.integer(dat_bothRS$time)
-dat_bothRS$t_c   <- ave(dat_bothRS$t_num, dat_bothRS$id, FUN = function(v) v - mean(v))
+dat_bothRS$t_c   <- ave(dat_bothRS$t_num, dat_bothRS$id,
+                        FUN = function(v) v - mean(v))
 MM <- model.matrix(~ 0 + method, data = dat_bothRS)
 Z_custom <- cbind(
   subj_slope = dat_bothRS$t_c,
@@ -795,6 +753,11 @@ Z_custom <- cbind(
 )
 ccc_rm_reml(dat_bothRS, "y", "id", method = "method", time = "time",
              slope = "custom", slope_Z = Z_custom, verbose = TRUE)
+}
+
+# Interactive viewing (requires shiny)
+if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
+  view_corr_shiny(fit_both)
 }
 
 }
@@ -818,10 +781,10 @@ Biopharmaceutical Statistics}, 17(4), 653-672.
 \doi{10.1080/10543400701329455}
 }
 \seealso{
-\code{build_L_Dm_Z_cpp}
-for constructing \eqn{L}/\eqn{D_m}/\eqn{Z}; \code{\link{ccc_rm_ustat}}
-for a U-statistic alternative; and \pkg{cccrm} for a reference approach via
-\pkg{nlme}.
+\code{\link{ccc_rm_ustat}} for a U-statistic alternative,
+\code{\link{icc_rm_reml}} for the intraclass correlation from the same model,
+\code{\link{agreement_rm_avg}} for averages over the actual schedules, and
+\pkg{cccrm} for a reference approach via \pkg{nlme}.
 }
 \author{
 Thiago de Paula Oliveira
