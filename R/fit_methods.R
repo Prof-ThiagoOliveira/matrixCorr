@@ -1855,9 +1855,11 @@ print.matrixCorr_failed_fit <- function(x, ...) {
   group_cols <- setdiff(names(meta), c(
     "name", "dataset", "domain", "method", "estimand_scope", "grouping"
   ))
-  repeated_ccc <- body$statistic == "ccc" & task$estimator %in% c("agreement_rm_avg", "agreement_rm_visit")
-  body$domain[repeated_ccc] <- "concordance"
-  body$estimand_scope[repeated_ccc] <- "repeated_concordance"
+  if (task$estimator %in% c("agreement_rm_avg", "agreement_rm_visit")) {
+    repeated_ccc <- body$statistic == "ccc"
+    body$domain[repeated_ccc] <- "concordance"
+    body$estimand_scope[repeated_ccc] <- "repeated_concordance"
+  }
   has_ci <- is.finite(body$lwr) & is.finite(body$upr)
   body$conf_level <- rep(NA_real_, nrow(body))
   if (any(has_ci)) body$conf_level[has_ci] <- .mc_known_conf_level(fit, task)
@@ -2313,6 +2315,10 @@ print.matrixCorr_failed_fit <- function(x, ...) {
 .mc_combine_values <- function(values) {
   if (!is.list(values)) {
     return(values)
+  }
+  # One plain column needs no copy. This is the usual case for a large result.
+  if (length(values) == 1L && is.atomic(values[[1L]]) && is.null(attributes(values[[1L]]))) {
+    return(values[[1L]])
   }
   template <- NULL
   for (value in values) {

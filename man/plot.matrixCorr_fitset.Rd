@@ -62,6 +62,11 @@ agreement differences get one panel per measurement unit, with each
 estimate printed beside its interval when space allows. Selections with
 more than \code{max_rows} rows of pairwise coefficients become one heatmap per
 specification and group. Confidence intervals are drawn for each estimate.
+Estimate figures cannot hold a result with more than 2000 pairs. It is left
+out with a warning of class \code{matrixCorr_large_omitted} and named in the
+caption. A selection of only such results is an error. Select one of them
+with \code{type = "native"} to draw its heatmap, which \code{"auto"} also does for most
+estimators.
 }
 \details{
 Failed and undefined estimates are written in their row and named

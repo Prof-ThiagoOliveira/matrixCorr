@@ -117,7 +117,9 @@
     i <- match(i, labels)
     j <- match(j, labels)
   }
-  length(unique(paste(pmin(i, j), pmax(i, j), sep = ":")))
+  # One number per pair, which is much cheaper to compare than text.
+  high <- pmax(i, j)
+  length(unique(as.numeric(high) * (max(high) + 1) + pmin(i, j)))
 }
 
 #' @noRd
@@ -133,6 +135,8 @@
 
 #' @noRd
 .mc_is_large_result <- function(fit) {
+  # ccc() and icc() with intervals return a list that holds the matrix.
+  if (is.list(fit) && is.matrix(fit[["est", exact = TRUE]])) fit <- fit[["est", exact = TRUE]]
   n <- .mc_reported_pairs(fit)
   is.finite(n) && n > 2000L
 }
@@ -408,8 +412,9 @@ print.matrixCorr_fitset <- function(x, ...) {
 #' as zero. It does not test the model otherwise. A bias that changes between
 #' visits is not flagged when `ba_rm()` fits one bias to all of them, so compare
 #' limits by visit, for example with `ba()` grouped by the visit column.
-#' A correlation with more than 2000 pairs is described
-#' by its dimensions. It is not expanded into a pair table.
+#' With `type = "results"`, a correlation with more than 15 pairs is described
+#' by its dimensions. It is not expanded into a pair table. `ccc` and `icc`
+#' results with intervals are listed in full.
 #'
 #' @param object A `matrixCorr_fitset`.
 #' @param name,estimator,domain,dataset,grouping Character selectors. A value
@@ -510,7 +515,7 @@ summary.matrixCorr_fitset <- function(object,
       failures[[length(failures) + 1L]] <- task
       next
     }
-    if (.mc_is_large_result(fit) || .mc_exceeds_summary(fit)) {
+    if (.mc_exceeds_summary(fit)) {
       overviews[[length(overviews) + 1L]] <- .mc_overview_record(task, fit)
       next
     }
@@ -1049,7 +1054,9 @@ print.summary.matrixCorr_fitset <- function(x, ..., digits = NULL) {
 #' representation. A grouping field that does not apply to a row is printed
 #' as an em dash; the stored value remains missing.
 #' `dplyr` and `data.table` can still select any stored column.
-#' A result with more than 2000 pairs is not expanded.
+#' Every pair is returned, however many there are. A result on `p` variables has
+#' `p * (p - 1) / 2` pairs, at about 200 bytes a row, so a million pairs need
+#' about 200 MB. Printing shows the first 20 rows.
 #'
 #' `n_input` and `n_prepared` count rows before and after workflow alignment.
 #' See `prepared_layout` for the representation. `n_complete` and `n_obs`
@@ -1070,7 +1077,7 @@ print.summary.matrixCorr_fitset <- function(x, ..., digits = NULL) {
 #' @param name,estimator,domain,dataset,grouping Selectors, as in
 #'   [summary.matrixCorr_fitset()].
 #' @param max_rows Maximum number of rows to return. Truncation is reported.
-#'   It does not make a result above the pair limit expandable.
+#'   The whole table is built first, so it does not save memory.
 #' @param ... Unused.
 #'
 #' @return A data frame of class `matrixCorr_tidy`.
@@ -1119,16 +1126,6 @@ tidy.matrixCorr_fitset <- function(x,
   }
   pieces <- Map(function(task, fit) {
     if (!identical(task$status, "success")) return(NULL)
-    if (!is.null(fit) && .mc_is_large_result(fit)) {
-      n_pairs <- .mc_reported_pairs(fit)
-      abort_bad_arg(
-        "x",
-        message = paste0(
-          "this result has {n_pairs} pairs. summary() describes it ",
-          "without expanding every pair. The native object remains in the workflow."
-        )
-      )
-    }
     .mc_tidy_task_fit(task, fit)
   }, tasks, native)
   applicable <- unlist(lapply(seq_along(tasks), function(i) {
@@ -1187,15 +1184,15 @@ tidy.matrixCorr_fitset <- function(x,
 print.matrixCorr_tidy <- function(x, ..., digits = 4L) {
   digits <- .mc_display_digits(digits)
   show <- as.data.frame(x, stringsAsFactors = FALSE)
-  if ("statistic" %in% names(show)) {
-    show$statistic <- vapply(as.character(show$statistic), .mc_statistic_label, character(1))
-  }
   attr(show, "group_columns") <- attr(x, "group_columns", exact = TRUE)
   keep <- .mc_tidy_display_cols(show)
   cat(sprintf("matrixCorr estimates: %d row(s)\n\n", nrow(x)))
   n <- min(nrow(show), 20L)
   if (n > 0L) {
     shown <- show[seq_len(n), keep, drop = FALSE]
+    if ("statistic" %in% names(shown)) {
+      shown$statistic <- vapply(as.character(shown$statistic), .mc_statistic_label, character(1))
+    }
     applicable <- attr(x, "group_applicable", exact = TRUE)
     if (!is.null(applicable)) {
       applicable <- applicable[seq_len(n)]

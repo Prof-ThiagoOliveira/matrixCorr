@@ -181,7 +181,7 @@ test_that("a large correlation is summarised without listing every pair", {
   text <- paste(capture.output(summary(fits)), collapse = "\n")
   expect_match(text, "70 variables")
   expect_lt(nchar(text), 400)
-  expect_error(tidy(fits), "pairs")
+  expect_identical(nrow(tidy(fits)), 2415L)
   expect_equal(fits$pearson, pearson_corr(mat))
 })
 
@@ -483,4 +483,98 @@ test_that("wide comparison plots show each estimate without creating pair facets
   heat <- plot(fits)
   expect_true(all(c(".x", ".y") %in% names(heat$data)))
   expect_no_error(ggplot2::ggplot_build(heat))
+})
+
+test_that("a large result does not stop tables or figures for the rest", {
+  set.seed(1)
+  wide <- matrix(rnorm(30 * 70), 30, 70, dimnames = list(NULL, paste0("v", seq_len(70))))
+  fits <- fit_methods(
+    list(wide = wide, small = wide[, 1:4]),
+    list(big = method_spec("pearson", dataset = "wide"),
+         little = method_spec("pearson", dataset = "small"))
+  )
+
+  expect_no_warning(out <- tidy(fits))
+  expect_identical(as.vector(table(out$name)[c("big", "little")]), c(2415L, 6L))
+  expect_identical(nrow(tidy(fits, name = "big")), 2415L)
+  diagnostics <- summary(fits, type = "diagnostics")
+  expect_equal(diagnostics$n_estimated, c(2415, 6))
+  expect_equal(diagnostics$n_estimands, c(2415, 6))
+
+  expect_warning(forest <- plot(fits, type = "estimates"), class = "matrixCorr_large_omitted")
+  expect_match(forest$labels$caption, "big")
+  expect_warning(auto <- plot(fits), class = "matrixCorr_large_omitted")
+  expect_match(auto$labels$caption, "big")
+  expect_no_warning(plot(fits, name = "big"))
+  expect_error(plot(fits, name = "big", type = "estimates"), "more than 2000 pairs")
+})
+
+test_that("an agreement figure does not report a large correlation as left out", {
+  set.seed(1)
+  wide <- matrix(rnorm(30 * 70), 30, 70, dimnames = list(NULL, paste0("v", seq_len(70))))
+  two <- data.frame(a = rnorm(30))
+  two$b <- two$a + rnorm(30, 0, 0.2)
+  fits <- fit_methods(
+    list(wide = wide, two = two),
+    list(big = method_spec("pearson", dataset = "wide"),
+         limits = method_spec("ba", dataset = "two"))
+  )
+
+  for (type in c("agreement", "bland_altman")) {
+    expect_no_warning(figure <- plot(fits, type = type))
+    expect_no_match(figure$labels$caption, "Not shown")
+    expect_error(plot(fits, name = "big", type = type), "no agreement tasks")
+  }
+})
+
+test_that("only the large groups of a thresholded result are left out", {
+  set.seed(1)
+  f <- rnorm(40)
+  one_factor <- function() outer(f, rep(1, 70)) + matrix(rnorm(40 * 70, sd = 0.1), 40)
+  few <- matrix(rnorm(40 * 70), 40)
+  few[, 1:4] <- one_factor()[, 1:4]
+  sites <- function(b) {
+    out <- as.data.frame(rbind(one_factor(), b))
+    names(out) <- paste0("v", seq_len(70))
+    out$site <- rep(c("A", "B"), each = 40)
+    out
+  }
+  screen <- list(big = method_spec("pearson", output = "sparse", threshold = 0.9))
+
+  partly <- fit_methods(sites(few), screen, vars = paste0("v", 1:70), group_by = "site")
+  expect_warning(figure <- plot(partly), class = "matrixCorr_large_omitted")
+  expect_match(figure$labels$caption, "big (A).", fixed = TRUE)
+
+  # Opposite signs in site B weaken half of the pooled correlations.
+  flipped <- one_factor() %*% diag(rep(c(1, -1), 35))
+  both <- fit_methods(sites(flipped), screen, vars = paste0("v", 1:70),
+                      group_by = list(overall = character(), site = "site"))
+  expect_warning(figure <- plot(both), class = "matrixCorr_large_omitted")
+  expect_s3_class(figure, "ggplot")
+  expect_match(figure$labels$caption, "big (A), big (B)", fixed = TRUE)
+  expect_no_match(figure$labels$caption, "big (all)", fixed = TRUE)
+})
+
+test_that("large results stored as lists, sparse matrices or edge lists are recognised", {
+  set.seed(1)
+  wide <- matrix(rnorm(30 * 70), 30, 70, dimnames = list(NULL, paste0("v", seq_len(70))))
+  wide[, 70] <- 1
+  fits <- suppressWarnings(fit_methods(
+    list(wide = wide[, 1:69], constant = wide, small = wide[, 1:4]),
+    list(agree = method_spec("ccc", dataset = "wide", ci = TRUE),
+         sparse = method_spec("pearson", dataset = "wide", output = "sparse", threshold = 0),
+         edges = method_spec("pearson", dataset = "wide", output = "edge_list", threshold = 0),
+         undefined = method_spec("pearson", dataset = "constant"),
+         little = method_spec("pearson", dataset = "small"))
+  ))
+
+  expect_warning(figure <- plot(fits), class = "matrixCorr_large_omitted")
+  caption <- gsub("\n", " ", figure$labels$caption, fixed = TRUE)
+  expect_match(caption, "agree, sparse, edges, undefined", fixed = TRUE)
+  expect_s3_class(plot(fits, name = "agree", type = "native"), "ggplot")
+
+  diagnostics <- summary(fits, type = "diagnostics")
+  expect_equal(diagnostics$n_estimated, c(2346, 2346, 2346, 2346, 6))
+  expect_equal(diagnostics$n_estimands, c(2346, 2346, 2346, 2415, 6))
+  expect_match(diagnostics$diagnostic[4], "undefined estimate")
 })

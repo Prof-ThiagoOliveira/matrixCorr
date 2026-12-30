@@ -49,8 +49,9 @@ For repeated-measures models, the table flags a variance component estimated
 as zero. It does not test the model otherwise. A bias that changes between
 visits is not flagged when \code{ba_rm()} fits one bias to all of them, so compare
 limits by visit, for example with \code{ba()} grouped by the visit column.
-A correlation with more than 2000 pairs is described
-by its dimensions. It is not expanded into a pair table.
+With \code{type = "results"}, a correlation with more than 15 pairs is described
+by its dimensions. It is not expanded into a pair table. \code{ccc} and \code{icc}
+results with intervals are listed in full.
 }
 \seealso{
 \code{\link[=fit_methods]{fit_methods()}}, \code{\link[=tidy.matrixCorr_fitset]{tidy.matrixCorr_fitset()}}

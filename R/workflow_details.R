@@ -67,8 +67,14 @@
 
   for (field in c("n_complete", "n_obs", "n_subjects", "n_raters")) {
     value <- .mc_pair_field(.mc_fit_field(fit, field), rows, fit)
-    column <- rows[[field, exact = TRUE]] %||% rep(NA_real_, n)
-    if (!is.null(value)) column[is.na(column)] <- value[is.na(column)]
+    column <- rows[[field, exact = TRUE]]
+    if (is.null(column)) {
+      column <- if (is.numeric(value)) as.numeric(value) else rep(NA_real_, n)
+    }
+    if (!is.null(value)) {
+      missing <- is.na(column)
+      if (any(missing)) column[missing] <- value[missing]
+    }
     rows[[field]] <- column
   }
 
@@ -118,9 +124,8 @@
     rows$measurement_unit[difference] <- ifelse(units1 == units2, units1, NA_character_)
   }
   panel <- task$method_levels %||% task$vars %||% .mc_corr_dimnames(fit)[[1L]]
-  rows$panel <- ifelse(is.na(rows$item1) & length(panel) > 0L,
-                       paste(panel, collapse = ", "), NA_character_)
-  storage.mode(rows$panel) <- "character"
+  rows$panel <- rep(NA_character_, n)
+  if (length(panel)) rows$panel[is.na(rows$item1)] <- paste(panel, collapse = ", ")
   structure(rows, row.names = row_names, class = "data.frame")
 }
 
@@ -198,7 +203,7 @@
   )
   stored <- !is.null(fit) && inherits(fit, c("sparseMatrix", "corr_edge_list"))
   signals <- character()
-  if (!is.null(fit) && !.mc_is_large_result(fit)) {
+  if (!is.null(fit)) {
     rows <- .mc_tidy_task(task, spec_fit)
     if ("selected" %in% names(rows)) rows <- rows[!rows$selected %in% FALSE, , drop = FALSE]
     out$n_estimated <- sum(is.finite(rows$estimate))

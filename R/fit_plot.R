@@ -24,6 +24,11 @@
 #' estimate printed beside its interval when space allows. Selections with
 #' more than `max_rows` rows of pairwise coefficients become one heatmap per
 #' specification and group. Confidence intervals are drawn for each estimate.
+#' Estimate figures cannot hold a result with more than 2000 pairs. It is left
+#' out with a warning of class `matrixCorr_large_omitted` and named in the
+#' caption. A selection of only such results is an error. Select one of them
+#' with `type = "native"` to draw its heatmap, which `"auto"` also does for most
+#' estimators.
 #'
 #' @param x A fitted workflow.
 #' @param name,estimator,domain,dataset,grouping Selectors as in
@@ -87,6 +92,34 @@ plot.matrixCorr_fitset <- function(x,
     tasks <- Filter(function(task) task$estimator %in% .mc_plot_difference_ids, tasks)
     if (!length(tasks)) abort_bad_arg("type", message = "no agreement tasks match this selection.")
   }
+  # Thousands of estimates cannot be read in one figure. Draw the other results
+  # and say which were left out. tidy() still lists every pair.
+  large <- vapply(tasks, function(task) {
+    identical(task$status, "success") && .mc_is_large_result(.mc_task_fit(x, task))
+  }, logical(1))
+  omitted <- character()
+  if (any(large)) {
+    # Thresholded output can be large in some groups only. Name those groups.
+    specs <- vapply(tasks, `[[`, "", "specification")
+    groups <- vapply(tasks, `[[`, "", "group_label")
+    partly <- specs %in% specs[!large]
+    omitted <- unique(ifelse(partly, paste0(specs, " (", groups, ")"), specs)[large])
+    tasks <- tasks[!large]
+    if (!length(tasks)) {
+      abort_bad_arg(
+        "name",
+        message = "selects only results with more than 2000 pairs ({.val {omitted}}).",
+        .hint = "Select one result with {.arg name}, {.arg grouping} and {.arg group}, and set {.code type = \"native\"}, to draw its heatmap."
+      )
+    }
+    cli::cli_warn(
+      "plot() leaves out {.val {omitted}}, with more than 2000 pairs.",
+      class = c("matrixCorr_large_omitted", "matrixCorr_warning")
+    )
+    if (type == "auto" && length(tasks) == 1L && .mc_plot_native_useful(x, tasks[[1L]])) {
+      return(.mc_plot_note_omitted(plot(.mc_task_fit(x, tasks[[1L]]), ...), omitted))
+    }
+  }
   rows <- .mc_plot_rows(x, tasks)
   if (type %in% c("agreement", "bland_altman")) rows <- .mc_plot_keep(rows, rows$.difference)
   if (!nrow(rows) || !any(is.finite(rows$estimate))) {
@@ -101,7 +134,7 @@ plot.matrixCorr_fitset <- function(x,
       "summary(%s, type = \"diagnostics\") gives the reasons for failed and undefined estimates.", x_name
     ))
   }
-  switch(type,
+  figure <- switch(type,
     profile = {
       if (is.null(time$column)) {
         abort_bad_arg("type", message = "a profile needs a grouping column with ordered values (dates, numbers or an ordered factor).")
@@ -123,6 +156,15 @@ plot.matrixCorr_fitset <- function(x,
       .mc_plot_forest(.mc_plot_layout(rows), values = values)
     }
   )
+  .mc_plot_note_omitted(figure, omitted)
+}
+
+# A saved figure loses the warning, so the caption also names what is missing.
+#' @noRd
+.mc_plot_note_omitted <- function(figure, omitted) {
+  if (!length(omitted) || !inherits(figure, "ggplot")) return(figure)
+  note <- .mc_plot_caption(paste0("Not shown, more than 2000 pairs: ", toString(omitted), "."))
+  figure + ggplot2::labs(caption = paste(c(figure$labels$caption, note), collapse = "\n"))
 }
 
 # A message shown once per session, for advice that does not belong in a

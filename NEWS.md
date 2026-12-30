@@ -96,6 +96,13 @@
 
 ## Bug fixes
 
+* `tidy()` on a `fit_methods()` result returns every pair. It no longer stops
+  when a specification has more than 2000 pairs.
+* `summary(type = "diagnostics")` counts estimates and intervals for results
+  with more than 2000 pairs instead of reporting them as missing.
+* `plot()` on a `fit_methods()` result no longer stops when one of several
+  specifications has more than 2000 pairs. It draws the others, warns with class
+  `matrixCorr_large_omitted` and names the omission in the caption.
 * All errors, warnings and messages are raised through cli and name the
   function that was called. Column and method names may contain braces.
 * Loading matrixCorr no longer interferes with the `print()` and `summary()`

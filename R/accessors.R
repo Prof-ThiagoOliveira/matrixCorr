@@ -1255,13 +1255,18 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     diag = isTRUE(diag) || isTRUE(cross_matrix),
     triangle = use_triangle
   )
-  idx <- which(idx_mat, arr.ind = TRUE)
+  # Positions in the matrix give the row and column without an index matrix.
+  position <- which(idx_mat)
+  idx <- list(
+    i = (position - 1L) %% dm[[1L]] + 1L,
+    j = (position - 1L) %/% dm[[1L]] + 1L
+  )
   rn <- dn[[1L]] %||% as.character(seq_len(dm[[1L]]))
   cn <- dn[[2L]] %||% as.character(seq_len(dm[[2L]]))
   out <- .mc_data_frame(
-    item1 = unname(rn[idx[, 1L]]),
-    item2 = unname(cn[idx[, 2L]]),
-    estimate = as.numeric(mat[idx])
+    item1 = unname(rn[idx$i]),
+    item2 = unname(cn[idx$j]),
+    estimate = as.numeric(mat[position])
   )
   finite_keep <- is.finite(out$estimate)
   if (length(finite_keep) > 0L && isTRUE(all(finite_keep))) {
@@ -1270,7 +1275,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   } else {
     out <- out[finite_keep, , drop = FALSE]
   }
-  idx <- list(i = idx[, 1L], j = idx[, 2L], ok = rep(TRUE, nrow(idx)))
+  idx$ok <- rep(TRUE, length(idx$i))
   if (nrow(out) != length(idx$i)) {
     idx <- list(
       i = idx$i[finite_keep],

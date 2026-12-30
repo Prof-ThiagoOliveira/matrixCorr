@@ -22,7 +22,7 @@
 \code{\link[=summary.matrixCorr_fitset]{summary.matrixCorr_fitset()}}.}
 
 \item{max_rows}{Maximum number of rows to return. Truncation is reported.
-It does not make a result above the pair limit expandable.}
+The whole table is built first, so it does not save memory.}
 
 \item{...}{Unused.}
 }
@@ -37,7 +37,9 @@ not change the stored numbers. Grouping columns keep their own
 representation. A grouping field that does not apply to a row is printed
 as an em dash; the stored value remains missing.
 \code{dplyr} and \code{data.table} can still select any stored column.
-A result with more than 2000 pairs is not expanded.
+Every pair is returned, however many there are. A result on \code{p} variables has
+\code{p * (p - 1) / 2} pairs, at about 200 bytes a row, so a million pairs need
+about 200 MB. Printing shows the first 20 rows.
 }
 \details{
 \code{n_input} and \code{n_prepared} count rows before and after workflow alignment.
