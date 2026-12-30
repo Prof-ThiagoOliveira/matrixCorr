@@ -85,6 +85,7 @@
 #' which can include the diagonal and is not a count of unique pairs.
 #' @noRd
 .mc_reported_pairs <- function(fit) {
+  fit <- .mc_estimate_matrix(fit)
   if (inherits(fit, "corr_edge_list") || inherits(fit, "sparseMatrix")) {
     return(.mc_unique_offdiag_pairs(fit))
   }
@@ -92,6 +93,13 @@
     return(.mc_offdiag_pairs(ncol(fit)))
   }
   NA_real_
+}
+
+#' Concordance and reliability fits with intervals are lists that hold the
+#' matrix of estimates. Other fits are returned unchanged.
+#' @noRd
+.mc_estimate_matrix <- function(fit) {
+  if (is.list(fit) && is.matrix(fit[["est", exact = TRUE]])) fit[["est", exact = TRUE]] else fit
 }
 
 #' Unique unordered off-diagonal pairs. Stored entries can include the diagonal
@@ -135,8 +143,6 @@
 
 #' @noRd
 .mc_is_large_result <- function(fit) {
-  # ccc() and icc() with intervals return a list that holds the matrix.
-  if (is.list(fit) && is.matrix(fit[["est", exact = TRUE]])) fit <- fit[["est", exact = TRUE]]
   n <- .mc_reported_pairs(fit)
   is.finite(n) && n > 2000L
 }
@@ -412,9 +418,9 @@ print.matrixCorr_fitset <- function(x, ...) {
 #' as zero. It does not test the model otherwise. A bias that changes between
 #' visits is not flagged when `ba_rm()` fits one bias to all of them, so compare
 #' limits by visit, for example with `ba()` grouped by the visit column.
-#' With `type = "results"`, a correlation with more than 15 pairs is described
-#' by its dimensions. It is not expanded into a pair table. `ccc` and `icc`
-#' results with intervals are listed in full.
+#' With `type = "results"`, a matrix of coefficients with more than 15 pairs is
+#' described by its dimensions, with or without intervals. It is not expanded
+#' into a pair table. `tidy()` lists every pair.
 #'
 #' @param object A `matrixCorr_fitset`.
 #' @param name,estimator,domain,dataset,grouping Character selectors. A value
@@ -555,7 +561,8 @@ summary.matrixCorr_fitset <- function(object,
 
 #' @noRd
 .mc_overview_record <- function(task, fit) {
-  p <- if (is.matrix(fit) || inherits(fit, "sparseMatrix")) ncol(fit) else NA_integer_
+  estimates <- .mc_estimate_matrix(fit)
+  p <- if (is.matrix(estimates) || inherits(estimates, "sparseMatrix")) ncol(estimates) else NA_integer_
   n <- .mc_reported_pairs(fit)
   output <- attr(fit, "output", exact = TRUE)
   if (is.null(output)) {
@@ -686,6 +693,9 @@ print.summary.matrixCorr_fitset <- function(x, ..., digits = NULL) {
     if (length(Filter(function(item) identical(item$scheme, scheme), x$overviews))) {
       cat("\n")
     }
+  }
+  if (length(x$overviews)) {
+    cat("Results with more than 15 pairs are not listed. Use tidy() to get all estimates and intervals.\n\n")
   }
   if (length(x$failures)) {
     cat("Failed\n\n")

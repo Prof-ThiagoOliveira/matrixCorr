@@ -103,6 +103,10 @@
 * `plot()` on a `fit_methods()` result no longer stops when one of several
   specifications has more than 2000 pairs. It draws the others, warns with class
   `matrixCorr_large_omitted` and names the omission in the caption.
+* `summary()` on a `fit_methods()` result describes concordance and reliability
+  matrices with intervals in one line when they have more than 15 pairs, as it
+  does for the other coefficients. It previously listed every pair. A closing
+  line points to `tidy()` for the estimates.
 * All errors, warnings and messages are raised through cli and name the
   function that was called. Column and method names may contain braces.
 * Loading matrixCorr no longer interferes with the `print()` and `summary()`

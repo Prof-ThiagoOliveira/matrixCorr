@@ -578,3 +578,19 @@ test_that("large results stored as lists, sparse matrices or edge lists are reco
   expect_equal(diagnostics$n_estimands, c(2346, 2346, 2346, 2415, 6))
   expect_match(diagnostics$diagnostic[4], "undefined estimate")
 })
+
+test_that("coefficient matrices with intervals are summarised like the others", {
+  set.seed(1)
+  x <- matrix(rnorm(30 * 7), 30, dimnames = list(NULL, paste0("v", 1:7)))
+  for (method in c("pearson", "ccc", "icc")) {
+    specs <- list(fit = method_spec(method, ci = TRUE))
+    text <- paste(capture.output(summary(fit_methods(x, specs))), collapse = "\n")
+    expect_match(text, "7 variables, 21 off-diagonal pairs", fixed = TRUE)
+    expect_match(text, "confidence intervals stored", fixed = TRUE)
+    expect_match(text, "Use tidy() to get all estimates and intervals", fixed = TRUE)
+    # 15 pairs are still listed with their intervals.
+    listed <- capture.output(summary(fit_methods(x[, 1:6], specs)))
+    expect_length(grep("^\\S+ +v[1-6] +v[1-6] ", listed), 15L)
+    expect_false(any(grepl("tidy()", listed, fixed = TRUE)))
+  }
+})
