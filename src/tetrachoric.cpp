@@ -17,7 +17,6 @@ using matrixCorr_detail::norm1::phi;
 using matrixCorr_detail::norm1::qnorm01;
 using matrixCorr_detail::brent::optimize;
 using matrixCorr_detail::bvn_fast::Phi2;
-using matrixCorr_detail::bvn_fast::rect_prob;
 
 using namespace Rcpp;
 
@@ -41,6 +40,7 @@ struct PolyserialFitDetails {
 struct PolyserialOptimData {
   const std::vector<double>* z;
   const std::vector<int>* y;
+  const std::vector<double>* log_density;
   double maxcor;
   bool interior;
 };
@@ -89,8 +89,16 @@ bool polyserial_prepare_xy(const NumericVector& x,
   return true;
 }
 
+// Normal log densities of the scores. They do not depend on the parameters.
+std::vector<double> polyserial_log_density(const std::vector<double>& z) {
+  std::vector<double> out(z.size());
+  for (std::size_t i = 0; i < z.size(); ++i) out[i] = R::dnorm(z[i], 0, 1, true);
+  return out;
+}
+
 double polyserial_negloglik_core(const std::vector<double>& z,
                                  const std::vector<int>& y,
+                                 const std::vector<double>& log_density,
                                  const double* pars,
                                  const int ncat,
                                  const double maxcor) {
@@ -118,10 +126,17 @@ double polyserial_negloglik_core(const std::vector<double>& z,
     // Subtract on the smaller tail and retain finite log probabilities
     // even when the density or the interval probability underflows.
     const bool left = lower < 0.0;
+    // An open end leaves a single tail probability.
+    if (left ? yi == 1 : yi == ncat) {
+      const double tail = R::pnorm(left ? upper : lower, 0, 1, left, true);
+      if (!(tail > -INFINITY)) return polyserial_penalty();
+      out -= log_density[i] + tail;
+      continue;
+    }
     const double hi = R::pnorm(left ? upper : lower, 0, 1, left, true);
     const double lo = R::pnorm(left ? lower : upper, 0, 1, left, true);
     if (!(hi > lo)) return polyserial_penalty();
-    out -= R::dnorm(z[i], 0, 1, true) + hi + std::log(-std::expm1(lo - hi));
+    out -= log_density[i] + hi + std::log(-std::expm1(lo - hi));
   }
 
   return out;
@@ -130,7 +145,7 @@ double polyserial_negloglik_core(const std::vector<double>& z,
 double polyserial_optim_fn(int n, double* par, void* ex) {
   PolyserialOptimData* data = static_cast<PolyserialOptimData*>(ex);
   if (data->interior && std::abs(par[0]) >= data->maxcor) return polyserial_penalty();
-  return polyserial_negloglik_core(*data->z, *data->y, par, n, data->maxcor);
+  return polyserial_negloglik_core(*data->z, *data->y, *data->log_density, par, n, data->maxcor);
 }
 
 double polyserial_fit_full_mle(const std::vector<double>& x,
@@ -204,10 +219,11 @@ bool polyserial_fit_full_details(const std::vector<double>& x,
 
   double rho = std::sqrt(static_cast<double>(n - 1) / n) * sy * (sxy / std::sqrt(sxx * syy)) / denom;
   if (std::abs(rho) > maxcor) rho = (rho > 0.0 ? maxcor : -maxcor);
+  const std::vector<double> log_density = polyserial_log_density(z);
   auto minimize = [&](std::vector<double>& result, double& value, bool interior) {
     std::vector<double> start = par;
     start[0] = rho;
-    PolyserialOptimData data{&z, &y, maxcor, interior};
+    PolyserialOptimData data{&z, &y, &log_density, maxcor, interior};
     int fail = 0, fncount = 0;
     const double tol = interior ? 1e-11 : std::sqrt(std::numeric_limits<double>::epsilon());
     nmmin(ncat, start.data(), result.data(), &value, polyserial_optim_fn,
@@ -354,6 +370,7 @@ struct PolyWorkspace {
   std::vector<double> rc_phi;
   std::vector<double> cc_phi;
   std::vector<double> prob;
+  std::vector<double> corner;
 
   void reset(const std::vector<double>& rc_in, const std::vector<double>& cc_in) {
     rc = rc_in;
@@ -365,6 +382,50 @@ struct PolyWorkspace {
     for (int i = 0; i < static_cast<int>(rc.size()); ++i) rc_phi[i] = Phi(rc[i]);
     for (int j = 0; j < static_cast<int>(cc.size()); ++j) cc_phi[j] = Phi(cc[j]);
     prob.assign(static_cast<std::size_t>(nr * nc), 0.0);
+  }
+};
+
+// Phi2() for many thresholds and one correlation. The angles of the quadrature
+// depend on the correlation alone, so their sines and cosines are computed once.
+class Phi2AtRho {
+ public:
+  explicit Phi2AtRho(const double rho) : rho_(nan_preserve(rho, -0.999999, 0.999999)) {
+    using matrixCorr_detail::bvn_fast::GL_X;
+    const double alpha = std::asin(rho_);
+    half_ = 0.5 * alpha;
+    for (int i = 0; i < 10; ++i) {
+      const double angle[2] = {half_ - half_ * GL_X[i], half_ + half_ * GL_X[i]};
+      for (int side = 0; side < 2; ++side) {
+        const double ct = std::cos(angle[side]);
+        square_[2 * i + side] = ct * ct;
+        sine_[2 * i + side] = std::sin(angle[side]);
+      }
+    }
+  }
+
+  // pa and pb are the normal probabilities below a and b.
+  double operator()(const double a, const double b, const double pa, const double pb) const {
+    using namespace matrixCorr_detail::bvn_fast;
+    if (!std::isfinite(a) || !std::isfinite(b) || !(std::abs(rho_) <= 0.99999) || rho_ == 0.0)
+      return Phi2(a, b, rho_);
+    double quad = 0.0;
+    for (int i = 0; i < 10; ++i)
+      quad += GL_W[i] * (integrand(2 * i, a, b) + integrand(2 * i + 1, a, b));
+    const double out = pa * pb + half_ * quad * INV_2PI;
+    if (!std::isfinite(out)) return NA_REAL;
+    return nan_preserve(out, std::max(0.0, pa + pb - 1.0), std::min(pa, pb));
+  }
+
+ private:
+  double rho_, half_;
+  double sine_[20], square_[20];
+
+  // The integrand of Phi2() at one angle.
+  double integrand(const int node, const double a, const double b) const {
+    const double denom = square_[node];
+    if (!(denom > 0.0) || !std::isfinite(denom)) return 0.0;
+    const double expo = -(a * a - 2.0 * a * b * sine_[node] + b * b) / (2.0 * denom);
+    return expo < -745.0 ? 0.0 : std::exp(expo);
   }
 };
 
@@ -401,14 +462,18 @@ static inline void poly_prob_from_thresholds(double rho, PolyWorkspace& ws) {
     return;
   }
 
+  // Up to four cells share a corner. The first row and column of corners lie at
+  // minus infinity, where the distribution function is zero.
+  const Phi2AtRho phi2(rho);
+  ws.corner.assign(static_cast<std::size_t>(nr) * nc, 0.0);
   for (int i = 0; i < nr - 1; ++i) {
-    const double al = (i == 0) ? -INFINITY : ws.rc[i - 1];
-    const double au = ws.rc[i];
+    const double* above = ws.corner.data() + static_cast<std::size_t>(i) * nc;
+    double* below = ws.corner.data() + static_cast<std::size_t>(i + 1) * nc;
     const int off = i * nc;
     for (int j = 0; j < nc - 1; ++j) {
-      const double bl = (j == 0) ? -INFINITY : ws.cc[j - 1];
-      const double bu = ws.cc[j];
-      ws.prob[off + j] = rect_prob(al, au, bl, bu, rho);
+      below[j + 1] = phi2(ws.rc[i], ws.cc[j], ws.rc_phi[i], ws.cc_phi[j]);
+      const double p = below[j + 1] - above[j + 1] - below[j] + above[j];
+      ws.prob[off + j] = p <= 0.0 ? 0.0 : p;
     }
   }
 
@@ -930,7 +995,8 @@ double matrixCorr_polyserial_negloglik_cpp(NumericVector z, IntegerVector y,
     y_int[i] = y[i];
   }
 
-  return polyserial_negloglik_core(z_std, y_int, REAL(pars), ncat, maxcor);
+  return polyserial_negloglik_core(z_std, y_int, polyserial_log_density(z_std),
+                                   REAL(pars), ncat, maxcor);
 }
 
 namespace {
@@ -1189,10 +1255,11 @@ List polyserial_inference_impl(const NumericVector& x,
                               NA_REAL);
   }
 
+  const std::vector<double> log_density = polyserial_log_density(fit.z);
   auto fn = [&](const std::vector<double>& par) {
     // Reject steps across the cap so latent_safe_step can shrink the stencil.
     if (std::abs(par[0]) >= kLatentMaxcor) return R_PosInf;
-    return polyserial_negloglik_core(fit.z, fit.y, par.data(), fit.ncat, kLatentMaxcor);
+    return polyserial_negloglik_core(fit.z, fit.y, log_density, par.data(), fit.ncat, kLatentMaxcor);
   };
   arma::mat H;
   if (std::abs(fit.estimate) < kLatentMaxcor) H = latent_numeric_hessian(fit.par, fn);

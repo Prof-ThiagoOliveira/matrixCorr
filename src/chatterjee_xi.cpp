@@ -2,14 +2,18 @@
 #include <RcppArmadillo.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numeric>
 #include <string>
 #include <vector>
 #include "matrixCorr_omp.h"
+#include "rank_counts.h"
 
 // [[Rcpp::depends(RcppArmadillo)]]
 // [[Rcpp::plugins(openmp)]]
+
+using matrixCorr_detail::rank_counts::RankedColumn;
 
 namespace {
 
@@ -29,114 +33,102 @@ void shuffle_slice(std::vector<int>& ord, const int first, const int last) {
   }
 }
 
-void sort_order_by_x(const std::vector<double>& x,
-                     std::vector<int>& ord,
-                     const std::string& tie_method) {
-  const int n = static_cast<int>(x.size());
-  ord.resize(static_cast<std::size_t>(n));
-  std::iota(ord.begin(), ord.end(), 0);
-  std::stable_sort(ord.begin(), ord.end(), [&](const int a, const int b) {
-    return x[static_cast<std::size_t>(a)] < x[static_cast<std::size_t>(b)];
-  });
-
-  if (tie_method != "random") return;
-
-  int start = 0;
-  while (start < n) {
-    int end = start + 1;
-    const double v = x[static_cast<std::size_t>(ord[static_cast<std::size_t>(start)])];
-    while (end < n && x[static_cast<std::size_t>(ord[static_cast<std::size_t>(end)])] == v) {
-      ++end;
-    }
-    if (end - start > 1) {
-      shuffle_slice(ord, start, end);
-    }
-    start = end;
+// Shuffle the rows within each group of tied x ranks.
+void shuffle_ties(std::vector<int>& ord, const std::vector<int>& x_rank) {
+  const int n = static_cast<int>(ord.size());
+  for (int start = 0, end; start < n; start = end) {
+    end = start + 1;
+    while (end < n && x_rank[ord[end]] == x_rank[ord[start]]) ++end;
+    if (end - start > 1) shuffle_slice(ord, start, end);
   }
 }
 
-double xi_raw_complete(const std::vector<double>& x,
-                       const std::vector<double>& y,
-                       const std::string& tie_method) {
-  const int n = static_cast<int>(x.size());
-  if (n < 2 || y.size() != x.size()) return na_nan();
+// Number of responses up to each response (le) and below it (lt).
+struct ResponseRanks {
+  std::vector<int> le, lt;
+};
 
-  double ymin = y[0];
-  double ymax = y[0];
-  for (int i = 1; i < n; ++i) {
-    const double v = y[static_cast<std::size_t>(i)];
-    if (v < ymin) ymin = v;
-    if (v > ymax) ymax = v;
-  }
-  if (!(ymin < ymax)) return na_nan();
-
-  std::vector<int> ord;
-  sort_order_by_x(x, ord, tie_method);
-
-  std::vector<double> y_sorted = y;
-  std::sort(y_sorted.begin(), y_sorted.end());
-
-  std::vector<double> r(static_cast<std::size_t>(n));
+// The coefficient from the rows in the order of x.
+double xi_from_order(const std::vector<int>& ord, const ResponseRanks& y) {
+  const int n = static_cast<int>(ord.size());
   double denom_sum = 0.0;
-  for (int pos = 0; pos < n; ++pos) {
-    const int idx = ord[static_cast<std::size_t>(pos)];
-    const double yi = y[static_cast<std::size_t>(idx)];
-    const double le = static_cast<double>(
-      std::upper_bound(y_sorted.begin(), y_sorted.end(), yi) - y_sorted.begin()
-    );
-    const double lt = static_cast<double>(
-      std::lower_bound(y_sorted.begin(), y_sorted.end(), yi) - y_sorted.begin()
-    );
-    const double li = static_cast<double>(n) - lt;
-    r[static_cast<std::size_t>(pos)] = le;
+  for (const int row : ord) {
+    const double li = static_cast<double>(n) - y.lt[row];
     denom_sum += li * (static_cast<double>(n) - li);
   }
-
   if (!(denom_sum > 0.0) || !std::isfinite(denom_sum)) return na_nan();
 
-  double diff_sum = 0.0;
-  for (int i = 0; i < n - 1; ++i) {
-    diff_sum += std::abs(r[static_cast<std::size_t>(i + 1)] - r[static_cast<std::size_t>(i)]);
-  }
-
-  const double numerator = static_cast<double>(n) * diff_sum;
+  long long diff_sum = 0;
+  for (int i = 0; i < n - 1; ++i) diff_sum += std::abs(y.le[ord[i + 1]] - y.le[ord[i]]);
+  const double numerator = static_cast<double>(n) * static_cast<double>(diff_sum);
   const double denominator = 2.0 * denom_sum;
   return 1.0 - numerator / denominator;
 }
 
-double xi_complete(const std::vector<double>& x,
-                   const std::vector<double>& y,
-                   const std::string& tie_method,
-                   const std::string& bias_correction) {
-  const double raw = xi_raw_complete(x, y, tie_method);
-  if (!std::isfinite(raw)) return raw;
-  if (bias_correction != "upper_bound") return raw;
-
-  const double upper = xi_raw_complete(y, y, tie_method);
+double upper_bound_ratio(const double raw, const double upper) {
   if (!(upper > 0.0) || !std::isfinite(upper)) return na_nan();
   const double corrected = raw / upper;
   return corrected < -1.0 ? -1.0 : corrected;
 }
 
-double xi_from_ptrs(const double* x,
-                    const double* y,
-                    const int n,
-                    const std::string& tie_method,
-                    const std::string& bias_correction) {
-  std::vector<double> xv;
-  std::vector<double> yv;
-  xv.reserve(static_cast<std::size_t>(n));
-  yv.reserve(static_cast<std::size_t>(n));
-  for (int i = 0; i < n; ++i) {
-    const double xi = x[i];
-    const double yi = y[i];
-    if (is_finite_d(xi) && is_finite_d(yi)) {
-      xv.push_back(xi);
-      yv.push_back(yi);
-    }
+// Coefficients for rows that two ranked columns share, from the sorts of the
+// whole columns.
+class XiPair {
+ public:
+  XiPair(const RankedColumn& x, const RankedColumn& y, const bool random)
+      : x_(x), y_(y), random_(random) {
+    const std::vector<int>& other = x.rank;
+    n_ = x.complete ? static_cast<int>(y.order.size()) : 0;
+    if (!x.complete) for (const int row : y.order) n_ += other[row] > 0;
   }
-  return xi_complete(xv, yv, tie_method, bias_correction);
-}
+
+  int size() const { return n_; }
+
+  double value(const bool correct) {
+    const double raw = coefficient(x_, y_);
+    if (!correct || !std::isfinite(raw)) return raw;
+    return upper_bound_ratio(raw, coefficient(y_, y_));
+  }
+
+ private:
+  const RankedColumn& x_;
+  const RankedColumn& y_;
+  const bool random_;
+  int n_ = 0;
+  std::vector<int> ord_;
+  ResponseRanks ranks_;
+  bool ranked_ = false, varies_ = false;
+
+  double coefficient(const RankedColumn& x, const RankedColumn& y) {
+    if (n_ < 2) return na_nan();
+    if (!ranked_) rank_response();
+    if (!varies_) return na_nan();  // before any random number is drawn
+    const std::vector<int>& other = &x == &y ? x_.rank : y.rank;
+    ord_.clear();
+    ord_.reserve(n_);
+    for (const int row : x.order) if (other[row]) ord_.push_back(row);
+    if (random_ && x.tied) shuffle_ties(ord_, x.rank);
+    return xi_from_order(ord_, ranks_);
+  }
+
+  void rank_response() {
+    ranks_.le.resize(y_.rank.size());
+    ranks_.lt.resize(y_.rank.size());
+    ord_.clear();
+    ord_.reserve(n_);
+    for (const int row : y_.order) if (x_.rank[row]) ord_.push_back(row);
+    for (int start = 0, end; start < n_; start = end) {
+      end = start + 1;
+      while (end < n_ && y_.rank[ord_[end]] == y_.rank[ord_[start]]) ++end;
+      for (int k = start; k < end; ++k) {
+        ranks_.le[ord_[k]] = end;
+        ranks_.lt[ord_[k]] = start;
+      }
+    }
+    ranked_ = true;
+    varies_ = n_ > 0 && ranks_.le[ord_[0]] < n_;
+  }
+};
 
 bool matrix_all_finite(const arma::mat& X) {
   const double* ptr = X.memptr();
@@ -147,147 +139,147 @@ bool matrix_all_finite(const arma::mat& X) {
   return true;
 }
 
-bool columns_have_no_ties(const arma::mat& X) {
-  const arma::uword n = X.n_rows;
-  const arma::uword p = X.n_cols;
-  std::vector<double> values(static_cast<std::size_t>(n));
-  for (arma::uword j = 0; j < p; ++j) {
-    const double* col = X.colptr(j);
-    for (arma::uword i = 0; i < n; ++i) {
-      values[static_cast<std::size_t>(i)] = col[i];
+std::vector<RankedColumn> rank_columns(const arma::mat& X, const int n_threads) {
+  std::vector<RankedColumn> columns(X.n_cols);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) num_threads(n_threads) if(n_threads > 1)
+#endif
+  for (arma::sword j = 0; j < static_cast<arma::sword>(X.n_cols); ++j)
+    columns[j].prepare(X.colptr(j), static_cast<int>(X.n_rows), true);
+  return columns;
+}
+
+// Complete columns without random tie breaking. The denominator depends on the
+// response alone, so it is computed once per column.
+arma::mat chatterjee_xi_matrix_prepared_cpp(const std::vector<RankedColumn>& columns,
+                                            const bool correct,
+                                            const int n_threads) {
+  const arma::uword p = columns.size();
+  const int n = static_cast<int>(columns[0].order.size());
+  std::vector<std::vector<int>> le(p, std::vector<int>(n));
+  std::vector<double> denom(p, 0.0);
+
+  auto raw_value = [&](const arma::uword x, const arma::uword y) -> double {
+    if (!(denom[y] > 0.0 && std::isfinite(denom[y]))) return na_nan();
+    const int* order = columns[x].order.data();
+    const int* ranks = le[y].data();
+    long long diff_sum = 0;
+    int last = ranks[order[0]];
+    for (int i = 1; i < n; ++i) {
+      const int next = ranks[order[i]];
+      diff_sum += std::abs(next - last);
+      last = next;
     }
-    std::sort(values.begin(), values.end());
-    for (arma::uword i = 1; i < n; ++i) {
-      if (values[static_cast<std::size_t>(i)] == values[static_cast<std::size_t>(i - 1)]) {
-        return false;
+    const double numerator = static_cast<double>(n) * static_cast<double>(diff_sum);
+    return 1.0 - numerator / (2.0 * denom[y]);
+  };
+
+  for (arma::uword j = 0; j < p; ++j) {
+    const RankedColumn& column = columns[j];
+    std::vector<int> lt(n);
+    for (int start = 0, end; start < n; start = end) {
+      end = start + 1;
+      while (end < n && column.rank[column.order[end]] == column.rank[column.order[start]]) ++end;
+      for (int k = start; k < end; ++k) {
+        le[j][column.order[k]] = end;
+        lt[column.order[k]] = start;
       }
     }
+    for (int i = 0; i < n; ++i) {
+      const double li = static_cast<double>(n) - lt[i];
+      denom[j] += li * (static_cast<double>(n) - li);
+    }
   }
-  return true;
-}
-
-struct XiPreparedColumn {
-  std::vector<int> order;
-  std::vector<double> rank_le;
-  double denom = std::numeric_limits<double>::quiet_NaN();
-  double self_raw = std::numeric_limits<double>::quiet_NaN();
-  bool usable = false;
-};
-
-void prepare_order_first(const arma::mat& X,
-                         const arma::uword column,
-                         std::vector<int>& order) {
-  const int n = static_cast<int>(X.n_rows);
-  const double* x = X.colptr(column);
-  order.resize(static_cast<std::size_t>(n));
-  std::iota(order.begin(), order.end(), 0);
-  std::stable_sort(order.begin(), order.end(), [&](const int a, const int b) {
-    return x[a] < x[b];
-  });
-}
-
-void prepare_response_ranks(const arma::mat& X,
-                            const arma::uword column,
-                            XiPreparedColumn& prep) {
-  const int n = static_cast<int>(X.n_rows);
-  const double* y = X.colptr(column);
-  std::vector<double> y_sorted(static_cast<std::size_t>(n));
-  for (int i = 0; i < n; ++i) {
-    y_sorted[static_cast<std::size_t>(i)] = y[i];
-  }
-  std::sort(y_sorted.begin(), y_sorted.end());
-
-  prep.rank_le.resize(static_cast<std::size_t>(n));
-  prep.denom = 0.0;
-  for (int i = 0; i < n; ++i) {
-    const double yi = y[i];
-    const double le = static_cast<double>(
-      std::upper_bound(y_sorted.begin(), y_sorted.end(), yi) - y_sorted.begin()
-    );
-    const double lt = static_cast<double>(
-      std::lower_bound(y_sorted.begin(), y_sorted.end(), yi) - y_sorted.begin()
-    );
-    const double li = static_cast<double>(n) - lt;
-    prep.rank_le[static_cast<std::size_t>(i)] = le;
-    prep.denom += li * (static_cast<double>(n) - li);
-  }
-  prep.usable = prep.denom > 0.0 && std::isfinite(prep.denom);
-}
-
-double xi_raw_from_prepared(const std::vector<int>& order,
-                            const XiPreparedColumn& response,
-                            const int n) {
-  if (!response.usable) return na_nan();
-  double diff_sum = 0.0;
-  const std::vector<double>& ranks = response.rank_le;
-  for (int i = 0; i < n - 1; ++i) {
-    const int idx0 = order[static_cast<std::size_t>(i)];
-    const int idx1 = order[static_cast<std::size_t>(i + 1)];
-    diff_sum += std::abs(
-      ranks[static_cast<std::size_t>(idx1)] - ranks[static_cast<std::size_t>(idx0)]
-    );
-  }
-  const double numerator = static_cast<double>(n) * diff_sum;
-  const double denominator = 2.0 * response.denom;
-  return 1.0 - numerator / denominator;
-}
-
-arma::mat chatterjee_xi_matrix_prepared_cpp(const arma::mat& X,
-                                            const std::string& bias_correction,
-                                            const int n_threads) {
-  const int n = static_cast<int>(X.n_rows);
-  const arma::uword p = X.n_cols;
-  std::vector<XiPreparedColumn> prep(static_cast<std::size_t>(p));
-
-  for (arma::uword j = 0; j < p; ++j) {
-    prepare_order_first(X, j, prep[static_cast<std::size_t>(j)].order);
-    prepare_response_ranks(X, j, prep[static_cast<std::size_t>(j)]);
-  }
-
-  for (arma::uword j = 0; j < p; ++j) {
-    XiPreparedColumn& col = prep[static_cast<std::size_t>(j)];
-    col.self_raw = xi_raw_from_prepared(col.order, col, n);
-  }
+  std::vector<double> self(p, na_nan());
+  if (correct) for (arma::uword j = 0; j < p; ++j) self[j] = raw_value(j, j);
 
   arma::mat out(p, p, arma::fill::none);
-  out.fill(arma::datum::nan);
-
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic) num_threads(n_threads) if(n_threads > 1)
 #endif
   for (arma::sword ii = 0; ii < static_cast<arma::sword>(p); ++ii) {
     const arma::uword i = static_cast<arma::uword>(ii);
-    const std::vector<int>& order = prep[static_cast<std::size_t>(i)].order;
     for (arma::uword j = 0; j < p; ++j) {
-      const XiPreparedColumn& response = prep[static_cast<std::size_t>(j)];
-      const double raw = xi_raw_from_prepared(order, response, n);
-      if (!std::isfinite(raw) || bias_correction != "upper_bound") {
-        out(i, j) = raw;
-        continue;
-      }
-      const double upper = response.self_raw;
-      if (!(upper > 0.0) || !std::isfinite(upper)) {
-        out(i, j) = na_nan();
-        continue;
-      }
-      const double corrected = raw / upper;
-      out(i, j) = corrected < -1.0 ? -1.0 : corrected;
+      const double raw = raw_value(i, j);
+      out(i, j) = correct && std::isfinite(raw) ? upper_bound_ratio(raw, self[j]) : raw;
     }
   }
 
   return out;
 }
 
-void sample_without_replacement(const int n, const int m, std::vector<int>& out) {
-  out.resize(static_cast<std::size_t>(n));
-  std::iota(out.begin(), out.end(), 0);
-  for (int i = 0; i < m; ++i) {
-    const double u = R::runif(0.0, 1.0);
-    const int j = i + static_cast<int>(std::floor(u * static_cast<double>(n - i)));
-    std::swap(out[static_cast<std::size_t>(i)], out[static_cast<std::size_t>(j)]);
+// Draws m of n rows without replacement by the first m steps of a shuffle. The
+// steps are undone afterwards, so the next draw starts from the same order
+// without writing all n rows again.
+class RowSampler {
+ public:
+  RowSampler(const int n, const int m) : rows_(n), swaps_(m) {
+    std::iota(rows_.begin(), rows_.end(), 0);
   }
-  out.resize(static_cast<std::size_t>(m));
-}
+
+  template <class Use>
+  void draw(Use&& use) {
+    const int n = static_cast<int>(rows_.size());
+    const int m = static_cast<int>(swaps_.size());
+    for (int i = 0; i < m; ++i) {
+      const double u = R::runif(0.0, 1.0);
+      const int j = i + static_cast<int>(std::floor(u * static_cast<double>(n - i)));
+      std::swap(rows_[i], rows_[j]);
+      swaps_[i] = j;
+    }
+    use(rows_.data());
+    for (int i = m - 1; i >= 0; --i) std::swap(rows_[i], rows_[swaps_[i]]);
+  }
+
+ private:
+  std::vector<int> rows_, swaps_;
+};
+
+// The coefficient of a small sample, given the ranks of its values in the data.
+class XiSample {
+ public:
+  explicit XiSample(const int m) : x(m), y(m), key_(m), ord_(m) {
+    ranks_.le.resize(m);
+    ranks_.lt.resize(m);
+  }
+
+  std::vector<int> x, y;
+
+  double value(const bool random, const bool correct) {
+    const int m = static_cast<int>(x.size());
+    sort_rows(y);
+    if (y[ord_[0]] == y[ord_[m - 1]]) return na_nan();
+    for (int start = 0, end; start < m; start = end) {
+      end = start + 1;
+      while (end < m && y[ord_[end]] == y[ord_[start]]) ++end;
+      for (int k = start; k < end; ++k) {
+        ranks_.le[ord_[k]] = end;
+        ranks_.lt[ord_[k]] = start;
+      }
+    }
+    sort_rows(x);
+    if (random) shuffle_ties(ord_, x);
+    const double raw = xi_from_order(ord_, ranks_);
+    if (!correct || !std::isfinite(raw)) return raw;
+    sort_rows(y);
+    if (random) shuffle_ties(ord_, y);
+    return upper_bound_ratio(raw, xi_from_order(ord_, ranks_));
+  }
+
+ private:
+  std::vector<std::uint64_t> key_;
+  std::vector<int> ord_;
+  ResponseRanks ranks_;
+
+  // Rows by rank, with tied rows in their present order.
+  void sort_rows(const std::vector<int>& rank) {
+    for (std::size_t i = 0; i < key_.size(); ++i)
+      key_[i] = (static_cast<std::uint64_t>(rank[i]) << 32) | i;
+    std::sort(key_.begin(), key_.end());
+    for (std::size_t i = 0; i < key_.size(); ++i)
+      ord_[i] = static_cast<int>(key_[i] & 0xffffffffu);
+  }
+};
 
 double sample_sd(const std::vector<double>& x) {
   const int n = static_cast<int>(x.size());
@@ -334,15 +326,15 @@ int choose_m(const int n, const int user_m, const std::string& method) {
   return m;
 }
 
-void bootstrap_ci_pair(const std::vector<double>& x,
-                       const std::vector<double>& y,
+void bootstrap_ci_pair(const std::vector<int>& x,
+                       const std::vector<int>& y,
                        const double xi_n,
                        const double conf_level,
                        const std::string& method,
                        const int bootstrap_reps,
                        const int m,
-                       const std::string& tie_method,
-                       const std::string& bias_correction,
+                       const bool random,
+                       const bool correct,
                        double& lwr,
                        double& upr,
                        double& se) {
@@ -352,20 +344,19 @@ void bootstrap_ci_pair(const std::vector<double>& x,
   const int n = static_cast<int>(x.size());
   if (!std::isfinite(xi_n) || n < 3 || m < 2 || m >= n || bootstrap_reps < 2) return;
 
-  std::vector<int> sampled;
-  std::vector<double> xb(static_cast<std::size_t>(m));
-  std::vector<double> yb(static_cast<std::size_t>(m));
+  RowSampler sampler(n, m);
+  XiSample sample(m);
   std::vector<double> boot;
   boot.reserve(static_cast<std::size_t>(bootstrap_reps));
 
   for (int b = 0; b < bootstrap_reps; ++b) {
-    sample_without_replacement(n, m, sampled);
-    for (int k = 0; k < m; ++k) {
-      const int idx = sampled[static_cast<std::size_t>(k)];
-      xb[static_cast<std::size_t>(k)] = x[static_cast<std::size_t>(idx)];
-      yb[static_cast<std::size_t>(k)] = y[static_cast<std::size_t>(idx)];
-    }
-    const double val = xi_complete(xb, yb, tie_method, bias_correction);
+    sampler.draw([&](const int* rows) {
+      for (int k = 0; k < m; ++k) {
+        sample.x[k] = x[rows[k]];
+        sample.y[k] = y[rows[k]];
+      }
+    });
+    const double val = sample.value(random, correct);
     if (std::isfinite(val)) boot.push_back(val);
   }
 
@@ -425,7 +416,11 @@ double chatterjee_xi_vec_cpp(Rcpp::NumericVector x,
                              std::string bias_correction = "none") {
   validate_options(tie_method, bias_correction);
   if (x.size() != y.size()) Rcpp::stop("x and y must have the same length.");
-  return xi_from_ptrs(REAL(x), REAL(y), x.size(), tie_method, bias_correction);
+  const int n = static_cast<int>(x.size());
+  RankedColumn rx, ry;
+  rx.prepare(REAL(x), n, true);
+  ry.prepare(REAL(y), n, true);
+  return XiPair(rx, ry, tie_method == "random").value(bias_correction == "upper_bound");
 }
 
 // [[Rcpp::export]]
@@ -438,31 +433,24 @@ arma::mat chatterjee_xi_matrix_cpp(const arma::mat& X,
   const arma::uword p = X.n_cols;
   if (n < 2u || p < 2u) Rcpp::stop("Need >= 2 rows and >= 2 columns.");
 
-  if (matrix_all_finite(X) && (tie_method == "first" || columns_have_no_ties(X))) {
-    return chatterjee_xi_matrix_prepared_cpp(X, bias_correction, n_threads);
+  const bool random = tie_method == "random";
+  const bool correct = bias_correction == "upper_bound";
+  const std::vector<RankedColumn> columns = rank_columns(X, n_threads);
+  const bool tied = std::any_of(columns.begin(), columns.end(),
+                                [](const RankedColumn& c) { return c.tied; });
+  if (matrix_all_finite(X) && !(random && tied)) {
+    return chatterjee_xi_matrix_prepared_cpp(columns, correct, n_threads);
   }
 
   arma::mat out(p, p, arma::fill::none);
-  out.fill(arma::datum::nan);
-
-  const bool can_parallel = tie_method == "first" && n_threads > 1;
+  // Random tie breaking draws from R, which only the main thread may do.
+  const bool can_parallel = !random && n_threads > 1;
 #ifdef _OPENMP
 #pragma omp parallel for schedule(dynamic) num_threads(n_threads) if(can_parallel)
 #endif
-  for (arma::sword i = 0; i < static_cast<arma::sword>(p); ++i) {
-    const arma::uword ui = static_cast<arma::uword>(i);
-    const double* xi = X.colptr(ui);
-    for (arma::uword j = 0; j < p; ++j) {
-      const double* yj = X.colptr(j);
-      out(ui, j) = xi_from_ptrs(
-        xi,
-        yj,
-        static_cast<int>(n),
-        tie_method,
-        bias_correction
-      );
-    }
-  }
+  for (arma::sword i = 0; i < static_cast<arma::sword>(p); ++i)
+    for (arma::uword j = 0; j < p; ++j)
+      out(i, j) = XiPair(columns[i], columns[j], random).value(correct);
   return out;
 }
 
@@ -512,10 +500,9 @@ Rcpp::List chatterjee_xi_matrix_pairwise_cpp(SEXP X_,
   upr.fill(arma::datum::nan);
   se.fill(arma::datum::nan);
 
-  std::vector<arma::uvec> finite_idx(static_cast<std::size_t>(p));
-  for (arma::uword j = 0; j < p; ++j) {
-    finite_idx[static_cast<std::size_t>(j)] = arma::find_finite(X.col(j));
-  }
+  const bool random = tie_method == "random";
+  const bool correct = bias_correction == "upper_bound";
+  const std::vector<RankedColumn> columns = rank_columns(X, n_threads);
 
   const bool can_parallel = !return_ci && tie_method == "first" && n_threads > 1;
 #ifdef _OPENMP
@@ -524,40 +511,12 @@ Rcpp::List chatterjee_xi_matrix_pairwise_cpp(SEXP X_,
   for (arma::sword ii = 0; ii < static_cast<arma::sword>(p); ++ii) {
     const arma::uword i = static_cast<arma::uword>(ii);
     for (arma::uword j = 0; j < p; ++j) {
-      const arma::uvec& idx_i = finite_idx[static_cast<std::size_t>(i)];
-      const arma::uvec& idx_j = finite_idx[static_cast<std::size_t>(j)];
-      const arma::uword* pi = idx_i.memptr();
-      const arma::uword* pj = idx_j.memptr();
-      const double* xi = X.colptr(i);
-      const double* yj = X.colptr(j);
-
-      std::vector<double> xv;
-      std::vector<double> yv;
-      xv.reserve(static_cast<std::size_t>(std::min(idx_i.n_elem, idx_j.n_elem)));
-      yv.reserve(static_cast<std::size_t>(std::min(idx_i.n_elem, idx_j.n_elem)));
-
-      arma::uword ai = 0u;
-      arma::uword aj = 0u;
-      while (ai < idx_i.n_elem && aj < idx_j.n_elem) {
-        const arma::uword ri = pi[ai];
-        const arma::uword rj = pj[aj];
-        if (ri == rj) {
-          xv.push_back(xi[ri]);
-          yv.push_back(yj[rj]);
-          ++ai;
-          ++aj;
-        } else if (ri < rj) {
-          ++ai;
-        } else {
-          ++aj;
-        }
-      }
-
-      const int nc = static_cast<int>(xv.size());
+      XiPair pair(columns[i], columns[j], random);
+      const int nc = pair.size();
       n_complete(i, j) = nc;
       if (nc < 2) continue;
 
-      const double val = xi_complete(xv, yv, tie_method, bias_correction);
+      const double val = pair.value(correct);
       est(i, j) = val;
 
       if (return_ci) {
@@ -568,12 +527,20 @@ Rcpp::List chatterjee_xi_matrix_pairwise_cpp(SEXP X_,
         const int mi = choose_m(nc, user_m, method_use);
         m_mat(i, j) = mi;
         method_mat(i, j) = method_use;
+        std::vector<int> xr, yr;
+        xr.reserve(static_cast<std::size_t>(nc));
+        yr.reserve(static_cast<std::size_t>(nc));
+        for (arma::uword row = 0; row < n; ++row) {
+          if (!columns[i].rank[row] || !columns[j].rank[row]) continue;
+          xr.push_back(columns[i].rank[row]);
+          yr.push_back(columns[j].rank[row]);
+        }
         double lo = na_nan();
         double hi = na_nan();
         double sei = na_nan();
         bootstrap_ci_pair(
-          xv, yv, val, conf_level, method_use, bootstrap_reps, mi,
-          tie_method, bias_correction, lo, hi, sei
+          xr, yr, val, conf_level, method_use, bootstrap_reps, mi,
+          random, correct, lo, hi, sei
         );
         lwr(i, j) = lo;
         upr(i, j) = hi;

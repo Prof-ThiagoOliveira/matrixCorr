@@ -5,6 +5,7 @@
 #include <vector>
 #include "correlation_math.h"
 #include "matrixCorr_detail.h"
+#include "rank_counts.h"
 #include "threshold_triplets.h"
 // [[Rcpp::depends(RcppArmadillo)]]
 // [[Rcpp::plugins(openmp)]]
@@ -12,8 +13,23 @@
 using matrixCorr_detail::ranking::safe_inv_stddev;
 using matrixCorr_detail::ranking::rank_vector;
 using matrixCorr::correlation_math::clamp_corr_na;
+using matrixCorr_detail::rank_counts::RankCounter;
+using matrixCorr_detail::rank_counts::RankedColumn;
+using matrixCorr_detail::rank_counts::RankedPair;
 
 namespace {
+
+// Correlation from the raw sums of squares and products of average ranks.
+inline double rank_correlation(const double n_d, const double sum_xx,
+                               const double sum_yy, const double sum_xy) {
+  const double mean_rank = 0.5 * (n_d + 1.0);
+  const double adj = n_d * mean_rank * mean_rank;
+  const double sxx = sum_xx - adj;
+  const double syy = sum_yy - adj;
+  const double sxy = sum_xy - adj;
+  if (!(sxx > 0.0) || !(syy > 0.0)) return arma::datum::nan;
+  return clamp_corr_na(sxy / std::sqrt(sxx * syy));
+}
 
 inline double pearson_from_ranks(const arma::vec& rx, const arma::vec& ry) {
   const arma::uword n = rx.n_elem;
@@ -33,32 +49,121 @@ inline double pearson_from_ranks(const arma::vec& rx, const arma::vec& ry) {
     sum_xy += vx * vy;
   }
 
-  const double n_d = static_cast<double>(n);
-  const double mean_rank = 0.5 * (n_d + 1.0);
-  const double adj = n_d * mean_rank * mean_rank;
-  const double sxx = sum_xx - adj;
-  const double syy = sum_yy - adj;
-  const double sxy = sum_xy - adj;
-  if (!(sxx > 0.0) || !(syy > 0.0)) return arma::datum::nan;
-  return clamp_corr_na(sxy / std::sqrt(sxx * syy));
+  return rank_correlation(static_cast<double>(n), sum_xx, sum_yy, sum_xy);
 }
 
-inline double spearman_pair_core(const arma::vec& x,
-                                 const arma::vec& y,
-                                 arma::vec& rx,
-                                 arma::vec& ry) {
-  if (x.n_elem != y.n_elem || x.n_elem < 2u) return arma::datum::nan;
-  rx.set_size(x.n_elem);
-  ry.set_size(y.n_elem);
-  rank_vector(x, rx);
-  rank_vector(y, ry);
-  return pearson_from_ranks(rx, ry);
-}
+// Buffers that one worker reuses across column pairs.
+struct SpearmanWorker {
+  RankedPair pair;
+  RankCounter counter;
+  std::vector<long long> x2, y2;  // doubled average ranks, whole numbers
+  std::vector<long long> y_below, joint;
+  arma::vec rx, ry, pseudo, squares;
 
-inline double spearman_pair_core(const arma::vec& x, const arma::vec& y) {
-  arma::vec rx, ry;
-  return spearman_pair_core(x, y, rx, ry);
-}
+  // Average ranks of the shared rows, from the sorts of the whole columns.
+  double rho() {
+    const int n = pair.n;
+    x2.resize(n);
+    y2.resize(n);
+    for (int first = 0, end; first < n; first = end) {
+      end = pair.group_end(first);
+      std::fill(x2.begin() + first, x2.begin() + end, 1LL * first + end + 1);
+    }
+    pair.count_y_ties();
+    y_below.resize(pair.y_ties.size());
+    long long below = 0;
+    for (std::size_t r = 0; r < pair.y_ties.size(); ++r) {
+      y_below[r] = 2 * below + pair.y_ties[r] + 1;
+      below += pair.y_ties[r];
+    }
+    for (int k = 0; k < n; ++k) y2[k] = y_below[pair.yr[k]];
+
+    pair.find_places();
+    rx.set_size(n);
+    ry.set_size(n);
+    for (int k = 0; k < n; ++k) {
+      const int at = pair.place[pair.row[k]];
+      rx[at] = 0.5 * x2[k];
+      ry[at] = 0.5 * y2[k];
+    }
+    return pearson_from_ranks(rx, ry);
+  }
+
+  // Jackknife pseudo-values of rho(). Leaving out row i lowers each larger rank
+  // by one and each tied rank by a half, so the sums change by whole numbers of
+  // quarters. They are updated exactly, without ranking the rows again.
+  bool pseudo_values(const double u) {
+    const int n = pair.n;
+    const int m = n - 1;
+
+    // f(i) is twice the number of rows above row i on y plus the ties, among the
+    // rows inserted so far. Before and after row i's own x group is inserted,
+    // f adds up to the sum over the other rows of the two reductions of the
+    // doubled ranks, plus one for row i itself.
+    joint.assign(n, -1);
+    counter.visit(pair.y_levels + 1, n, !pair.tied, [&](auto counts) {
+      const int* yr = pair.yr.data();
+      auto add_f = [&](int k, int inserted) {
+        joint[k] += 2LL * inserted - counts.less(yr[k] + 1) - counts.less(yr[k]);
+      };
+      for (int end = n, first; end > 0; end = first) {
+        first = end - 1;
+        while (first > 0 && pair.xr[first - 1] == pair.xr[end - 1]) --first;
+        for (int k = first; k < end; ++k) add_f(k, n - end);
+        for (int k = first; k < end; ++k) counts.insert(yr[k]);
+        for (int k = first; k < end; ++k) add_f(k, n - first);
+      }
+    });
+
+    // y_below[r] becomes the sum of the x ranks at y ranks up to r.
+    std::fill(y_below.begin(), y_below.end(), 0);
+    long long total = 0, sum_xy = 0, x_ties = 0, y_ties = 0;
+    for (int k = 0; k < n; ++k) {
+      y_below[pair.yr[k]] += x2[k];
+      total += x2[k];
+      sum_xy += x2[k] * y2[k];
+    }
+    for (std::size_t r = 1; r < y_below.size(); ++r) y_below[r] += y_below[r - 1];
+    for (const long long t : pair.y_ties) y_ties += t * t * t - t;
+    for (int first = 0, end; first < n; first = end) {
+      end = pair.group_end(first);
+      const long long t = end - first;
+      x_ties += t * t * t - t;
+    }
+
+    // Sum of squared doubled ranks of m rows with the given tie correction.
+    auto square_sum = [m](long long ties) {
+      return (2LL * m * (m + 1LL) * (2LL * m + 1LL) - ties) / 3;
+    };
+
+    pseudo.set_size(n);
+    long long y_seen = 0;
+    for (int first = 0, end; first < n; first = end) {
+      end = pair.group_end(first);
+      const long long tx = end - first;
+      long long y_group = 0;
+      for (int k = first; k < end; ++k) y_group += y2[k];
+      y_seen += y_group;
+      const double sum_xx = 0.25 * square_sum(x_ties - 3 * tx * (tx - 1));
+      for (int k = first; k < end; ++k) {
+        const int r = pair.yr[k];
+        const long long ty = pair.y_ties[r];
+        const long long x_group = y_below[r] - y_below[r - 1];
+        const long long y_change = 2 * (total - y_seen) + y_group - y2[k];
+        const long long x_change = 2 * (total - y_below[r]) + x_group - x2[k];
+        const double sum_yy = 0.25 * square_sum(y_ties - 3 * ty * (ty - 1));
+        const double cross = 0.25 *
+          (sum_xy - x2[k] * y2[k] - y_change - x_change + joint[k]);
+        const double u_drop = m < 2 ? arma::datum::nan
+          : rank_correlation(static_cast<double>(m), sum_xx, sum_yy, cross);
+        if (!std::isfinite(u_drop)) return false;
+        pseudo[pair.place[pair.row[k]]] = static_cast<double>(n) * u -
+          static_cast<double>(m) * u_drop;
+      }
+    }
+    return true;
+  }
+};
 
 template <class Func>
 double bisect_root(Func&& g, double lo, double hi,
@@ -90,34 +195,18 @@ double bisect_root(Func&& g, double lo, double hi,
   return 0.5 * (left + right);
 }
 
-inline bool spearman_jel_ci_core(const arma::vec& x,
-                                 const arma::vec& y,
+inline bool spearman_jel_ci_core(SpearmanWorker& worker,
                                  const double u,
-                                 const double conf_level,
                                  const double crit,
                                  double& lwr,
                                  double& upr) {
-  const arma::uword n = x.n_elem;
+  const int n = worker.pair.n;
   lwr = arma::datum::nan;
   upr = arma::datum::nan;
-  if (!std::isfinite(u) || n < 3u) return false;
-
-  arma::vec pseudo(n, arma::fill::none);
-  arma::vec x_drop(n - 1u), y_drop(n - 1u), rx, ry;
-
-  for (arma::uword i = 0; i < n; ++i) {
-    arma::uword out = 0u;
-    for (arma::uword j = 0; j < n; ++j) {
-      if (j == i) continue;
-      x_drop[out] = x[j];
-      y_drop[out] = y[j];
-      ++out;
-    }
-    const double u_drop = spearman_pair_core(x_drop, y_drop, rx, ry);
-    if (!std::isfinite(u_drop)) return false;
-    pseudo[i] = static_cast<double>(n) * u -
-      static_cast<double>(n - 1u) * u_drop;
-  }
+  if (!std::isfinite(u) || n < 3) return false;
+  if (!worker.pseudo_values(u)) return false;
+  const arma::vec& pseudo = worker.pseudo;
+  arma::vec& squares = worker.squares;
 
   const double pseudo_var = arma::mean(arma::square(pseudo - u));
   if (!std::isfinite(pseudo_var)) return false;
@@ -128,8 +217,8 @@ inline bool spearman_jel_ci_core(const arma::vec& x,
   }
 
   const auto g = [&](double theta) -> double {
-    const arma::vec diff = pseudo - theta;
-    const double s = arma::mean(arma::square(diff));
+    squares = arma::square(pseudo - theta);
+    const double s = arma::mean(squares);
     const double num = static_cast<double>(n) * (u - theta) * (u - theta);
     if (!(s > 0.0)) {
       return (num <= 1e-18) ? -crit : std::numeric_limits<double>::infinity();
@@ -263,86 +352,51 @@ Rcpp::List spearman_matrix_pairwise_cpp(SEXP X_,
     upr.fill(arma::datum::nan);
   }
 
-  std::vector<arma::uvec> finite_idx(p);
-  for (arma::uword j = 0; j < p; ++j) {
-    finite_idx[j] = arma::find_finite(X.col(j));
-  }
-
   // Computed once here, because OpenMP workers must not call into R.
   const double el_crit = R::qchisq(conf_level, 1.0, 1, 0);
+  std::vector<RankedColumn> columns(p);
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic) if (p >= 4u && omp_get_max_threads() > 1)
+#pragma omp parallel if (p >= 4u && omp_get_max_threads() > 1)
 #endif
-  for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
-    const arma::uword uj = static_cast<arma::uword>(j);
-    const arma::uvec& idx_j = finite_idx[uj];
-    const arma::uword n_idx_j = idx_j.n_elem;
-    const arma::uword* idx_j_ptr = idx_j.memptr();
-    const double* colj_ptr = X.colptr(uj);
+  {
+#ifdef _OPENMP
+#pragma omp for schedule(static)
+#endif
+    for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j)
+      columns[j].prepare(X.colptr(j), static_cast<int>(n), true);
 
-    static thread_local arma::vec xbuf;
-    static thread_local arma::vec ybuf;
-    static thread_local arma::vec rx;
-    static thread_local arma::vec ry;
+    SpearmanWorker worker;
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic)
+#endif
+    for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
+      const arma::uword uj = static_cast<arma::uword>(j);
+      worker.pair.set_first(columns[uj]);
+      for (arma::uword k = uj + 1u; k < p; ++k) {
+        if (std::min(columns[uj].order.size(), columns[k].order.size()) < 2u) continue;
+        worker.pair.set_second(columns[k]);
+        const int overlap = worker.pair.n;
+        n_complete(uj, k) = n_complete(k, uj) = overlap;
+        if (overlap < 2) continue;
 
-    for (arma::uword k = uj + 1u; k < p; ++k) {
-      const arma::uvec& idx_k = finite_idx[k];
-      const arma::uword n_idx_k = idx_k.n_elem;
-      const std::size_t possible = std::min(n_idx_j, n_idx_k);
-      if (possible < 2u) continue;
+        const double rho = worker.rho();
+        est(uj, k) = est(k, uj) = rho;
+        if (!return_ci || !std::isfinite(rho)) continue;
 
-      if (xbuf.n_elem < possible) {
-        xbuf.set_size(static_cast<arma::uword>(possible));
-        ybuf.set_size(static_cast<arma::uword>(possible));
-      }
-      const arma::uword* idx_k_ptr = idx_k.memptr();
-      const double* colk_ptr = X.colptr(k);
-      arma::uword ia = 0u, ib = 0u;
-      arma::uword overlap_n = 0u;
-      while (ia < n_idx_j && ib < n_idx_k) {
-        const arma::uword a = idx_j_ptr[ia];
-        const arma::uword b = idx_k_ptr[ib];
-        if (a == b) {
-          xbuf[overlap_n] = colj_ptr[a];
-          ybuf[overlap_n] = colk_ptr[b];
-          ++overlap_n;
-          ++ia;
-          ++ib;
-        } else if (a < b) {
-          ++ia;
-        } else {
-          ++ib;
-        }
-      }
-
-      const int overlap_n_i = static_cast<int>(overlap_n);
-      n_complete(uj, k) = overlap_n_i;
-      n_complete(k, uj) = overlap_n_i;
-      if (overlap_n < 2u) continue;
-
-      arma::vec x_view(xbuf.memptr(), overlap_n, false, true);
-      arma::vec y_view(ybuf.memptr(), overlap_n, false, true);
-      const double rho = spearman_pair_core(x_view, y_view, rx, ry);
-      est(uj, k) = rho;
-      est(k, uj) = rho;
-
-      if (return_ci && std::isfinite(rho)) {
         double lo = arma::datum::nan;
         double hi = arma::datum::nan;
-        if (spearman_jel_ci_core(x_view, y_view, rho, conf_level, el_crit, lo, hi)) {
-          lwr(uj, k) = lo;
-          lwr(k, uj) = lo;
-          upr(uj, k) = hi;
-          upr(k, uj) = hi;
+        if (spearman_jel_ci_core(worker, rho, el_crit, lo, hi)) {
+          lwr(uj, k) = lwr(k, uj) = lo;
+          upr(uj, k) = upr(k, uj) = hi;
         }
       }
     }
   }
 
   for (arma::uword j = 0; j < p; ++j) {
-    const arma::uvec& idx = finite_idx[j];
-    n_complete(j, j) = static_cast<int>(idx.n_elem);
-    if (idx.n_elem < 2u) {
+    const RankedColumn& column = columns[j];
+    n_complete(j, j) = static_cast<int>(column.order.size());
+    if (column.order.size() < 2u) {
       est.row(j).fill(arma::datum::nan);
       est.col(j).fill(arma::datum::nan);
       if (return_ci) {
@@ -353,16 +407,7 @@ Rcpp::List spearman_matrix_pairwise_cpp(SEXP X_,
       }
       continue;
     }
-
-    const double* col_ptr = X.colptr(j);
-    double min_v = std::numeric_limits<double>::infinity();
-    double max_v = -std::numeric_limits<double>::infinity();
-    for (arma::uword t = 0; t < idx.n_elem; ++t) {
-      const double v = col_ptr[idx[t]];
-      if (v < min_v) min_v = v;
-      if (v > max_v) max_v = v;
-    }
-    est(j, j) = (min_v < max_v) ? 1.0 : arma::datum::nan;
+    est(j, j) = (column.levels > 1) ? 1.0 : arma::datum::nan;
   }
 
   Rcpp::List out = Rcpp::List::create(
@@ -396,23 +441,32 @@ Rcpp::List spearman_pair_ci_cpp(Rcpp::NumericMatrix data, Rcpp::IntegerVector j,
   const int* jj = j.begin();
   const int* kk = k.begin();
   std::vector<double> lwr(m, arma::datum::nan), upr(m, arma::datum::nan);
+  std::vector<unsigned char> used(p, 0u);
+  for (R_xlen_t t = 0; t < m; ++t) used[jj[t]] = used[kk[t]] = 1u;
+  std::vector<RankedColumn> columns(p);
   // Computed once here, because OpenMP workers must not call into R.
   const double el_crit = R::qchisq(conf_level, 1.0, 1, 0);
 #ifdef _OPENMP
 #pragma omp parallel num_threads(n_threads > 0 ? n_threads : 1)
 #endif
   {
-    arma::vec x(n), y(n), rx, ry;
+#ifdef _OPENMP
+#pragma omp for schedule(static)
+#endif
+    for (int c = 0; c < p; ++c)
+      if (used[c]) columns[c].prepare(X.colptr(c), static_cast<int>(n), false);
+
+    SpearmanWorker worker;
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic)
 #endif
     for (R_xlen_t t = 0; t < m; ++t) {
-      x = X.col(jj[t]);
-      y = X.col(kk[t]);
-      const double rho = spearman_pair_core(x, y, rx, ry);
+      worker.pair.set_first(columns[jj[t]]);
+      worker.pair.set_second(columns[kk[t]]);
+      const double rho = worker.rho();
       if (!std::isfinite(rho)) continue;
       double lo = arma::datum::nan, hi = arma::datum::nan;
-      if (spearman_jel_ci_core(x, y, rho, conf_level, el_crit, lo, hi)) {
+      if (spearman_jel_ci_core(worker, rho, el_crit, lo, hi)) {
         lwr[t] = lo;
         upr[t] = hi;
       }

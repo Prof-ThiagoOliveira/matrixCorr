@@ -305,7 +305,7 @@ krippendorff_alpha <- function(data,
     ci_label <- if (isTRUE(ci)) "jackknife_t_eta" else NULL
   }
 
-  out <- data.frame(
+  out <- .mc_data_frame(
     method = "krippendorff_alpha",
     alpha = estimate,
     level = level,
@@ -323,9 +323,7 @@ krippendorff_alpha <- function(data,
     p_value = p_value_out,
     lwr.ci = if (isTRUE(ci)) lwr else NA_real_,
     upr.ci = if (isTRUE(ci)) upr else NA_real_,
-    conf.level = if (isTRUE(ci)) conf_level else NA_real_,
-    check.names = FALSE,
-    stringsAsFactors = FALSE
+    conf.level = if (isTRUE(ci)) conf_level else NA_real_
   )
   class(out) <- c("krippendorff_alpha", "agreement_result", "data.frame")
 

@@ -1,24 +1,20 @@
+.mc_rm_basis_gram <- function(bases) {
+  crossprod(matrix(unlist(bases, use.names = FALSE), nrow = length(bases[[1L]])))
+}
+
+# bases() may attach the Gram matrix of a repeated set of bases as "gram".
 .mc_rm_restricted_information <- function(subjects, whitened_design, bases, residual = NULL) {
   # In whitened coordinates the REML projection is I - QQ'.
   Q <- qr.Q(qr(whitened_design))
-  p <- ncol(Q)
   for (i in seq_along(subjects)) {
     rows <- subjects[[i]]
     B <- bases(rows, i)
-    gram <- crossprod(matrix(unlist(B, use.names = FALSE), nrow = length(rows)^2))
-    block_q <- Q[rows, , drop = FALSE]
-    applied <- lapply(B, function(b) b %*% block_q)
-    applied_gram <- crossprod(matrix(unlist(applied, use.names = FALSE), nrow = length(block_q)))
-    forms <- matrix(vapply(applied, function(a) as.numeric(crossprod(block_q, a)),
-                           numeric(p^2)), nrow = p^2)
-    block_info <- gram - 2 * applied_gram
-    if (!is.null(residual)) {
-      r <- residual[rows]
-      block_score <- vapply(seq_along(B), function(j) {
-        drop(crossprod(r, B[[j]] %*% r)) - sum(diag(B[[j]])) +
-          sum(block_q * applied[[j]])
-      }, numeric(1L))
-    }
+    gram <- attr(B, "gram")
+    if (is.null(gram)) gram <- .mc_rm_basis_gram(B)
+    block <- rm_basis_block_cpp(B, Q, rows, residual)
+    forms <- block$forms
+    block_info <- gram - 2 * block$applied_gram
+    block_score <- block$score
     if (i == 1L) {
       information <- block_info
       fixed_forms <- forms
@@ -32,19 +28,19 @@
   list(information = (information + crossprod(fixed_forms)) / 2, score = score / 2)
 }
 
-.mc_rm_agreement_information <- function(panel, subjects, roots, whitened_design, residual,
+.mc_rm_agreement_information <- function(panel, subjects, layouts, roots, whitened_design, residual,
                                          active, variances, fixed_vcov) {
-  # Subjects with the same visits share their covariance root, so the
-  # whitened bases are formed once per layout.
-  codes <- paste(as.integer(panel$method), as.integer(panel$time))
-  cache <- list()
+  # Subjects with the same visits share their covariance root, given as a lower
+  # triangle, so the whitened bases are formed once per layout.
+  cache <- vector("list", length(roots))
   projected <- .mc_rm_restricted_information(subjects, whitened_design, function(rows, i) {
-    layout <- paste(codes[rows], collapse = ";")
+    layout <- layouts[[i]]
     whitened <- cache[[layout]]
     if (is.null(whitened)) {
-      L <- t(roots[[i]])
+      L <- roots[[layout]]
       bases <- .mc_rm_avg_bases(panel$method[rows], panel$time[rows])[active]
       whitened <- lapply(bases, function(b) forwardsolve(L, t(forwardsolve(L, b))))
+      attr(whitened, "gram") <- .mc_rm_basis_gram(whitened)
       cache[[layout]] <<- whitened
     }
     whitened

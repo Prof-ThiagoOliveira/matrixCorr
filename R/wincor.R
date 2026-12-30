@@ -329,13 +329,7 @@ wincor <- function(data,
   if (isTRUE(ci) && is.finite(est) && n_complete > 1L) {
     boot_vals <- .mc_eval_with_seed(
       seed,
-      replicate(
-        n_boot,
-        {
-          idx <- sample.int(n_complete, size = n_complete, replace = TRUE)
-          .mc_wincor_pair_exact(x[idx], y[idx], tr = tr)
-        }
-      )
+      robust_pair_bootstrap_cpp(x, y, tr, winsorized = TRUE, n_boot = n_boot)
     )
     ci_vals <- .mc_percentile_boot_ci(boot_vals, conf_level = conf_level)
     lwr <- ci_vals[[1L]]

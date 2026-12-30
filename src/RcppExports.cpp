@@ -11,6 +11,20 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// rm_basis_block_cpp
+Rcpp::List rm_basis_block_cpp(Rcpp::List bases, Rcpp::NumericMatrix Q, Rcpp::IntegerVector rows, Rcpp::Nullable<Rcpp::NumericVector> residual);
+RcppExport SEXP _matrixCorr_rm_basis_block_cpp(SEXP basesSEXP, SEXP QSEXP, SEXP rowsSEXP, SEXP residualSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::List >::type bases(basesSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type Q(QSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type rows(rowsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type residual(residualSEXP);
+    rcpp_result_gen = Rcpp::wrap(rm_basis_block_cpp(bases, Q, rows, residual));
+    return rcpp_result_gen;
+END_RCPP
+}
 // bicor_matrix_cpp
 arma::mat bicor_matrix_cpp(const arma::mat& X, const double c_const, const double maxPOutliers, const int pearson_fallback, const int n_threads);
 RcppExport SEXP _matrixCorr_bicor_matrix_cpp(SEXP XSEXP, SEXP c_constSEXP, SEXP maxPOutliersSEXP, SEXP pearson_fallbackSEXP, SEXP n_threadsSEXP) {
@@ -1451,6 +1465,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// rmcorr_bootstrap_cpp
+NumericVector rmcorr_bootstrap_cpp(NumericVector x, NumericVector y, IntegerVector subject, const bool weighted, const int n_boot);
+RcppExport SEXP _matrixCorr_rmcorr_bootstrap_cpp(SEXP xSEXP, SEXP ySEXP, SEXP subjectSEXP, SEXP weightedSEXP, SEXP n_bootSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type y(ySEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type subject(subjectSEXP);
+    Rcpp::traits::input_parameter< const bool >::type weighted(weightedSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_boot(n_bootSEXP);
+    rcpp_result_gen = Rcpp::wrap(rmcorr_bootstrap_cpp(x, y, subject, weighted, n_boot));
+    return rcpp_result_gen;
+END_RCPP
+}
 // rmcorr_matrix_cpp
 List rmcorr_matrix_cpp(NumericMatrix x, NumericMatrix y, IntegerVector subject, bool symmetric, double conf_level, int n_threads);
 RcppExport SEXP _matrixCorr_rmcorr_matrix_cpp(SEXP xSEXP, SEXP ySEXP, SEXP subjectSEXP, SEXP symmetricSEXP, SEXP conf_levelSEXP, SEXP n_threadsSEXP) {
@@ -1480,6 +1509,21 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type conf_level(conf_levelSEXP);
     Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
     rcpp_result_gen = Rcpp::wrap(rmcorr_matrix_weighted_cpp(x, y, subject, symmetric, conf_level, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// robust_pair_bootstrap_cpp
+Rcpp::NumericVector robust_pair_bootstrap_cpp(Rcpp::NumericVector x, Rcpp::NumericVector y, const double tune, const bool winsorized, const int n_boot);
+RcppExport SEXP _matrixCorr_robust_pair_bootstrap_cpp(SEXP xSEXP, SEXP ySEXP, SEXP tuneSEXP, SEXP winsorizedSEXP, SEXP n_bootSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const double >::type tune(tuneSEXP);
+    Rcpp::traits::input_parameter< const bool >::type winsorized(winsorizedSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_boot(n_bootSEXP);
+    rcpp_result_gen = Rcpp::wrap(robust_pair_bootstrap_cpp(x, y, tune, winsorized, n_boot));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1926,6 +1970,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_matrixCorr_rm_basis_block_cpp", (DL_FUNC) &_matrixCorr_rm_basis_block_cpp, 4},
     {"_matrixCorr_bicor_matrix_cpp", (DL_FUNC) &_matrixCorr_bicor_matrix_cpp, 5},
     {"_matrixCorr_bicor_vec_cpp", (DL_FUNC) &_matrixCorr_bicor_vec_cpp, 5},
     {"_matrixCorr_bicor_matrix_pairwise_cpp", (DL_FUNC) &_matrixCorr_bicor_matrix_pairwise_cpp, 6},
@@ -2019,8 +2064,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_prob_agree_fit_cpp", (DL_FUNC) &_matrixCorr_prob_agree_fit_cpp, 12},
     {"_matrixCorr_rmcorr_pair_cpp", (DL_FUNC) &_matrixCorr_rmcorr_pair_cpp, 4},
     {"_matrixCorr_rmcorr_pair_weighted_cpp", (DL_FUNC) &_matrixCorr_rmcorr_pair_weighted_cpp, 4},
+    {"_matrixCorr_rmcorr_bootstrap_cpp", (DL_FUNC) &_matrixCorr_rmcorr_bootstrap_cpp, 5},
     {"_matrixCorr_rmcorr_matrix_cpp", (DL_FUNC) &_matrixCorr_rmcorr_matrix_cpp, 6},
     {"_matrixCorr_rmcorr_matrix_weighted_cpp", (DL_FUNC) &_matrixCorr_rmcorr_matrix_weighted_cpp, 6},
+    {"_matrixCorr_robust_pair_bootstrap_cpp", (DL_FUNC) &_matrixCorr_robust_pair_bootstrap_cpp, 5},
     {"_matrixCorr_pbcor_matrix_cpp", (DL_FUNC) &_matrixCorr_pbcor_matrix_cpp, 3},
     {"_matrixCorr_pbcor_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_pbcor_threshold_triplets_cpp, 6},
     {"_matrixCorr_pbcor_matrix_pairwise_cpp", (DL_FUNC) &_matrixCorr_pbcor_matrix_pairwise_cpp, 4},

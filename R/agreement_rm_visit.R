@@ -99,7 +99,7 @@ agreement_rm_visit <- function(data, response, subject, method, time,
   panel$elapsed <- .mc_car1_elapsed(as.data.frame(data), elapsed, decay, ar)
   subjects <- split(seq_len(nrow(panel)), panel$subject)
   visit_levels <- levels(panel$time)
-  observed <- .mc_rm_subject_visits(panel, subjects)
+  observed <- .mc_rm_subject_visits(panel)
   shared <- lapply(observed, .mc_rm_shared_visits)
   counts <- tabulate(as.integer(unlist(shared, use.names = FALSE)), length(visit_levels))
   if (is.null(visits)) {

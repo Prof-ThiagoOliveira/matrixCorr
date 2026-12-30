@@ -868,12 +868,9 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     df[["conf_level", exact = TRUE]] %||%
     attr(df, "conf.level", exact = TRUE)
   conf_level <- .mc_standard_conf_level(conf_level)
-  df$conf.level <- NULL
-  df$conf_level <- NULL
+  stored <- intersect(c("conf.level", "conf_level", "ci.method", "ci_method"), names(df))
+  for (column in stored) df[[column]] <- NULL
   attr(df, "conf.level") <- NULL
-
-  df$ci.method <- NULL
-  df$ci_method <- NULL
   attr(df, "ci.method") <- NULL
   attr(df, "ci_method") <- NULL
 
@@ -884,7 +881,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     }
   }
 
-  attributes(df) <- attributes(df)[intersect(names(attributes(df)), c("names", "row.names", "class"))]
+  attributes(df) <- attributes(df)[intersect(c("names", "row.names", "class"), names(attributes(df)))]
   df
 }
 
@@ -967,7 +964,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
     vv <- c(vv[forward_keep], vv[reverse_keep])
   }
   if (length(ii)) {
-    keep_last <- !duplicated(paste(ii, jj, sep = "\r"), fromLast = TRUE)
+    keep_last <- !duplicated((jj - 1) * dm[[1L]] + ii, fromLast = TRUE)
     ii <- ii[keep_last]
     jj <- jj[keep_last]
     vv <- vv[keep_last]
@@ -984,13 +981,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   item1 <- if (is.null(dn[[1L]])) as.character(ii) else as.character(dn[[1L]][ii])
   item2 <- if (is.null(dn[[2L]])) as.character(jj) else as.character(dn[[2L]][jj])
   list(
-    out = data.frame(
-      item1 = item1,
-      item2 = item2,
-      estimate = vv,
-      stringsAsFactors = FALSE,
-      check.names = FALSE
-    ),
+    out = .mc_data_frame(item1 = item1, item2 = item2, estimate = vv),
     idx = list(i = ii, j = jj, ok = rep(TRUE, length(ii))),
     dm = sel$dm,
     symmetric = sel$symmetric
@@ -1073,6 +1064,10 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
 }
 
 .mc_tidy_attach_stored_fields <- function(out, x, idx, dm, symmetric) {
+  # Every column has one entry per row of out, so a plain list can take them
+  # without the checks of the data frame method.
+  frame_class <- oldClass(out)
+  out <- unclass(out)
   ci <- attr(x, "ci", exact = TRUE)
   if (is.list(ci)) {
     limits <- .mc_ci_limit_matrices(x)
@@ -1120,7 +1115,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
       symmetric = symmetric
     )
     if (!is.null(diag_attr$bootstrap_reps)) {
-      out$bootstrap_reps <- rep(as.integer(diag_attr$bootstrap_reps[[1L]]), nrow(out))
+      out$bootstrap_reps <- rep(as.integer(diag_attr$bootstrap_reps[[1L]]), length(idx$ok))
     }
   }
 
@@ -1207,6 +1202,7 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   } else {
     character()
   }
+  class(out) <- frame_class
   out <- .mc_clean_extractor_metadata(.mc_drop_all_na_columns(out, keep = keep))
   rownames(out) <- NULL
   out
@@ -1262,12 +1258,10 @@ confint.weighted_kappa <- function(object, parm, level = NULL, ...) .mc_confint_
   idx <- which(idx_mat, arr.ind = TRUE)
   rn <- dn[[1L]] %||% as.character(seq_len(dm[[1L]]))
   cn <- dn[[2L]] %||% as.character(seq_len(dm[[2L]]))
-  out <- data.frame(
-    item1 = rn[idx[, 1L]],
-    item2 = cn[idx[, 2L]],
-    estimate = as.numeric(mat[idx]),
-    stringsAsFactors = FALSE,
-    check.names = FALSE
+  out <- .mc_data_frame(
+    item1 = unname(rn[idx[, 1L]]),
+    item2 = unname(cn[idx[, 2L]]),
+    estimate = as.numeric(mat[idx])
   )
   finite_keep <- is.finite(out$estimate)
   if (length(finite_keep) > 0L && isTRUE(all(finite_keep))) {

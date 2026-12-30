@@ -1655,12 +1655,14 @@ extract_fit <- function(x, name, grouping = NULL, group = NULL) {
 
 #' @noRd
 .mc_dataset_overview <- function(registry) {
-  data.frame(
-    dataset = if (registry$single) NA_character_ else names(registry$objects),
-    rows = vapply(registry$objects, nrow, integer(1)),
-    cols = vapply(registry$objects, ncol, integer(1)),
-    stringsAsFactors = FALSE
+  labels <- names(registry$objects)
+  out <- .mc_data_frame(
+    dataset = if (registry$single) NA_character_ else labels,
+    rows = vapply(registry$objects, nrow, integer(1), USE.NAMES = FALSE),
+    cols = vapply(registry$objects, ncol, integer(1), USE.NAMES = FALSE)
   )
+  attr(out, "row.names") <- labels
+  out
 }
 
 #' @noRd

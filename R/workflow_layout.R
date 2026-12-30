@@ -103,7 +103,7 @@
     ids <- .mc_observation_key(data, key)
     row <- match(ids, unique(ids))
     column <- match(method, plan$vars)
-    if (anyDuplicated(data.frame(row, column))) {
+    if (.mc_any_duplicated_codes(row, column)) {
       abort_bad_arg("design", message = "duplicate observations share a key and method. Supply a distinguishing design$key.")
     }
     prepared <- data[!duplicated(ids), unique(c(key, names(task$group))), drop = FALSE]

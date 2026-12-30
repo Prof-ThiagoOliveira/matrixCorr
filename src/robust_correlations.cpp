@@ -12,112 +12,64 @@
 #include "matrixCorr_omp.h"
 
 #include "matrixCorr_detail.h"
+#include "order_select.h"
 #include "threshold_triplets.h"
 
 using namespace Rcpp;
 using namespace arma;
 using matrixCorr_detail::ranking::rank_vector;
 using matrixCorr::correlation_math::clamp_corr_nan;
+namespace order_select = matrixCorr_detail::order_select;
 
 namespace {
 
-inline double median_sorted_vec(const arma::vec& xs) {
-  const arma::uword n = xs.n_elem;
-  if (n == 0) return arma::datum::nan;
-  if ((n % 2u) == 1u) return xs[n / 2u];
-  return 0.5 * (xs[n / 2u - 1u] + xs[n / 2u]);
+// Working copy of a column, reused by each thread.
+inline std::vector<double>& column_copy(const arma::vec& x) {
+  static thread_local std::vector<double> values;
+  values.assign(x.begin(), x.end());
+  return values;
 }
 
-inline double median_sorted_std(const std::vector<double>& xs) {
-  const std::size_t n = xs.size();
-  if (n == 0u) return arma::datum::nan;
-  if ((n % 2u) == 1u) return xs[n / 2u];
-  return 0.5 * (xs[n / 2u - 1u] + xs[n / 2u]);
-}
-
-inline double order_stat_std(std::vector<double>& x, const std::size_t k) {
-  std::nth_element(x.begin(), x.begin() + static_cast<std::ptrdiff_t>(k), x.end());
-  return x[k];
-}
-
-inline double order_stat_pair_std(std::vector<double>& x,
-                                  const std::size_t k_hi,
-                                  double& x_lo,
-                                  double& x_hi) {
-  std::nth_element(x.begin(), x.begin() + static_cast<std::ptrdiff_t>(k_hi), x.end());
-  x_hi = x[k_hi];
-  x_lo = *std::max_element(x.begin(), x.begin() + static_cast<std::ptrdiff_t>(k_hi));
-  return x_hi;
-}
-
-inline double median_select_std(std::vector<double>& x) {
-  const std::size_t n = x.size();
-  if (n == 0u) return arma::datum::nan;
-  if ((n % 2u) == 1u) {
-    return order_stat_std(x, n / 2u);
-  }
-  double lo = 0.0, hi = 0.0;
-  order_stat_pair_std(x, n / 2u, lo, hi);
-  return 0.5 * (lo + hi);
+inline double median_of(const arma::vec& x) {
+  std::vector<double>& values = column_copy(x);
+  return order_select::median(values.data(), values.size());
 }
 
 inline double raw_mad(const arma::vec& x, const double med) {
-  arma::vec dev = arma::abs(x - med);
-  dev = arma::sort(dev);
-  return median_sorted_vec(dev);
+  std::vector<double>& dev = column_copy(x);
+  for (double& d : dev) d = std::abs(d - med);
+  return order_select::median(dev.data(), dev.size());
 }
 
-inline double idealf_iqr(const arma::vec& x) {
-  const arma::uword n = x.n_elem;
+// Interquartile range from the ideal fourths of n values, given that
+// order_select::median() has arranged them around position n / 2. The fourths
+// then lie in separate halves. Each order statistic is divided by divisor.
+inline double idealf_iqr_after_median(double* y, const std::size_t n,
+                                      const double divisor) {
   if (n < 2u) return 0.0;
-  arma::vec y = arma::sort(x);
-  const double j_d = std::floor(static_cast<double>(n) / 4.0 + 5.0 / 12.0);
-  arma::uword j = static_cast<arma::uword>(std::max(1.0, j_d));
-  if (j >= n) j = n - 1u;
-  const double g = static_cast<double>(n) / 4.0 - static_cast<double>(j) + 5.0 / 12.0;
-  const double low = (1.0 - g) * y[j - 1u] + g * y[j];
-  arma::uword k = n - j + 1u;
-  if (k > n) k = n;
-  if (k < 2u) k = 2u;
-  const double up = (1.0 - g) * y[k - 1u] + g * y[k - 2u];
-  return up - low;
-}
-
-inline double idealf_iqr_sorted_std(const std::vector<double>& y) {
-  const std::size_t n = y.size();
-  if (n < 2u) return 0.0;
+  const std::size_t half = n / 2;
+  // Set the order statistics at position k - 1 and k.
+  auto adjacent = [&](const std::size_t k, double& lower, double& upper) {
+    if (k < half) order_select::select(y, 0, half, k);
+    if (k > half) order_select::select(y, half + 1, n, k);
+    upper = y[k] / divisor;
+    const std::size_t from = k > half ? half : 0u;
+    lower = order_select::largest(y + from, k - from) / divisor;
+  };
 
   const double j_d = std::floor(static_cast<double>(n) / 4.0 + 5.0 / 12.0);
   std::size_t j = static_cast<std::size_t>(std::max(1.0, j_d));
   if (j >= n) j = n - 1u;
   const double g = static_cast<double>(n) / 4.0 - static_cast<double>(j) + 5.0 / 12.0;
-  const double low = (1.0 - g) * y[j - 1u] + g * y[j];
-
-  std::size_t k = n - j + 1u;
-  if (k > n) k = n;
-  if (k < 2u) k = 2u;
-  const double up = (1.0 - g) * y[k - 1u] + g * y[k - 2u];
-  return up - low;
-}
-
-inline double idealf_iqr_select_std(std::vector<double>& y) {
-  const std::size_t n = y.size();
-  if (n < 2u) return 0.0;
-
-  const double j_d = std::floor(static_cast<double>(n) / 4.0 + 5.0 / 12.0);
-  std::size_t j = static_cast<std::size_t>(std::max(1.0, j_d));
-  if (j >= n) j = n - 1u;
-  const double g = static_cast<double>(n) / 4.0 - static_cast<double>(j) + 5.0 / 12.0;
-
   double low_lo = 0.0, low_hi = 0.0;
-  order_stat_pair_std(y, j, low_lo, low_hi);
+  adjacent(j, low_lo, low_hi);
   const double low = (1.0 - g) * low_lo + g * low_hi;
 
   std::size_t k = n - j + 1u;
   if (k > n) k = n;
   if (k < 2u) k = 2u;
   double up_lo = 0.0, up_hi = 0.0;
-  order_stat_pair_std(y, k - 1u, up_lo, up_hi);
+  adjacent(k - 1u, up_lo, up_hi);
   const double up = (1.0 - g) * up_hi + g * up_lo;
   return up - low;
 }
@@ -167,8 +119,7 @@ inline double pbos_scalar(const arma::vec& x,
   ok = false;
   if (n < 2u) return arma::datum::nan;
 
-  const double med = median_sorted_vec(arma::sort(x));
-  arma::vec temp = arma::sort(arma::abs(x - med));
+  const double med = median_of(x);
   const double raw_idx = (1.0 - beta) * static_cast<double>(n);
   const double fuzz = 8.0 * std::numeric_limits<double>::epsilon() *
     std::max(1.0, std::abs(raw_idx));
@@ -176,7 +127,10 @@ inline double pbos_scalar(const arma::vec& x,
   if (idx < 1u) idx = 1u;
   if (idx > n) idx = n;
 
-  omega = temp[idx - 1u];
+  std::vector<double>& dev = column_copy(x);
+  for (double& d : dev) d = std::abs(d - med);
+  order_select::select(dev.data(), 0, n, idx - 1u);
+  omega = dev[idx - 1u];
   if (!(omega > 0.0) || !std::isfinite(omega)) return arma::datum::nan;
 
   arma::vec psi = (x - med) / omega;
@@ -258,7 +212,6 @@ inline void standardise_win_column(const arma::vec& x,
     return;
   }
 
-  arma::vec xs = arma::sort(x);
   arma::uword g = static_cast<arma::uword>(std::floor(tr * static_cast<double>(n)));
   arma::uword ibot = g;
   arma::uword itop = n - g - 1u;
@@ -267,7 +220,10 @@ inline void standardise_win_column(const arma::vec& x,
     return;
   }
 
+  std::vector<double>& xs = column_copy(x);
+  order_select::select(xs.data(), 0, n, ibot);
   const double xbot = xs[ibot];
+  if (itop > ibot) order_select::select(xs.data(), ibot + 1u, n, itop);
   const double xtop = xs[itop];
   arma::vec xw = x;
   for (arma::uword i = 0; i < n; ++i) {
@@ -294,11 +250,11 @@ inline void prepare_skip_detection_column(const arma::vec& x,
   if (z.n_elem != n) z.set_size(n);
   if (!stand) {
     z = x;
-    center = median_sorted_vec(arma::sort(x));
+    center = median_of(x);
     return;
   }
 
-  const double med = median_sorted_vec(arma::sort(x));
+  const double med = median_of(x);
   const double s = robust_scale_fallback(x, med);
   if (s > 0.0 && std::isfinite(s)) z = (x - med) / s;
   else z.zeros();
@@ -478,33 +434,44 @@ inline double skipcor_pair_core_ptr(const double* x_orig,
     by[i] = dy;
     bot[i] = dx * dx + dy * dy;
   }
+  const double* bx_ptr = bx.memptr();
+  const double* by_ptr = by.memptr();
+  double* dist = dist_buf.data();
+  double* work = work_buf.data();
 
   for (arma::uword i = 0; i < n; ++i) {
     if (!(bot[i] > 0.0)) continue;
     const double bxi = bx[i];
     const double byi = by[i];
     const double denom = std::sqrt(bot[i]);
-    for (arma::uword j = 0; j < n; ++j) {
-      const double dij = std::abs(bx[j] * bxi + by[j] * byi) / denom;
-      dist_buf[static_cast<std::size_t>(j)] = dij;
-      work_buf[static_cast<std::size_t>(j)] = dij;
-    }
+    // Dividing by a positive number keeps the order. The order statistics are
+    // therefore taken before the division, which only they need.
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+    for (arma::uword j = 0; j < n; ++j)
+      work[j] = dist[j] = std::abs(bx_ptr[j] * bxi + by_ptr[j] * byi);
 
-    const double med = median_select_std(work_buf);
+    const double med = order_select::median(work, n, denom);
     double spread = 0.0;
     if (use_mad) {
-      for (arma::uword j = 0; j < n; ++j) {
-        work_buf[static_cast<std::size_t>(j)] = std::abs(dist_buf[static_cast<std::size_t>(j)] - med);
-      }
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+      for (arma::uword j = 0; j < n; ++j) work[j] = std::abs(dist[j] / denom - med);
       // Normal-consistent MAD, as in the projection rule of Wilcox.
-      spread = 1.4826 * median_select_std(work_buf);
+      spread = 1.4826 * order_select::median(work, n);
     } else {
-      spread = idealf_iqr_select_std(work_buf);
+      spread = idealf_iqr_after_median(work, n, denom);
     }
     if (!(spread > 0.0) || !std::isfinite(spread)) continue;
     const double thresh = med + gval * spread;
+    // Only values near or above the threshold need the exact comparison. The
+    // margin is far wider than the rounding error of the product.
+    const double cut = thresh * denom;
+    const double screen = cut > 1e-290 && std::isfinite(cut) ? cut * (1.0 - 1e-12) : -1.0;
     for (arma::uword j = 0; j < n; ++j) {
-      if (dist_buf[static_cast<std::size_t>(j)] > thresh) outlier[static_cast<std::size_t>(j)] = 1u;
+      if (dist[j] > screen && dist[j] / denom > thresh) outlier[j] = 1u;
     }
   }
 
@@ -866,7 +833,105 @@ inline SkipMultipleResult skipcor_ecp_inference_complete(const arma::mat& observ
   return out;
 }
 
+// The bootstrap below repeats the arithmetic of .mc_pbcor_pair_exact() and
+// .mc_wincor_pair_exact(). R accumulates sum() and mean() in long double, and
+// mean() adds the average residual in a second pass.
+inline double r_sum_products(const std::vector<double>& x, const std::vector<double>& y) {
+  long double total = 0.0L;
+  for (std::size_t i = 0; i < x.size(); ++i) total += x[i] * y[i];
+  return static_cast<double>(total);
+}
+
+inline double r_mean(const double* x, const std::size_t n) {
+  long double mean = 0.0L;
+  for (std::size_t i = 0; i < n; ++i) mean += x[i];
+  mean /= n;
+  long double rest = 0.0L;
+  for (std::size_t i = 0; i < n; ++i) rest += x[i] - mean;
+  return static_cast<double>(mean + rest / n);
+}
+
+// Replace x by its bent scores. Returns false when they are undefined.
+bool r_bend(std::vector<double>& x, std::vector<double>& work, const double beta) {
+  const std::size_t n = x.size();
+  work = x;
+  order_select::median(work.data(), n);
+  double middle[2] = {work[n / 2], work[n / 2]};
+  if (n % 2 == 0) middle[0] = order_select::largest(work.data(), n / 2);
+  const double med = n % 2 == 0 ? r_mean(middle, 2) : middle[0];
+
+  for (std::size_t i = 0; i < n; ++i) work[i] = std::abs(x[i] - med);
+  const std::size_t at = static_cast<std::size_t>(std::floor((1.0 - beta) * n)) - 1u;
+  order_select::select(work.data(), 0, n, at);
+  const double omega = work[at];
+  if (!std::isfinite(omega) || omega <= 0.0) return false;
+
+  long double total = 0.0L;
+  int below = 0, above = 0;
+  for (const double v : x) {
+    const double psi = (v - med) / omega;
+    if (psi < -1.0) ++below;
+    else if (psi > 1.0) ++above;
+    else total += v;
+  }
+  const int inside = static_cast<int>(n) - below - above;
+  if (inside <= 0) return false;
+  const double theta = (static_cast<double>(total) + omega * (above - below)) / inside;
+  for (double& v : x) {
+    v = (v - theta) / omega;
+    if (std::isnan(v)) return false;
+    if (v <= -1.0) v = -1.0;
+    else if (v >= 1.0) v = 1.0;
+  }
+  return true;
+}
+
+// Replace x by its centred winsorized values.
+void r_winsorize(std::vector<double>& x, std::vector<double>& work, const double tr) {
+  const std::size_t n = x.size();
+  const std::size_t g = static_cast<std::size_t>(std::floor(tr * n));
+  if (g > 0u) {
+    work = x;
+    order_select::select(work.data(), 0, n, g);
+    const double low = work[g];
+    order_select::select(work.data(), g + 1u, n, n - g - 1u);
+    const double high = work[n - g - 1u];
+    for (double& v : x) v = std::max(low, std::min(v, high));
+  }
+  const double mean = r_mean(x.data(), n);
+  for (double& v : x) v -= mean;
+}
+
 } // namespace
+
+// Bootstrap estimates for one pair of columns. The rows come from the random
+// number stream of R in the order of sample.int(n, n, replace = TRUE).
+// [[Rcpp::export]]
+Rcpp::NumericVector robust_pair_bootstrap_cpp(Rcpp::NumericVector x, Rcpp::NumericVector y,
+                                              const double tune, const bool winsorized,
+                                              const int n_boot) {
+  const std::size_t n = static_cast<std::size_t>(x.size());
+  Rcpp::NumericVector out(n_boot, NA_REAL);
+  std::vector<double> a(n), b(n), work(n);
+  for (int r = 0; r < n_boot; ++r) {
+    if (r % 256 == 0) Rcpp::checkUserInterrupt();
+    for (std::size_t i = 0; i < n; ++i) {
+      const std::size_t row = static_cast<std::size_t>(R_unif_index(static_cast<double>(n)));
+      a[i] = x[row];
+      b[i] = y[row];
+    }
+    if (winsorized) {
+      r_winsorize(a, work, tune);
+      r_winsorize(b, work, tune);
+    } else if (!r_bend(a, work, tune) || !r_bend(b, work, tune)) {
+      continue;
+    }
+    const double da = r_sum_products(a, a), db = r_sum_products(b, b);
+    if (!std::isfinite(da) || !std::isfinite(db) || da <= 0.0 || db <= 0.0) continue;
+    out[r] = r_sum_products(a, b) / std::sqrt(da * db);
+  }
+  return out;
+}
 
 // [[Rcpp::export]]
 arma::mat pbcor_matrix_cpp(const arma::mat& X,

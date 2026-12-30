@@ -642,6 +642,64 @@ List rmcorr_pair_weighted_cpp(NumericVector x, NumericVector y, IntegerVector su
   return stats_to_list(stats);
 }
 
+// Bootstrap estimates for one pair of columns, drawing whole subjects. The codes
+// run from 1 to the number of subjects and each subject has at least two rows.
+// The subjects come from the random number stream of R in the order of
+// sample.int(). A drawn subject is a list of its rows, so no data are copied.
+// [[Rcpp::export]]
+NumericVector rmcorr_bootstrap_cpp(NumericVector x, NumericVector y, IntegerVector subject,
+                                   const bool weighted, const int n_boot) {
+  if (x.size() != y.size() || x.size() != subject.size()) {
+    stop("x, y, and subject must have the same length.");
+  }
+  const double* x_ptr = REAL(x);
+  const double* y_ptr = REAL(y);
+  const SubjectIndex groups = build_subject_index(subject);
+  const std::size_t m = groups.start.empty() ? 0u : groups.start.size() - 1u;
+  NumericVector out(n_boot, NA_REAL);
+  if (m == 0) return out;
+
+  std::vector<char> finite(m, 1);
+  for (std::size_t s = 0; s < m; ++s) {
+    for (int pos = groups.start[s]; pos < groups.start[s + 1u]; ++pos) {
+      const int row = groups.row_index[static_cast<std::size_t>(pos)];
+      if (!std::isfinite(x_ptr[row]) || !std::isfinite(y_ptr[row])) finite[s] = 0;
+    }
+  }
+
+  SubjectIndex drawn;
+  CompleteSubjectIndex drawn_complete;
+  for (int b = 0; b < n_boot; ++b) {
+    if (b % 256 == 0) checkUserInterrupt();
+    drawn.row_index.clear();
+    drawn.start.assign(1u, 0);
+    bool complete = true;
+    for (std::size_t k = 0; k < m; ++k) {
+      const std::size_t s = static_cast<std::size_t>(R_unif_index(static_cast<double>(m)));
+      drawn.row_index.insert(drawn.row_index.end(),
+                             groups.row_index.begin() + groups.start[s],
+                             groups.row_index.begin() + groups.start[s + 1u]);
+      drawn.start.push_back(static_cast<int>(drawn.row_index.size()));
+      complete = complete && finite[s];
+    }
+    RmStats stats;
+    if (weighted) {
+      stats = compute_rmcorr_weighted_stats(x_ptr, y_ptr, drawn, false, NA_REAL);
+    } else if (complete) {
+      drawn_complete.row_index.swap(drawn.row_index);
+      drawn_complete.start.swap(drawn.start);
+      drawn_complete.n_complete = drawn_complete.start.back();
+      drawn_complete.n_subjects = static_cast<int>(m);
+      drawn_complete.df = static_cast<double>(drawn_complete.n_complete - drawn_complete.n_subjects - 1);
+      stats = compute_rmcorr_stats_complete(x_ptr, y_ptr, drawn_complete, false, NA_REAL);
+    } else {
+      stats = compute_rmcorr_stats(x_ptr, y_ptr, drawn, false, NA_REAL);
+    }
+    if (stats.valid && std::isfinite(stats.estimate)) out[b] = stats.estimate;
+  }
+  return out;
+}
+
 // [[Rcpp::export]]
 List rmcorr_matrix_cpp(NumericMatrix x, NumericMatrix y, IntegerVector subject,
                        bool symmetric = false, double conf_level = 0.95,

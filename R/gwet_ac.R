@@ -861,7 +861,7 @@ gwet_ac <- function(data,
                                      prep_diagnostics) {
   coefficient <- attr(weights, "coefficient", exact = TRUE)
   inference_requested <- isTRUE(ci) || isTRUE(p_value)
-  out <- data.frame(
+  out <- .mc_data_frame(
     method = "gwet_ac",
     ac = as.numeric(raw$estimate),
     observed_agreement = as.numeric(raw$observed_agreement),
@@ -877,9 +877,7 @@ gwet_ac <- function(data,
     p_value = if (isTRUE(p_value) && !is.null(raw$p_value)) as.numeric(raw$p_value) else NA_real_,
     lwr.ci = if (isTRUE(ci) && !is.null(raw$lwr)) as.numeric(raw$lwr) else NA_real_,
     upr.ci = if (isTRUE(ci) && !is.null(raw$upr)) as.numeric(raw$upr) else NA_real_,
-    conf.level = if (isTRUE(ci)) conf_level else NA_real_,
-    check.names = FALSE,
-    stringsAsFactors = FALSE
+    conf.level = if (isTRUE(ci)) conf_level else NA_real_
   )
 
   by_category_df <- NULL

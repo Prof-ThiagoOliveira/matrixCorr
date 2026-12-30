@@ -26,11 +26,18 @@ Values normal_scores(int n) {
 }
 
 Values rank_transform(const Values& raw, const Values& table) {
+  Values scores(raw.size());
+  // The radix sort returns average ranks. Twice the average rank of a tie group
+  // is its first plus its last position, which indexes the table.
+  if (raw.size() >= 512 &&
+      matrixCorr_detail::ranking::rank_vector_radix(raw.data(), scores.data(), raw.size())) {
+    for (double& r : scores) r = table[static_cast<size_t>(2 * r)];
+    return scores;
+  }
   std::vector<size_t> order(raw.size());
   std::iota(order.begin(), order.end(), 0);
   std::sort(order.begin(), order.end(),
             [&](size_t a, size_t b) { return raw[a] < raw[b]; });
-  Values scores(raw.size());
   for (size_t i = 0; i < order.size();) {
     size_t end = i + 1;
     while (end < order.size() && raw[order[end]] == raw[order[i]]) ++end;
@@ -40,12 +47,62 @@ Values rank_transform(const Values& raw, const Values& table) {
   return scores;
 }
 
+// Tie group of each finite value of a column, numbered in increasing order. In
+// any selection of rows, bootstrap samples included, the normal scores follow
+// from the number of selected rows in each group, so one sort serves them all.
+struct TieGroups {
+  std::vector<int> group;
+  int levels = 0;
+
+  void prepare(const double* raw, int n) {
+    std::vector<int> order;
+    order.reserve(n);
+    for (int i = 0; i < n; ++i) if (std::isfinite(raw[i])) order.push_back(i);
+    std::sort(order.begin(), order.end(), [&](int a, int b) { return raw[a] < raw[b]; });
+    group.assign(n, -1);
+    for (size_t i = 0; i < order.size(); ++i) {
+      if (i == 0 || raw[order[i]] != raw[order[i - 1]]) ++levels;
+      group[order[i]] = levels - 1;
+    }
+  }
+
+  // The last two arguments are working space.
+  void scores(const std::vector<int>& rows, const Values& table, Values& out,
+              std::vector<int>& count, Values& score) const {
+    count.assign(levels, 0);
+    score.resize(levels);
+    for (const int row : rows) ++count[group[row]];
+    size_t below = 0;
+    for (int g = 0; g < levels; ++g) {
+      if (count[g] == 0) continue;
+      const size_t end = below + count[g];
+      score[g] = table[below + 1 + end];
+      below = end;
+    }
+    out.resize(rows.size());
+    for (size_t i = 0; i < rows.size(); ++i) out[i] = score[group[rows[i]]];
+  }
+};
+
+// A column with its tie groups, which only the rank method fills.
+struct Column {
+  const double* raw;
+  TieGroups ties;
+};
+
 // Shifting before summation protects tightly clustered observations. Binary
 // rescaling protects the subtraction when the data span the double range.
 bool center_and_normalize(Values& values) {
-  const auto range = std::minmax_element(values.begin(), values.end());
-  if (*range.first == *range.second) return false;
-  const int exponent = std::ilogb(std::max(std::abs(*range.first), std::abs(*range.second)));
+  double low = values.front(), high = values.front();
+#ifdef _OPENMP
+#pragma omp simd reduction(min:low) reduction(max:high)
+#endif
+  for (size_t i = 0; i < values.size(); ++i) {
+    low = values[i] < low ? values[i] : low;
+    high = values[i] > high ? values[i] : high;
+  }
+  if (low == high) return false;
+  const int exponent = std::ilogb(std::max(std::abs(low), std::abs(high)));
   // Scaling by a power of two is exact, so multiplying by a representable
   // factor gives the same values as scalbn without a library call per value.
   const bool direct = exponent > -1000 && exponent < 1000;
@@ -70,21 +127,43 @@ bool center_and_normalize(Values& values) {
 
 struct Scores {
   Values linear, quadratic;
+  Values group_score;      // working space of select_scores()
+  std::vector<int> count;
   bool valid = false;
 };
+
+// Turn scores.linear from raw values or normal scores into both components.
+void finish_scores(Scores& scores, bool rank_based) {
+  // For tied ranks the normal scores can have nonzero mean. Their squares
+  // must be taken before centering; moment scores must be centered first.
+  scores.valid = false;
+  if (rank_based) scores.quadratic = scores.linear;
+  if (!center_and_normalize(scores.linear)) return;
+  if (!rank_based) scores.quadratic = scores.linear;
+  for (double& x : scores.quadratic) x *= x;
+  scores.valid = center_and_normalize(scores.quadratic);
+}
 
 Scores make_scores(const Values& raw, const Values& quantiles) {
   Scores scores;
   if (raw.size() < 3) return scores;
-  scores.linear = quantiles.empty() ? raw : rank_transform(raw, quantiles);
-  // For tied ranks the normal scores can have nonzero mean. Their squares
-  // must be taken before centering; moment scores must be centered first.
-  if (!quantiles.empty()) scores.quadratic = scores.linear;
-  if (!center_and_normalize(scores.linear)) return scores;
-  if (quantiles.empty()) scores.quadratic = scores.linear;
-  for (double& x : scores.quadratic) x *= x;
-  scores.valid = center_and_normalize(scores.quadratic);
+  const bool rank_based = !quantiles.empty();
+  scores.linear = rank_based ? rank_transform(raw, quantiles) : raw;
+  finish_scores(scores, rank_based);
   return scores;
+}
+
+// Component scores of the selected rows. The vectors in out keep their memory.
+void select_scores(const Column& column, const std::vector<int>& rows,
+                   const Values& quantiles, Scores& out) {
+  const bool rank_based = !quantiles.empty();
+  if (rank_based) {
+    column.ties.scores(rows, quantiles, out.linear, out.count, out.group_score);
+  } else {
+    out.linear.resize(rows.size());
+    for (size_t i = 0; i < rows.size(); ++i) out.linear[i] = column.raw[rows[i]];
+  }
+  finish_scores(out, rank_based);
 }
 
 struct Components {
@@ -101,6 +180,22 @@ Components components(const Scores& a, const Scores& b, const std::vector<int>* 
   }
   return {matrixCorr::correlation_math::clamp_corr_na(first),
           matrixCorr::correlation_math::clamp_corr_na(second)};
+}
+
+// The components of x with two partners. Each long double sum waits for its own
+// last addition, so four sums take little longer than two. Every sum keeps the
+// order of components().
+void components_two(const Scores& x, const Scores& y, const Scores& z, Components out[2]) {
+  long double y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+  for (size_t i = 0; i < x.linear.size(); ++i) {
+    y1 += static_cast<long double>(x.linear[i]) * y.linear[i];
+    y2 += static_cast<long double>(x.quadratic[i]) * y.quadratic[i];
+    z1 += static_cast<long double>(x.linear[i]) * z.linear[i];
+    z2 += static_cast<long double>(x.quadratic[i]) * z.quadratic[i];
+  }
+  using matrixCorr::correlation_math::clamp_corr_na;
+  out[0] = {clamp_corr_na(y1), clamp_corr_na(y2)};
+  out[1] = {clamp_corr_na(z1), clamp_corr_na(z2)};
 }
 
 std::mt19937 pair_rng(int seed, int j, int k, int stream) {
@@ -132,21 +227,19 @@ double max_normal_quantile(double sx, double sy, double rho, double critical,
   return high;
 }
 
-Interval bootstrap_ci(const Values& x, const Values& y, const Values& quantiles,
-                      Components obs, int draws, double critical, double tail,
+Interval bootstrap_ci(const Column& x, const Column& y, const std::vector<int>& shared,
+                      const Values& quantiles, Components obs, int draws, double critical, double tail,
                       bool conservative, std::mt19937 rng) {
   Interval ci;
   const bool first = std::abs(obs.first) >= std::abs(obs.second);
-  std::uniform_int_distribution<int> sample(0, static_cast<int>(x.size()) - 1);
-  Values bx(x.size()), by(x.size());
+  std::uniform_int_distribution<int> sample(0, static_cast<int>(shared.size()) - 1);
+  std::vector<int> rows(shared.size());
+  Scores a, c;
   double mean1 = 0, mean2 = 0, ss1 = 0, ss2 = 0, cross = 0;
   for (int b = 0; b < draws; ++b) {
-    for (size_t i = 0; i < x.size(); ++i) {
-      const int index = sample(rng);
-      bx[i] = x[index];
-      by[i] = y[index];
-    }
-    const Scores a = make_scores(bx, quantiles), c = make_scores(by, quantiles);
+    for (int& row : rows) row = shared[sample(rng)];
+    select_scores(x, rows, quantiles, a);
+    select_scores(y, rows, quantiles, c);
     if (!a.valid || !c.valid) continue;
     const Components replicate = components(a, c);
     const double d1 = replicate.first - mean1, d2 = replicate.second - mean2;
@@ -209,6 +302,16 @@ Rcpp::List lancaster_matrix_cpp(Rcpp::NumericMatrix X, bool rank_based, bool ci,
     complete[j] = std::all_of(column(j), column(j) + n,
                              [](double x) { return std::isfinite(x); });
   }
+  std::vector<Column> columns(p);
+  const bool select_rows = ci || std::find(complete.begin(), complete.end(), false) != complete.end();
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) num_threads(n_threads) if(n_threads > 1)
+#endif
+  for (int j = 0; j < p; ++j) {
+    columns[j].raw = column(j);
+    if (rank_based && select_rows) columns[j].ties.prepare(column(j), n);
+  }
+
   std::map<int, std::vector<Pair>> groups;
   for (int j = 0; j < p; ++j) {
     for (int k = j; k < p; ++k) {
@@ -235,40 +338,32 @@ Rcpp::List lancaster_matrix_cpp(Rcpp::NumericMatrix X, bool rank_based, bool ci,
         if (complete[j]) cached[j] = make_scores(Values(column(j), column(j) + n), quantiles);
     }
     const auto& pairs = group.second;
-#ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic) num_threads(n_threads) if(n_threads > 1)
-#endif
-    for (std::ptrdiff_t t = 0; t < static_cast<std::ptrdiff_t>(pairs.size()); ++t) {
+    auto run_pair = [&](std::ptrdiff_t t, const Components* known) {
       const auto [j,k] = pairs[t];
-      Values x, y;
+      std::vector<int> shared;
       if (size != n || (ci && j != k)) {
-        x.reserve(size);
-        y.reserve(size);
-        for (int i = 0; i < n; ++i) {
-          if (std::isfinite(column(j)[i]) && std::isfinite(column(k)[i])) {
-            x.push_back(column(j)[i]);
-            y.push_back(column(k)[i]);
-          }
-        }
+        shared.reserve(size);
+        for (int i = 0; i < n; ++i)
+          if (std::isfinite(column(j)[i]) && std::isfinite(column(k)[i])) shared.push_back(i);
       }
       Scores a, b;
       if (size != n) {
-        a = make_scores(x, quantiles);
-        b = make_scores(y, quantiles);
+        select_scores(columns[j], shared, quantiles, a);
+        select_scores(columns[k], shared, quantiles, b);
       }
       const Scores& sx = size == n ? cached[j] : a;
       const Scores& sy = size == n ? cached[k] : b;
-      if (!sx.valid || !sy.valid) continue;
-      const Components obs = j == k ? Components{1, 1} : components(sx, sy);
+      if (!sx.valid || !sy.valid) return;
+      const Components obs = j == k ? Components{1, 1} : known ? *known : components(sx, sy);
       est(j,k) = est(k,j) = obs.estimate();
       first(j,k) = first(k,j) = obs.first;
       second(j,k) = second(k,j) = obs.second;
       if (j == k) {
         if (ci) lower(j,j) = upper(j,j) = 1;
-        continue;
+        return;
       }
       if (ci) {
-        const auto interval = bootstrap_ci(x, y, quantiles, obs, n_boot, critical,
+        const auto interval = bootstrap_ci(columns[j], columns[k], shared, quantiles, obs, n_boot, critical,
                                            (1 - conf_level) / 2, conservative, pair_rng(seed, j, k, 1));
         lower(j,k) = lower(k,j) = interval.lower;
         upper(j,k) = upper(k,j) = interval.upper;
@@ -276,6 +371,25 @@ Rcpp::List lancaster_matrix_cpp(Rcpp::NumericMatrix X, bool rank_based, bool ci,
       }
       if (p_value) prob(j,k) = prob(k,j) = permutation_p(
         sx, sy, obs.estimate(), n_perm, pair_rng(seed, j, k, 2));
+    };
+
+    // Neighbouring pairs mostly share their first column.
+    const std::ptrdiff_t n_pairs = static_cast<std::ptrdiff_t>(pairs.size());
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic) num_threads(n_threads) if(n_threads > 1)
+#endif
+    for (std::ptrdiff_t t = 0; t < n_pairs; t += 2) {
+      Components both[2];
+      bool known = false;
+      if (size == n && t + 1 < n_pairs && pairs[t].first == pairs[t + 1].first) {
+        const Scores& x = cached[pairs[t].first];
+        const Scores& y = cached[pairs[t].second];
+        const Scores& z = cached[pairs[t + 1].second];
+        known = x.valid && y.valid && z.valid;
+        if (known) components_two(x, y, z, both);
+      }
+      run_pair(t, known ? &both[0] : nullptr);
+      if (t + 1 < n_pairs) run_pair(t + 1, known ? &both[1] : nullptr);
     }
   }
   Rcpp::List out = Rcpp::List::create(Rcpp::_["est"] = est, Rcpp::_["first"] = first,

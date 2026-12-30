@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include "matrixCorr_omp.h"
+#include "order_select.h"
 
 // All four moments use the same prefix. Store them together so each
 // observation needs just one query and one update of the Fenwick tree.
@@ -1096,12 +1097,8 @@ struct BiloopColumn {
 };
 
 inline double median_cpp(std::vector<double> x) {
-  const int n = static_cast<int>(x.size());
-  if (n == 0) return NA_REAL;
-  std::sort(x.begin(), x.end());
-  const int mid = n / 2;
-  if (n % 2 == 1) return x[static_cast<std::size_t>(mid)];
-  return 0.5 * (x[static_cast<std::size_t>(mid - 1)] + x[static_cast<std::size_t>(mid)]);
+  if (x.empty()) return NA_REAL;
+  return matrixCorr_detail::order_select::median(x.data(), x.size());
 }
 
 inline double quantile_type7_sorted(const std::vector<double>& x, const double prob) {
@@ -1194,15 +1191,6 @@ inline BiloopColumn biloop_transform_column(
   return out;
 }
 
-inline std::size_t upper_index(const int a, const int b, const int n) {
-  const int i = (a < b) ? a : b;
-  const int j = (a < b) ? b : a;
-  return static_cast<std::size_t>(
-    static_cast<long long>(i) * static_cast<long long>(2 * n - i - 1) / 2LL +
-      static_cast<long long>(j - i - 1)
-  );
-}
-
 inline std::vector<double> ucentered_biloop_upper(
   const BiloopColumn& col,
   const int n,
@@ -1249,6 +1237,13 @@ inline std::vector<double> ucentered_biloop_upper(
   return out;
 }
 
+inline double robust_dcor_from_dot(const double dot, const double vx, const double vy,
+                                   const int n) {
+  if (!(std::isfinite(vx) && vx > 0.0 && std::isfinite(vy) && vy > 0.0)) return NA_REAL;
+  const double cov = (2.0 / (static_cast<double>(n) * static_cast<double>(n - 3))) * dot;
+  return finalize_dcor(cov, vx, vy);
+}
+
 inline double robust_dcor_from_ucentered(
   const std::vector<double>& ax,
   const std::vector<double>& ay,
@@ -1260,8 +1255,47 @@ inline double robust_dcor_from_ucentered(
   double dot = 0.0;
   const std::size_t m = ax.size();
   for (std::size_t i = 0; i < m; ++i) dot += ax[i] * ay[i];
-  const double cov = (2.0 / (static_cast<double>(n) * static_cast<double>(n - 3))) * dot;
-  return finalize_dcor(cov, vx, vy);
+  return robust_dcor_from_dot(dot, vx, vy, n);
+}
+
+// Inner products of one column with several others, summed from first to last
+// entry as above. Each running sum waits for its own last addition, so four
+// sums take little longer than one. Blocks keep the shared column in the cache.
+inline void robust_dcor_dots(
+  const std::vector< std::vector<double> >& columns,
+  const int first,
+  const int last,
+  const std::vector<double>& shared,
+  std::vector<double>& dots
+) {
+  constexpr std::size_t block = 1024;
+  dots.assign(static_cast<std::size_t>(last - first), 0.0);
+  for (std::size_t from = 0; from < shared.size(); from += block) {
+    const std::size_t size = std::min(block, shared.size() - from);
+    const double* y = shared.data() + from;
+    int k = first;
+    for (; k + 4 <= last; k += 4) {
+      const double* a = columns[static_cast<std::size_t>(k)].data() + from;
+      const double* b = columns[static_cast<std::size_t>(k + 1)].data() + from;
+      const double* c = columns[static_cast<std::size_t>(k + 2)].data() + from;
+      const double* d = columns[static_cast<std::size_t>(k + 3)].data() + from;
+      double* out = dots.data() + (k - first);
+      double s0 = out[0], s1 = out[1], s2 = out[2], s3 = out[3];
+      for (std::size_t i = 0; i < size; ++i) {
+        s0 += a[i] * y[i];
+        s1 += b[i] * y[i];
+        s2 += c[i] * y[i];
+        s3 += d[i] * y[i];
+      }
+      out[0] = s0; out[1] = s1; out[2] = s2; out[3] = s3;
+    }
+    for (; k < last; ++k) {
+      const double* a = columns[static_cast<std::size_t>(k)].data() + from;
+      double s = dots[static_cast<std::size_t>(k - first)];
+      for (std::size_t i = 0; i < size; ++i) s += a[i] * y[i];
+      dots[static_cast<std::size_t>(k - first)] = s;
+    }
+  }
 }
 
 inline double robust_dcor_pair_complete_ptr(
@@ -1292,20 +1326,50 @@ inline double robust_dcor_permutation_p_value(
   if (!(std::isfinite(observed) && n_perm > 0)) return NA_REAL;
   std::vector<int> perm(static_cast<std::size_t>(n));
   std::iota(perm.begin(), perm.end(), 0);
+  // A square copy finds a permuted entry with one row and one column index.
+  const std::size_t width = static_cast<std::size_t>(n);
+  std::vector<double> square(width * width, 0.0);
+  std::size_t at = 0U;
+  for (std::size_t a = 0; a < width; ++a) {
+    for (std::size_t c = a + 1; c < width; ++c, ++at)
+      square[a * width + c] = square[c * width + a] = ay[at];
+  }
+
+  // Draw four permutations in sequence and sum them together.
+  constexpr int batch = 4;
+  std::vector<int> perms[batch];
+  for (auto& p : perms) p = perm;
   int ge = 0;
   const double scale = 2.0 / (static_cast<double>(n) * static_cast<double>(n - 3));
-  for (int b = 0; b < n_perm; ++b) {
-    std::shuffle(perm.begin(), perm.end(), rng);
-    double dot = 0.0;
-    std::size_t idx = 0U;
+  for (int done = 0; done < n_perm; done += batch) {
+    const int used = std::min(batch, n_perm - done);
+    for (int b = 0; b < used; ++b) {
+      std::shuffle(perm.begin(), perm.end(), rng);
+      perms[b] = perm;
+    }
+    const int* p0 = perms[0].data();
+    const int* p1 = perms[1].data();
+    const int* p2 = perms[2].data();
+    const int* p3 = perms[3].data();
+    double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+    const double* x = ax.data();
     for (int a = 0; a < n; ++a) {
-      for (int c = a + 1; c < n; ++c, ++idx) {
-        const std::size_t y_idx = upper_index(perm[static_cast<std::size_t>(a)], perm[static_cast<std::size_t>(c)], n);
-        dot += ax[idx] * ay[y_idx];
+      const double* y0 = square.data() + p0[a] * width;
+      const double* y1 = square.data() + p1[a] * width;
+      const double* y2 = square.data() + p2[a] * width;
+      const double* y3 = square.data() + p3[a] * width;
+      for (int c = a + 1; c < n; ++c, ++x) {
+        s0 += *x * y0[p0[c]];
+        s1 += *x * y1[p1[c]];
+        s2 += *x * y2[p2[c]];
+        s3 += *x * y3[p3[c]];
       }
     }
-    const double perm_est = finalize_dcor(scale * dot, vx, vy);
-    if (std::isfinite(perm_est) && perm_est >= observed - 1e-15) ++ge;
+    const double dots[batch] = {s0, s1, s2, s3};
+    for (int b = 0; b < used; ++b) {
+      const double perm_est = finalize_dcor(scale * dots[b], vx, vy);
+      if (std::isfinite(perm_est) && perm_est >= observed - 1e-15) ++ge;
+    }
   }
   return (static_cast<double>(ge) + 1.0) / (static_cast<double>(n_perm) + 1.0);
 }
@@ -1350,10 +1414,11 @@ Rcpp::NumericMatrix robust_dcor_matrix_cpp(
 #pragma omp parallel for schedule(static) num_threads(n_threads)
 #endif
   for (int j = 1; j < p; ++j) {
+    std::vector<double> dots;
+    robust_dcor_dots(uc, 0, j, uc[static_cast<std::size_t>(j)], dots);
     for (int i = 0; i < j; ++i) {
-      const double d = robust_dcor_from_ucentered(
-        uc[static_cast<std::size_t>(i)],
-        uc[static_cast<std::size_t>(j)],
+      const double d = robust_dcor_from_dot(
+        dots[static_cast<std::size_t>(i)],
         uvar[static_cast<std::size_t>(i)],
         uvar[static_cast<std::size_t>(j)],
         n
@@ -1384,6 +1449,7 @@ Rcpp::List robust_dcor_matrix_pairwise_cpp(
   Rcpp::NumericMatrix n_complete(p, p);
   Rcpp::NumericMatrix estimate(p, p);
   Rcpp::NumericMatrix p_value(p, p);
+  std::vector<char> complete(static_cast<std::size_t>(p));
   for (int j = 0; j < p; ++j) {
     est(j, j) = 1.0;
     estimate(j, j) = 1.0;
@@ -1393,6 +1459,22 @@ Rcpp::List robust_dcor_matrix_pairwise_cpp(
       if (std::isfinite(X(r, j))) ++n_j;
     }
     n_complete(j, j) = n_j;
+    complete[static_cast<std::size_t>(j)] = n_j == n;
+  }
+
+  // Centred distances of the columns without missing values. A pair of such
+  // columns uses every row, so they serve all of its partners.
+  std::vector< std::vector<double> > uc(static_cast<std::size_t>(p));
+  std::vector<double> uvar(static_cast<std::size_t>(p), NA_REAL);
+  if (std::count(complete.begin(), complete.end(), 1) > 1) {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) num_threads(n_threads)
+#endif
+    for (int j = 0; j < p; ++j) {
+      const std::size_t uj = static_cast<std::size_t>(j);
+      if (complete[uj])
+        uc[uj] = ucentered_biloop_upper(biloop_transform_column(&X(0, j), n, c_const), n, uvar[uj]);
+    }
   }
 
   if (!return_inference) {
@@ -1401,6 +1483,12 @@ Rcpp::List robust_dcor_matrix_pairwise_cpp(
 #endif
     for (int j = 1; j < p; ++j) {
       for (int i = 0; i < j; ++i) {
+        const std::size_t ui = static_cast<std::size_t>(i), uj = static_cast<std::size_t>(j);
+        if (complete[ui] && complete[uj]) {
+          est(i, j) = est(j, i) = robust_dcor_from_ucentered(uc[ui], uc[uj], uvar[ui], uvar[uj], n);
+          n_complete(i, j) = n_complete(j, i) = n;
+          continue;
+        }
         std::vector<double> xi;
         std::vector<double> xj;
         xi.reserve(static_cast<std::size_t>(n));
@@ -1441,28 +1529,35 @@ Rcpp::List robust_dcor_matrix_pairwise_cpp(
 #endif
   for (int j = 1; j < p; ++j) {
     for (int i = 0; i < j; ++i) {
+      const std::size_t ui = static_cast<std::size_t>(i), uj = static_cast<std::size_t>(j);
+      const bool whole = complete[ui] && complete[uj];
       std::vector<double> xi;
       std::vector<double> xj;
-      xi.reserve(static_cast<std::size_t>(n));
-      xj.reserve(static_cast<std::size_t>(n));
-      for (int r = 0; r < n; ++r) {
-        const double a = X(r, i);
-        const double b = X(r, j);
-        if (std::isfinite(a) && std::isfinite(b)) {
-          xi.push_back(a);
-          xj.push_back(b);
+      if (!whole) {
+        xi.reserve(static_cast<std::size_t>(n));
+        xj.reserve(static_cast<std::size_t>(n));
+        for (int r = 0; r < n; ++r) {
+          const double a = X(r, i);
+          const double b = X(r, j);
+          if (std::isfinite(a) && std::isfinite(b)) {
+            xi.push_back(a);
+            xj.push_back(b);
+          }
         }
       }
-      const int nij = static_cast<int>(xi.size());
+      const int nij = whole ? n : static_cast<int>(xi.size());
       double d = NA_REAL;
       double pval = NA_REAL;
       if (nij >= 4) {
-        BiloopColumn bx = biloop_transform_column(xi.data(), nij, c_const);
-        BiloopColumn by = biloop_transform_column(xj.data(), nij, c_const);
-        double vx = NA_REAL;
-        double vy = NA_REAL;
-        std::vector<double> ax = ucentered_biloop_upper(bx, nij, vx);
-        std::vector<double> ay = ucentered_biloop_upper(by, nij, vy);
+        double vx = uvar[ui];
+        double vy = uvar[uj];
+        std::vector<double> own_x, own_y;
+        if (!whole) {
+          own_x = ucentered_biloop_upper(biloop_transform_column(xi.data(), nij, c_const), nij, vx);
+          own_y = ucentered_biloop_upper(biloop_transform_column(xj.data(), nij, c_const), nij, vy);
+        }
+        const std::vector<double>& ax = whole ? uc[ui] : own_x;
+        const std::vector<double>& ay = whole ? uc[uj] : own_y;
         d = robust_dcor_from_ucentered(ax, ay, vx, vy, nij);
         std::mt19937_64 rng(
           static_cast<std::uint64_t>(seed_base) +

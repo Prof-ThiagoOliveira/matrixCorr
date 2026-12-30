@@ -10,77 +10,86 @@
 #include <vector>
 #include "matrixCorr_detail.h"
 #include "matrixCorr_omp.h"
+#include "rank_counts.h"
 
 // [[Rcpp::depends(RcppArmadillo)]]
 // [[Rcpp::plugins(openmp)]]
 
 using matrixCorr_detail::order_stats::tau_two_vectors_fast;
+using matrixCorr_detail::rank_counts::RankCounter;
+using matrixCorr_detail::rank_counts::RankedColumn;
+using matrixCorr_detail::rank_counts::RankedPair;
 
 namespace {
 
-// Keep the permutation and one-based dense ranks from a single sort.
-// The number of untied pairs is the sum of earlier rows per tie group.
-struct KendallColumn {
-  std::vector<int> order, rank;
-  int levels = 0;
-  long long untied = 0;
+// Buffers that one worker reuses across column pairs.
+struct KendallWorker {
+  RankedPair pair;
+  RankCounter counter;
+  std::vector<int> concordant, discordant;
+  arma::vec pseudo, offset;
 
-  void prepare(const double* x, int n) {
-    std::iota(order.begin(), order.end(), 0);
-    std::sort(order.begin(), order.end(), [x](int a, int b) { return x[a] < x[b]; });
-    for (int start = 0, end; start < n; start = end) {
-      end = start + 1;
-      while (end < n && x[order[end]] == x[order[start]]) ++end;
-      untied += 1LL * start * (end - start);
-      ++levels;
-      for (int k = start; k < end; ++k) rank[order[k]] = levels;
-    }
+  double tau() {
+    if (!pair.x_untied || !pair.y_untied) return NA_REAL;
+    return score() / std::sqrt(double(pair.x_untied) * double(pair.y_untied));
+  }
+
+  // Concordant minus discordant pairs of rows.
+  long long score() {
+    const int n = pair.n;
+    const int* yr = pair.yr.data();
+    return counter.visit(pair.y_levels + 1, n, !pair.tied, [&](auto counts) {
+      if (!pair.tied) {
+        long long smaller = 0;
+        for (int k = 0; k < n; ++k) {
+          smaller += counts.less(yr[k]);
+          counts.insert(yr[k]);
+        }
+        return 2 * smaller - 1LL * n * (n - 1) / 2;
+      }
+      long long total = 0;
+      for (int first = 0, end; first < n; first = end) {
+        end = pair.group_end(first);
+        // Only earlier x groups are counted. The second count includes the rows
+        // tied on y, so first minus that count is the number of larger rows.
+        for (int k = first; k < end; ++k)
+          total += 1LL * counts.less(yr[k]) + counts.less(yr[k] + 1) - first;
+        for (int k = first; k < end; ++k) counts.insert(yr[k]);
+      }
+      return total;
+    });
+  }
+
+  // Numbers of rows concordant and discordant with each row of the pair.
+  void count_rows() {
+    const int n = pair.n;
+    const int* yr = pair.yr.data();
+    concordant.assign(n, 0);
+    discordant.assign(n, 0);
+    // Rows with a smaller x, then rows with a larger x.
+    counter.visit(pair.y_levels + 1, n, !pair.tied, [&](auto counts) {
+      for (int first = 0, end; first < n; first = end) {
+        end = pair.group_end(first);
+        for (int k = first; k < end; ++k) {
+          concordant[k] += counts.less(yr[k]);
+          discordant[k] += first - counts.less(yr[k] + 1);
+        }
+        for (int k = first; k < end; ++k) counts.insert(yr[k]);
+      }
+    });
+    counter.visit(pair.y_levels + 1, n, !pair.tied, [&](auto counts) {
+      for (int end = n, first; end > 0; end = first) {
+        first = end - 1;
+        while (first > 0 && pair.xr[first - 1] == pair.xr[end - 1]) --first;
+        for (int k = first; k < end; ++k) {
+          concordant[k] += n - end - counts.less(yr[k] + 1);
+          discordant[k] += counts.less(yr[k]);
+        }
+        for (int k = first; k < end; ++k) counts.insert(yr[k]);
+      }
+    });
   }
 };
-
-// A worker reuses its frequency tree across column pairs. Unsigned indices
-// keep the last update well defined even for ranks near INT_MAX.
-inline int prefix_count(const int* tree, unsigned r) {
-  int count = 0;
-  for (; r; r &= r - 1) count += tree[r];
-  return count;
-}
-
-inline void insert_rank(int* tree, unsigned r, unsigned levels) {
-  for (; r <= levels; r += r & -r) ++tree[r];
-}
-
-inline double kendall_from_ranks(const KendallColumn& x, const KendallColumn& y,
-                                 int n, int* tree) {
-  if (!x.untied || !y.untied) return NA_REAL;
-  std::fill_n(tree, static_cast<std::size_t>(y.levels) + 1, 0);
-  long long score = 0;
-  if (x.levels == n && y.levels == n) {
-    long long inversions = 0;
-    for (int i = 0; i < n; ++i) {
-      const int r = y.rank[x.order[i]];
-      inversions += i - prefix_count(tree, r - 1);
-      insert_rank(tree, r, n);
-    }
-    score = x.untied - 2 * inversions;
-  } else {
-    for (int first = 0, end; first < n; first = end) {
-      const int group = x.rank[x.order[first]];
-      end = first + 1;
-      while (end < n && x.rank[x.order[end]] == group) ++end;
-      // Only earlier x groups are visible. Strict inequalities exclude y ties.
-      for (int k = first; k < end; ++k) {
-        const int r = y.rank[x.order[k]];
-        const int smaller = prefix_count(tree, r - 1);
-        const int larger = first - prefix_count(tree, r);
-        score += smaller - larger;
-      }
-      for (int k = first; k < end; ++k)
-        insert_rank(tree, y.rank[x.order[k]], y.levels);
-    }
-  }
-  return score / std::sqrt(double(x.untied) * double(y.untied));
-}
 
 inline double clamp_tau(double x) {
   if (!std::isfinite(x)) return NA_REAL;
@@ -127,7 +136,7 @@ double bisect_root(Func&& g, double lo, double hi,
 
 inline bool kendall_fieller_ci_core(const double tau,
                                     const int n,
-                                    const double conf_level,
+                                    const double crit,
                                     double& lwr,
                                     double& upr) {
   lwr = NA_REAL;
@@ -136,10 +145,6 @@ inline bool kendall_fieller_ci_core(const double tau,
 
   const double z = bounded_atanh(tau);
   const double se = std::sqrt(0.437 / (static_cast<double>(n) - 4.0));
-  const double alpha = 1.0 - conf_level;
-  const double upper = 1.0 - 0.5 * alpha;
-  const double crit = upper < 1.0 ? R::qnorm(upper, 0.0, 1.0, 1, 0)
-                                  : R::qnorm(0.5 * alpha, 0.0, 1.0, 0, 0);
 
   lwr = clamp_tau(std::tanh(z - crit * se));
   upr = clamp_tau(std::tanh(z + crit * se));
@@ -154,40 +159,8 @@ struct KendallBBCell {
   double pi_d = 0.0;
 };
 
-class FenwickCounts {
- public:
-  explicit FenwickCounts(const int n = 0) : tree_(static_cast<std::size_t>(n + 1), 0.0) {}
-
-  void reset() {
-    std::fill(tree_.begin(), tree_.end(), 0.0);
-  }
-
-  void add(int idx, double value) {
-    ++idx;
-    while (idx < static_cast<int>(tree_.size())) {
-      tree_[static_cast<std::size_t>(idx)] += value;
-      idx += idx & -idx;
-    }
-  }
-
-  double sum_prefix(int idx) const {
-    if (idx < 0) return 0.0;
-    double out = 0.0;
-    ++idx;
-    while (idx > 0) {
-      out += tree_[static_cast<std::size_t>(idx)];
-      idx -= idx & -idx;
-    }
-    return out;
-  }
-
- private:
-  std::vector<double> tree_;
-};
-
-inline bool kendall_brown_benedetti_ci_core(const arma::vec& x,
-                                            const arma::vec& y,
-                                            const double conf_level,
+inline bool kendall_brown_benedetti_ci_core(KendallWorker& worker,
+                                            const double crit,
                                             double& tau,
                                             double& lwr,
                                             double& upr) {
@@ -195,88 +168,33 @@ inline bool kendall_brown_benedetti_ci_core(const arma::vec& x,
   upr = NA_REAL;
   tau = NA_REAL;
 
-  const arma::uword n = x.n_elem;
-  if (n != y.n_elem || n < 2u) return false;
+  RankedPair& pair = worker.pair;
+  const int n = pair.n;
 
-  std::vector<double> ux(x.begin(), x.end());
-  std::vector<double> uy(y.begin(), y.end());
-  std::sort(ux.begin(), ux.end());
-  ux.erase(std::unique(ux.begin(), ux.end()), ux.end());
-  std::sort(uy.begin(), uy.end());
-  uy.erase(std::unique(uy.begin(), uy.end()), uy.end());
-
-  const int nr = static_cast<int>(ux.size());
-  const int nc = static_cast<int>(uy.size());
-  if (nr < 2 || nc < 2) return false;
-
-  std::vector<std::pair<int, int>> coords;
-  coords.reserve(n);
-  for (arma::uword i = 0; i < n; ++i) {
-    const int xr = static_cast<int>(std::lower_bound(ux.begin(), ux.end(), x[i]) - ux.begin());
-    const int yr = static_cast<int>(std::lower_bound(uy.begin(), uy.end(), y[i]) - uy.begin());
-    coords.emplace_back(xr, yr);
+  // The sums over cells run in the order of the x rank, then the y rank.
+  // Levels missing from the overlap have a zero count and add nothing.
+  for (int first = 0, end; first < n; first = end) {
+    end = pair.group_end(first);
+    std::sort(pair.yr.begin() + first, pair.yr.begin() + end);
   }
-  std::sort(coords.begin(), coords.end());
+  worker.count_rows();
 
   std::vector<KendallBBCell> cells;
-  cells.reserve(coords.size());
-  std::vector<double> row_counts(static_cast<std::size_t>(nr), 0.0);
-  std::vector<double> col_counts(static_cast<std::size_t>(nc), 0.0);
-
-  for (std::size_t i = 0; i < coords.size(); ) {
-    std::size_t j = i + 1u;
-    while (j < coords.size() && coords[j] == coords[i]) ++j;
-
+  cells.reserve(n);
+  std::vector<double> row_counts(static_cast<std::size_t>(pair.xr[n - 1]) + 1, 0.0);
+  std::vector<double> col_counts(static_cast<std::size_t>(pair.y_levels) + 1, 0.0);
+  for (int k = 0, end; k < n; k = end) {
+    end = k + 1;
+    while (end < n && pair.xr[end] == pair.xr[k] && pair.yr[end] == pair.yr[k]) ++end;
     KendallBBCell cell;
-    cell.xr = coords[i].first;
-    cell.yr = coords[i].second;
-    cell.count = static_cast<int>(j - i);
+    cell.xr = pair.xr[k];
+    cell.yr = pair.yr[k];
+    cell.count = end - k;
+    cell.pi_c = worker.concordant[k];
+    cell.pi_d = worker.discordant[k];
     cells.push_back(cell);
-    row_counts[static_cast<std::size_t>(cell.xr)] += static_cast<double>(cell.count);
-    col_counts[static_cast<std::size_t>(cell.yr)] += static_cast<double>(cell.count);
-    i = j;
-  }
-
-  FenwickCounts bit(nc);
-  double total_before = 0.0;
-  for (std::size_t s = 0; s < cells.size(); ) {
-    std::size_t e = s + 1u;
-    while (e < cells.size() && cells[e].xr == cells[s].xr) ++e;
-
-    for (std::size_t idx = s; idx < e; ++idx) {
-      const int yr = cells[idx].yr;
-      const double sw = bit.sum_prefix(yr - 1);
-      const double nw = total_before - bit.sum_prefix(yr);
-      cells[idx].pi_c = sw;
-      cells[idx].pi_d = nw;
-    }
-
-    for (std::size_t idx = s; idx < e; ++idx) {
-      bit.add(cells[idx].yr, static_cast<double>(cells[idx].count));
-      total_before += static_cast<double>(cells[idx].count);
-    }
-    s = e;
-  }
-
-  bit.reset();
-  double total_after = 0.0;
-  for (std::size_t e = cells.size(); e > 0u; ) {
-    std::size_t s = e - 1u;
-    while (s > 0u && cells[s - 1u].xr == cells[e - 1u].xr) --s;
-
-    for (std::size_t idx = s; idx < e; ++idx) {
-      const int yr = cells[idx].yr;
-      const double se = bit.sum_prefix(yr - 1);
-      const double ne = total_after - bit.sum_prefix(yr);
-      cells[idx].pi_c += ne;
-      cells[idx].pi_d += se;
-    }
-
-    for (std::size_t idx = s; idx < e; ++idx) {
-      bit.add(cells[idx].yr, static_cast<double>(cells[idx].count));
-      total_after += static_cast<double>(cells[idx].count);
-    }
-    e = s;
+    row_counts[cell.xr] += cell.count;
+    col_counts[cell.yr] += cell.count;
   }
 
   double C = 0.0;
@@ -335,53 +253,24 @@ inline bool kendall_brown_benedetti_ci_core(const arma::vec& x,
   if (sigma2 < std::numeric_limits<double>::epsilon() * 10.0) sigma2 = 0.0;
   if (!(sigma2 >= 0.0) || !std::isfinite(sigma2)) return false;
 
-  const double pr2 = 1.0 - (1.0 - conf_level) / 2.0;
-  const double crit = pr2 < 1.0 ? R::qnorm(pr2, 0.0, 1.0, 1, 0)
-                                : R::qnorm(0.5 * (1.0 - conf_level), 0.0, 1.0, 0, 0);
   const double half_width = crit * std::sqrt(sigma2);
   lwr = clamp_tau(std::max(tau - half_width, -1.0));
   upr = clamp_tau(std::min(tau + half_width, 1.0));
   return std::isfinite(lwr) && std::isfinite(upr);
 }
 
-inline bool kendall_ifel_pseudo_obs(const arma::vec& x,
-                                    const arma::vec& y,
-                                    const double tau_input,
-                                    arma::vec& w,
-                                    double& tau_hat) {
-  const arma::uword n = x.n_elem;
-  if (n != y.n_elem || n < 3u || !std::isfinite(tau_input)) return false;
+inline bool kendall_ifel_pseudo_obs(KendallWorker& worker, double& tau_hat) {
+  RankedPair& pair = worker.pair;
+  const int n = pair.n;
+  if (n < 3) return false;
 
-  arma::vec s_sum(n, arma::fill::zeros);
-  arma::vec a_sum(n, arma::fill::zeros);
-  arma::vec b_sum(n, arma::fill::zeros);
-
+  worker.count_rows();
+  pair.count_y_ties();
   double s_total = 0.0;
-  double a_total = 0.0;
-  double b_total = 0.0;
-
-  for (arma::uword i = 0; i + 1u < n; ++i) {
-    for (arma::uword j = i + 1u; j < n; ++j) {
-      const double dx = x[i] - x[j];
-      const double dy = y[i] - y[j];
-      const int sx = (dx > 0.0) - (dx < 0.0);
-      const int sy = (dy > 0.0) - (dy < 0.0);
-      const double s_ij = static_cast<double>(sx * sy);
-      const double a_ij = (sx != 0) ? 1.0 : 0.0;
-      const double b_ij = (sy != 0) ? 1.0 : 0.0;
-
-      s_sum[i] += s_ij;
-      s_sum[j] += s_ij;
-      a_sum[i] += a_ij;
-      a_sum[j] += a_ij;
-      b_sum[i] += b_ij;
-      b_sum[j] += b_ij;
-
-      s_total += s_ij;
-      a_total += a_ij;
-      b_total += b_ij;
-    }
-  }
+  for (int k = 0; k < n; ++k) s_total += worker.concordant[k] - worker.discordant[k];
+  s_total *= 0.5;  // each pair of rows was counted from both sides
+  const double a_total = static_cast<double>(pair.x_untied);
+  const double b_total = static_cast<double>(pair.y_untied);
 
   if (!(a_total > 0.0) || !(b_total > 0.0)) return false;
 
@@ -396,18 +285,24 @@ inline bool kendall_ifel_pseudo_obs(const arma::vec& x,
   if (!(a_bar > 0.0) || !(b_bar > 0.0)) return false;
 
   const double den = std::sqrt(a_bar * b_bar);
-  const double inv_nm1 = 1.0 / static_cast<double>(n - 1u);
+  const double inv_nm1 = 1.0 / static_cast<double>(n - 1);
 
+  // The likelihood sums run in the order of the data.
+  pair.find_places();
+  arma::vec& w = worker.pseudo;
   w.set_size(n);
-  for (arma::uword i = 0; i < n; ++i) {
-    const double s_i = s_sum[i] * inv_nm1;
-    const double a_i = a_sum[i] * inv_nm1;
-    const double b_i = b_sum[i] * inv_nm1;
-    const double psi_i = 2.0 * (
-      (s_i - s_bar) / den -
-        0.5 * tau_hat * ((a_i - a_bar) / a_bar + (b_i - b_bar) / b_bar)
-    );
-    w[i] = tau_hat + psi_i;
+  for (int first = 0, end; first < n; first = end) {
+    end = pair.group_end(first);
+    for (int k = first; k < end; ++k) {
+      const double s_i = (worker.concordant[k] - worker.discordant[k]) * inv_nm1;
+      const double a_i = (n - (end - first)) * inv_nm1;
+      const double b_i = (n - pair.y_ties[pair.yr[k]]) * inv_nm1;
+      const double psi_i = 2.0 * (
+        (s_i - s_bar) / den -
+          0.5 * tau_hat * ((a_i - a_bar) / a_bar + (b_i - b_bar) / b_bar)
+      );
+      w[pair.place[pair.row[k]]] = tau_hat + psi_i;
+    }
   }
 
   return true;
@@ -415,6 +310,7 @@ inline bool kendall_ifel_pseudo_obs(const arma::vec& x,
 
 inline bool kendall_el_ratio_stat(const arma::vec& w,
                                   const double theta,
+                                  arma::vec& v,
                                   double& stat) {
   constexpr double tol = 1e-12;
   constexpr double domain_eps = 1e-12;
@@ -422,7 +318,7 @@ inline bool kendall_el_ratio_stat(const arma::vec& w,
   stat = std::numeric_limits<double>::infinity();
   if (w.n_elem == 0u || !std::isfinite(theta)) return false;
 
-  const arma::vec v = w - theta;
+  v = w - theta;
   const double vmax = v.max();
   const double vmin = v.min();
 
@@ -482,10 +378,7 @@ inline bool kendall_el_ratio_stat(const arma::vec& w,
   return std::isfinite(stat);
 }
 
-inline bool kendall_ifel_ci_core(const arma::vec& x,
-                                 const arma::vec& y,
-                                 const double tau_input,
-                                 const double conf_level,
+inline bool kendall_ifel_ci_core(KendallWorker& worker,
                                  const double crit,
                                  double& lwr,
                                  double& upr) {
@@ -494,9 +387,9 @@ inline bool kendall_ifel_ci_core(const arma::vec& x,
   lwr = NA_REAL;
   upr = NA_REAL;
 
-  arma::vec w;
-  double tau_hat = tau_input;
-  if (!kendall_ifel_pseudo_obs(x, y, tau_input, w, tau_hat)) return false;
+  double tau_hat = NA_REAL;
+  if (!kendall_ifel_pseudo_obs(worker, tau_hat)) return false;
+  const arma::vec& w = worker.pseudo;
 
   const double spread = arma::mean(arma::square(w - tau_hat));
   if (!std::isfinite(spread)) return false;
@@ -508,7 +401,7 @@ inline bool kendall_ifel_ci_core(const arma::vec& x,
 
   const auto f = [&](double theta) -> double {
     double stat = 0.0;
-    if (!kendall_el_ratio_stat(w, theta, stat)) {
+    if (!kendall_el_ratio_stat(w, theta, worker.offset, stat)) {
       return std::numeric_limits<double>::infinity();
     }
     return stat - crit;
@@ -572,16 +465,10 @@ Rcpp::NumericMatrix kendall_matrix_cpp(Rcpp::NumericMatrix mat){
   }
 
   Rcpp::NumericMatrix out(p, p);
-  std::vector<KendallColumn> columns(p);
-  for (int j = 0; j < p; ++j) {
-    out(j,j) = 1.0;
-    columns[j].order.resize(n);
-    columns[j].rank.resize(n);
-  }
+  for (int j = 0; j < p; ++j) out(j,j) = 1.0;
   if (p < 2) return out;
+  std::vector<RankedColumn> columns(p);
   const int workers = std::min(p - 1, omp_get_max_threads());
-  const std::size_t stride = static_cast<std::size_t>(n) + 1;
-  std::vector<int> trees(stride * workers);
   double* result = out.begin();
 #if defined(_OPENMP)
 #pragma omp parallel num_threads(workers) if(workers > 1)
@@ -591,15 +478,17 @@ Rcpp::NumericMatrix kendall_matrix_cpp(Rcpp::NumericMatrix mat){
 #pragma omp for schedule(static)
 #endif
     for (int j = 0; j < p; ++j)
-      columns[j].prepare(mat_ptr + static_cast<std::size_t>(j) * n, n);
+      columns[j].prepare(mat_ptr + static_cast<std::size_t>(j) * n, n, false);
 
-    int* tree = trees.data() + stride * omp_get_thread_num();
+    KendallWorker worker;
 #if defined(_OPENMP)
 #pragma omp for schedule(dynamic, 1)
 #endif
     for (int i = 0; i < p - 1; ++i) {
+      worker.pair.set_first(columns[i]);
       for (int j = i + 1; j < p; ++j) {
-        const double tau = kendall_from_ranks(columns[i], columns[j], n, tree);
+        worker.pair.set_second(columns[j]);
+        const double tau = worker.tau();
         result[static_cast<std::size_t>(i) * p + j] = tau;
         result[static_cast<std::size_t>(j) * p + i] = tau;
       }
@@ -662,97 +551,64 @@ Rcpp::List kendall_matrix_pairwise_cpp(SEXP X_,
     upr.fill(arma::datum::nan);
   }
 
-  std::vector<arma::uvec> finite_idx(p);
-  for (arma::uword j = 0; j < p; ++j) {
-    finite_idx[j] = arma::find_finite(X.col(j));
-  }
-
-  // Computed once here, because OpenMP workers must not call into R.
+  // Quantiles are computed once here, because OpenMP workers must not call R.
   const double el_crit = R::qchisq(conf_level, 1.0, 1, 0);
+  const double upper = 1.0 - 0.5 * (1.0 - conf_level);
+  const double z_crit = upper < 1.0 ? R::qnorm(upper, 0.0, 1.0, 1, 0)
+                                    : R::qnorm(0.5 * (1.0 - conf_level), 0.0, 1.0, 0, 0);
+  std::vector<RankedColumn> columns(p);
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic) if((!return_ci || ci_method == "empirical_likelihood") && p >= 4u && omp_get_max_threads() > 1)
+#pragma omp parallel if(p >= 4u && omp_get_max_threads() > 1)
 #endif
-  for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
-    const arma::uword uj = static_cast<arma::uword>(j);
-    const arma::uvec& idx_j = finite_idx[uj];
-    const arma::uword n_idx_j = idx_j.n_elem;
-    const arma::uword* idx_j_ptr = idx_j.memptr();
-    const double* colj_ptr = X.colptr(uj);
+  {
+#ifdef _OPENMP
+#pragma omp for schedule(static)
+#endif
+    for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j)
+      columns[j].prepare(X.colptr(j), static_cast<int>(n), true);
 
-    static thread_local arma::vec xbuf;
-    static thread_local arma::vec ybuf;
+    KendallWorker worker;
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic)
+#endif
+    for (arma::sword j = 0; j < static_cast<arma::sword>(p); ++j) {
+      const arma::uword uj = static_cast<arma::uword>(j);
+      worker.pair.set_first(columns[uj]);
+      for (arma::uword k = uj + 1u; k < p; ++k) {
+        if (std::min(columns[uj].order.size(), columns[k].order.size()) < 2u) continue;
+        worker.pair.set_second(columns[k]);
+        const int overlap = worker.pair.n;
+        n_complete(uj, k) = n_complete(k, uj) = overlap;
+        if (overlap < 2) continue;
 
-    for (arma::uword k = uj + 1u; k < p; ++k) {
-      const arma::uvec& idx_k = finite_idx[k];
-      const arma::uword n_idx_k = idx_k.n_elem;
-      const std::size_t possible = std::min(n_idx_j, n_idx_k);
-      if (possible < 2u) continue;
+        const double tau = worker.tau();
+        est(uj, k) = est(k, uj) = tau;
+        if (!return_ci || !std::isfinite(tau)) continue;
 
-      if (xbuf.n_elem < possible) {
-        xbuf.set_size(static_cast<arma::uword>(possible));
-        ybuf.set_size(static_cast<arma::uword>(possible));
-      }
-      const arma::uword* idx_k_ptr = idx_k.memptr();
-      const double* colk_ptr = X.colptr(k);
-      arma::uword ia = 0u, ib = 0u;
-      arma::uword overlap_n = 0u;
-      while (ia < n_idx_j && ib < n_idx_k) {
-        const arma::uword a = idx_j_ptr[ia];
-        const arma::uword b = idx_k_ptr[ib];
-        if (a == b) {
-          xbuf[overlap_n] = colj_ptr[a];
-          ybuf[overlap_n] = colk_ptr[b];
-          ++overlap_n;
-          ++ia;
-          ++ib;
-        } else if (a < b) {
-          ++ia;
-        } else {
-          ++ib;
-        }
-      }
-
-      const int overlap_n_i = static_cast<int>(overlap_n);
-      n_complete(uj, k) = overlap_n_i;
-      n_complete(k, uj) = overlap_n_i;
-      if (overlap_n < 2u) continue;
-
-      arma::vec x_view(xbuf.memptr(), overlap_n, false, true);
-      arma::vec y_view(ybuf.memptr(), overlap_n, false, true);
-      const double tau = tau_two_vectors_fast(x_view.memptr(), y_view.memptr(),
-                                              static_cast<int>(overlap_n));
-      est(uj, k) = tau;
-      est(k, uj) = tau;
-
-      if (return_ci && std::isfinite(tau)) {
         double lo = arma::datum::nan;
         double hi = arma::datum::nan;
         bool ok = false;
         if (ci_method == "fieller") {
-          ok = kendall_fieller_ci_core(tau, overlap_n_i, conf_level, lo, hi);
+          ok = kendall_fieller_ci_core(tau, overlap, z_crit, lo, hi);
         } else if (ci_method == "brown_benedetti") {
           double tau_bb = arma::datum::nan;
-          ok = kendall_brown_benedetti_ci_core(x_view, y_view, conf_level, tau_bb, lo, hi);
-          if (ok && std::isfinite(tau_bb)) {
-            est(uj, k) = tau_bb;
-            est(k, uj) = tau_bb;
-          }
+          ok = kendall_brown_benedetti_ci_core(worker, z_crit, tau_bb, lo, hi);
+          if (ok && std::isfinite(tau_bb)) est(uj, k) = est(k, uj) = tau_bb;
         } else {
-          ok = kendall_ifel_ci_core(x_view, y_view, tau, conf_level, el_crit, lo, hi);
+          ok = kendall_ifel_ci_core(worker, el_crit, lo, hi);
         }
         if (ok) {
-          lwr(uj, k) = lo;
-          lwr(k, uj) = lo;
-          upr(uj, k) = hi;
-          upr(k, uj) = hi;
+          lwr(uj, k) = lwr(k, uj) = lo;
+          upr(uj, k) = upr(k, uj) = hi;
         }
       }
     }
   }
 
   for (arma::uword j = 0; j < p; ++j) {
-    n_complete(j, j) = static_cast<int>(finite_idx[j].n_elem);
-    est(j, j) = (finite_idx[j].n_elem >= 2u) ? 1.0 : arma::datum::nan;
+    const std::size_t used = columns[j].order.size();
+    n_complete(j, j) = static_cast<int>(used);
+    est(j, j) = (used >= 2u) ? 1.0 : arma::datum::nan;
     if (return_ci) {
       lwr(j, j) = arma::datum::nan;
       upr(j, j) = arma::datum::nan;

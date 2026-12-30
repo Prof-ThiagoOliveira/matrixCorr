@@ -274,25 +274,32 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   if (nlevels(panel$method) != 2L) {
     abort_bad_arg("method", message = "must contain exactly two observed methods.")
   }
-  if (anyDuplicated(panel[c("subject", "method", "time")])) {
+  if (.mc_any_duplicated_codes(as.integer(panel$subject), as.integer(panel$method),
+                               as.integer(panel$time))) {
     abort_bad_arg("data", message = "contains duplicate subject-method-visit keys.")
   }
   panel
 }
 
-.mc_rm_subject_visits <- function(panel, subjects) {
+.mc_rm_subject_visits <- function(panel) {
   method_code <- as.integer(panel$method)
   visit_code <- as.integer(panel$time)
-  lapply(subjects, function(rows) {
-    list(sort(visit_code[rows[method_code[rows] == 1L]]),
-         sort(visit_code[rows[method_code[rows] == 2L]]))
-  })
+  # Sorting the visits once leaves them sorted within every subject.
+  sorted <- order(visit_code)
+  first <- sorted[method_code[sorted] == 1L]
+  second <- sorted[method_code[sorted] == 2L]
+  first <- split(visit_code[first], panel$subject[first])
+  second <- split(visit_code[second], panel$subject[second])
+  mapply(function(x, y) list(x, y), first, second, SIMPLIFY = FALSE)
 }
 
-.mc_rm_shared_visits <- function(pair) intersect(pair[[1L]], pair[[2L]])
+# The visits of a pair are distinct, so matching them is enough.
+.mc_rm_shared_visits <- function(pair) {
+  pair[[1L]][match(pair[[1L]], pair[[2L]], 0L) > 0L]
+}
 
 .mc_rm_avg_pairs <- function(panel, subjects, schedule) {
-  visits <- .mc_rm_subject_visits(panel, subjects)
+  visits <- .mc_rm_subject_visits(panel)
   eligible <- vapply(visits, function(pair) all(lengths(pair) > 0L), logical(1L))
   if (!any(eligible)) {
     .mc_abort("No subject has readings from both methods.")
@@ -362,6 +369,15 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   list(matrix(1, n, n), outer(method, method, `==`), outer(time, time, `==`), residual)
 }
 
+# Number of the visit layout of each subject. Layouts list the methods and
+# visits in the order of the rows.
+.mc_rm_layouts <- function(panel, subjects) {
+  codes <- paste(as.integer(panel$method), as.integer(panel$time))
+  keys <- vapply(subjects, function(rows) paste(codes[rows], collapse = ";"), character(1L),
+                 USE.NAMES = FALSE)
+  match(keys, unique(keys))
+}
+
 .mc_rm_avg_gls <- function(joint, panel, subjects, ci = FALSE) {
   native <- joint$fit
   car1 <- !is.null(native$car1)
@@ -380,43 +396,34 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   whitened <- matrix(0, nrow(panel), p + 1L)
   gram <- applied_gram <- matrix(0, n_components, n_components)
   forms <- matrix(0, p * p, n_components)
-  if (ci && !car1) roots <- vector("list", length(subjects))
   # Without continuous time, subjects with the same visits share their
   # covariance, so each layout is factorised once.
-  layouts <- if (!car1) {
-    codes <- paste(as.integer(panel$method), as.integer(panel$time))
-    vapply(subjects, function(rows) paste(codes[rows], collapse = ";"), character(1L))
-  }
-  cache <- list()
+  layouts <- if (!car1) .mc_rm_layouts(panel, subjects)
+  cache <- vector("list", if (car1) 0L else max(layouts))
+  full_design <- cbind(design, panel$response)
   for (i in seq_along(subjects)) {
     rows <- subjects[[i]]
     shared <- if (!car1) cache[[layouts[[i]]]]
     if (is.null(shared)) {
       bases <- .mc_rm_avg_bases(panel$method[rows], panel$time[rows],
                                 panel$elapsed[rows], native$decay)[active]
+      bases <- lapply(bases, `storage.mode<-`, "double")
       basis <- matrix(unlist(bases, use.names = FALSE), nrow = length(rows)^2)
       covariance <- matrix(basis %*% variances[active], length(rows))
       root <- tryCatch(chol(covariance), error = function(e) {
         .mc_abort("The final fitted covariance could not be used for GLS.", parent = e)
       })
-      shared <- list(bases = bases, basis_gram = crossprod(basis), root = root)
+      shared <- list(bases = bases, basis_gram = crossprod(basis), root = t(root))
       if (!car1) cache[[layouts[[i]]]] <- shared
     }
-    bases <- shared$bases
-    root <- shared$root
-    if (ci && !car1) roots[[i]] <- root
-    whitened[rows, ] <- forwardsolve(t(root), cbind(design[rows, , drop = FALSE],
-                                                  panel$response[rows]))
+    whitened[rows, ] <- forwardsolve(shared$root, full_design[rows, , drop = FALSE])
 
     # For P = I - QQ', the REML covariance basis is P B P. Accumulate
     # its Frobenius Gram matrix without forming full-panel matrices.
-    block_q <- q[rows, , drop = FALSE]
-    applied <- lapply(bases, function(b) b %*% block_q)
+    block <- rm_basis_block_cpp(shared$bases, q, rows)
     gram <- gram + shared$basis_gram
-    applied_gram <- applied_gram +
-      crossprod(vapply(applied, as.numeric, numeric(length(block_q))))
-    forms <- forms + vapply(applied, function(a) as.numeric(crossprod(block_q, a)),
-                            numeric(p * p))
+    applied_gram <- applied_gram + block$applied_gram
+    forms <- forms + block$forms
   }
   scales <- sqrt(diag(gram))
   restricted <- (gram - 2 * applied_gram + crossprod(forms)) / outer(scales, scales)
@@ -436,7 +443,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   if (ci) {
     residual <- whitened[, p + 1L] - drop(whitened[, seq_len(p), drop = FALSE] %*% coefficients)
     fit$inference <- if (car1) native$inference else .mc_rm_agreement_information(
-      panel, subjects, roots, whitened[, seq_len(p), drop = FALSE],
+      panel, subjects, layouts, lapply(cache, `[[`, "root"), whitened[, seq_len(p), drop = FALSE],
       residual, active, variances, native$varFix
     )
     fit$design <- design

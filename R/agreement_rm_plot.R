@@ -1,12 +1,16 @@
 .mc_rm_avg_plot_pairs <- function(pairs, panel, subjects, contrast) {
-  method <- as.integer(panel$method)
-  visit <- as.integer(panel$time)
-  readings <- vapply(names(pairs), function(id) {
-    rows <- subjects[[id]]
-    visits <- pairs[[id]]
-    c(mean(panel$response[rows[method[rows] == 1L & visit[rows] %in% visits[[1L]]]]),
-      mean(panel$response[rows[method[rows] == 2L & visit[rows] %in% visits[[2L]]]]))
-  }, numeric(2L))
+  # One number per subject and visit selects the readings of all subjects.
+  n_visits <- nlevels(panel$time)
+  subject <- as.integer(panel$subject)
+  key <- (subject - 1) * n_visits + as.integer(panel$time)
+  id <- match(names(pairs), names(subjects))
+  readings <- vapply(1:2, function(method) {
+    visits <- lapply(pairs, `[[`, method)
+    wanted <- (rep(id, lengths(visits)) - 1) * n_visits + unlist(visits, use.names = FALSE)
+    rows <- which(as.integer(panel$method) == method & key %in% wanted)
+    vapply(split(panel$response[rows], factor(subject[rows], levels = id)), mean, numeric(1L))
+  }, numeric(length(pairs)))
+  readings <- matrix(readings, nrow = 2L, byrow = TRUE)
   data.frame(mean = colMeans(readings), difference = drop(contrast %*% readings),
              row.names = NULL)
 }

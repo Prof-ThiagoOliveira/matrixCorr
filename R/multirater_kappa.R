@@ -396,6 +396,9 @@ multirater_kappa <- function(data,
     X[, j] <- as.integer(codes)
   }
 
+  # The codes are missing exactly where the ratings are.
+  n_available <- rowSums(!is.na(X))
+  if (is.matrix(data) || .row_names_info(data) > 0L) names(n_available) <- rownames(data)
   keep <- rep(TRUE, nrow(X))
   if (identical(na_method, "error") && anyNA(X)) {
     abort_bad_arg(
@@ -407,7 +410,7 @@ multirater_kappa <- function(data,
     keep <- stats::complete.cases(X)
     X <- X[keep, , drop = FALSE]
   } else if (identical(na_method, "available")) {
-    keep <- rowSums(!is.na(X)) >= min_raters
+    keep <- unname(n_available) >= min_raters
     X <- X[keep, , drop = FALSE]
   }
 
@@ -430,7 +433,7 @@ multirater_kappa <- function(data,
       n_retained = nrow(X),
       retained_rows = keep,
       dropped_rows = !keep,
-      n_available_by_item = rowSums(!is.na(if (is.data.frame(data)) as.matrix(data) else data))
+      n_available_by_item = n_available
     )
   )
 }
@@ -591,7 +594,7 @@ multirater_kappa <- function(data,
   lwr <- if (isTRUE(ci) && !is.null(raw$lwr)) as.numeric(raw$lwr) else NA_real_
   upr <- if (isTRUE(ci) && !is.null(raw$upr)) as.numeric(raw$upr) else NA_real_
 
-  out <- data.frame(
+  out <- .mc_data_frame(
     method = method,
     kappa = as.numeric(raw$estimate),
     observed_agreement = as.numeric(raw$observed_agreement),
@@ -607,9 +610,7 @@ multirater_kappa <- function(data,
     p_value = p_val,
     lwr.ci = lwr,
     upr.ci = upr,
-    conf.level = if (isTRUE(ci)) conf_level else NA_real_,
-    check.names = FALSE,
-    stringsAsFactors = FALSE
+    conf.level = if (isTRUE(ci)) conf_level else NA_real_
   )
 
   by_category_df <- NULL

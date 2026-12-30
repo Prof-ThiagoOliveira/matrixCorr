@@ -717,23 +717,12 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
 
   boot_vals <- .mc_eval_with_seed(
     seed,
-    replicate(
-      n_boot,
-      {
-        sampled <- .mc_rmcorr_resample_subject_blocks(dat)$data
-        stats <- .mc_rmcorr_pair_stats_dispatch(
-          x = sampled$.response1,
-          y = sampled$.response2,
-          subject_code = as.integer(sampled$.subject),
-          estimator = estimator,
-          conf_level = -1
-        )
-        if (isTRUE(stats$valid) && is.finite(stats$estimate)) {
-          as.numeric(stats$estimate)
-        } else {
-          NA_real_
-        }
-      }
+    rmcorr_bootstrap_cpp(
+      x = dat$.response1,
+      y = dat$.response2,
+      subject = as.integer(dat$.subject),
+      weighted = identical(estimator, "weighted"),
+      n_boot = n_boot
     )
   )
   .mc_percentile_boot_ci(boot_vals, conf_level = conf_level)
@@ -895,6 +884,14 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
   dat
 }
 
+# Rows per subject in .mc_rmcorr_pair_data(), without building the data frame.
+.mc_rmcorr_subject_counts <- function(response_mat, subject) {
+  code <- as.integer(factor(subject))
+  observed <- !is.na(response_mat[, 1L]) & !is.na(response_mat[, 2L]) & !is.na(code)
+  counts <- tabulate(code[observed])
+  counts[counts >= 2L]
+}
+
 .mc_rmcorr_complete_cases <- function(response_mat, subject, min_n = 2L) {
   finite_response <- apply(is.finite(response_mat), 1L, all)
   valid_subject <- !is.na(subject)
@@ -935,11 +932,10 @@ rmcorr_weighted <- function(data = NULL, response, subject, ...) {
                                          n_boot = NULL,
                                          seed = NULL,
                                          diagnostics_extra = NULL) {
-  dat <- .mc_rmcorr_pair_data(response_mat, subject)
   slope <- as.numeric(stats$slope)
   valid <- isTRUE(stats$valid) && is.finite(stats$estimate)
 
-  subj_counts <- if (nrow(dat)) as.integer(table(dat$.subject)) else integer()
+  subj_counts <- .mc_rmcorr_subject_counts(response_mat, subject)
   payload <- list(
     estimate = as.numeric(stats$estimate),
     p_value = as.numeric(stats$p_value),

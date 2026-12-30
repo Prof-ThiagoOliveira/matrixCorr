@@ -10,7 +10,9 @@
 #include <numeric>
 #include <random>
 #include <vector>
+#include "matrixCorr_detail.h"
 #include "matrixCorr_omp.h"
+#include "order_select.h"
 
 namespace {
 
@@ -42,18 +44,27 @@ inline double vec_sd(const std::vector<double>& x) {
 }
 
 inline double upper_median_pairwise_distance(const std::vector<double>& x) {
-  const int n = static_cast<int>(x.size());
-  std::vector<double> d;
-  d.reserve(static_cast<std::size_t>(n) * (n - 1) / 2);
-  for (int i = 0; i < n; ++i) {
-    for (int j = i + 1; j < n; ++j) {
-      const double dij = std::abs(x[i] - x[j]);
-      if (std::isfinite(dij)) d.push_back(dij);
-    }
+  const std::size_t n = x.size();
+  std::vector<double> d(n * (n - 1) / 2);
+  double* out = d.data();
+  for (std::size_t i = 0; i + 1 < n; ++i) {
+    const double xi = x[i];
+    const double* rest = x.data() + i + 1;
+    const std::size_t left = n - i - 1;
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+    for (std::size_t j = 0; j < left; ++j) out[j] = std::abs(xi - rest[j]);
+    out += left;
+  }
+  // Only values near the largest double have a distance that overflows.
+  const auto range = std::minmax_element(x.begin(), x.end());
+  if (!std::isfinite(*range.second - *range.first)) {
+    d.erase(std::remove_if(d.begin(), d.end(), [](double v) { return !std::isfinite(v); }), d.end());
   }
   if (d.empty()) return 0.001;
   const std::size_t mid = d.size() / 2U;
-  std::nth_element(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(mid), d.end());
+  matrixCorr_detail::order_select::select(d.data(), 0, d.size(), mid);
   const double sigma = d[mid] / std::sqrt(2.0);
   if (!std::isfinite(sigma) || sigma <= 0.0) return 0.001;
   return sigma;
@@ -83,25 +94,26 @@ inline arma::mat compute_kernel_univariate(
   const double bw = (kernel_code == 0 || kernel_code == 2) ? bandwidth_univariate(x, bandwidth_code) : 1.0;
   const double bw2 = bw * bw;
 
-  for (int i = 0; i < n; ++i) {
-    K(i, i) = (kernel_code == 1) ? x[i] * x[i] :
-      (kernel_code == 3) ? std::pow(x[i] * x[i] + 1.0, 2.0) : 1.0;
-    for (int j = i + 1; j < n; ++j) {
-      double kij;
-      if (kernel_code == 1) {
-        kij = x[i] * x[j];
-      } else if (kernel_code == 2) {
-        kij = std::exp(-std::abs(x[i] - x[j]) / bw);
-      } else if (kernel_code == 3) {
-        kij = std::pow(x[i] * x[j] + 1.0, 2.0);
-      } else {
-        const double d = x[i] - x[j];
-        kij = std::exp(-(d * d) / (2.0 * bw2));
+  // Fill the upper triangle by column, then copy it.
+  for (int j = 0; j < n; ++j) {
+    double* column = K.colptr(j);
+    const double xj = x[j];
+    column[j] = (kernel_code == 1) ? xj * xj :
+      (kernel_code == 3) ? std::pow(xj * xj + 1.0, 2.0) : 1.0;
+    if (kernel_code == 1) {
+      for (int i = 0; i < j; ++i) column[i] = x[i] * xj;
+    } else if (kernel_code == 2) {
+      for (int i = 0; i < j; ++i) column[i] = std::exp(-std::abs(x[i] - xj) / bw);
+    } else if (kernel_code == 3) {
+      for (int i = 0; i < j; ++i) column[i] = std::pow(x[i] * xj + 1.0, 2.0);
+    } else {
+      for (int i = 0; i < j; ++i) {
+        const double d = x[i] - xj;
+        column[i] = std::exp(-(d * d) / (2.0 * bw2));
       }
-      K(i, j) = kij;
-      K(j, i) = kij;
     }
   }
+  matrixCorr_detail::linalg::copy_upper_to_lower_inplace(K);
   return K;
 }
 
@@ -109,10 +121,14 @@ inline void center_gram_inplace(arma::mat& K) {
   const int n = static_cast<int>(K.n_rows);
   arma::vec row_means = arma::mean(K, 1);
   const double grand_mean = arma::mean(row_means);
-  for (int i = 0; i < n; ++i) {
-    for (int j = 0; j < n; ++j) {
-      K(i, j) = K(i, j) - row_means[i] - row_means[j] + grand_mean;
-    }
+  const double* means = row_means.memptr();
+  for (int j = 0; j < n; ++j) {
+    double* column = K.colptr(j);
+    const double mean_j = means[j];
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+    for (int i = 0; i < n; ++i) column[i] = column[i] - means[i] - mean_j + grand_mean;
   }
 }
 
@@ -488,41 +504,91 @@ struct GramSums {
   explicit GramSums(const arma::mat& K) : rows(arma::sum(K, 1)), total(arma::accu(rows)) {}
 };
 
-// HSIC between K and L with the rows and columns of L permuted by perm. The
-// permuted matrix is read through the index, so it is never stored.
-inline double hsic_from_grams_permuted(
+// Number of permutations evaluated together. Each running sum waits for its own
+// last addition, so four sums take little longer than one.
+constexpr int perm_batch = 4;
+
+// HSIC between K and L with the rows and columns of L permuted, for a batch of
+// permutations. The permuted matrix is read through the index, so it is never
+// stored.
+inline void hsic_from_grams_permuted(
   const arma::mat& K,
   const GramSums& sums_K,
   const arma::mat& L,
   const GramSums& sums_L,
-  const std::vector<int>& perm,
-  const int estimator_code
+  const std::vector<int> (&perms)[perm_batch],
+  const int estimator_code,
+  double (&out)[perm_batch]
 ) {
   const int n_int = static_cast<int>(K.n_rows);
   const double n = static_cast<double>(n_int);
-  double inner = 0.0;
-  if (K.n_cols == 1) {
-    for (int i = 0; i < n_int; ++i) inner += K[i] * L[perm[i]];
-    return (inner / n) * (inner / n);
-  }
-  for (int j = 0; j < n_int; ++j) {
+  const int* p0 = perms[0].data();
+  const int* p1 = perms[1].data();
+  const int* p2 = perms[2].data();
+  const int* p3 = perms[3].data();
+  double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+  // For the rank-one factor of the linear kernel only the rows are permuted.
+  const bool factor = K.n_cols == 1;
+  for (int j = 0; j < static_cast<int>(K.n_cols); ++j) {
     const double* k_col = K.colptr(j);
-    const double* l_col = L.colptr(perm[static_cast<std::size_t>(j)]);
+    const double* l0 = L.colptr(factor ? 0 : p0[j]);
+    const double* l1 = L.colptr(factor ? 0 : p1[j]);
+    const double* l2 = L.colptr(factor ? 0 : p2[j]);
+    const double* l3 = L.colptr(factor ? 0 : p3[j]);
     for (int i = 0; i < n_int; ++i) {
-      inner += k_col[i] * l_col[perm[static_cast<std::size_t>(i)]];
+      const double k = k_col[i];
+      s0 += k * l0[p0[i]];
+      s1 += k * l1[p1[i]];
+      s2 += k * l2[p2[i]];
+      s3 += k * l3[p3[i]];
     }
   }
-  if (estimator_code != 1) return inner / (n * n);
-  if (n_int < 4) return NA_REAL;
-  double rowdot = 0.0;
-  for (int i = 0; i < n_int; ++i) {
-    rowdot += sums_K.rows[i] * sums_L.rows[perm[static_cast<std::size_t>(i)]];
+  const double inner[perm_batch] = {s0, s1, s2, s3};
+  for (int b = 0; b < perm_batch; ++b) {
+    if (factor) {
+      out[b] = (inner[b] / n) * (inner[b] / n);
+    } else if (estimator_code != 1) {
+      out[b] = inner[b] / (n * n);
+    } else if (n_int < 4) {
+      out[b] = NA_REAL;
+    } else {
+      double rowdot = 0.0;
+      for (int i = 0; i < n_int; ++i) {
+        rowdot += sums_K.rows[i] * sums_L.rows[perms[b][static_cast<std::size_t>(i)]];
+      }
+      out[b] = (
+        inner[b] +
+          (sums_K.total * sums_L.total) / ((n - 1.0) * (n - 2.0)) -
+          2.0 * rowdot / (n - 2.0)
+      ) / (n * (n - 3.0));
+    }
   }
-  return (
-    inner +
-      (sums_K.total * sums_L.total) / ((n - 1.0) * (n - 2.0)) -
-      2.0 * rowdot / (n - 2.0)
-  ) / (n * (n - 3.0));
+}
+
+// Permutation p-value. The permutations are drawn one after another, so their
+// sequence does not depend on the batches.
+template <class Rng>
+double hsic_permutation_p(const arma::mat& K, const arma::mat& L, const double observed,
+                          const int estimator_code, const int B, Rng& rng) {
+  const GramSums sums_K(K), sums_L(L);
+  std::vector<int> perm(K.n_rows);
+  std::iota(perm.begin(), perm.end(), 0);
+  std::vector<int> perms[perm_batch];
+  for (auto& p : perms) p = perm;
+  double stat[perm_batch];
+  const double cutoff = observed - 64 * std::numeric_limits<double>::epsilon() * std::abs(observed);
+  int ge = 0;
+  for (int done = 0; done < B; done += perm_batch) {
+    const int used = std::min(perm_batch, B - done);
+    for (int b = 0; b < used; ++b) {
+      std::shuffle(perm.begin(), perm.end(), rng);
+      perms[b] = perm;
+    }
+    hsic_from_grams_permuted(K, sums_K, L, sums_L, perms, estimator_code, stat);
+    for (int b = 0; b < used; ++b)
+      if (std::isfinite(stat[b]) && stat[b] >= cutoff) ++ge;
+  }
+  return (static_cast<double>(ge) + 1.0) / (static_cast<double>(B) + 1.0);
 }
 
 struct HsicPrepared {
@@ -634,17 +700,7 @@ inline Rcpp::List hsic_complete_impl(
           104729ULL * static_cast<std::uint64_t>(i + 1) +
           1000003ULL * static_cast<std::uint64_t>(j + 1)
       );
-      std::vector<int> perm(static_cast<std::size_t>(n));
-      std::iota(perm.begin(), perm.end(), 0);
-      const GramSums sums_i(xi.gram), sums_j(xj.gram);
-      int ge = 0;
-      for (int b = 0; b < B; ++b) {
-        std::shuffle(perm.begin(), perm.end(), rng);
-        const double stat_b = hsic_from_grams_permuted(
-          xi.gram, sums_i, xj.gram, sums_j, perm, estimator_code);
-        if (std::isfinite(stat_b) && stat_b >= raw_ij - 64 * std::numeric_limits<double>::epsilon() * std::abs(raw_ij)) ++ge;
-      }
-      pval = (static_cast<double>(ge) + 1.0) / (static_cast<double>(B) + 1.0);
+      pval = hsic_permutation_p(xi.gram, xj.gram, raw_ij, estimator_code, B, rng);
     }
     p_value(i, j) = pval;
     p_value(j, i) = pval;
@@ -750,17 +806,7 @@ inline Rcpp::List hsic_pairwise_impl(
               104729ULL * static_cast<std::uint64_t>(i + 1) +
               1000003ULL * static_cast<std::uint64_t>(j + 1)
           );
-          std::vector<int> perm(static_cast<std::size_t>(nij));
-          std::iota(perm.begin(), perm.end(), 0);
-          const GramSums sums_x(px.gram), sums_y(py.gram);
-          int ge = 0;
-          for (int b = 0; b < B; ++b) {
-            std::shuffle(perm.begin(), perm.end(), rng);
-            const double stat_b = hsic_from_grams_permuted(
-              px.gram, sums_x, py.gram, sums_y, perm, estimator_code);
-            if (std::isfinite(stat_b) && stat_b >= raw_ij - 64 * std::numeric_limits<double>::epsilon() * std::abs(raw_ij)) ++ge;
-          }
-          pval = (static_cast<double>(ge) + 1.0) / (static_cast<double>(B) + 1.0);
+          pval = hsic_permutation_p(px.gram, py.gram, raw_ij, estimator_code, B, rng);
         }
         raw_ij = std::scalbn(raw_ij, 2 * (px.exponent + py.exponent));
         if (!normalise) est_ij = raw_ij;

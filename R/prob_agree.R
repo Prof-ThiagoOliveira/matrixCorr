@@ -273,11 +273,10 @@ prob_agree <- function(data,
   attr(out, "predictor") <- predictor
   attr(out, "group") <- group
   attr(out, "group.levels") <- levels_g
-  attr(out, "pairs") <- data.frame(
+  attr(out, "pairs") <- .mc_data_frame(
     group1 = pair_mat[1L, ],
     group2 = pair_mat[2L, ],
-    pair = paste(pair_mat[1L, ], pair_mat[2L, ], sep = " vs "),
-    stringsAsFactors = FALSE
+    pair = paste(pair_mat[1L, ], pair_mat[2L, ], sep = " vs ")
   )
   attr(out, "pair_models") <- stats::setNames(pair_models, attr(out, "pairs")$pair)
   attr(out, "ci.method") <- if (ci) "delta_method" else "none"
@@ -362,12 +361,12 @@ prob_agree <- function(data,
 }
 
 .pa_build_output <- function(raw, ci, predictor, group1, group2) {
-  out <- data.frame(
-    group1 = group1,
-    group2 = group2,
+  n <- length(raw$predictor)
+  out <- .mc_data_frame(
+    group1 = rep(group1, n),
+    group2 = rep(group2, n),
     predictor_value = as.numeric(raw$predictor),
-    prob_agree = as.numeric(raw$prob_agree),
-    check.names = FALSE
+    prob_agree = as.numeric(raw$prob_agree)
   )
   names(out)[[3L]] <- predictor
   if (isTRUE(ci)) {
