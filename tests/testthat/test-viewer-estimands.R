@@ -197,12 +197,11 @@ test_that("summaries say when they cover a selected subset", {
 })
 
 test_that("unusable elements of a list are named in a warning", {
-  K <- data.frame(a = rep(1:3, 20), b = rep(c(1:3, 3:1), 10))
   expect_warning(
     res <- matrixCorr:::.mc_prepare_corr_inputs(list(
-      Pearson = pearson_corr(viewer_data()), Alpha = krippendorff_alpha(K)
+      Pearson = pearson_corr(viewer_data()), Letters = letters
     )),
-    "Alpha"
+    "Letters"
   )
   expect_identical(names(res), "Pearson")
 })

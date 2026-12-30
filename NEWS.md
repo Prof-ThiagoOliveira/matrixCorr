@@ -81,6 +81,10 @@
 * `plot()` supports `icc()` and `icc_rm_reml()` results.
 * The Shiny viewers show each estimand on its own scale, search, sort and
   download pairs, compare two results, and give the R code of the display.
+* `view_corr_shiny()` opens anything the package returns, including grouped
+  fits and `fit_methods()` workflows, and shows the views that apply to the
+  selected result. It includes the pair plots of `view_rmcorr_shiny()`, which is
+  deprecated and will be removed on 31 December 2027.
 
 ## Speed and memory
 

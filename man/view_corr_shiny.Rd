@@ -7,8 +7,9 @@
 view_corr_shiny(x, title = NULL, default_max_vars = 40L, data = NULL)
 }
 \arguments{
-\item{x}{A correlation result, a numeric matrix, or a named list of those
-objects. Each element must be square with matching row/column names.}
+\item{x}{A result, a numeric matrix, a named list of those objects, a
+grouped fit, or a \code{matrixCorr_fitset} from \code{\link[=fit_methods]{fit_methods()}}. A plain matrix
+must be square with matching row and column names.}
 
 \item{title}{Optional single character string shown at the top of the app
 and in the browser tab.}
@@ -19,23 +20,23 @@ wide matrices start collapsed.}
 
 \item{data}{Optional data frame or matrix holding the raw variables, with
 columns named like the variables of the result. When supplied, clicking a
-heatmap cell also shows the scatterplot of that pair.}
+heatmap cell also shows the scatterplot of that pair. For a workflow, give
+the object passed to \code{\link[=fit_methods]{fit_methods()}}, a data frame or a named list of
+datasets; each scatterplot then uses the rows of the selected group.}
 }
 \value{
 Invisibly returns \code{NULL}; the function is called for its side
 effect of launching a Shiny gadget.
 }
 \description{
-Launches an interactive Shiny gadget that displays correlation heatmaps with
-filtering, clustering, and hover inspection. The viewer accepts any
-matrixCorr result held as a square matrix (for example the outputs from
-\code{\link[=pearson_corr]{pearson_corr()}}, \code{\link[=spearman_rho]{spearman_rho()}}, \code{\link[=kendall_tau]{kendall_tau()}}, \code{\link[=bicor]{bicor()}},
-\code{\link[=pbcor]{pbcor()}}, \code{\link[=wincor]{wincor()}}, \code{\link[=skipped_corr]{skipped_corr()}}, \code{\link[=pcorr]{pcorr()}}, \code{\link[=dcor]{dcor()}}, \code{\link[=bcdcor]{bcdcor()}},
-\code{\link[=hsic]{hsic()}}, \code{\link[=xi_corr]{xi_corr()}}, \code{\link[=ccc]{ccc()}}, \code{\link[=cohen_kappa]{cohen_kappa()}}, \code{\link[=gwet_ac]{gwet_ac()}} or
-\code{\link[=shrinkage_corr]{shrinkage_corr()}}), a plain
-matrix, or a named list of such objects. When a list is supplied the gadget
-offers a picker to switch between results, and elements it cannot display
-are named in a warning.
+Launches an interactive Shiny gadget for anything the package returns. It
+accepts one result, a named list of results, a grouped fit, or the workflow
+returned by \code{\link[=fit_methods]{fit_methods()}}, and shows the tabs that apply to the selected
+result. Square matrices have heatmap, pairs, distribution and comparison
+views. Repeated-measures correlation matrices that kept their data also have
+pair plots. Other results, such as Bland-Altman fits or cross correlations,
+are shown as a table of estimates and their own plot. A workflow adds an
+overview of every task, including the failed ones.
 }
 \details{
 This helper lives in \code{Suggests}; it requires the \code{shiny} and

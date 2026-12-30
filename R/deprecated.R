@@ -4,7 +4,8 @@
 #' `biweight_mid_corr()` is [bicor()], `distance_corr()` is [dcor()],
 #' `partial_correlation()` is [pcorr()], `ccc_lmm_reml()` is [ccc_rm_reml()],
 #' and `ccc_pairwise_u_stat()` is [ccc_rm_ustat()]. The old names will be
-#' removed on 31 December 2027.
+#' removed on 31 December 2027. `view_rmcorr_shiny()` is part of
+#' [view_corr_shiny()] and will be removed on the same date.
 #'
 #' Arguments now share one name across the package. `ci_mode` in
 #' [ccc_rm_reml()] and [icc_rm_reml()], `se_method` in [gwet_ac()],
@@ -35,7 +36,8 @@ NULL
     distance_corr = "dcor",
     partial_correlation = "pcorr",
     ccc_lmm_reml = "ccc_rm_reml",
-    ccc_pairwise_u_stat = "ccc_rm_ustat"
+    ccc_pairwise_u_stat = "ccc_rm_ustat",
+    view_rmcorr_shiny = "view_corr_shiny"
   ),
   arguments = c(
     check_na = "Use {.arg na_method} instead.",

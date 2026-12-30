@@ -15,7 +15,8 @@
 \code{biweight_mid_corr()} is \code{\link[=bicor]{bicor()}}, \code{distance_corr()} is \code{\link[=dcor]{dcor()}},
 \code{partial_correlation()} is \code{\link[=pcorr]{pcorr()}}, \code{ccc_lmm_reml()} is \code{\link[=ccc_rm_reml]{ccc_rm_reml()}},
 and \code{ccc_pairwise_u_stat()} is \code{\link[=ccc_rm_ustat]{ccc_rm_ustat()}}. The old names will be
-removed on 31 December 2027.
+removed on 31 December 2027. \code{view_rmcorr_shiny()} is part of
+\code{\link[=view_corr_shiny]{view_corr_shiny()}} and will be removed on the same date.
 }
 \details{
 Arguments now share one name across the package. \code{ci_mode} in

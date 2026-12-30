@@ -1,17 +1,16 @@
 #' Interactive Shiny viewer for matrixCorr objects
 #'
-#' Launches an interactive Shiny gadget that displays correlation heatmaps with
-#' filtering, clustering, and hover inspection. The viewer accepts any
-#' matrixCorr result held as a square matrix (for example the outputs from
-#' [pearson_corr()], [spearman_rho()], [kendall_tau()], [bicor()],
-#' [pbcor()], [wincor()], [skipped_corr()], [pcorr()], [dcor()], [bcdcor()],
-#' [hsic()], [xi_corr()], [ccc()], [cohen_kappa()], [gwet_ac()] or
-#' [shrinkage_corr()]), a plain
-#' matrix, or a named list of such objects. When a list is supplied the gadget
-#' offers a picker to switch between results, and elements it cannot display
-#' are named in a warning.
-#' @param x A correlation result, a numeric matrix, or a named list of those
-#'   objects. Each element must be square with matching row/column names.
+#' Launches an interactive Shiny gadget for anything the package returns. It
+#' accepts one result, a named list of results, a grouped fit, or the workflow
+#' returned by [fit_methods()], and shows the tabs that apply to the selected
+#' result. Square matrices have heatmap, pairs, distribution and comparison
+#' views. Repeated-measures correlation matrices that kept their data also have
+#' pair plots. Other results, such as Bland-Altman fits or cross correlations,
+#' are shown as a table of estimates and their own plot. A workflow adds an
+#' overview of every task, including the failed ones.
+#' @param x A result, a numeric matrix, a named list of those objects, a
+#'   grouped fit, or a `matrixCorr_fitset` from [fit_methods()]. A plain matrix
+#'   must be square with matching row and column names.
 #' @param title Optional single character string shown at the top of the app
 #'   and in the browser tab.
 #' @param default_max_vars Whole number of at least 2, or `Inf`; maximum
@@ -19,7 +18,9 @@
 #'   wide matrices start collapsed.
 #' @param data Optional data frame or matrix holding the raw variables, with
 #'   columns named like the variables of the result. When supplied, clicking a
-#'   heatmap cell also shows the scatterplot of that pair.
+#'   heatmap cell also shows the scatterplot of that pair. For a workflow, give
+#'   the object passed to [fit_methods()], a data frame or a named list of
+#'   datasets; each scatterplot then uses the rows of the selected group.
 #' @return Invisibly returns `NULL`; the function is called for its side
 #'   effect of launching a Shiny gadget.
 #' @details This helper lives in `Suggests`; it requires the `shiny` and
@@ -102,230 +103,33 @@
 #' @export
 view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL) {
   if (missing(x)) {
-    abort_bad_arg("x", message = "must be supplied (correlation result or list).")
+    abort_bad_arg("x", message = "must be supplied (a result, a list or a workflow).")
   }
-  obj_expr <- .mc_object_label(substitute(x))
+  expr <- substitute(x)
+  .mc_run_viewer(x, expr, title %||% "matrixCorr correlation viewer",
+                 default_max_vars, data)
+}
 
+# Checks what every entry point shares, then builds and runs the app.
+.mc_run_viewer <- function(x, expr, title, default_max_vars, data) {
   if (!requireNamespace("shiny", quietly = TRUE)) {
     .mc_abort("Package {.pkg shiny} is required for {.fn view_corr_shiny}.")
   }
   if (!requireNamespace("shinyWidgets", quietly = TRUE)) {
     .mc_abort("Package {.pkg shinyWidgets} is required for {.fn view_corr_shiny}.")
   }
-
+  title <- .mc_check_title(title, "matrixCorr correlation viewer")
   default_max_vars <- .mc_check_max_vars(default_max_vars)
-  app_title <- .mc_check_title(title, "matrixCorr correlation viewer")
-  prepared <- .mc_prepare_corr_inputs(x)
-  if (length(prepared) == 0L) {
-    .mc_abort("{.fn view_corr_shiny} did not find a usable correlation matrix.")
-  }
-  data <- .mc_viewer_data(data, prepared)
-  is_list <- !identical(names(prepared), "default")
-  plotly_source <- "matrixcorr-heatmap"
-  use_plotly <- .mc_has_namespace("plotly")
-  logo_src <- .mc_register_logo_resource(.mc_logo_path())
-
-  plot_widget <- if (use_plotly) {
-    .mc_plotly_fn("plotlyOutput")("heatmap", height = "650px")
-  } else {
-    shiny::plotOutput("heatmap", click = "heatmap_click", height = "650px")
-  }
-  first <- prepared[[1L]]
-
-  ui <- shiny::fluidPage(
-    title = app_title,
-    .mc_viewer_head(),
-    shiny::div(
-      class = "mc-app-shell",
-      .mc_viewer_header(
-        title = app_title,
-        subtitle = "Explore matrix-style correlation outputs with searchable subsetting, responsive heatmaps, and focused visual inspection.",
-        logo_src = logo_src,
-        badges = list(
-          .mc_header_badge("Correlation Viewer", tone = "neutral"),
-          .mc_header_badge(
-            if (use_plotly) "Interactive heatmap" else "Static heatmap",
-            tone = if (use_plotly) "accent" else "neutral"
-          )
-        )
-      ),
-      shiny::sidebarLayout(
-        shiny::sidebarPanel(
-          width = 4,
-          .mc_control_section(
-            title = "Data",
-            .mc_hide_if(!is_list, shinyWidgets::pickerInput(
-              inputId = "matrix_choice",
-              label = "Correlation object",
-              choices = names(prepared),
-              selected = names(prepared)[[1L]],
-              multiple = FALSE,
-              options = list(`live-search` = TRUE)
-            )),
-            shinyWidgets::pickerInput(
-              inputId = "var_choice",
-              label = "Variables (select to subset)",
-              choices = colnames(first$matrix),
-              selected = .mc_default_vars(first$matrix, default_max_vars),
-              multiple = TRUE,
-              options = list(`live-search` = TRUE, `actions-box` = TRUE)
-            )
-          ),
-          .mc_display_controls(first),
-          .mc_control_section(
-            title = "Actions",
-            .mc_action_buttons()
-          )
-        ),
-        shiny::mainPanel(
-          width = 8,
-          shiny::div(
-            class = "mc-tabset-shell",
-            shiny::tabsetPanel(
-              id = "corr_view",
-              shiny::tabPanel(
-                title = "Heatmap",
-                shiny::div(
-                  class = "mc-card mc-main-card",
-                  .mc_card_header(
-                    title = "Heatmap",
-                    subtitle = "Filter, cluster, and inspect the currently displayed matrix. Click a cell for the details of that pair."
-                  ),
-                  plot_widget,
-                  shiny::uiOutput("status_alerts")
-                ),
-                shiny::div(
-                  class = "mc-card mc-meta-card",
-                  .mc_card_header(
-                    title = "Selected pair",
-                    subtitle = "Click a heatmap cell or choose the two variables."
-                  ),
-                  .mc_pair_selectors(colnames(first$matrix)),
-                  shiny::uiOutput("pair_detail"),
-                  if (!is.null(data)) shiny::plotOutput("pair_scatter", height = "380px")
-                ),
-                shiny::div(
-                  class = "mc-card mc-meta-card",
-                  .mc_card_header(
-                    title = "Summary",
-                    subtitle = "Current object and display state."
-                  ),
-                  shiny::uiOutput("meta"),
-                  shiny::uiOutput("matrix_properties")
-                )
-              ),
-              .mc_pairs_tab(first),
-              .mc_distribution_tab(),
-              if (is_list) .mc_compare_tab(prepared),
-              .mc_code_tab()
-            )
-          )
-        )
-      )
-    )
+  app <- .mc_viewer_app(
+    x,
+    obj_expr = .mc_object_label(expr),
+    # The name as it must be written in code, backticks included.
+    obj_name = if (is.name(expr)) paste(deparse(expr, backtick = TRUE), collapse = "") else "x",
+    title = title,
+    default_max_vars = default_max_vars,
+    data = data
   )
-
-  server <- function(input, output, session) {
-    current_matrix <- shiny::reactive({
-      prepared[[input$matrix_choice %||% names(prepared)[[1L]]]]
-    })
-    .mc_abs_flag_output(output, current_matrix)
-
-    # Switching result keeps the variable subset when at least two of its
-    # variables are present; the reset button restores every default.
-    shiny::observeEvent(input$matrix_choice, {
-      info <- current_matrix()
-      .mc_viewer_reset_controls(session, info, default_max_vars, use_plotly,
-                                keep_vars = shiny::isolate(input$var_choice))
-      .mc_viewer_update_choices(session, info, prepared, input$matrix_choice)
-      .mc_update_pair_selectors(session, colnames(info$matrix))
-    }, ignoreNULL = FALSE)
-
-    shiny::observeEvent(input$reset_controls, {
-      info <- current_matrix()
-      .mc_viewer_reset_controls(session, info, default_max_vars, use_plotly, full = TRUE)
-      .mc_viewer_update_choices(session, info, prepared, input$matrix_choice)
-      .mc_update_pair_selectors(session, colnames(info$matrix))
-    })
-
-    shiny::observeEvent(input$use_abs, {
-      .mc_viewer_update_sliders(session, current_matrix(), isTRUE(input$use_abs),
-                                range_value = input$corr_range,
-                                threshold_value = input$threshold,
-                                remap = TRUE)
-    }, ignoreInit = TRUE)
-
-    filtered_matrix <- shiny::reactive({
-      .mc_viewer_filter(current_matrix(), input, use_plotly = use_plotly)
-    })
-
-    output$meta <- shiny::renderUI({
-      .mc_meta_grid(.mc_viewer_meta_items(filtered_matrix()))
-    })
-
-    output$matrix_properties <- shiny::renderUI({
-      .mc_matrix_properties(current_matrix())
-    })
-
-    output$status_alerts <- shiny::renderUI({
-      .mc_status_notices(filtered_matrix()$status_messages)
-    })
-
-    .mc_viewer_downloads(output, input, filtered_matrix,
-                         default_name = if (is.na(obj_expr)) "matrixCorr" else obj_expr)
-    .mc_viewer_pairs_outputs(output, input, filtered_matrix)
-    if (is_list) .mc_viewer_compare_outputs(output, input, filtered_matrix, prepared)
-    .mc_viewer_code_output(output, input, filtered_matrix, obj_expr, is_list)
-
-    # A new click (not a change of the other controls) selects the pair. The
-    # click gives the column first and the row second.
-    click_event <- .mc_click_event(input, use_plotly, plotly_source)
-    shiny::observeEvent(click_event(), {
-      pair <- .mc_click_pair(click_event(), shiny::isolate(filtered_matrix()), use_plotly)
-      if (!is.null(pair)) {
-        shiny::updateSelectInput(session, "pair_row", selected = pair[[2L]])
-        shiny::updateSelectInput(session, "pair_col", selected = pair[[1L]])
-      }
-    }, ignoreInit = TRUE)
-
-    shiny::observeEvent(input$var_choice, {
-      vars <- intersect(input$var_choice, colnames(current_matrix()$matrix))
-      if (length(vars) >= 2L) {
-        .mc_update_pair_selectors(session, vars, shiny::isolate(input$pair_row),
-                                  shiny::isolate(input$pair_col))
-      }
-    }, ignoreInit = TRUE)
-
-    selected_pair <- shiny::reactive({
-      vars <- intersect(input$var_choice %||% character(), colnames(current_matrix()$matrix))
-      .mc_selected_pair(input$pair_row, input$pair_col, vars)
-    })
-
-    output$pair_detail <- shiny::renderUI({
-      pair <- selected_pair()
-      if (is.null(pair)) {
-        return(shiny::tags$p(class = "mc-card-subtitle", "Click a heatmap cell or choose two different variables."))
-      }
-      .mc_meta_grid(.mc_pair_detail_items(current_matrix(), pair[["row"]], pair[["col"]]))
-    })
-
-    if (!is.null(data)) {
-      output$pair_scatter <- shiny::renderPlot({
-        pair <- selected_pair()
-        shiny::validate(shiny::need(!is.null(pair), "Click a heatmap cell to plot the pair."))
-        shiny::validate(shiny::need(
-          all(pair %in% names(data)),
-          "The data supplied have no columns for this pair."
-        ))
-        .mc_pair_scatter(data, pair[["row"]], pair[["col"]], current_matrix())
-      }, alt = "Scatterplot of the raw data for the selected pair")
-    }
-
-    output$heatmap <- .mc_viewer_render_heatmap(filtered_matrix, input, use_plotly, plotly_source)
-    .mc_viewer_distribution_outputs(output, input, filtered_matrix)
-  }
-
-  shiny::runApp(shiny::shinyApp(ui = ui, server = server))
+  shiny::runApp(app)
   invisible(NULL)
 }
 
@@ -393,9 +197,15 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
 }
 
 # The raw click event, which changes only when the user clicks.
-.mc_click_event <- function(input, use_plotly, plotly_source = NULL) {
+.mc_click_event <- function(input, use_plotly, plotly_source = NULL,
+                            drawn = function() TRUE) {
   if (use_plotly) {
-    shiny::reactive(.mc_plotly_fn("event_data")("plotly_click", source = plotly_source))
+    # plotly warns about a click listener on a heatmap that is not drawn yet,
+    # which in a workflow happens until the Heatmap tab is opened.
+    shiny::reactive({
+      shiny::req(drawn())
+      .mc_plotly_fn("event_data")("plotly_click", source = plotly_source)
+    })
   } else {
     shiny::reactive(input$heatmap_click)
   }
@@ -511,16 +321,28 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
   )
 }
 
-.mc_action_buttons <- function() {
+.mc_action_buttons <- function(has_matrix = TRUE, has_estimates = FALSE) {
+  # Each group of buttons is shown only for a result that it applies to.
+  when <- function(flag, ...) {
+    shiny::conditionalPanel(condition = paste0("output.", flag),
+                            class = "mc-viewer-controls", ...)
+  }
   shiny::div(
     class = "mc-viewer-controls",
-    shiny::actionButton("reset_controls", "Reset controls"),
-    shiny::downloadButton("download_matrix", "Displayed matrix (CSV)"),
-    shiny::downloadButton("download_pairs", "Displayed pairs (CSV)"),
-    shiny::downloadButton("download_plot", "Heatmap (PNG)"),
-    shiny::downloadButton("download_plot_pdf", "Heatmap (PDF)"),
-    shiny::downloadButton("download_order", "Variable order (CSV)"),
-    shiny::downloadButton("download_dendrogram", "Dendrogram (PNG)")
+    if (has_matrix) when(
+      "mc_has_matrix",
+      shiny::actionButton("reset_controls", "Reset controls"),
+      shiny::downloadButton("download_matrix", "Displayed matrix (CSV)"),
+      shiny::downloadButton("download_pairs", "Displayed pairs (CSV)"),
+      shiny::downloadButton("download_plot", "Heatmap (PNG)"),
+      shiny::downloadButton("download_plot_pdf", "Heatmap (PDF)"),
+      shiny::downloadButton("download_order", "Variable order (CSV)"),
+      shiny::downloadButton("download_dendrogram", "Dendrogram (PNG)")
+    ),
+    if (has_estimates) when(
+      "mc_has_estimates",
+      shiny::downloadButton("download_estimates", "All estimates (CSV)")
+    )
   )
 }
 
@@ -810,7 +632,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
 
 .mc_viewer_downloads <- function(output, input, filtered, default_name) {
   stem <- function(suffix, ext) {
-    name <- input$matrix_choice %||% "default"
+    name <- filtered()$meta$name %||% "default"
     if (identical(name, "default")) name <- default_name
     sprintf("%s-%s.%s", .mc_sanitize_filename(name), suffix, ext)
   }
@@ -918,34 +740,10 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
   vars[seq_len(min(length(vars), max_vars))]
 }
 
+# The square matrices among the records of `x`, named like the records.
 .mc_prepare_corr_inputs <- function(x) {
-  # Anything but an unclassed list is a single result, which reports why it
-  # cannot be shown.
-  plain_list <- is.list(x) && !is.data.frame(x) &&
-    (is.null(oldClass(x)) || identical(oldClass(x), "list"))
-  if (!plain_list) return(list(default = .mc_parse_corr_object(x, label = "default")))
-  parsed_single <- try(.mc_parse_corr_object(x, label = "default"), silent = TRUE)
-  if (!inherits(parsed_single, "try-error")) {
-    return(list(default = parsed_single))
-  }
-
-  if (!length(x)) return(list())
-  labels <- .mc_list_labels(x, "Matrix")
-  out <- list()
-  skipped <- character()
-  for (i in seq_along(x)) {
-    parsed <- try(.mc_parse_corr_object(x[[i]], label = labels[[i]]), silent = TRUE)
-    if (inherits(parsed, "try-error")) {
-      skipped <- c(skipped, sprintf("%s (%s)", labels[[i]], .mc_try_message(parsed)))
-    } else {
-      out[[labels[[i]]]] <- parsed
-    }
-  }
-  if (length(out) && length(skipped)) {
-    cli::cli_warn(c("The viewer skipped {length(skipped)} element{?s} of {.arg x}:",
-                    stats::setNames(.mc_literal(skipped), rep("*", length(skipped)))))
-  }
-  out
+  items <- Filter(function(item) !is.null(item$info), .mc_view_items(x))
+  lapply(items, `[[`, "info")
 }
 
 # Unique, non-empty labels for the elements of a list.
@@ -2164,7 +1962,7 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
 # R code that rebuilds the displayed matrix from the object given to the
 # viewer. `obj_expr` names that object and `element` the list element shown.
 .mc_view_code <- function(res, obj_expr = "x", element = NULL, sig_mode = "none",
-                          sig_alpha = 0.05) {
+                          sig_alpha = 0.05, obj_code = NULL) {
   info <- res$meta
   M <- res$matrix
   vars <- colnames(M)
@@ -2172,7 +1970,8 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
   vec <- function(v) .mc_code_vector(q(v))
   unnamed <- is.na(obj_expr %||% NA_character_)
   if (unnamed) obj_expr <- "x"
-  obj <- if (is.null(element)) obj_expr else sprintf("%s[[%s]]", obj_expr, q(element))
+  obj <- obj_code %||%
+    if (is.null(element)) obj_expr else sprintf("%s[[%s]]", obj_expr, q(element))
   lines <- c(
     "# Rebuilds the matrix shown in the viewer",
     if (unnamed) "# Replace x with the object passed to the viewer.",
@@ -2394,14 +2193,6 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
   )
 }
 
-.mc_viewer_code_output <- function(output, input, filtered, obj_expr, is_list) {
-  output$view_code <- shiny::renderText({
-    .mc_view_code(filtered(), obj_expr = obj_expr,
-                  element = if (is_list) input$matrix_choice,
-                  sig_mode = input$sig_filter %||% "none", sig_alpha = input$sig_alpha)
-  })
-}
-
 # Updates the controls whose choices depend on the selected result.
 .mc_viewer_update_choices <- function(session, info, prepared, current) {
   shiny::updateSelectInput(session, "sig_filter", choices = .mc_significance_choices(info), selected = "none")
@@ -2417,17 +2208,24 @@ view_corr_shiny <- function(x, title = NULL, default_max_vars = 40L, data = NULL
 }
 
 # Validates the optional raw data given to view_corr_shiny().
-.mc_viewer_data <- function(data, prepared) {
+.mc_viewer_data <- function(data, prepared, by_dataset = FALSE) {
   if (is.null(data)) return(NULL)
-  if (!(is.data.frame(data) || is.matrix(data)) || is.null(colnames(data))) {
+  several <- by_dataset && identical(class(data), "list") && length(data) > 0L
+  sets <- if (several) data else list(data)
+  valid <- vapply(sets, function(d) {
+    (is.data.frame(d) || is.matrix(d)) && !is.null(colnames(d))
+  }, logical(1))
+  if (!all(valid)) {
     abort_bad_arg("data", message = "must be a data frame or a matrix with column names.")
   }
-  data <- as.data.frame(data, stringsAsFactors = FALSE)
+  # Raw data only feeds the scatterplots of matrix views.
+  if (!length(prepared)) return(NULL)
   vars <- unique(unlist(lapply(prepared, function(p) colnames(p$matrix)), use.names = FALSE))
-  if (!any(vars %in% names(data))) {
+  if (!any(vars %in% unlist(lapply(sets, colnames), use.names = FALSE))) {
     abort_bad_arg("data", message = "must have columns named like the variables of the result.")
   }
-  data
+  sets <- lapply(sets, as.data.frame, stringsAsFactors = FALSE)
+  if (several) sets else sets[[1L]]
 }
 
 .mc_has_namespace <- function(pkg) {

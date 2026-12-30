@@ -267,7 +267,7 @@ explicitly.
 | Agreement: repeated-measures CCC and limits of agreement | Subject averages `agreement_rm_avg()`, single readings at matched visits `agreement_rm_visit()` |
 | Agreement: intraclass correlation | Wide-data `icc()` with pairwise and overall scope, repeated-measures REML `icc_rm_reml()` |
 | Unified statistical workflows | `method_spec()`, `method_set()`, `fit_methods()`, and `workflow_methods()` to list the estimator identifiers, for multiple estimators, datasets, and grouping schemes, with common result inspection, and `cluster_ci()` for intervals that delete whole clusters |
-| Interactive viewers | `view_corr_shiny()` for any matrix estimator, each estimand on its own scale, and `view_rmcorr_shiny()` for repeated-measures correlation |
+| Interactive viewer | `view_corr_shiny()` for any result, list, grouped fit or `fit_methods()` workflow |
 
 ## Computational settings
 

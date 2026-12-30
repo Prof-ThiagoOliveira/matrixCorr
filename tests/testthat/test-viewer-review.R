@@ -200,9 +200,10 @@ test_that("a single rmcorr result explains why it cannot be viewed", {
   set.seed(3)
   dat <- data.frame(id = rep(1:10, each = 4), x = rnorm(40), y = rnorm(40), z = rnorm(40))
   no_data <- rmcorr(dat, response = c("x", "y", "z"), subject = "id")
-  expect_error(view_rmcorr_shiny(no_data), "keep_data")
+  old <- function(x) suppressWarnings(view_rmcorr_shiny(x), classes = "deprecatedWarning")
+  expect_error(old(no_data), "keep_data")
   pair <- rmcorr(dat, response = c("x", "y"), subject = "id")
-  expect_error(view_rmcorr_shiny(pair), "rmcorr_matrix")
+  expect_error(old(pair), "rmcorr_matrix")
 })
 
 test_that("a single matrix reports why it cannot be shown", {

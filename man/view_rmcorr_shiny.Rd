@@ -8,45 +8,29 @@ view_rmcorr_shiny(x, title = NULL, default_max_vars = 40L)
 }
 \arguments{
 \item{x}{An object of class \code{"rmcorr_matrix"} or a named list of such
-objects.}
+objects, created with \code{keep_data = TRUE}.}
 
 \item{title}{Optional single character string shown at the top of the app
 and in the browser tab.}
 
 \item{default_max_vars}{Whole number of at least 2, or \code{Inf}; maximum
-number of variables pre-selected in the heatmap view when the app opens.
-Defaults to 40.}
+number of variables pre-selected when the app opens. Defaults to 40 so very
+wide matrices start collapsed.}
 }
 \value{
 Invisibly returns \code{NULL}; the function is called for its side
 effect of launching a Shiny gadget.
 }
 \description{
-Launches a dedicated Shiny gadget for repeated-measures correlation matrix
-objects of class \code{"rmcorr_matrix"}. The viewer combines the correlation
-heatmap with a pairwise scatterplot panel that rebuilds the corresponding
-two-variable \code{"rmcorr"} fit for user-selected variables.
-}
-\details{
-This helper requires the \pkg{shiny} and \pkg{shinyWidgets}
-packages at runtime and will optionally use \pkg{plotly} for the heatmap
-when available. The pairwise panel reuses the package's regular
-\code{plot.rmcorr()} method, so the Shiny scatterplot matches the standard
-pairwise repeated-measures correlation plot. To rebuild pairwise fits from a
-returned \code{"rmcorr_matrix"} object, the matrix must have been created
-with \code{keep_data = TRUE}. The pair summary reports the estimate,
-confidence interval and p-value stored on the matrix; the rebuilt fit uses
-the stored estimator, interval method and bootstrap seed, so it reproduces
-them. The heatmap, display and significance filters, Pairs, Compare and
-Code tabs, summaries and downloads behave as in \code{\link[=view_corr_shiny]{view_corr_shiny()}},
-including the treatment of the directed associations given by
-\code{estimator = "weighted"}.
+Deprecated. \code{\link[=view_corr_shiny]{view_corr_shiny()}} shows repeated-measures correlation matrices,
+with the same pair plots, so use it instead. This function will be removed on
+31 December 2027.
 }
 \examples{
 if (interactive()) {
   fit <- rmcorr(datasets::Orange, response = c("age", "circumference"),
                 subject = "Tree", keep_data = TRUE)
-  view_rmcorr_shiny(fit)
+  view_corr_shiny(fit)
 }
 
 }

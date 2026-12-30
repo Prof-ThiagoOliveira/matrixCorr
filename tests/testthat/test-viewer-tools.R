@@ -268,7 +268,7 @@ test_that("the repeated-measures viewer drives the new tabs", {
   fit <- rmcorr(d, response = c("a", "b", "c"), subject = "s", keep_data = TRUE)
   app <- NULL
   local_mocked_bindings(runApp = function(appDir, ...) app <<- appDir, .package = "shiny")
-  view_rmcorr_shiny(fit)
+  suppressWarnings(view_rmcorr_shiny(fit), classes = "deprecatedWarning")
   shiny::testServer(app, {
     session$setInputs(
       matrix_choice = "default", var_choice = c("a", "b", "c"), corr_range = c(-1, 1),

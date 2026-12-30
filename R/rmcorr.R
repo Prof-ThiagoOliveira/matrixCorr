@@ -53,7 +53,7 @@
 #'   objects retain a compact copy of the numeric response matrix plus encoded
 #'   subject identifiers. For pairwise fits this enables \code{plot()} to
 #'   reconstruct subject-level fitted lines lazily; for matrix outputs it also
-#'   allows \code{view_rmcorr_shiny()} to rebuild pairwise scatterplots from the
+#'   allows \code{view_corr_shiny()} to rebuild pairwise scatterplots from the
 #'   returned object alone.
 #' @param verbose Logical; if \code{TRUE}, prints a short note about the thread
 #'   count used in matrix mode.
