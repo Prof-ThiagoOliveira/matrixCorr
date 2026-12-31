@@ -226,8 +226,19 @@ bool polyserial_fit_full_details(const std::vector<double>& x,
     PolyserialOptimData data{&z, &y, &log_density, maxcor, interior};
     int fail = 0, fncount = 0;
     const double tol = interior ? 1e-11 : std::sqrt(std::numeric_limits<double>::epsilon());
-    nmmin(ncat, start.data(), result.data(), &value, polyserial_optim_fn,
-          &fail, R_NegInf, tol, &data, 1.0, 0.5, 2.0, 0, &fncount, 500);
+    auto search = [&](int limit) {
+      nmmin(ncat, start.data(), result.data(), &value, polyserial_optim_fn,
+            &fail, R_NegInf, tol, &data, 1.0, 0.5, 2.0, 0, &fncount, limit);
+    };
+    search(500);
+    // With many categories the first search can stop at its limit. Start again
+    // from the last point until a complete search no longer lowers the value.
+    for (int round = 0, unfinished = fail; unfinished != 0 && round < 50; ++round) {
+      const double previous = value;
+      start = result;
+      search(500 * ncat);
+      if (fail == 0 && previous - value <= tol * (std::abs(value) + tol)) break;
+    }
     return fail == 0 && std::isfinite(value) && std::isfinite(result[0]);
   };
 
@@ -504,6 +515,10 @@ static inline void poly_prob_from_thresholds(double rho, PolyWorkspace& ws) {
   ws.prob[last_row + nc - 1] = 1.0 - ws.rc_phi[nr - 2] - last_row_sum;
 }
 
+namespace {
+double ordinal_mass(const PolyWorkspace& w, int i, int j, double r);
+}
+
 static inline double poly_nll_fixed_thresholds(double rho,
                                                const double* tab,
                                                PolyWorkspace& ws) {
@@ -514,7 +529,12 @@ static inline double poly_nll_fixed_thresholds(double rho,
   for (int idx = 0; idx < n; ++idx) {
     const double nij = tab[idx];
     if (nij <= 0.0) continue;
-    const double pij = ws.prob[idx];
+    double pij = ws.prob[idx];
+    // Small cells and strong correlations lose accuracy by subtraction, which
+    // would stop the search away from the maximum.
+    if (pij < 1e-7 || std::abs(rho) > 0.95) {
+      pij = ordinal_mass(ws, idx / ws.nc, idx % ws.nc, rho);
+    }
     if (!(pij > 0.0) || !std::isfinite(pij)) return R_PosInf;
     out -= nij * std::log(pij);
   }
@@ -908,6 +928,11 @@ NumericMatrix matrixCorr_polychoric_matrix_cpp(IntegerMatrix x, IntegerVector n_
 double matrixCorr_biserial_latent_cpp(NumericVector x, LogicalVector y) {
   const int n = x.size();
   if (n != y.size() || n < 2) return NA_REAL;
+
+  // A constant such as 0.1 has a small nonzero variance after rounding.
+  if (!(*std::min_element(x.begin(), x.end()) < *std::max_element(x.begin(), x.end()))) {
+    return NA_REAL;
+  }
 
   double mx = 0.0;
   for (int i = 0; i < n; ++i) mx += x[i];

@@ -455,7 +455,7 @@ pearson_corr <- function(data,
   bootstrap <- if (isTRUE(ci)) {
     .mc_bootstrap_settings(ci_method, n_boot, seed, !missing(n_boot), !missing(seed))
   }
-  res <- .mc_corr_wrapper(
+  .mc_corr_wrapper(
     data = data,
     dots = list(...),
     na_method = na_method,
@@ -496,9 +496,9 @@ pearson_corr <- function(data,
     ci_label = if (jackknife) "jackknife_fisher_z" else bootstrap$label,
     threshold_rule = threshold_rule,
     allow_sparse = TRUE,
-    pair_ci = if (isTRUE(ci)) .mc_pearson_pair_ci(ci_method, conf_level, bootstrap, n_threads)
+    pair_ci = if (isTRUE(ci)) .mc_pearson_pair_ci(ci_method, conf_level, bootstrap, n_threads),
+    small_sample_label = "Pearson correlation"
   )
-  .mc_small_sample_na(res, NROW(data), "Pearson correlation")
 }
 
 # Interval limits for retained pairs of complete data, as the dense route
@@ -686,6 +686,8 @@ pearson_corr <- function(data,
   attr(out, "na_method") <- na_cfg$na_method
   if (complete) attr(out, "n_complete") <- nrow(z)
   for (name in names(rule$attrs)) attr(out, name) <- rule$attrs[[name]]
+  # Without the direct route the call on cbind(x, y) has applied the rule.
+  if (direct) out <- .mc_small_sample_na(out, nrow(z), "Pearson correlation")
   out
 }
 

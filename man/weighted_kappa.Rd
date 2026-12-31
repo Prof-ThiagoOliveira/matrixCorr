@@ -51,7 +51,10 @@ diagonal 1 and entries in \code{[0, 1]}.}
 category order and will not silently alphabetise arbitrary labels. If
 omitted, order is inferred only when all involved ratings are ordered
 factors with identical levels or when all involved ratings are numeric or
-integer and can be ordered by their sorted unique values.}
+integer and can be ordered by their sorted unique values. Numeric categories
+come from the rows that are used, and in matrix mode all columns share them.
+A category that is not observed changes the weights, so give the full scale
+when one is missing from the data.}
 
 \item{na_method}{Character scalar controlling missing-data handling.
 \code{"error"} rejects missing values. \code{"complete"} applies listwise
@@ -157,8 +160,8 @@ unordered nominal categories where all disagreements are equally serious.
 
 These large-sample intervals are unreliable when the sample is small and most
 ratings fall in one category. The coverage of a nominal 95\% interval can
-then fall well below 80\%, and an interval of zero width does not mean
-that the estimate is exact. Report the category frequencies with the estimate
+then fall well below 80\%, and the limits are missing when the estimated
+variance is zero, for example with perfect agreement. Report the category frequencies with the estimate
 in such samples.
 }
 \examples{

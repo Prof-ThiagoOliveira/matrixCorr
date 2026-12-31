@@ -71,7 +71,7 @@ the usual quadratic distance used in repeated-measures CCC.}
 removes one subject at a time and uses the \eqn{t_{n-1}} quantile on the
 Fisher scale. \code{"delta"} uses the large-sample U-statistic standard error of
 Carrasco et al. (2013), which undercovers in finite samples even for
-Gaussian data (about 92.5\% for a nominal 95\% interval with 60 subjects).}
+Gaussian data (about 93\% for a nominal 95\% interval with 60 subjects).}
 }
 \value{
 If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} with the
@@ -149,7 +149,8 @@ subjects, and can still be too narrow when subject effects are skewed.
 With \code{ci_method = "delta"}, the standard error uses the delta method with the
 asymptotic covariance \eqn{4 S/n} of the two U-statistics, where \eqn{S} is
 the covariance of their subject-level projections. The limits use the normal
-distribution, and they are too narrow with few subjects. The factor four
+distribution, and they are too narrow with few subjects. Like the jackknife,
+they need more than three subjects. The factor four
 applies because both U-statistics average over pairs of
 subjects. \code{cccrm::cccUst()} (version 3.0.6, \code{R/cccUst.R} lines
 111 and 116) forms \eqn{C S C} with \eqn{C = \mathrm{diag}(1, 2)}, which

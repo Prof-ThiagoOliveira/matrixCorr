@@ -44,7 +44,8 @@
 #' @param n_threads Integer \eqn{\geq 1}. Number of OpenMP threads. Defaults to
 #'   \code{getOption("matrixCorr.threads", 1L)}.
 #' @param return_masks Logical; if \code{TRUE}, attach compact pairwise skipped-row
-#'   indices as an attribute. Default \code{FALSE}.
+#'   indices as an attribute. The indices are row numbers of \code{data}, also
+#'   after rows with missing values are removed. Default \code{FALSE}.
 #' @param ci Logical; if \code{TRUE}, attach percentile-bootstrap confidence
 #'   intervals for each skipped correlation using the Wilcox (2015) B2
 #'   resampling scheme. Default \code{FALSE}.
@@ -60,7 +61,8 @@
 #'   Rousselet, and Pernet (2018); \code{"ecp"} corresponds to their simulated
 #'   critical-p-value method ECP.
 #' @param fwe_level Familywise-error level used when
-#'   \code{p_adjust = "hochberg"} or \code{"ecp"}. Default \code{0.05}.
+#'   \code{p_adjust = "hochberg"} or \code{"ecp"}. Default \code{0.05}. Hochberg
+#'   decisions compare the adjusted p-values with this level.
 #' @param n_mc Integer \eqn{\geq 10}. Number of null Monte Carlo data sets used
 #'   when \code{p_adjust = "ecp"} to estimate the critical p-value. Default
 #'   \code{1000}.
@@ -287,14 +289,17 @@ skipped_corr <- function(data,
   } else {
     n_boot <- 1L
   }
-  if (isTRUE(p_value) && identical(p_adjust, "ecp")) {
+  if (isTRUE(p_value) && !identical(p_adjust, "none")) {
     check_prob_scalar(fwe_level, arg = "fwe_level", open_ends = TRUE)
+  } else {
+    fwe_level <- 0.05
+  }
+  if (isTRUE(p_value) && identical(p_adjust, "ecp")) {
     n_mc <- check_scalar_int_pos(n_mc, arg = "n_mc")
     if (n_mc < 10L) {
       abort_bad_arg("n_mc", message = "must be >= 10.")
     }
   } else {
-    fwe_level <- 0.05
     n_mc <- 10L
   }
   if (!is.null(seed)) {
@@ -348,7 +353,9 @@ skipped_corr <- function(data,
     return_inference = do_inference,
     conf_level = conf_level,
     n_boot = n_boot,
-    seed = if (is.null(seed)) sample.int(.Machine$integer.max, 1L) else seed,
+    # Without inference nothing is drawn, so the random numbers of the session
+    # are left alone.
+    seed = seed %||% if (do_inference) sample.int(.Machine$integer.max, 1L) else 1L,
     multiple_method_int = switch(p_adjust, none = 0L, hochberg = 1L, ecp = 2L),
     fwe_level = fwe_level,
     n_mc = n_mc
@@ -356,12 +363,18 @@ skipped_corr <- function(data,
 
   mask_payload <- NULL
   if (isTRUE(return_masks)) {
+    # Listwise deletion numbers the remaining rows. The masks refer to the input.
+    rows <- if (is.null(diagnostics_extra)) {
+      seq_len(nrow(numeric_data))
+    } else {
+      which(diagnostics_extra$complete_rows)
+    }
     mask_payload <- structure(
       list(
         pair_i = as.integer(res$pair_i),
         pair_j = as.integer(res$pair_j),
-        skipped_rows = unname(lapply(res$skipped_rows, as.integer)),
-        n_rows = nrow(numeric_data),
+        skipped_rows = unname(lapply(res$skipped_rows, function(k) rows[as.integer(k)])),
+        n_rows = NROW(data),
         n_cols = ncol(numeric_data),
         colnames = colnames_data
       ),

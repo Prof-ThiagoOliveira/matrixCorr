@@ -257,8 +257,9 @@ calculations and \code{"if_el"} adds extra per-pair likelihood solving.
 }
 }
 \note{
-Missing values are rejected when \code{na_method = "error"}. Columns
-with fewer than two usable observations are excluded. Confidence intervals
+Missing values are rejected when \code{na_method = "error"}. A pair
+with fewer than three complete observations is \code{NA}, with a warning.
+Confidence intervals
 are not available in the two-vector interface.
 }
 \examples{

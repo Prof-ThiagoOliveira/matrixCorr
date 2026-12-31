@@ -107,7 +107,12 @@ through \code{sigma2_method}.
 A method with only zero counts has no finite log mean. With subject-method
 effects, the two methods must also share subjects to separate the variance
 components. Affected pairs return \code{NA} with \code{fit_status} set to
-\code{"zero_method_total"} or \code{"not_identifiable"}, respectively.
+\code{"zero_method_total"} or \code{"not_identifiable"}, respectively. A fit
+that does not converge (\code{"nonconverged"}), stops with an error
+(\code{"failed"}), or estimates the subject or the subject-method variance at
+zero (\code{"boundary_subject_variance"},
+\code{"boundary_subject_method_variance"}) also returns \code{NA}, with a
+warning and \code{converged = FALSE}.
 In the coefficient matrices, \code{beta0[i, j]} is the log intercept for
 method i and \code{beta_method[i, j]} is the contrast of j against i.
 

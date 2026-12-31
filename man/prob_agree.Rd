@@ -46,7 +46,7 @@ limits. Mutually exclusive with \code{delta}.}
 
 \item{newdata}{Optional data frame containing predictor values where the
 probability of agreement is evaluated. If \code{NULL}, a regular grid over the
-observed predictor range is used.}
+predictor range of the rows that are used.}
 
 \item{grid_size}{Integer number of evaluation points when \code{newdata = NULL}.}
 

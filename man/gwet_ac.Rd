@@ -87,8 +87,10 @@ Weighted schemes yield AC2. Supported built-in schemes are
 \code{"bipolar"}. A custom numeric agreement-weight matrix may also be
 supplied. Character schemes must be supplied as a single value.}
 
-\item{levels}{Optional explicit category labels. This is mainly useful when
-unused categories should still be retained in the calculation, and is the
+\item{levels}{Optional explicit category labels. The coefficient depends on
+the number of categories. Without \code{levels}, only categories of the
+ratings that are used count, for each pair or panel, whatever the input form.
+Give every category of the scale to keep unused ones. This is also the
 recommended way to define ordering for ordinal AC2 weights.}
 
 \item{input}{One of \code{"pairwise"}, \code{"ratings"}, or \code{"counts"}.}
@@ -273,8 +275,9 @@ giving
 where \eqn{m} is the number of retained items.
 
 These large-sample intervals are too narrow when the sample is small, most
-ratings fall in one category, and agreement is close to perfect. An interval
-of zero width does not mean that the estimate is exact.
+ratings fall in one category, and agreement is close to perfect. The
+standard error and the limits are missing when the estimated variance is zero,
+for example with perfect agreement.
 
 The reported standard error is
 \eqn{\widehat{\mathrm{se}}(\widehat{AC}) =

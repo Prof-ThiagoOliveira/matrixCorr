@@ -867,20 +867,34 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// gwet_pair_categories_cpp
+Rcpp::List gwet_pair_categories_cpp(Rcpp::IntegerMatrix X, int n_levels);
+RcppExport SEXP _matrixCorr_gwet_pair_categories_cpp(SEXP XSEXP, SEXP n_levelsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type X(XSEXP);
+    Rcpp::traits::input_parameter< int >::type n_levels(n_levelsSEXP);
+    rcpp_result_gen = Rcpp::wrap(gwet_pair_categories_cpp(X, n_levels));
+    return rcpp_result_gen;
+END_RCPP
+}
 // gwet_ac_matrix_cpp
-Rcpp::List gwet_ac_matrix_cpp(Rcpp::IntegerMatrix X, Rcpp::NumericMatrix weights, bool drop_unused_levels, bool pairwise_complete, bool return_inference, double conf_level, int n_threads);
-RcppExport SEXP _matrixCorr_gwet_ac_matrix_cpp(SEXP XSEXP, SEXP weightsSEXP, SEXP drop_unused_levelsSEXP, SEXP pairwise_completeSEXP, SEXP return_inferenceSEXP, SEXP conf_levelSEXP, SEXP n_threadsSEXP) {
+Rcpp::List gwet_ac_matrix_cpp(Rcpp::IntegerMatrix X, Rcpp::NumericMatrix weights, Rcpp::List pair_weights, Rcpp::IntegerMatrix weight_id, bool drop_unused_levels, bool pairwise_complete, bool return_inference, double conf_level, int n_threads);
+RcppExport SEXP _matrixCorr_gwet_ac_matrix_cpp(SEXP XSEXP, SEXP weightsSEXP, SEXP pair_weightsSEXP, SEXP weight_idSEXP, SEXP drop_unused_levelsSEXP, SEXP pairwise_completeSEXP, SEXP return_inferenceSEXP, SEXP conf_levelSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type X(XSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type weights(weightsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::List >::type pair_weights(pair_weightsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerMatrix >::type weight_id(weight_idSEXP);
     Rcpp::traits::input_parameter< bool >::type drop_unused_levels(drop_unused_levelsSEXP);
     Rcpp::traits::input_parameter< bool >::type pairwise_complete(pairwise_completeSEXP);
     Rcpp::traits::input_parameter< bool >::type return_inference(return_inferenceSEXP);
     Rcpp::traits::input_parameter< double >::type conf_level(conf_levelSEXP);
     Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(gwet_ac_matrix_cpp(X, weights, drop_unused_levels, pairwise_complete, return_inference, conf_level, n_threads));
+    rcpp_result_gen = Rcpp::wrap(gwet_ac_matrix_cpp(X, weights, pair_weights, weight_id, drop_unused_levels, pairwise_complete, return_inference, conf_level, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2036,7 +2050,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_matrixCorr_robust_dcor_matrix_cpp", (DL_FUNC) &_matrixCorr_robust_dcor_matrix_cpp, 3},
     {"_matrixCorr_robust_dcor_matrix_pairwise_cpp", (DL_FUNC) &_matrixCorr_robust_dcor_matrix_pairwise_cpp, 6},
     {"_matrixCorr_gwet_ac_pair_cpp", (DL_FUNC) &_matrixCorr_gwet_ac_pair_cpp, 6},
-    {"_matrixCorr_gwet_ac_matrix_cpp", (DL_FUNC) &_matrixCorr_gwet_ac_matrix_cpp, 7},
+    {"_matrixCorr_gwet_pair_categories_cpp", (DL_FUNC) &_matrixCorr_gwet_pair_categories_cpp, 2},
+    {"_matrixCorr_gwet_ac_matrix_cpp", (DL_FUNC) &_matrixCorr_gwet_ac_matrix_cpp, 9},
     {"_matrixCorr_gwet_ac_threshold_triplets_cpp", (DL_FUNC) &_matrixCorr_gwet_ac_threshold_triplets_cpp, 7},
     {"_matrixCorr_gwet_ac_counts_cpp", (DL_FUNC) &_matrixCorr_gwet_ac_counts_cpp, 6},
     {"_matrixCorr_gwet_ac_ratings_cpp", (DL_FUNC) &_matrixCorr_gwet_ac_ratings_cpp, 9},

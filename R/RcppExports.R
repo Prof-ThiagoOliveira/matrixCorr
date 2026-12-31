@@ -221,8 +221,12 @@ gwet_ac_pair_cpp <- function(x, y, weights, drop_unused_levels = FALSE, return_i
     .Call(`_matrixCorr_gwet_ac_pair_cpp`, x, y, weights, drop_unused_levels, return_inference, conf_level)
 }
 
-gwet_ac_matrix_cpp <- function(X, weights, drop_unused_levels = FALSE, pairwise_complete = FALSE, return_inference = FALSE, conf_level = 0.95, n_threads = 1L) {
-    .Call(`_matrixCorr_gwet_ac_matrix_cpp`, X, weights, drop_unused_levels, pairwise_complete, return_inference, conf_level, n_threads)
+gwet_pair_categories_cpp <- function(X, n_levels) {
+    .Call(`_matrixCorr_gwet_pair_categories_cpp`, X, n_levels)
+}
+
+gwet_ac_matrix_cpp <- function(X, weights, pair_weights, weight_id, drop_unused_levels = FALSE, pairwise_complete = FALSE, return_inference = FALSE, conf_level = 0.95, n_threads = 1L) {
+    .Call(`_matrixCorr_gwet_ac_matrix_cpp`, X, weights, pair_weights, weight_id, drop_unused_levels, pairwise_complete, return_inference, conf_level, n_threads)
 }
 
 gwet_ac_threshold_triplets_cpp <- function(X, weights, drop_unused_levels = FALSE, threshold = 0.0, diag = TRUE, block_size = 256L, n_threads = 1L) {

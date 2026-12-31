@@ -127,8 +127,9 @@ distance-correlation statistic on the transformed variables.
 For each variable \eqn{x = (x_1,\ldots,x_n)}, the function first robustly
 standardises values using the median
 \deqn{m_x = \mathrm{median}(x)}
-and raw median absolute deviation
-\deqn{s_x = \mathrm{median}\{|x_i - m_x|\}.}
+and the median absolute deviation, scaled as in \code{\link[stats:mad]{stats::mad()}} to estimate
+the standard deviation of normal data,
+\deqn{s_x = 1.4826\,\mathrm{median}\{|x_i - m_x|\}.}
 If this scale is zero or non-finite, the implementation falls back to
 \eqn{\mathrm{IQR}(x) / 1.34898} and then the ordinary sample standard
 deviation. Columns with no positive finite fallback scale are treated as

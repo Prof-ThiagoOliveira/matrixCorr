@@ -102,8 +102,8 @@ A list of class \code{"agreement_rm_visit"} with components:
 of observed complete pairs, and fitted moments.
 \item \code{loa_level}, \code{mode}: the LoA coverage probability and
 the direction of the differences.
-\item \code{fit}: fitting sample counts, GLS coefficients, and variance
-components.
+\item \code{fit}: fitting sample counts, GLS coefficients, variance
+components, and \code{converged}.
 }
 The paired means and differences at positively weighted visits are
 retained for Bland-Altman plots.

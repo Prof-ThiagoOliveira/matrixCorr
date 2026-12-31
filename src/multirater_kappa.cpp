@@ -1,4 +1,5 @@
 #include <RcppArmadillo.h>
+#include "correlation_math.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -29,7 +30,7 @@ inline JackknifeStats finalize_inference_from_se(const double estimate,
                                                  const double conf_level,
                                                  const bool irr_style_p_value = false) {
   JackknifeStats out;
-  if (!std::isfinite(se) || se <= 0.0 || !std::isfinite(estimate)) {
+  if (!std::isfinite(se) || se <= matrixCorr::correlation_math::kZeroStandardError || !std::isfinite(estimate)) {
     return out;
   }
 

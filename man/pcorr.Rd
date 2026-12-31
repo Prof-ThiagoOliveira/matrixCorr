@@ -385,7 +385,8 @@ from the order of both the partial and the marginal correlations.
 
 \strong{Degenerate data.} For \code{"sample"} and \code{"shrink"}, a constant
 column has no correlation, so its row and column of the result are
-\code{NA}, and it does not enter the shrinkage intensity. For \code{"ridge"}
+\code{NA}. It does not affect the other columns under \code{"sample"} and
+does not enter the shrinkage intensity. For \code{"ridge"}
 and \code{"oas"} a constant column has zero partial correlation with every
 other variable. The
 shrinkage estimator needs \eqn{n \ge 3}. When \eqn{\lambda = 0}, whether
@@ -400,8 +401,12 @@ Shrinkage biases these estimates, and neither the usual sampling theory nor a
 jackknife accounts for that bias, so an interval around the shrunken value can
 cover a nonzero partial correlation far less often than its nominal level.
 
-\strong{Choice of estimator.} When \eqn{p \ge n}, the sample
-covariance is singular and inversion is ill-posed. Ridge and OAS both yield
+\strong{Choice of estimator.} When \eqn{p \ge n}, or when one column is a
+linear combination of others, the sample covariance is singular and has no
+inverse. The sample partial correlations are then not defined.
+\code{method = "sample"} warns, and the values it returns depend on the
+diagonal jitter and on the units of the columns, so they should not be
+interpreted. Use a regularised method instead. Ridge and OAS both yield
 well-conditioned \eqn{\Sigma}. Ridge adds a fixed \eqn{\lambda} on the
 diagonal, whereas OAS shrinks adaptively towards \eqn{\mu_I I_p} with a
 weight chosen to minimise (approximately) the Frobenius risk under a

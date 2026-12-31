@@ -69,8 +69,8 @@ two-level columns are retained.}
 complete cases.}
 
 \item{ci}{Logical (default \code{FALSE}). If \code{TRUE}, attach
-approximate large-sample confidence intervals based on the biserial sampling
-variance and a Fisher \eqn{z}-transformation.}
+large-sample confidence intervals. Limits are found by inverting the
+large-sample variance of Tate (1955).}
 
 \item{p_value}{Logical (default \code{FALSE}). If \code{TRUE}, attach
 model-based large-sample p-values, test statistics, and degrees of freedom

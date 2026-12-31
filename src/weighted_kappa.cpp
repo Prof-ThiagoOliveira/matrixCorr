@@ -1,4 +1,5 @@
 #include <RcppArmadillo.h>
+#include "correlation_math.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -117,7 +118,7 @@ WeightedKappaStats compute_weighted_kappa_from_counts(
     }
   }
 
-  const double variance = (mean_g2 - mean_g * mean_g) / n;
+  const double variance = matrixCorr::correlation_math::moment_variance(mean_g2, mean_g * mean_g) / n;
   if (!std::isfinite(variance)) {
     return out;
   }

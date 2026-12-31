@@ -133,8 +133,9 @@
 #'   calculations and \code{"if_el"} adds extra per-pair likelihood solving.
 #' }
 #'
-#' @note Missing values are rejected when \code{na_method = "error"}. Columns
-#' with fewer than two usable observations are excluded. Confidence intervals
+#' @note Missing values are rejected when \code{na_method = "error"}. A pair
+#' with fewer than three complete observations is \code{NA}, with a warning.
+#' Confidence intervals
 #' are not available in the two-vector interface.
 #'
 #' @references
@@ -225,7 +226,7 @@ kendall_tau <- function(data,
     return(.mc_with_omp_threads(
       n_threads,
       {
-        .mc_finalize_corr_result(
+        out <- .mc_finalize_corr_result(
           mat = .mc_constant_diag_na(kendall_matrix_cpp(input$data), input$data),
           class_name = "kendall_matrix",
           method = "kendall",
@@ -234,6 +235,7 @@ kendall_tau <- function(data,
           dimnames = input$dimnames,
           symmetric = TRUE
         )
+        .mc_small_sample_na(out, nrow(input$data), "Kendall correlation")
       }
     ))
   }
@@ -278,9 +280,9 @@ kendall_tau <- function(data,
         .hint   = "Set `na_method = \"pairwise\"` to use complete-case overlaps."
       )
     }
-    if (identical(na_cfg$na_method, "complete")) {
+    if (!identical(na_cfg$na_method, "error")) {
       keep <- is.finite(data) & is.finite(y)
-      if (sum(keep) < 2L) {
+      if (identical(na_cfg$na_method, "complete") && sum(keep) < 2L) {
         abort_bad_arg(
           "data",
           message = "must retain at least 2 complete rows when {.arg na_method} is {.val complete}; retained {sum(keep)}."
@@ -290,6 +292,12 @@ kendall_tau <- function(data,
       y <- y[keep]
     }
 
+    if (length(data) < 3L) {
+      cli::cli_warn(
+        "Kendall correlation needs at least three complete observations; found {length(data)}. NA is returned."
+      )
+      return(NA_real_)
+    }
     tau <- kendall_tau2_cpp(as.numeric(data), as.numeric(y))
     return(as.numeric(tau))
   }
@@ -297,11 +305,12 @@ kendall_tau <- function(data,
   input <- .mc_prepare_corr_input(data, na_cfg = na_cfg, min_n = 2L)
   diagnostics <- NULL
   ci_attr <- NULL
+  pairwise_na <- identical(na_cfg$na_method, "pairwise")
 
   .mc_with_omp_threads(
     n_threads,
     {
-      if (!identical(na_cfg$na_method, "pairwise") && !isTRUE(ci)) {
+      if (!pairwise_na && !isTRUE(ci)) {
         result <- .mc_constant_diag_na(kendall_matrix_cpp(input$data), input$data)
       } else {
         pairwise <- kendall_matrix_pairwise_cpp(
@@ -310,6 +319,7 @@ kendall_tau <- function(data,
           conf_level = conf_level,
           ci_method = ci_method
         )
+        if (pairwise_na) pairwise <- .mc_small_pairs_na(pairwise, "Kendall correlation")
         result <- .mc_constant_diag_na(pairwise$est, input$data)
         diagnostics <- list(
           n_complete = .mc_set_matrix_dimnames(pairwise$n_complete, input$colnames)
@@ -325,7 +335,7 @@ kendall_tau <- function(data,
         }
       }
 
-      .mc_finalize_corr_result(
+      out <- .mc_finalize_corr_result(
         mat = result,
         class_name = "kendall_matrix",
         method = "kendall",
@@ -341,6 +351,9 @@ kendall_tau <- function(data,
             ci.method = ci_method
           )
         }
+      )
+      .mc_small_sample_na(
+        out, if (pairwise_na) NULL else nrow(input$data), "Kendall correlation"
       )
     }
   )

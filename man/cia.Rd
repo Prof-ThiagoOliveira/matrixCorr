@@ -282,11 +282,13 @@ The constrained estimator then sets
 \eqn{\widehat{\mathrm{CIA}} = \widehat{\sigma}_W^2 /
 (\widehat{\sigma}_W^2 + \hat\tau^2)} on the corresponding scale. This
 applies the boundary on the implied inter-method variance component rather
-than clamping CIA directly.
+than clamping CIA directly. The attributes \code{tau2} and \code{sigma2_within} are
+variances in both scopes.
 
 When confidence intervals are requested, pairwise CIA uses a large-sample
 delta-method normal interval by default and also supports subject-bootstrap
-percentile intervals. For overall CIA, delta-method normal intervals are
+percentile intervals. Delta limits stop at one under
+\code{estimator = "vc_constrained"}. For overall CIA, delta-method normal intervals are
 available for the unconstrained moment estimator, and subject-bootstrap
 percentile intervals are also available.
 

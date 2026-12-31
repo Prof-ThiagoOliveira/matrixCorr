@@ -228,16 +228,21 @@
 
   fits <- Filter(Negate(is.null), fits)
   fits <- Filter(function(z) is.finite(z$value), fits)
-  if (!length(fits)) return(NULL)
+  if (!length(fits)) return(list(failure = "nonconverged", message = "no start gave a finite likelihood"))
 
   best <- fits[[which.min(vapply(fits, `[[`, numeric(1), "value"))]]
   sigma <- exp(best$par[[3L]])
   sigma_sm <- if (isTRUE(include_subject_method)) exp(best$par[[4L]]) else 0
-  if (!identical(best$convergence, 0L) ||
-      !is.finite(sigma) ||
-      sigma <= 1e-6 ||
-      (isTRUE(include_subject_method) && (!is.finite(sigma_sm) || sigma_sm <= 1e-6))) {
-    return(NULL)
+  failure <- if (!identical(best$convergence, 0L) || !is.finite(sigma) || !is.finite(sigma_sm)) {
+    "nonconverged"
+  } else if (sigma <= 1e-6) {
+    "boundary_subject_variance"
+  } else if (isTRUE(include_subject_method) && sigma_sm <= 1e-6) {
+    "boundary_subject_method_variance"
+  }
+  if (!is.null(failure)) {
+    return(list(failure = failure, convergence = best$convergence,
+                iterations = best$counts[["function"]], message = best$message %||% ""))
   }
 
   hessian <- NULL
@@ -403,7 +408,12 @@
 #' A method with only zero counts has no finite log mean. With subject-method
 #' effects, the two methods must also share subjects to separate the variance
 #' components. Affected pairs return \code{NA} with \code{fit_status} set to
-#' \code{"zero_method_total"} or \code{"not_identifiable"}, respectively.
+#' \code{"zero_method_total"} or \code{"not_identifiable"}, respectively. A fit
+#' that does not converge (\code{"nonconverged"}), stops with an error
+#' (\code{"failed"}), or estimates the subject or the subject-method variance at
+#' zero (\code{"boundary_subject_variance"},
+#' \code{"boundary_subject_method_variance"}) also returns \code{NA}, with a
+#' warning and \code{converged = FALSE}.
 #' In the coefficient matrices, \code{beta0[i, j]} is the log intercept for
 #' method i and \code{beta_method[i, j]} is the contrast of j against i.
 #'
@@ -795,8 +805,8 @@ ccc_glmm <- function(data,
             tol = tol,
             compute_vcov = ci
           )
-          if (is.null(fit)) {
-            NULL
+          if (!is.null(fit$failure)) {
+            fit
           } else {
             metrics <- .mc_ccc_glmm_metrics_from_fit(
               y = y,
@@ -813,29 +823,41 @@ ccc_glmm <- function(data,
           pair_warnings$add(
             "ccc_glmm Poisson fit failed for pair ({.val {pair_levels[1]}}, {.val {pair_levels[2]}}): {conditionMessage(e)}"
           )
+          converged_mat[i, j] <<- converged_mat[j, i] <<- FALSE
+          fit_status_mat[i, j] <<- fit_status_mat[j, i] <<- "failed"
           NULL
         }
       )
 
       if (!is.null(ans)) {
+        failure <- ans$failure
         fit_pair <- ans$fit
-        ans <- ans$metrics
-        boundary_subject <- is.finite(num_or_na(ans$sigma2_subject)) &&
-          num_or_na(ans$sigma2_subject) <= 1e-7
-        if (!isTRUE(ans$converged) || isTRUE(boundary_subject)) {
-          reason <- if (isTRUE(boundary_subject)) "reached the subject-variance boundary" else "did not converge"
+        if (is.null(failure)) {
+          ans <- ans$metrics
+          if (!isTRUE(ans$converged)) {
+            failure <- "nonconverged"
+          } else if (isTRUE(num_or_na(ans$sigma2_subject) <= 1e-7)) {
+            failure <- "boundary_subject_variance"
+          }
+        }
+        if (!is.null(failure)) {
+          reason <- switch(failure,
+            nonconverged = "did not converge",
+            boundary_subject_variance = "reached the subject-variance boundary",
+            boundary_subject_method_variance = "reached the subject-method-variance boundary"
+          )
           pair_warnings$add(
             "ccc_glmm Poisson fit {reason} for pair ({.val {pair_levels[1]}}, {.val {pair_levels[2]}}); returning NA for this pair."
           )
+          message <- ans$message %||% ans$optimiser_message %||% ""
           converged_mat[i, j] <- converged_mat[j, i] <- FALSE
           iterations_mat[i, j] <- iterations_mat[j, i] <- as.integer(ans$iterations %||% NA_integer_)
-          convergence_code_mat[i, j] <- convergence_code_mat[j, i] <- as.integer(ans$convergence_code %||% NA_integer_)
-          optimiser_message_mat[i, j] <- optimiser_message_mat[j, i] <- ans$optimiser_message %||% reason
-          fit_status_mat[i, j] <- fit_status_mat[j, i] <- if (isTRUE(boundary_subject)) {
-            "boundary_subject_variance"
-          } else {
-            "nonconverged"
-          }
+          convergence_code_mat[i, j] <- convergence_code_mat[j, i] <-
+            as.integer(ans$convergence %||% ans$convergence_code %||% NA_integer_)
+          optimiser_message_mat[i, j] <- optimiser_message_mat[j, i] <- if (nzchar(message)) message else reason
+          fit_status_mat[i, j] <- fit_status_mat[j, i] <- failure
+          n_obs_mat[i, j] <- n_obs_mat[j, i] <- length(y)
+          n_subjects_mat[i, j] <- n_subjects_mat[j, i] <- nlevels(df_sub[[subject]])
           next
         }
         est_mat[i, j] <- est_mat[j, i] <- num_or_na(ans$rho_ccc)

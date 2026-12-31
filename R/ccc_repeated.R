@@ -52,7 +52,7 @@
 #'   removes one subject at a time and uses the \eqn{t_{n-1}} quantile on the
 #'   Fisher scale. `"delta"` uses the large-sample U-statistic standard error of
 #'   Carrasco et al. (2013), which undercovers in finite samples even for
-#'   Gaussian data (about 92.5% for a nominal 95% interval with 60 subjects).
+#'   Gaussian data (about 93% for a nominal 95% interval with 60 subjects).
 #'
 #' @return
 #' If \code{ci = FALSE}, a symmetric matrix of class \code{"ccc"} with the
@@ -119,7 +119,8 @@
 #' With `ci_method = "delta"`, the standard error uses the delta method with the
 #' asymptotic covariance \eqn{4 S/n} of the two U-statistics, where \eqn{S} is
 #' the covariance of their subject-level projections. The limits use the normal
-#' distribution, and they are too narrow with few subjects. The factor four
+#' distribution, and they are too narrow with few subjects. Like the jackknife,
+#' they need more than three subjects. The factor four
 #' applies because both U-statistics average over pairs of
 #' subjects. \code{cccrm::cccUst()} (version 3.0.6, \code{R/cccUst.R} lines
 #' 111 and 116) forms \eqn{C S C} with \eqn{C = \mathrm{diag}(1, 2)}, which
@@ -369,6 +370,10 @@ ccc_rm_ustat <- function(data,
         pair_warnings$add("Fisher inference for {.val {m1}} and {.val {m2}} requires a finite coefficient strictly between -1 and 1. Returning NA limits.")
         next
       }
+      if (ns < 4L) {
+        pair_warnings$add("Confidence limits for {.val {m1}} and {.val {m2}} need at least four subjects. Returning NA limits.")
+        next
+      }
       limits <- if (identical(ci_method, "jackknife")) {
         se <- .mc_jackknife_se(
           .mc_jackknife_z(res$CCC), matrix(.mc_jackknife_z(res$without)), ns
@@ -392,7 +397,7 @@ ccc_rm_ustat <- function(data,
     most <- max(dropped)
     cli::cli_inform(
       c(
-        "!" = "{.fn ccc_rm_ustat} left out subjects without a reading by both methods at every time.",
+        "!" = "{.fn ccc_rm_ustat} left out subjects without exactly one reading by each method at every time.",
         "i" = "At most {most} of {total_subjects} subject{?s} {?was/were} left out of a method pair."
       ),
       class = "matrixCorr_message"
@@ -549,7 +554,7 @@ ccc_rm_ustat <- function(data,
 #' @param slope_var For \code{slope \%in\% c("subject","method")}, a character
 #'   string giving the name of a column in \code{data} used as the slope regressor
 #'   (e.g., centred time). It is looked up inside \code{data}; do not
-#'   pass the vector itself. NAs are treated as zeros in \eqn{Z}.
+#'   pass the vector itself. Missing values are an error.
 #' @param slope_Z For \code{slope = "custom"}, a numeric matrix with \eqn{n}
 #'   rows (same order as \code{data}) providing the full extra random-effect
 #'   design \eqn{Z}. \strong{Each column of \code{slope_Z} has its own variance
@@ -603,7 +608,9 @@ ccc_rm_ustat <- function(data,
 #' Both carry one matrix per quantity as attributes, including the variance
 #' components (`sigma2_subject`, `sigma2_subject_method`,
 #' `sigma2_subject_time`, `sigma2_error`), the squared bias term `SB`, the
-#' standard error `se_ccc` and the counts `n_obs` and `n_subjects`. A pair whose
+#' standard error `se_ccc`, the counts `n_obs` and `n_subjects`, and `converged`,
+#' which says whether the REML fit converged and which the summary shows when one
+#' did not. A pair whose
 #' model could not be fitted is \code{NA}.
 #'
 #' @details
@@ -823,7 +830,8 @@ ccc_rm_ustat <- function(data,
 #'              \;+\; 4\,\hat\beta^\top A_{\!fix}\,F\,
 #'              A_{\!fix}\,\hat\beta}
 #'                    {\big[nm\,(nm-1)\,\max(nt,1)\big]^2}, }
-#' with \eqn{A_{\!fix}=L\,D_m\,L^\top}. Fixed effects and variance components
+#' with \eqn{A_{\!fix}=L\,D_m\,L^\top}. With \code{ar = "car1"} only the second,
+#' first-order term is used, so those limits are slightly narrower. Fixed effects and variance components
 #' are asymptotically independent, so the two contributions are added,
 #' \deqn{ \widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}^2
 #'       \;=\; g^\top \mathcal{I}^{-1} g +
@@ -864,8 +872,9 @@ ccc_rm_ustat <- function(data,
 #' informative error. Any decision to fit a simpler statistical model must be
 #' made explicitly by the analyst. Convergence failure does not constitute
 #' statistical evidence supporting residual independence. Independent residuals
-#' can be requested with \code{ar = "none"}. Omitting \code{time} with that
-#' default still uses the U-statistic estimator. Requesting \code{ar = "ar1"}
+#' can be requested with \code{ar = "none"}. Omitting \code{time} is an error.
+#' With \code{ar = "ar1"}, values of \eqn{\rho} at which the fit does not
+#' converge are left out of the profile with a warning. Requesting \code{ar = "ar1"}
 #' or \code{ar = "car1"} without the repeated measurements needed to identify
 #' that structure is an error.
 #'
@@ -874,9 +883,9 @@ ccc_rm_ustat <- function(data,
 #' covariance matrix, which is factorised once per iteration. The cost of each
 #' factorisation grows with the cube of the number of rows per subject. Results
 #' do not depend on the number of threads.
-#' For \code{AR(1)}, observations are ordered by time within subject. An
-#' \code{NA} time code or a missed visit ends the run, and elapsed time is not
-#' used.
+#' For \code{AR(1)}, observations are ordered by time within subject. A
+#' missed visit ends the run, and elapsed time is not used. A missing time is an
+#' error.
 #'
 #' \emph{Heteroscedastic slopes across \eqn{Z} columns are supported.}
 #' Each \eqn{Z} column has its own variance component \eqn{\sigma_{Z,j}^2}, but
@@ -1881,7 +1890,8 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
       rho = r, loglik = ll, objective = value,
       estimate = num_or_na(fit[[if (metric_mode == 0L) "ccc" else "metric"]]),
       sigma2_subject = num_or_na(fit[["sigma2_subject"]]),
-      sigma2_resid = num_or_na(fit[["sigma2_error"]])
+      sigma2_resid = num_or_na(fit[["sigma2_error"]]),
+      converged = !isFALSE(fit[["converged"]])
     )
     value
   }
@@ -1892,13 +1902,19 @@ estimate_rho <- function(Xr, yr, subject, method_int, time_int, Laux, Z,
   local <- stats::optimize(objective, grid[pmax(1L, pmin(length(grid), best + c(-1L, 1L)))],
                     tol = 1e-5)
   rho <- tanh(if (local$objective < values[best]) local$minimum else grid[best])
-  columns <- setdiff(names(evaluations[[1L]]), "objective")
+  columns <- setdiff(names(evaluations[[1L]]), c("objective", "converged"))
   profile <- as.data.frame(lapply(
     stats::setNames(columns, columns),
     function(k) vapply(evaluations, function(e) e[[k]], 0.0, USE.NAMES = FALSE)
   ))
-  list(rho = rho, used_reml = TRUE,
-       profile = .mc_ar1_profile_summary(profile, rho, c(rho_lo, rho_hi), conf_level))
+  profile <- .mc_ar1_profile_summary(profile, rho, c(rho_lo, rho_hi), conf_level)
+  converged <- vapply(evaluations, function(e) e$converged, NA)
+  # Without the fits on both sides of the maximum it may lie elsewhere.
+  beside <- intersect(best + c(-1L, 1L), seq_along(grid))
+  if (profile$status == "ok" && !all(converged[beside])) {
+    profile$status <- "fits next to the maximum did not converge"
+  }
+  list(rho = rho, used_reml = TRUE, n_failed = sum(!converged), profile = profile)
 }
 
 #' @title ccc_lmm_reml_pairwise
@@ -1973,6 +1989,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
   vc_error          <- matrix(NA_real_, Lm, Lm, dimnames = list(method_levels, method_levels))
   vc_extra <- matrix(vector("list", Lm * Lm), Lm, Lm,
                      dimnames = list(method_levels, method_levels))
+  converged         <- matrix(NA, Lm, Lm, dimnames = list(method_levels, method_levels))
   vc_SB             <- matrix(NA_real_, Lm, Lm, dimnames = list(method_levels, method_levels))
   vc_se_metric      <- matrix(NA_real_, Lm, Lm, dimnames = list(method_levels, method_levels))
 
@@ -2119,7 +2136,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
       if (identical(ar, "ar1") && !isTRUE(has_ar1_info)) {
         .mc_abort_covariance(
           structure = "AR(1)",
-          estimator = if (isTRUE(return_pair_fit)) "agreement_rm" else vc_engine_name,
+          estimator = vc_engine_name,
           reason = "no subject has two or more distinct time points, so the autocorrelation is not identifiable",
           pair = sprintf("methods %s and %s", m1, m2)
         )
@@ -2173,7 +2190,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
           if (inherits(er, "error") || !is.finite(er$rho)) {
             .mc_abort_covariance(
               structure = "AR(1)",
-              estimator = if (isTRUE(return_pair_fit)) "agreement_rm" else vc_engine_name,
+              estimator = vc_engine_name,
               reason = if (inherits(er, "error")) {
                 conditionMessage(er)
               } else {
@@ -2181,6 +2198,12 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
               },
               pair = sprintf("methods %s and %s", m1, m2),
               parent = if (inherits(er, "error")) er else NULL
+            )
+          }
+          if (er$n_failed > 0L) {
+            pair_warnings$add(
+              "The REML fit for methods {.val {m1}} and {.val {m2}} did not converge at {er$n_failed} value{?s} of rho, which {?was/were} left out of the AR(1) profile.",
+              hint = "Increase {.arg max_iter}."
             )
           }
           er$profile$inference <- if (!ci) "not requested" else if (er$profile$status != "ok") {
@@ -2202,7 +2225,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
           value <- pair_warnings$collect(label = paste(m1, "and", m2), .mc_car1_joint(Xp, y_sub, subj_int, method_int, visit_pair, elapsed_pair,
                                   decay, inc_subj_method_eff, inc_subj_time_eff && has_time_levels,
                                   max_iter, tol, ci,
-                                  estimator = if (isTRUE(return_pair_fit)) "agreement_rm" else vc_engine_name,
+                                  estimator = vc_engine_name,
                                   pair = sprintf("methods %s and %s", m1, m2)))
           if (!return_pair_fit) value <- .mc_car1_legacy_ccc(
             value, Xp, subj_int, method_int, visit_pair, elapsed_pair, Laux,
@@ -2228,7 +2251,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
             if (isTRUE(use_ar1_eff)) {
               .mc_abort_covariance(
                 structure = "AR(1)",
-                estimator = if (isTRUE(return_pair_fit)) "agreement_rm" else vc_engine_name,
+                estimator = vc_engine_name,
                 reason = conditionMessage(e),
                 pair = sprintf("methods %s and %s", m1, m2),
                 parent = e
@@ -2269,6 +2292,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
       est_mat[i, j] <- est_mat[j, i] <- val
 
       if (!is.null(ans)) {
+        converged[i, j] <- converged[j, i] <- !isFALSE(ans[["converged"]])
         vc_subject[i, j]        <- vc_subject[j, i]        <- num_or_na(ans[["sigma2_subject"]])
         vc_subject_method[i, j] <- vc_subject_method[j, i] <- num_or_na(ans[["sigma2_subject_method"]])
         vc_subject_time[i, j]   <- vc_subject_time[j, i]   <- num_or_na(ans[["sigma2_subject_time"]])
@@ -2371,6 +2395,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     attr(out, se_key)                  <- vc_se_metric
     attr(out, "n_obs")                 <- n_obs_mat
     attr(out, "n_subjects")            <- n_subjects_mat
+    attr(out, "converged")             <- converged
 
     if (!identical(ar, "ar1") && !car1) {
       attr(out, "ar1_rho_lag1") <- ar1_rho_lag1_mat
@@ -2408,6 +2433,7 @@ ccc_lmm_reml_pairwise <- function(df, fml, response, rind, method, time,
     attr(out, se_key)                  <- vc_se_metric
     attr(out, "n_obs")                 <- n_obs_mat
     attr(out, "n_subjects")            <- n_subjects_mat
+    attr(out, "converged")             <- converged
 
     if (!identical(ar, "ar1") && !car1) {
       attr(out, "ar1_rho_lag1") <- ar1_rho_lag1_mat
@@ -2831,6 +2857,10 @@ summary.ccc_rm_reml <- function(object,
     out[["ar1_recommend"]]  <- ar1_cols$use_ar1
   }
 
+  # Shown only when a fit stopped before it converged.
+  unconverged <- extract_pairs_num(attr(object, "converged")) %in% 0
+  if (any(unconverged)) out$converged <- !unconverged
+
   attr(out, "conf.level") <- attr(base_summary, "conf.level")
   attr(out, "has_ci")     <- attr(base_summary, "has_ci")
   attr(out, "digits")     <- digits
@@ -2862,7 +2892,7 @@ print.summary.ccc_rm_reml <- function(x, digits = NULL, n = NULL,
     sections = list(
       list(
         title = "Concordance estimates",
-        cols = c("item1", "item2", "estimate", "lwr", "upr", "n_subjects", "n_obs", "SB", "se_ccc")
+        cols = c("item1", "item2", "estimate", "lwr", "upr", "n_subjects", "n_obs", "SB", "se_ccc", "converged")
       ),
       list(
         title = "Variance components",

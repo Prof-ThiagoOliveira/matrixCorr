@@ -240,9 +240,12 @@ inline bool kendall_brown_benedetti_ci_core(KendallWorker& worker,
     const double rowprob = row_counts[static_cast<std::size_t>(cell.xr)] / nd;
     const double colprob = col_counts[static_cast<std::size_t>(cell.yr)] / nd;
     const double pdiff = (cell.pi_c - cell.pi_d) / nd;
+    // Each margin enters with the ratio of its partner's delta to its own, so
+    // the variance does not depend on the order of the two variables.
     const double tauphi =
-      (2.0 * pdiff + Pdiff * colprob) * delta2 * delta1 +
-      (Pdiff * rowprob * delta2) / delta1;
+      2.0 * pdiff * delta1 * delta2 +
+      Pdiff * rowprob * delta2 / delta1 +
+      Pdiff * colprob * delta1 / delta2;
     sum_pi_tauphi += pi * tauphi;
     sum_pi_tauphi2 += pi * tauphi * tauphi;
   }

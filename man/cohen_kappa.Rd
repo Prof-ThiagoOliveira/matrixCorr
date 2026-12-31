@@ -200,8 +200,8 @@ truncated to \eqn{[-1, 1]} in the returned result.
 
 These large-sample intervals are unreliable when the sample is small and most
 ratings fall in one category. The coverage of a nominal 95\% interval can
-then fall well below 80\%, and an interval of zero width does not mean
-that the estimate is exact. Report the category frequencies with the estimate
+then fall well below 80\%, and the limits are missing when the estimated
+variance is zero, for example with perfect agreement. Report the category frequencies with the estimate
 in such samples.
 }
 \examples{

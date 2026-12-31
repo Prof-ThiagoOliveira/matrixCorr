@@ -18,8 +18,10 @@
 #'   \code{"radical"}, \code{"ratio"}, \code{"circular"}, and
 #'   \code{"bipolar"}. A custom numeric agreement-weight matrix may also be
 #'   supplied. Character schemes must be supplied as a single value.
-#' @param levels Optional explicit category labels. This is mainly useful when
-#'   unused categories should still be retained in the calculation, and is the
+#' @param levels Optional explicit category labels. The coefficient depends on
+#'   the number of categories. Without \code{levels}, only categories of the
+#'   ratings that are used count, for each pair or panel, whatever the input form.
+#'   Give every category of the scale to keep unused ones. This is also the
 #'   recommended way to define ordering for ordinal AC2 weights.
 #' @param input One of \code{"pairwise"}, \code{"ratings"}, or \code{"counts"}.
 #' @param na_method Missing-data rule. For scalar two-rater and pairwise matrix
@@ -134,8 +136,9 @@
 #' where \eqn{m} is the number of retained items.
 #'
 #' These large-sample intervals are too narrow when the sample is small, most
-#' ratings fall in one category, and agreement is close to perfect. An interval
-#' of zero width does not mean that the estimate is exact.
+#' ratings fall in one category, and agreement is close to perfect. The
+#' standard error and the limits are missing when the estimated variance is zero,
+#' for example with perfect agreement.
 #'
 #' The reported standard error is
 #' \eqn{\widehat{\mathrm{se}}(\widehat{AC}) =
@@ -453,6 +456,11 @@ gwet_ac <- function(data,
     out <- unique(unlist(lapply(labels, function(z) z[!is.na(z)]), use.names = FALSE))
   }
 
+  # Only categories of the ratings that are used count, so an unused factor
+  # level or a category seen only in a removed row does not. When one category
+  # is left, the scale does not matter and all of them are kept.
+  used <- out[as.character(out) %in% unlist(labels, use.names = FALSE)]
+  if (length(used) >= 2L) return(used)
   if (length(out) < 2L) {
     abort_bad_arg("levels", message = "must define at least two categories.")
   }
@@ -472,7 +480,7 @@ gwet_ac <- function(data,
   )
 }
 
-.mc_extract_gwet_pairwise_columns <- function(data, levels = NULL) {
+.mc_extract_gwet_pairwise_columns <- function(data, levels = NULL, complete = FALSE) {
   if (!is.data.frame(data) && !is.matrix(data)) {
     abort_bad_arg("data", message = "must be a matrix or data frame in matrix mode.")
   }
@@ -491,6 +499,11 @@ gwet_ac <- function(data,
     }
     labels[[j]] <- .mc_nominal_vector_labels(cols[[j]], arg = col_arg)
   }
+  keep <- NULL
+  if (complete) {
+    keep <- stats::complete.cases(do.call(cbind, labels))
+    labels <- lapply(labels, `[`, keep)
+  }
   categories <- .mc_resolve_gwet_category_levels(cols = cols, labels = labels, levels = levels)
   level_keys <- as.character(categories)
 
@@ -507,7 +520,26 @@ gwet_ac <- function(data,
     matrix = X,
     levels = categories,
     n_levels = length(level_keys),
-    names = col_names
+    names = col_names,
+    keep = keep
+  )
+}
+
+# Weights of the pairs in matrix form. A pair that does not use every category
+# has its own scale, as it has when its two columns are given as vectors.
+.mc_gwet_pair_weights <- function(X, W, categories) {
+  type <- attr(W, "weight_type", exact = TRUE)
+  if (type %in% c("unweighted", "custom")) return(NULL)
+  sets <- gwet_pair_categories_cpp(X, length(categories))
+  if (all(sets$used)) return(NULL)
+  list(
+    id = sets$id,
+    weights = lapply(seq_len(nrow(sets$used)), function(s) {
+      used <- sets$used[s, ]
+      own <- matrix(0, length(used), length(used))
+      if (sum(used) >= 2L) own[used, used] <- .mc_resolve_gwet_weights(type, categories[used])
+      own
+    })
   )
 }
 
@@ -669,7 +701,9 @@ gwet_ac <- function(data,
                                         conf_level,
                                         n_threads,
                                         output_cfg) {
-  enc <- .mc_extract_gwet_pairwise_columns(data, levels = levels)
+  enc <- .mc_extract_gwet_pairwise_columns(
+    data, levels = levels, complete = identical(na_method, "complete")
+  )
   X <- enc$matrix
   col_names <- enc$names
   dn <- .mc_square_dimnames(col_names)
@@ -684,21 +718,22 @@ gwet_ac <- function(data,
     )
   }
   if (identical(na_method, "complete")) {
-    keep <- stats::complete.cases(X)
+    keep <- enc$keep
     listwise_meta <- list(
       na_method = "complete",
-      n_original = nrow(X),
+      n_original = length(keep),
       n_complete_rows = sum(keep),
-      n_removed = nrow(X) - sum(keep),
+      n_removed = sum(!keep),
       complete_rows = keep,
       common_sample = TRUE
     )
-    X <- X[keep, , drop = FALSE]
   }
+  own <- if (is.null(levels)) .mc_gwet_pair_weights(X, W, enc$levels)
 
   direct_threshold <- !isTRUE(ci) &&
     !isTRUE(p_value) &&
     !identical(na_method, "pairwise") &&
+    is.null(own) &&
     isTRUE(output_cfg$thresholded)
 
   if (direct_threshold) {
@@ -734,6 +769,8 @@ gwet_ac <- function(data,
   fit <- gwet_ac_matrix_cpp(
     X,
     weights = W,
+    pair_weights = if (is.null(own)) list() else own$weights,
+    weight_id = if (is.null(own)) matrix(0L, 0L, 0L) else own$id,
     drop_unused_levels = is.null(levels),
     pairwise_complete = identical(na_method, "pairwise"),
     return_inference = isTRUE(ci) || isTRUE(p_value),

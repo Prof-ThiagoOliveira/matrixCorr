@@ -1,6 +1,7 @@
 // Thiago de Paula Oliveira
 // src-cohen_kappa.cpp
 #include <RcppArmadillo.h>
+#include "correlation_math.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -102,7 +103,7 @@ KappaStats compute_kappa_from_counts(const std::vector<int>& counts,
     }
   }
 
-  const double var = (mean_g2 - mean_g * mean_g) / n;
+  const double var = matrixCorr::correlation_math::moment_variance(mean_g2, mean_g * mean_g) / n;
   if (!std::isfinite(var) || var <= 0.0) {
     return out;
   }

@@ -140,8 +140,8 @@
 #' changes the sums of ranks by amounts that are updated exactly, without
 #' ranking the other observations again.
 #'
-#' @note Missing values are rejected when \code{na_method = "error"}. Columns
-#' with fewer than two usable observations are excluded.
+#' @note Missing values are rejected when \code{na_method = "error"}. A pair
+#' with fewer than three complete observations is \code{NA}, with a warning.
 #'
 #' @references
 #' Spearman, C. (1904). The proof and measurement of association between
@@ -199,7 +199,7 @@ spearman_rho <- function(data,
                          threshold = 0,
                          diag = TRUE,
                          ...) {
-  res <- .mc_corr_wrapper(
+  .mc_corr_wrapper(
     data = data,
     dots = list(...),
     na_method = na_method,
@@ -219,9 +219,9 @@ spearman_rho <- function(data,
     min_n = 2L,
     symmetric = TRUE,
     thresholded_output = TRUE,
-    pair_ci = if (isTRUE(ci)) .mc_spearman_pair_ci(conf_level, n_threads)
+    pair_ci = if (isTRUE(ci)) .mc_spearman_pair_ci(conf_level, n_threads),
+    small_sample_label = "Spearman correlation"
   )
-  .mc_small_sample_na(res, NROW(data), "Spearman correlation")
 }
 
 # Jackknife Euclidean likelihood limits for retained pairs of complete data.

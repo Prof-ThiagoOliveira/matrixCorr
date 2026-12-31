@@ -105,8 +105,9 @@ a single character string naming the method column in \code{data}. At least two
 distinct method levels are required.}
 
 \item{time}{Replicate/time index vector (integer or numeric), or a single
-character string naming the time column in \code{data}. Values are coerced to
-integer before pairing and before AR(1) contiguity checks.}
+character string naming the time column in \code{data}. Readings are paired
+by the exact value. With \code{ar = "ar1"} the values must be whole numbers, and
+other times stop with an error. Use \code{ar = "car1"} for such times.}
 
 \item{conf_level}{Confidence level for the Wald intervals of the bias and
 both limits of agreement. Must lie in \code{(0, 1)}. Default is
@@ -402,13 +403,13 @@ The analysis uses four variables.
 }
 
 For any analysed pair of methods, only records where both methods are present
-for the same \code{subject} and integer-coerced \code{time} contribute to the
+for the same \code{subject} and exactly the same \code{time} contribute to the
 fit. Rows with missing values in any required field are excluded for that
 analysed pair.
 }
 \details{
 For a selected pair of methods \eqn{(a, b)}, the function first forms complete
-within-subject pairs at matched \code{subject} and integer-coerced
+within-subject pairs at the same \code{subject} and exactly the same
 \code{time}. Let
 \deqn{
 d_{it} = y_{ita} - y_{itb},
@@ -452,8 +453,8 @@ estimated log decay and are unavailable at a variance boundary or with
 weak decay identification.
 
 \subsection{AR(1) residual structure}{
-Within each subject, paired observations are ordered by integer-coerced
-\code{time}. AR(1) correlation is applied only over strictly contiguous runs
+Within each subject, paired observations are ordered by \code{time},
+which must hold whole numbers. AR(1) correlation is applied only over strictly contiguous runs
 satisfying \eqn{t_{k+1} = t_k + 1}. Gaps break the run. Negative times, and
 any isolated positions not belonging to a contiguous run, are treated as
 independent singletons.

@@ -110,7 +110,8 @@ columns. All non-numeric columns will be excluded.}
 \item{type}{Character scalar selecting the reliability target.
 \code{"consistency"} does not penalise systematic column mean differences in
 the same way as absolute agreement, whereas \code{"agreement"} targets absolute
-agreement and therefore incorporates those differences.}
+agreement and therefore incorporates those differences. The one-way model
+only accepts \code{"consistency"}, but its ICC does fall when column means differ.}
 
 \item{unit}{Character scalar selecting whether the coefficient refers to a
 single measurement (\code{"single"}) or to the mean of multiple measurements
@@ -226,6 +227,9 @@ The three main choice arguments determine the classical ICC form.
 \item \code{"consistency"} targets consistency across columns.
 \item \code{"agreement"} targets absolute agreement across columns.
 }
+
+The one-way model has no column effect, so its ICC falls when column means
+differ, although \code{type} must be \code{"consistency"}.
 \item \code{unit} controls whether reliability refers to one measurement or to the
 average of multiple measurements.
 \itemize{
@@ -299,6 +303,8 @@ with outliers or in small samples from strongly skewed distributions. Limits
 are \code{NA} when a variance estimate in the ratio is zero or negative, also
 after one subject is removed. The F tests in the overall table do not change.
 
+An ICC needs at least two columns that vary. A pair with a constant column
+returns \code{NA}, as does the overall table when fewer than two columns vary.
 For \code{scope = "pairwise"}, non-estimable off-diagonal pairs return \code{NA}. For
 \code{scope = "overall"}, the coefficient table includes interval columns for all
 six standard rows.

@@ -581,7 +581,8 @@
 .mc_jackknife_limits <- function(est, se, n, conf_level) {
   est <- unclass(est)
   spread <- stats::qt((1 - conf_level) / 2, pmax(n - 1, 1), lower.tail = FALSE) * se
-  spread[is.nan(spread)] <- NA_real_
+  # Without any spread there is no interval, as for a constant column.
+  spread[is.nan(spread) | spread <= 1e-12] <- NA_real_
   centre <- est
   centre[] <- NA_real_
   inside <- is.finite(est) & abs(est) < 1
@@ -646,7 +647,8 @@
                              ci_label = NULL,
                              threshold_rule = NULL,
                              allow_sparse = FALSE,
-                             pair_ci = NULL) {
+                             pair_ci = NULL,
+                             small_sample_label = NULL) {
   output_cfg <- .mc_prepare_corr_output(
     output = output,
     threshold = threshold,
@@ -728,6 +730,9 @@
             return_ci = ci,
             conf_level = conf_level
           )
+          if (pairwise_na && !is.null(small_sample_label)) {
+            pairwise <- .mc_small_pairs_na(pairwise, small_sample_label)
+          }
           result <- pairwise$est
           diagnostics <- list(
             n_complete = .mc_set_matrix_dimnames(pairwise$n_complete, input$colnames)
@@ -799,6 +804,9 @@
   )
   out <- .mc_finish_gram_fit(out, estimator_class, na_cfg$na_method, nrow(input$data), output_cfg)
   for (name in names(rule$attrs)) attr(out, name) <- rule$attrs[[name]]
+  if (!pairwise_na && !is.null(small_sample_label)) {
+    out <- .mc_small_sample_na(out, nrow(input$data), small_sample_label)
+  }
   out
 }
 
@@ -1003,15 +1011,18 @@
 # any two distinct columns and carries no information, and no interval exists.
 # Off-diagonal coefficients and limits are set to NA with a warning, so a
 # workflow records the problem instead of reporting a perfect correlation.
+# `n_rows` counts the rows that were used, or is NULL when pairs differ.
 .mc_small_sample_na <- function(res, n_rows, label) {
-  if (is.na(n_rows) || n_rows >= 3L) return(res)
+  if (is.null(n_rows) || is.na(n_rows) || n_rows >= 3L) return(res)
   cli::cli_warn(
     "{label} needs at least three complete observations; found {n_rows}. Off-diagonal coefficients are returned as NA."
   )
+  # The columns of two different matrices have no diagonal.
+  square <- !isFALSE(attr(res, "corr_symmetric", exact = TRUE))
   if (is.matrix(res)) {
     keep <- attributes(res)
     m <- unclass(res)
-    off <- row(m) != col(m)
+    off <- if (square) row(m) != col(m) else rep(TRUE, length(m))
     m[off] <- NA_real_
     attributes(m) <- keep
     res <- m
@@ -1022,11 +1033,32 @@
       }
       attr(res, "ci") <- ci
     }
-  } else if (is.data.frame(res) && "value" %in% names(res)) {
-    off <- as.character(res$row) != as.character(res$col)
-    res$value[off] <- NA_real_
+  } else {
+    pos <- .mc_stored_positions(res)
+    off <- !square | pos$i != pos$j
+    if (inherits(res, "corr_edge_list")) {
+      res$value[off] <- NA_real_
+      for (k in intersect(c("lwr", "upr"), names(res))) res[[k]][off] <- NA_real_
+    } else {
+      res@x[off] <- NA_real_
+    }
   }
   res
+}
+
+# The same rule for pairwise deletion, where each pair has its own rows.
+.mc_small_pairs_na <- function(pairwise, label) {
+  few <- pairwise$n_complete < 3
+  diag(few) <- FALSE
+  if (!any(few)) return(pairwise)
+  n_few <- sum(few[upper.tri(few)])
+  cli::cli_warn(
+    "{label} needs at least three complete observations for each pair; {n_few} pair{?s} {?has/have} fewer. {?Its coefficient is/Their coefficients are} returned as NA."
+  )
+  for (k in c("est", "lwr", "upr")) {
+    if (is.matrix(pairwise[[k]])) pairwise[[k]][few] <- NA_real_
+  }
+  pairwise
 }
 
 # A constant column has no defined correlation, not even with itself. The

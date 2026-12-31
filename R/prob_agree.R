@@ -55,7 +55,7 @@
 #' @param link Link used for the reliability curve: `"logit"` or `"probit"`.
 #' @param newdata Optional data frame containing predictor values where the
 #'   probability of agreement is evaluated. If `NULL`, a regular grid over the
-#'   observed predictor range is used.
+#'   predictor range of the rows that are used.
 #' @param grid_size Integer number of evaluation points when `newdata = NULL`.
 #' @param ci Logical; if \code{TRUE}, attach pointwise confidence limits.
 #' @param conf_level Confidence level used when \code{ci = TRUE}. Default is
@@ -216,7 +216,7 @@ prob_agree <- function(data,
     )
   }
 
-  eval_x <- .pa_eval_predictor(data[[predictor]], predictor, newdata, grid_size)
+  eval_x <- .pa_eval_predictor(x, predictor, newdata, grid_size)
   tol_obj <- .pa_tolerance(delta, limits, length(eval_x))
   link_code <- switch(link, logit = 1L, probit = 2L)
   levels_g <- levels(g)
@@ -344,8 +344,8 @@ prob_agree <- function(data,
         tolerance = list(delta = NULL, limits = delta)
       ))
     }
-    if (!(length(delta) %in% c(1L, n)) || any(!is.finite(delta)) || any(delta < 0)) {
-      abort_bad_arg("delta", message = "must be a non-negative finite scalar or vector, or c(lower, upper) for asymmetric tolerance.")
+    if (!(length(delta) %in% c(1L, n)) || any(!is.finite(delta)) || any(delta <= 0)) {
+      abort_bad_arg("delta", message = "must be a positive finite scalar or vector, or c(lower, upper) for asymmetric tolerance.")
     }
     if (length(delta) == 1L) delta <- rep(delta, n)
     return(list(

@@ -259,7 +259,9 @@ If the corresponding \eqn{|u|} at either quantile exceeds 1, \eqn{u} is rescaled
 \emph{separately} on the negative and positive sides so that those quantiles land at
 \eqn{|u|=1}. This guarantees that all observations between the two quantiles receive
 positive weight. Note the bound applies per side, so up to \eqn{2\,\text{max\_p\_outliers}}
-of observations can be treated as outliers overall.
+of observations can be treated as outliers overall. \code{WGCNA::bicor()} places
+the quantiles at \eqn{|u| = 0.5}, so the two functions differ when the cap is
+active.
 
 \strong{Fallback for zero MAD or degeneracy (\code{pearson_fallback}).}
 If a column has \eqn{\mathrm{MAD}=0} or the robust denominator becomes zero,

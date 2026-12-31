@@ -120,8 +120,9 @@ weights, and fitted moments for each observed pair of visit sets.
 for each planned comparison, when requested.
 \item \code{loa_level}, \code{mode}: the LoA coverage probability and
 the direction of the differences.
-\item \code{fit}: fitting sample counts, GLS coefficients, and variance
-components. When components are aliased, the fit can return one of
+\item \code{fit}: fitting sample counts, GLS coefficients, variance
+components, and \code{converged}, which the summary shows when the fit did
+not converge. When components are aliased, the fit can return one of
 several allocations with the same estimable moments. For continuous
 time, \code{fit$car1} gives the decay, half-life in elapsed-time units,
 Gaussian REML log-likelihood, and fit and inference status.

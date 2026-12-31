@@ -65,8 +65,9 @@
 #' For each variable \eqn{x = (x_1,\ldots,x_n)}, the function first robustly
 #' standardises values using the median
 #' \deqn{m_x = \mathrm{median}(x)}
-#' and raw median absolute deviation
-#' \deqn{s_x = \mathrm{median}\{|x_i - m_x|\}.}
+#' and the median absolute deviation, scaled as in [stats::mad()] to estimate
+#' the standard deviation of normal data,
+#' \deqn{s_x = 1.4826\,\mathrm{median}\{|x_i - m_x|\}.}
 #' If this scale is zero or non-finite, the implementation falls back to
 #' \eqn{\mathrm{IQR}(x) / 1.34898} and then the ordinary sample standard
 #' deviation. Columns with no positive finite fallback scale are treated as
@@ -261,7 +262,7 @@ robust_dcor <- function(data,
     est <- res$est
     diagnostics <- list(
       n_complete = .mc_set_matrix_dimnames(unclass(res$n_complete), colnames_data),
-      scale_method = "median_raw_mad_with_fallback"
+      scale_method = "median_mad_with_fallback"
     )
 
     if (isTRUE(p_value)) {
@@ -303,7 +304,7 @@ robust_dcor <- function(data,
       list(
         transform = "biloop",
         c_const = c_const,
-        standardise = "median_raw_mad",
+        standardise = "median_mad",
         classical_ref = "dcor"
       ),
       if (!is.null(inference_attr)) list(inference = inference_attr)

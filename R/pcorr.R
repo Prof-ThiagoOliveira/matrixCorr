@@ -245,7 +245,8 @@
 #'
 #' \strong{Degenerate data.} For \code{"sample"} and \code{"shrink"}, a constant
 #' column has no correlation, so its row and column of the result are
-#' \code{NA}, and it does not enter the shrinkage intensity. For \code{"ridge"}
+#' \code{NA}. It does not affect the other columns under \code{"sample"} and
+#' does not enter the shrinkage intensity. For \code{"ridge"}
 #' and \code{"oas"} a constant column has zero partial correlation with every
 #' other variable. The
 #' shrinkage estimator needs \eqn{n \ge 3}. When \eqn{\lambda = 0}, whether
@@ -260,8 +261,12 @@
 #' jackknife accounts for that bias, so an interval around the shrunken value can
 #' cover a nonzero partial correlation far less often than its nominal level.
 #'
-#' \strong{Choice of estimator.} When \eqn{p \ge n}, the sample
-#' covariance is singular and inversion is ill-posed. Ridge and OAS both yield
+#' \strong{Choice of estimator.} When \eqn{p \ge n}, or when one column is a
+#' linear combination of others, the sample covariance is singular and has no
+#' inverse. The sample partial correlations are then not defined.
+#' \code{method = "sample"} warns, and the values it returns depend on the
+#' diagonal jitter and on the units of the columns, so they should not be
+#' interpreted. Use a regularised method instead. Ridge and OAS both yield
 #' well-conditioned \eqn{\Sigma}. Ridge adds a fixed \eqn{\lambda} on the
 #' diagonal, whereas OAS shrinks adaptively towards \eqn{\mu_I I_p} with a
 #' weight chosen to minimise (approximately) the Frobenius risk under a
@@ -620,8 +625,13 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
     .mc_abort("Sample partial-correlation p-values are not identified for rank-deficient data.")
   }
 
+  # A constant column has no partial correlation. The sample estimate leaves it
+  # out, so it does not make the covariance of the other columns singular.
+  constant <- if (identical(method, "sample")) constant_columns_cpp(numeric_data) else FALSE
+  drop_constant <- any(constant) && sum(!constant) >= 2L
+
   res <- partial_correlation_cpp(
-    numeric_data,
+    if (drop_constant) numeric_data[, !constant, drop = FALSE] else numeric_data,
     method,
     lambda,
     return_cov_precision,
@@ -632,6 +642,21 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
 
   if (isTRUE(p_value) && isTRUE(res$jitter > 0)) {
     .mc_abort("Sample partial-correlation p-values are not identified after covariance repair.")
+  }
+
+  if (identical(method, "sample") && sum(!constant) >= 2L) {
+    .mc_warn_singular_pcorr(res, nrow(numeric_data), sum(!constant))
+  }
+  res$max_vif <- NULL
+  if (drop_constant) {
+    expand <- function(m, fill) {
+      out <- matrix(fill, length(constant), length(constant))
+      out[!constant, !constant] <- m
+      out
+    }
+    res$pcor <- expand(res$pcor, NA_real_)
+    if (!is.null(res$cov)) res$cov <- expand(res$cov, 0)
+    if (!is.null(res$precision)) res$precision <- expand(res$precision, NA_real_)
   }
 
   # set dimnames (cheap; attributes only)
@@ -646,10 +671,7 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
     res <- list(pcor = structure(res[[1L]], dimnames = dn))
   }
 
-  # The jitter that makes the sample covariance invertible would give a constant
-  # column a correlation of zero with the others. It has none.
-  if (identical(method, "sample")) {
-    constant <- constant_columns_cpp(numeric_data)
+  if (any(constant)) {
     res$pcor[constant, ] <- NA_real_
     res$pcor[, constant] <- NA_real_
   }
@@ -820,6 +842,21 @@ pcorr <- function(data, method = c("sample","oas","ridge","glasso","shrink"),
         n_complete = as.integer(nrow(x))
       )
     )
+  )
+}
+
+# The sample estimate needs an inverse that does not exist when the covariance
+# is singular. Without jitter, rounding can still let the factorisation pass,
+# with variance inflation factors near the reciprocal of machine precision.
+.mc_warn_singular_pcorr <- function(res, n, p) {
+  if (n > p && !isTRUE(res$jitter > 0) && !isTRUE(res$max_vif > 1e12)) return(invisible())
+  cli::cli_warn(
+    c(
+      "The sample covariance matrix is singular, so the sample partial correlations are not defined.",
+      "i" = "The returned values depend on a small constant added to the diagonal or on rounding, and on the units of the columns. Do not interpret them.",
+      "i" = "Use a regularised method, {.code method = \"shrink\"}, {.val oas}, {.val ridge} or {.val glasso}."
+    ),
+    class = "matrixCorr_warning"
   )
 }
 

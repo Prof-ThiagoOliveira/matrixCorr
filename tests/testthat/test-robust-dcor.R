@@ -119,7 +119,7 @@ test_that("robust_dcor warns for large permutation workloads", {
 
 test_that("robust dCor returns the clipped squared U-centred biloop ratio", {
   ucenter <- function(x) {
-    z <- (x - median(x)) / mad(x, constant = 1)
+    z <- (x - median(x)) / mad(x)
     angle <- 2 * pi * tanh(z / 4)
     D <- as.matrix(dist(cbind(sign(z) * 4 * (1 - cos(angle)), sin(angle))))
     n <- length(x)

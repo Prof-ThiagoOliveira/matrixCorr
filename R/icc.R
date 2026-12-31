@@ -32,6 +32,9 @@
 #' - `type` controls whether systematic column mean differences are penalised.
 #'   - `"consistency"` targets consistency across columns.
 #'   - `"agreement"` targets absolute agreement across columns.
+#'
+#'   The one-way model has no column effect, so its ICC falls when column means
+#'   differ, although `type` must be `"consistency"`.
 #' - `unit` controls whether reliability refers to one measurement or to the
 #'   average of multiple measurements.
 #'   - `"single"` returns the single-measure coefficient.
@@ -100,6 +103,8 @@
 #' are `NA` when a variance estimate in the ratio is zero or negative, also
 #' after one subject is removed. The F tests in the overall table do not change.
 #'
+#' An ICC needs at least two columns that vary. A pair with a constant column
+#' returns `NA`, as does the overall table when fewer than two columns vary.
 #' For `scope = "pairwise"`, non-estimable off-diagonal pairs return `NA`. For
 #' `scope = "overall"`, the coefficient table includes interval columns for all
 #' six standard rows.
@@ -118,7 +123,8 @@
 #' @param type Character scalar selecting the reliability target.
 #'   `"consistency"` does not penalise systematic column mean differences in
 #'   the same way as absolute agreement, whereas `"agreement"` targets absolute
-#'   agreement and therefore incorporates those differences.
+#'   agreement and therefore incorporates those differences. The one-way model
+#'   only accepts `"consistency"`, but its ICC does fall when column means differ.
 #' @param unit Character scalar selecting whether the coefficient refers to a
 #'   single measurement (`"single"`) or to the mean of multiple measurements
 #'   (`"average"`). For `scope = "pairwise"`, the average-measure coefficient
@@ -297,6 +303,10 @@ icc <- function(data,
     coefficients <- fit$coefficients
     if (jackknife) {
       coefficients[c("lwr", "upr")] <- icc_overall_jackknife_cpp(mat, conf_level = conf_level)
+    }
+    # As in a pair, agreement needs at least two columns that vary.
+    if (sum(!constant_columns_cpp(mat)) < 2L) {
+      coefficients[intersect(c("estimate", "lwr", "upr"), names(coefficients))] <- NA_real_
     }
     coefficients$selected <- coefficients$coefficient == selected_coefficient
     anova <- fit$anova
@@ -1112,7 +1122,7 @@ print.summary.icc_overall <- function(x,
 #' @param slope_var For \code{slope \%in\% c("subject","method")}, a character
 #'   string giving the name of a column in \code{data} used as the slope regressor
 #'   (e.g., centred time). It is looked up inside \code{data}; do not
-#'   pass the vector itself. NAs are treated as zeros in \eqn{Z}.
+#'   pass the vector itself. Missing values are an error.
 #' @param slope_Z For \code{slope = "custom"}, a numeric matrix with \eqn{n}
 #'   rows (same order as \code{data}) providing the full extra random-effect
 #'   design \eqn{Z}. \strong{Each column of \code{slope_Z} has its own variance
@@ -1165,7 +1175,8 @@ print.summary.icc_overall <- function(x,
 #' result is a symmetric matrix of class `c("icc_rm_reml", "icc", "matrix")`.
 #' With confidence intervals it is a list with `est`, `lwr.ci`, and `upr.ci`
 #' and class `c("icc_rm_reml", "icc_ci", "icc")`. Both carry the fitted
-#' variance-component matrices as attributes.
+#' variance-component matrices as attributes, and \code{converged} says whether
+#' the REML fit of each pair converged. The summary shows it when a fit did not.
 #'
 #' @seealso [icc()] for one reading per subject and method, [ccc_rm_reml()],
 #'   [ba_rm()], [rmcorr()]
@@ -1552,6 +1563,10 @@ summary.icc_rm_reml <- function(object,
     out$ar1_recommend <- out$use_ar1
   }
 
+  # Shown only when a fit stopped before it converged.
+  unconverged <- extract_pairs_num(attr(object, "converged")) %in% 0
+  if (any(unconverged)) out$converged <- !unconverged
+
   attr(out, "conf.level") <- attr(base_summary, "conf.level")
   attr(out, "has_ci") <- attr(base_summary, "has_ci")
   attr(out, "digits") <- digits
@@ -1588,7 +1603,7 @@ print.summary.icc_rm_reml <- function(x, digits = NULL, n = NULL,
     sections = list(
       list(
         title = "ICC estimates",
-        cols = c("item1", "item2", "estimate", "lwr", "upr", "n_subjects", "n_obs", "se_icc", "residual_model")
+        cols = c("item1", "item2", "estimate", "lwr", "upr", "n_subjects", "n_obs", "se_icc", "residual_model", "converged")
       ),
       list(
         title = "Variance components",

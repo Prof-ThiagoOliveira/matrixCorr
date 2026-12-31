@@ -161,7 +161,7 @@ with \code{"method"} one column per method level is added; with
 \item{slope_var}{For \code{slope \%in\% c("subject","method")}, a character
 string giving the name of a column in \code{data} used as the slope regressor
 (e.g., centred time). It is looked up inside \code{data}; do not
-pass the vector itself. NAs are treated as zeros in \eqn{Z}.}
+pass the vector itself. Missing values are an error.}
 
 \item{slope_Z}{For \code{slope = "custom"}, a numeric matrix with \eqn{n}
 rows (same order as \code{data}) providing the full extra random-effect
@@ -223,7 +223,9 @@ and column per method, of class \code{c("ccc_rm_reml", "matrixCorr_ccc", "ccc", 
 Both carry one matrix per quantity as attributes, including the variance
 components (\code{sigma2_subject}, \code{sigma2_subject_method},
 \code{sigma2_subject_time}, \code{sigma2_error}), the squared bias term \code{SB}, the
-standard error \code{se_ccc} and the counts \code{n_obs} and \code{n_subjects}. A pair whose
+standard error \code{se_ccc}, the counts \code{n_obs} and \code{n_subjects}, and \code{converged},
+which says whether the REML fit converged and which the summary shows when one
+did not. A pair whose
 model could not be fitted is \code{NA}.
 }
 \description{
@@ -459,7 +461,8 @@ at zero. The method-dispersion term uses the variance of a quadratic form in
              \;+\; 4\,\hat\beta^\top A_{\!fix}\,F\,
              A_{\!fix}\,\hat\beta}
                    {\big[nm\,(nm-1)\,\max(nt,1)\big]^2}, }
-with \eqn{A_{\!fix}=L\,D_m\,L^\top}. Fixed effects and variance components
+with \eqn{A_{\!fix}=L\,D_m\,L^\top}. With \code{ar = "car1"} only the second,
+first-order term is used, so those limits are slightly narrower. Fixed effects and variance components
 are asymptotically independent, so the two contributions are added,
 \deqn{ \widehat{\mathrm{se}}\{\widehat{\mathrm{CCC}}\}^2
       \;=\; g^\top \mathcal{I}^{-1} g +
@@ -500,8 +503,9 @@ Failure to estimate the requested residual covariance structure produces an
 informative error. Any decision to fit a simpler statistical model must be
 made explicitly by the analyst. Convergence failure does not constitute
 statistical evidence supporting residual independence. Independent residuals
-can be requested with \code{ar = "none"}. Omitting \code{time} with that
-default still uses the U-statistic estimator. Requesting \code{ar = "ar1"}
+can be requested with \code{ar = "none"}. Omitting \code{time} is an error.
+With \code{ar = "ar1"}, values of \eqn{\rho} at which the fit does not
+converge are left out of the profile with a warning. Requesting \code{ar = "ar1"}
 or \code{ar = "car1"} without the repeated measurements needed to identify
 that structure is an error.
 }
@@ -511,9 +515,9 @@ Subjects with the same methods, times and slope values share one marginal
 covariance matrix, which is factorised once per iteration. The cost of each
 factorisation grows with the cube of the number of rows per subject. Results
 do not depend on the number of threads.
-For \code{AR(1)}, observations are ordered by time within subject. An
-\code{NA} time code or a missed visit ends the run, and elapsed time is not
-used.
+For \code{AR(1)}, observations are ordered by time within subject. A
+missed visit ends the run, and elapsed time is not used. A missing time is an
+error.
 
 \emph{Heteroscedastic slopes across \eqn{Z} columns are supported.}
 Each \eqn{Z} column has its own variance component \eqn{\sigma_{Z,j}^2}, but

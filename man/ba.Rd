@@ -337,13 +337,13 @@ estimates are maximum likelihood and agree with
 and limits use the delta method with the observed information, standard
 errors scaled by \eqn{\sqrt{n/(n-4)}} and a \eqn{t_{n-4}} quantile. They
 remain approximate. In simulations at nominal 95\%, intervals for the
-conditional limits covered about 90\% with 20 pairs, 92\% with 30 and 94\% with
-55 or 200, and intervals for the conditional bias covered 94\% to 95\%.
+conditional limits covered about 90\% with 20 pairs, 91\% with 30, 93\% with
+55 and 95\% with 200, and intervals for the conditional bias covered 94\% to 95\%.
 A likelihood-ratio test compares the model with constant bias and SD (two
 degrees of freedom), and Wald tests (with the same scaled standard errors
 and \eqn{t_{n-4}} reference) are given for each coefficient. At the 5\%
-level the likelihood-ratio test rejected a true constant model in about 19\%
-of samples with 10 pairs, 10\% with 20, 6\% with 30 and 7\% with 55; \code{ba()}
+level the likelihood-ratio test rejected a true constant model in about 18\%
+of samples with 10 pairs, 8\% with 20, 7\% with 30 and 6\% with 55; \code{ba()}
 warns below 30 pairs. With 10 pairs a higher maximum than the one returned
 existed in about 0.3\% of simulated samples. With few pairs the likelihood
 may have no finite maximum, and \code{ba()} then stops with an error. Because the

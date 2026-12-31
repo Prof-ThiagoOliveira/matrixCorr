@@ -346,14 +346,25 @@
     conf_level = conf_level
   )
   fit$n_obs <- as.integer(fit$n_obs)
+  .mc_warn_polyserial_failure(fit$estimate, pair$x)
   fit
+}
+
+# A constant variable has no polyserial correlation. Any other missing estimate
+# comes from a search that did not reach the maximum of the likelihood.
+.mc_warn_polyserial_failure <- function(estimate, x) {
+  if (is.na(estimate) && isTRUE(min(x) < max(x))) {
+    cli::cli_warn(
+      "The polyserial likelihood did not converge for a pair of variables. NA is returned."
+    )
+  }
 }
 
 .mc_pair_complete <- function(x, y, check_na) {
   if (check_na) {
     return(list(x = x, y = y))
   }
-  keep <- stats::complete.cases(x, y)
+  keep <- is.finite(x) & is.finite(y)
   list(x = x[keep], y = y[keep])
 }
 
@@ -421,10 +432,12 @@
   if (length(unique(pair$y[!is.na(pair$y)])) < 2L) {
     return(NA_real_)
   }
-  matrixCorr_polyserial_mle_cpp(
+  est <- matrixCorr_polyserial_mle_cpp(
     x = as.numeric(pair$x),
     y = as.integer(pair$y)
   )
+  .mc_warn_polyserial_failure(est, pair$x)
+  est
 }
 
 .mc_pair_biserial <- function(x, y, check_na) {
@@ -1292,6 +1305,10 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #' The argument \code{correct} adds a non-negative continuity correction to
 #' empty cells before marginal threshold estimation and likelihood evaluation.
 #' This avoids numerical failures for sparse tables with empty cells.
+#' The default \code{correct = 0.5} changes the table, so with empty cells the
+#' estimate is the maximum for the corrected counts. It then differs from
+#' software that adds nothing, mostly in sparse tables with a strong association.
+#' Use \code{correct = 0} for the likelihood of the observed counts.
 #' With \code{correct = 0}, if removing empty margins leaves a 2 by 2
 #' table with an empty cell, the function returns the likelihood limit
 #' (-1 for an empty diagonal cell or +1 for an empty off-diagonal cell)
@@ -1890,7 +1907,8 @@ print.summary.polychoric_corr <- function(x, digits = NULL, n = NULL,
 #' \eqn{n-1}), the fit jointly estimates \eqn{\rho} and the
 #' \eqn{K-1} finite ordered thresholds by maximising the conditional
 #' log-likelihood. Thresholds from the marginal category proportions initialise
-#' the joint optimisation.
+#' the joint optimisation. If the search does not converge, the function warns
+#' and returns \code{NA}.
 #'
 #' \strong{Assumptions.} The coefficient is appropriate when the ordinal
 #' variable is viewed as the discretised version of a latent normal variable
@@ -2253,8 +2271,8 @@ print.summary.polyserial_corr <- function(x, digits = NULL, n = NULL,
 #'   \code{"error"} rejects missing values. \code{"pairwise"} uses pairwise
 #'   complete cases.
 #' @param ci Logical (default \code{FALSE}). If \code{TRUE}, attach
-#' approximate large-sample confidence intervals based on the biserial sampling
-#' variance and a Fisher \eqn{z}-transformation.
+#' large-sample confidence intervals. Limits are found by inverting the
+#' large-sample variance of Tate (1955).
 #' @param p_value Logical (default \code{FALSE}). If \code{TRUE}, attach
 #' model-based large-sample p-values, test statistics, and degrees of freedom
 #' for each biserial estimate.
@@ -2555,7 +2573,7 @@ biserial <- function(data,
         lwr.ci = as.numeric(lwr[1L, 1L]),
         upr.ci = as.numeric(upr[1L, 1L]),
         conf.level = conf_level,
-        ci.method = "fisher_z_biserial"
+        ci.method = "tate_inversion_biserial"
       )
       attr(scalar_out, "conf.level") <- conf_level
     }
@@ -2593,7 +2611,7 @@ biserial <- function(data,
       lwr.ci = lwr,
       upr.ci = upr,
       conf.level = conf_level,
-      ci.method = "fisher_z_biserial"
+      ci.method = "tate_inversion_biserial"
     )
     attr(out, "ci") <- ci_attr
     attr(out, "conf.level") <- conf_level
@@ -2932,7 +2950,7 @@ print.summary.biserial_corr <- function(x, digits = NULL, n = NULL,
     max_vars = max_vars,
     width = width,
     show_ci = show_ci,
-    ci_method = if (isTRUE(attr(x, "has_ci"))) "fisher_z_biserial" else NULL,
+    ci_method = if (isTRUE(attr(x, "has_ci"))) "tate_inversion_biserial" else NULL,
     extra_items = c(inference = attr(x, "inference_method", exact = TRUE)),
     ...
   )

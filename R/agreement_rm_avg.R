@@ -118,8 +118,9 @@
 #'     for each planned comparison, when requested.
 #'   \item \code{loa_level}, \code{mode}: the LoA coverage probability and
 #'     the direction of the differences.
-#'   \item \code{fit}: fitting sample counts, GLS coefficients, and variance
-#'     components. When components are aliased, the fit can return one of
+#'   \item \code{fit}: fitting sample counts, GLS coefficients, variance
+#'     components, and \code{converged}, which the summary shows when the fit did
+#'     not converge. When components are aliased, the fit can return one of
 #'     several allocations with the same estimable moments. For continuous
 #'     time, \code{fit$car1} gives the decay, half-life in elapsed-time units,
 #'     Gaussian REML log-likelihood, and fit and inference status.
@@ -350,7 +351,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
 
 .mc_rm_agreement_fit <- function(panel, subjects, interaction, n_threads, max_iter, tol,
                                  vc_select, include_subj_method, include_subj_time, ci,
-                                 decay = NA_real_, mode = 1L) {
+                                 decay = NA_real_, mode = 1L, caller = "agreement_rm_avg") {
   vc_select <- .mc_match_arg(vc_select, c("auto", "none"))
   check_bool(interaction, arg = "interaction")
   n_threads <- check_scalar_int_pos(n_threads, arg = "n_threads")
@@ -372,7 +373,7 @@ agreement_rm_avg <- function(data, response, subject, method, time,
     extra_label = NULL, ci = ci && !is.null(panel$elapsed), ci_mode_int = 2L,
     all_time_lvls = levels(panel$time),
     vc_select = vc_select, include_subj_method = include_subj_method,
-    include_subj_time = include_subj_time, return_pair_fit = TRUE,
+    include_subj_time = include_subj_time, vc_engine_name = caller, return_pair_fit = TRUE,
     elapsed = panel$elapsed, decay = decay
   )
   fit <- .mc_rm_avg_gls(joint, panel, subjects, ci)
@@ -380,7 +381,8 @@ agreement_rm_avg <- function(data, response, subject, method, time,
   # Weights of the two methods in every difference.
   fit$contrast <- if (mode == 1L) c(1, -1) else c(-1, 1)
   fit$details <- list(n_obs = nrow(panel), n_subjects = length(subjects),
-                      coefficients = fit$coefficients, variance_components = fit$variances)
+                      coefficients = fit$coefficients, variance_components = fit$variances,
+                      converged = !isFALSE(joint$fit$converged))
   if (!is.null(joint$fit$car1)) {
     fit$details$residual_model <- "car1"
     fit$details$car1 <- joint$fit$car1
@@ -801,6 +803,8 @@ summary.agreement_rm_avg <- function(object, ...) {
   result <- .mc_finalize_summary_df(tidy(object), class_name, repeated = TRUE)
   attr(result, "loa_level") <- object$loa_level
   attr(result, "mode") <- object$mode
+  # Shown only when the fit stopped before it converged.
+  if (isFALSE(object$fit$converged)) result$converged <- FALSE
   result
 }
 

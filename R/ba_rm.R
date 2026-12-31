@@ -19,7 +19,7 @@
 #' }
 #'
 #' For any analysed pair of methods, only records where both methods are present
-#' for the same \code{subject} and integer-coerced \code{time} contribute to the
+#' for the same \code{subject} and exactly the same \code{time} contribute to the
 #' fit. Rows with missing values in any required field are excluded for that
 #' analysed pair.
 #'
@@ -34,8 +34,9 @@
 #'   a single character string naming the method column in `data`. At least two
 #'   distinct method levels are required.
 #' @param time Replicate/time index vector (integer or numeric), or a single
-#'   character string naming the time column in `data`. Values are coerced to
-#'   integer before pairing and before AR(1) contiguity checks.
+#'   character string naming the time column in `data`. Readings are paired
+#'   by the exact value. With `ar = "ar1"` the values must be whole numbers, and
+#'   other times stop with an error. Use `ar = "car1"` for such times.
 #' @param loa_multiplier Positive scalar giving the SD multiplier used to form
 #'   the limits of agreement. Default is `1.96`. In the exported `ba_rm()`
 #'   interface this default is fixed and does not depend on `conf_level`.
@@ -212,7 +213,7 @@
 #'
 #' @details
 #' For a selected pair of methods \eqn{(a, b)}, the function first forms complete
-#' within-subject pairs at matched \code{subject} and integer-coerced
+#' within-subject pairs at the same \code{subject} and exactly the same
 #' \code{time}. Let
 #' \deqn{
 #' d_{it} = y_{ita} - y_{itb},
@@ -256,8 +257,8 @@
 #' weak decay identification.
 #'
 #' \subsection{AR(1) residual structure}{
-#' Within each subject, paired observations are ordered by integer-coerced
-#' `time`. AR(1) correlation is applied only over strictly contiguous runs
+#' Within each subject, paired observations are ordered by `time`,
+#' which must hold whole numbers. AR(1) correlation is applied only over strictly contiguous runs
 #' satisfying \eqn{t_{k+1} = t_k + 1}. Gaps break the run. Negative times, and
 #' any isolated positions not belonging to a contiguous run, are treated as
 #' independent singletons.
@@ -697,7 +698,24 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       message = "must be integer or numeric."
     )
   }
-  t <- if (car1) as.integer(factor(t)) else as.integer(t)
+  whole_time <- is.numeric(t) && {
+    seen <- t[is.finite(t)]
+    all(seen == trunc(seen) & abs(seen) <= .Machine$integer.max)
+  }
+  if (use_ar1 && !whole_time) {
+    abort_bad_arg("time",
+      message = "must hold whole numbers when {.arg ar} is {.val ar1}, because the lag counts visits.",
+      .hint = "Use {.code ar = \"car1\"} with {.arg elapsed} for times that are not whole numbers, or number the visits."
+    )
+  }
+  t <- if (car1) {
+    as.integer(factor(t))
+  } else if (whole_time) {
+    as.integer(t)
+  } else {
+    # Readings are paired by the exact time, so each time gets its own code.
+    match(t, sort(unique(t[is.finite(t)])))
+  }
 
   if (!is.numeric(loa_multiplier) || length(loa_multiplier) != 1L || !is.finite(loa_multiplier) || loa_multiplier <= 0) {
     abort_bad_arg("loa_multiplier",

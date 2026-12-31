@@ -205,6 +205,10 @@ tetrachoric probability equation for two-by-two tables.
 The argument \code{correct} adds a non-negative continuity correction to
 empty cells before marginal threshold estimation and likelihood evaluation.
 This avoids numerical failures for sparse tables with empty cells.
+The default \code{correct = 0.5} changes the table, so with empty cells the
+estimate is the maximum for the corrected counts. It then differs from
+software that adds nothing, mostly in sparse tables with a strong association.
+Use \code{correct = 0} for the likelihood of the observed counts.
 With \code{correct = 0}, if removing empty margins leaves a 2 by 2
 table with an empty cell, the function returns the likelihood limit
 (-1 for an empty diagonal cell or +1 for an empty off-diagonal cell)

@@ -2,7 +2,10 @@
 # backend reproduces the established wide-matrix reference behaviour exactly.
 .mc_pbcor_scores <- function(z, beta = 0.2) {
   med <- stats::median(z)
-  omega <- sort(abs(z - med))[floor((1 - beta) * length(z))]
+  # The allowance keeps a product such as 0.7 * 90 from being rounded below 63.
+  index <- (1 - beta) * length(z)
+  index <- floor(index + 8 * .Machine$double.eps * max(1, index))
+  omega <- sort(abs(z - med))[min(max(index, 1), length(z))]
   if (!is.finite(omega) || omega <= 0) return(rep(NA_real_, length(z)))
 
   psi <- (z - med) / omega

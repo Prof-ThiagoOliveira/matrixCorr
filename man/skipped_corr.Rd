@@ -112,7 +112,8 @@ whether each skipped correlation is zero. Default \code{FALSE}.}
 \code{getOption("matrixCorr.threads", 1L)}.}
 
 \item{return_masks}{Logical; if \code{TRUE}, attach compact pairwise skipped-row
-indices as an attribute. Default \code{FALSE}.}
+indices as an attribute. The indices are row numbers of \code{data}, also
+after rows with missing values are removed. Default \code{FALSE}.}
 
 \item{stand}{Logical; if \code{TRUE} (default), each variable in the pair is
 centred by its median and divided by a robust scale estimate before the
@@ -144,7 +145,8 @@ Rousselet, and Pernet (2018); \code{"ecp"} corresponds to their simulated
 critical-p-value method ECP.}
 
 \item{fwe_level}{Familywise-error level used when
-\code{p_adjust = "hochberg"} or \code{"ecp"}. Default \code{0.05}.}
+\code{p_adjust = "hochberg"} or \code{"ecp"}. Default \code{0.05}. Hochberg
+decisions compare the adjusted p-values with this level.}
 
 \item{n_mc}{Integer \eqn{\geq 10}. Number of null Monte Carlo data sets used
 when \code{p_adjust = "ecp"} to estimate the critical p-value. Default

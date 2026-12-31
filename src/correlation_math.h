@@ -21,6 +21,17 @@ inline double clamp_corr_nan(double x) noexcept {
   return x;
 }
 
+// Variance from a mean square and a squared mean. A difference of the order of
+// rounding is zero, as for perfect agreement.
+inline double moment_variance(double mean_square, double square_of_mean) noexcept {
+  const double variance = mean_square - square_of_mean;
+  return variance <= 64.0 * std::numeric_limits<double>::epsilon() * mean_square ? 0.0 : variance;
+}
+
+// Smallest standard error that is not rounding noise for a coefficient in
+// [-1, 1]. Below it there is no test and no interval.
+constexpr double kZeroStandardError = 1e-12;
+
 inline double fisher_z(double r) noexcept {
   const double one_minus = std::nextafter(1.0, 0.0);
   if (r > one_minus) r = one_minus;

@@ -2,9 +2,11 @@
 // Thiago de Paula Oliveira
 
 #include <RcppArmadillo.h>
+#include "correlation_math.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <map>
 #include <vector>
 #include "matrixCorr_omp.h"
 #include "threshold_triplets.h"
@@ -86,7 +88,8 @@ inline InferenceStats finalize_t_inference(const double estimate,
                                            const double conf_level,
                                            const double df) {
   InferenceStats out;
-  if (!std::isfinite(estimate) || !std::isfinite(se) || se <= 0.0 ||
+  if (!std::isfinite(estimate) || !std::isfinite(se) ||
+      se <= matrixCorr::correlation_math::kZeroStandardError ||
       !std::isfinite(df) || df <= 0.0) {
     return out;
   }
@@ -228,9 +231,9 @@ GwetPairStats compute_gwet_pair_from_counts(const std::vector<int>& counts,
     }
   }
 
-  double variance = (sum1 - std::pow(observed - 2.0 * (1.0 - estimate) * expected, 2.0)) /
-    (n * denom * denom);
-  variance = std::max(variance, 1e-100);
+  const double variance = matrixCorr::correlation_math::moment_variance(
+    sum1, std::pow(observed - 2.0 * (1.0 - estimate) * expected, 2.0)
+  ) / (n * denom * denom);
   const double se = std::sqrt(variance);
   const InferenceStats inf = finalize_t_inference(
     estimate,
@@ -496,7 +499,7 @@ InferenceStats compute_asymptotic_se_counts(const GwetCore& full,
 
   return finalize_t_inference(
     full.estimate,
-    std::sqrt(std::max(variance, 1e-100)),
+    std::sqrt(variance),
     conf_level,
     static_cast<double>(n - 1)
   );
@@ -741,9 +744,53 @@ Rcpp::List gwet_ac_pair_cpp(Rcpp::IntegerVector x,
   return out;
 }
 
+// The sets of categories that pairs of columns use in their complete rows.
+// `id` gives the row of `used` for each pair.
+// [[Rcpp::export]]
+Rcpp::List gwet_pair_categories_cpp(Rcpp::IntegerMatrix X, int n_levels) {
+  const int n = X.nrow();
+  const int p = X.ncol();
+  const std::size_t q = static_cast<std::size_t>(n_levels);
+  std::vector<std::vector<bool>> column(static_cast<std::size_t>(p), std::vector<bool>(q, false));
+  std::vector<bool> complete(static_cast<std::size_t>(p), true);
+  for (int j = 0; j < p; ++j) {
+    for (int i = 0; i < n; ++i) {
+      if (valid_level(X(i, j), n_levels)) column[j][X(i, j) - 1] = true;
+      else complete[j] = false;
+    }
+  }
+  std::map<std::vector<bool>, int> sets;
+  Rcpp::IntegerMatrix id(p, p);
+  for (int j = 0; j < p; ++j) {
+    for (int k = j; k < p; ++k) {
+      std::vector<bool> used(q, false);
+      if (complete[j] && complete[k]) {
+        for (std::size_t a = 0; a < q; ++a) used[a] = column[j][a] || column[k][a];
+      } else {
+        for (int i = 0; i < n; ++i) {
+          if (valid_level(X(i, j), n_levels) && valid_level(X(i, k), n_levels)) {
+            used[X(i, j) - 1] = used[X(i, k) - 1] = true;
+          }
+        }
+      }
+      const auto entry = sets.emplace(used, static_cast<int>(sets.size()) + 1).first;
+      id(j, k) = id(k, j) = entry->second;
+    }
+  }
+  Rcpp::LogicalMatrix used(static_cast<int>(sets.size()), n_levels);
+  for (const auto& entry : sets) {
+    for (std::size_t a = 0; a < q; ++a) used(entry.second - 1, a) = static_cast<bool>(entry.first[a]);
+  }
+  return Rcpp::List::create(Rcpp::_["id"] = id, Rcpp::_["used"] = used);
+}
+
+// `pair_weights` holds one weight matrix for each set of categories, and
+// `weight_id` the set of each pair. With an empty list every pair uses `weights`.
 // [[Rcpp::export]]
 Rcpp::List gwet_ac_matrix_cpp(Rcpp::IntegerMatrix X,
                               Rcpp::NumericMatrix weights,
+                              Rcpp::List pair_weights,
+                              Rcpp::IntegerMatrix weight_id,
                               bool drop_unused_levels = false,
                               bool pairwise_complete = false,
                               bool return_inference = false,
@@ -751,6 +798,10 @@ Rcpp::List gwet_ac_matrix_cpp(Rcpp::IntegerMatrix X,
                               int n_threads = 1) {
   // Plain storage for the weights, read by the OpenMP workers below.
   const arma::mat W = Rcpp::as<arma::mat>(weights);
+  std::vector<arma::mat> W_pair;
+  for (R_xlen_t s = 0; s < pair_weights.size(); ++s) {
+    W_pair.push_back(Rcpp::as<arma::mat>(pair_weights[s]));
+  }
   const int p = X.ncol();
   Rcpp::NumericMatrix est(p, p);
   Rcpp::IntegerMatrix n_complete(p, p);
@@ -802,7 +853,7 @@ Rcpp::List gwet_ac_matrix_cpp(Rcpp::IntegerMatrix X,
         X,
         j,
         k,
-        W,
+        W_pair.empty() ? W : W_pair[static_cast<std::size_t>(weight_id(j, k) - 1)],
         drop_unused_levels,
         return_inference,
         conf_level

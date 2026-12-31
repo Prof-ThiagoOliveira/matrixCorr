@@ -10,9 +10,10 @@
 #'   columns are categories, and values are counts of raters assigning that
 #'   category to that item.
 #' @param levels Optional explicit category labels. For nominal multi-rater
-#'   kappa, category order is not used in the estimator itself, but explicit
-#'   levels are useful when unobserved categories should be retained in the
-#'   output. If factor columns are mixed with non-factor columns, \code{levels}
+#'   kappa, category order is not used in the estimator itself. Without
+#'   \code{levels}, the categories come from the retained items. Explicit levels
+#'   keep unobserved categories in the output. For Randolph's kappa the number of
+#'   categories sets the chance term, so \code{levels} changes the estimate. If factor columns are mixed with non-factor columns, \code{levels}
 #'   must be supplied to avoid ambiguous implicit ordering.
 #' @param input One of \code{"ratings"} or \code{"counts"}.
 #' @param method One of \code{"fleiss"} (fixed-marginal multi-rater kappa) or
@@ -124,7 +125,9 @@
 #' \eqn{P_{e,i} = \sum_j p_j n_{ij}/n}, and \eqn{n_{ij}} counts the raters who
 #' assigned item \eqn{i} to category \eqn{j}. The statistic is therefore not the
 #' ratio of the estimate to the reported standard error. Limits are truncated
-#' to \eqn{[-1, 1]}. When asymptotic inference is
+#' to \eqn{[-1, 1]}. The standard error and the limits are missing when the
+#' estimated variance is zero, for example with perfect agreement. When
+#' asymptotic inference is
 #' unavailable and inferential output is requested with the default setting,
 #' \code{multirater_kappa()} automatically falls back to the jackknife path.
 #'
@@ -382,7 +385,21 @@ multirater_kappa <- function(data,
 
   cols <- lapply(seq_along(df), function(j) .mc_multirater_rating_column(df[[j]], arg = names(df)[[j]] %||% "data"))
   names(cols) <- names(df)
+  n_available <- Reduce(`+`, lapply(cols, function(z) as.numeric(!is.na(z))))
+  if (is.matrix(data) || .row_names_info(data) > 0L) names(n_available) <- rownames(data)
+  keep <- switch(na_method,
+    complete = unname(n_available) == length(cols),
+    available = unname(n_available) >= min_raters,
+    rep(TRUE, nrow(df))
+  )
+  # Categories come from the retained items unless `levels` gives the scale.
+  # When one category is left, the scale does not matter and all are kept.
   categories <- .mc_resolve_multirater_levels(cols, levels = levels)
+  if (is.null(levels)) {
+    cols <- lapply(cols, `[`, keep)
+    used <- .mc_resolve_multirater_levels(cols, levels = NULL)
+    if (length(used) >= 2L) categories <- used
+  }
   if (length(categories) < 2L) {
     abort_bad_arg("levels", message = "must define at least two categories for multi-rater kappa.")
   }
@@ -390,7 +407,7 @@ multirater_kappa <- function(data,
   level_keys <- as.character(categories)
   X <- matrix(
     NA_integer_,
-    nrow = nrow(df),
+    nrow = length(cols[[1L]]),
     ncol = ncol(df),
     dimnames = list(NULL, names(df))
   )
@@ -409,23 +426,13 @@ multirater_kappa <- function(data,
     X[, j] <- as.integer(codes)
   }
 
-  # The codes are missing exactly where the ratings are.
-  n_available <- rowSums(!is.na(X))
-  if (is.matrix(data) || .row_names_info(data) > 0L) names(n_available) <- rownames(data)
-  keep <- rep(TRUE, nrow(X))
   if (identical(na_method, "error") && anyNA(X)) {
     abort_bad_arg(
       "data",
       message = "contains missing ratings when {.arg na_method} is {.val error}."
     )
   }
-  if (identical(na_method, "complete")) {
-    keep <- stats::complete.cases(X)
-    X <- X[keep, , drop = FALSE]
-  } else if (identical(na_method, "available")) {
-    keep <- unname(n_available) >= min_raters
-    X <- X[keep, , drop = FALSE]
-  }
+  if (!is.null(levels)) X <- X[keep, , drop = FALSE]
 
   if (nrow(X) < 2L) {
     abort_bad_arg(
@@ -551,7 +558,9 @@ multirater_kappa <- function(data,
   all_numericish <- all(vapply(cols, function(z) is.numeric(z) || is.integer(z) || is.logical(z), logical(1)))
 
   if (all_factor) {
-    return(unique(unlist(lapply(cols, levels), use.names = FALSE)))
+    # An unused level is not a category of the ratings.
+    used <- unlist(lapply(cols, as.character), use.names = FALSE)
+    return(intersect(unique(unlist(lapply(cols, levels), use.names = FALSE)), used))
   }
   if (any_factor) {
     abort_bad_arg(

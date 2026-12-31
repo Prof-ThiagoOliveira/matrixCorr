@@ -436,17 +436,17 @@ print.robust_ccc <- function(x,
     }
   }
 
-  diagonal_offset <- choose(p, 2L)
+  # A column agrees perfectly with itself when its robust variance is positive.
   for (i in seq_len(p)) {
-    ok <- if (isTRUE(pairwise)) is.finite(X[, i]) else rep(TRUE, nrow(X))
-    if (sum(ok) >= min_n) {
-      out[i, i] <- .mc_robust_ccc_pair(
-        X[ok, i],
-        X[ok, i],
-        alpha = alpha,
-        seed = .mc_seed_offset(seed, diagonal_offset + i - 1L),
-        mcd_nsamp = mcd_nsamp
+    x <- X[is.finite(X[, i]), i]
+    if (length(x) >= min_n && any(x != x[[1L]])) {
+      variance <- tryCatch(
+        suppressWarnings(as.numeric(robustbase::covMcd(
+          matrix(x), alpha = alpha, raw.only = FALSE, nsamp = mcd_nsamp
+        )$cov)),
+        error = function(e) NA_real_
       )
+      if (is.finite(variance) && variance > 0) out[i, i] <- 1
     }
   }
   out

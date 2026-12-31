@@ -69,8 +69,8 @@ manual_kendall_brown_benedetti_ci_R <- function(x, y, conf_level = 0.95) {
     return(out)
   }
 
-  tauphi <- (2 * pdiff + Pdiff * colmat) * delta2 * delta1 +
-    (Pdiff * rowmat * delta2) / delta1
+  tauphi <- 2 * pdiff * delta1 * delta2 + Pdiff * rowmat * delta2 / delta1 +
+    Pdiff * colmat * delta1 / delta2
   sigma2 <- ((sum(pi * tauphi^2) - sum(pi * tauphi)^2) /
     (delta1 * delta2)^4) / n
   if (sigma2 < .Machine$double.eps * 10) sigma2 <- 0
@@ -552,7 +552,7 @@ test_that("kendall_tau IF-EL returns NA bounds when the interval cannot be forme
     y = c(2, 1)
   )
 
-  kt <- kendall_tau(X, ci = TRUE, ci_method = "if_el")
+  expect_warning(kt <- kendall_tau(X, ci = TRUE, ci_method = "if_el"), "at least three")
   ci <- attr(kt, "ci", exact = TRUE)
 
   expect_true(is.na(ci$lwr.ci["x", "y"]))

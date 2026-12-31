@@ -158,11 +158,13 @@
 #' \eqn{\widehat{\mathrm{CIA}} = \widehat{\sigma}_W^2 /
 #' (\widehat{\sigma}_W^2 + \hat\tau^2)} on the corresponding scale. This
 #' applies the boundary on the implied inter-method variance component rather
-#' than clamping CIA directly.
+#' than clamping CIA directly. The attributes `tau2` and `sigma2_within` are
+#' variances in both scopes.
 #'
 #' When confidence intervals are requested, pairwise CIA uses a large-sample
 #' delta-method normal interval by default and also supports subject-bootstrap
-#' percentile intervals. For overall CIA, delta-method normal intervals are
+#' percentile intervals. Delta limits stop at one under
+#' `estimator = "vc_constrained"`. For overall CIA, delta-method normal intervals are
 #' available for the unconstrained moment estimator, and subject-bootstrap
 #' percentile intervals are also available.
 #'
@@ -801,10 +803,11 @@ cia <- function(data,
   list(
     cia = as.numeric(cia),
     cia_raw = as.numeric(cia_raw),
-    tau2_raw = as.numeric(tau2_raw),
-    tau2 = as.numeric(tau2),
+    # Both terms are mean squared differences, twice the variances they estimate.
+    tau2_raw = as.numeric(tau2_raw) / 2,
+    tau2 = as.numeric(tau2) / 2,
     boundary = isTRUE(boundary),
-    sigma2_within = as.numeric(sigma2_within),
+    sigma2_within = as.numeric(sigma2_within) / 2,
     between_term = as.numeric(between_term)
   )
 }
@@ -820,7 +823,8 @@ cia <- function(data,
                                       S23 = NA_real_,
                                       reference_pair = FALSE,
                                       conf_level = 0.95,
-                                      center) {
+                                      center,
+                                      upper = Inf) {
   if (N < 2L || !is.finite(A) || !is.finite(B) || B == 0) {
     return(list(lwr = NA_real_, upr = NA_real_, se = NA_real_, var = NA_real_))
   }
@@ -841,9 +845,10 @@ cia <- function(data,
     ((2 * A) / (B^3)) * cov_A_B
   se <- sqrt(max(var_cia, 0))
   z <- stats::qnorm(1 - (1 - conf_level) / 2)
+  # `upper` is one for the constrained estimator, which cannot exceed one.
   list(
-    lwr = center - z * se,
-    upr = center + z * se,
+    lwr = min(center - z * se, upper),
+    upr = min(center + z * se, upper),
     se = se,
     var = var_cia
   )
@@ -926,7 +931,8 @@ cia <- function(data,
           S13 = as.numeric(raw$S13[j, ref_idx]),
           reference_pair = TRUE,
           conf_level = conf_level,
-          center = payload$cia
+          center = payload$cia,
+          upper = if (identical(estimator, "vc_constrained")) 1 else Inf
         )
         lwr[j, ref_idx] <- ci$lwr
         lwr[ref_idx, j] <- ci$lwr
@@ -987,7 +993,8 @@ cia <- function(data,
           S23 = as.numeric(raw$S23[j, k]),
           reference_pair = FALSE,
           conf_level = conf_level,
-          center = payload$cia
+          center = payload$cia,
+          upper = if (identical(estimator, "vc_constrained")) 1 else Inf
         )
         lwr[j, k] <- ci$lwr
         lwr[k, j] <- ci$lwr

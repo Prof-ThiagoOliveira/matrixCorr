@@ -19,7 +19,10 @@
 #'   category order and will not silently alphabetise arbitrary labels. If
 #'   omitted, order is inferred only when all involved ratings are ordered
 #'   factors with identical levels or when all involved ratings are numeric or
-#'   integer and can be ordered by their sorted unique values.
+#'   integer and can be ordered by their sorted unique values. Numeric categories
+#'   come from the rows that are used, and in matrix mode all columns share them.
+#'   A category that is not observed changes the weights, so give the full scale
+#'   when one is missing from the data.
 #' @param na_method Character scalar controlling missing-data handling.
 #'   \code{"error"} rejects missing values. \code{"complete"} applies listwise
 #'   deletion across retained columns before computing the matrix. In matrix
@@ -91,8 +94,8 @@
 #'
 #' These large-sample intervals are unreliable when the sample is small and most
 #' ratings fall in one category. The coverage of a nominal 95% interval can
-#' then fall well below 80%, and an interval of zero width does not mean
-#' that the estimate is exact. Report the category frequencies with the estimate
+#' then fall well below 80%, and the limits are missing when the estimated
+#' variance is zero, for example with perfect agreement. Report the category frequencies with the estimate
 #' in such samples.
 #'
 #' @return
@@ -412,7 +415,14 @@ weighted_kappa <- function(data,
   lev
 }
 
-.mc_weighted_kappa_resolve_levels <- function(prepared, levels = NULL) {
+# Ratings in rows that no pair uses are set to missing, because they may hold a
+# category that is not on the scale.
+.mc_weighted_kappa_keep_rows <- function(prepared, used) {
+  prepared$key[!used] <- NA_character_
+  prepared
+}
+
+.mc_weighted_kappa_resolve_levels <- function(prepared, levels = NULL, used = TRUE) {
   if (!is.null(levels)) {
     return(.mc_weighted_kappa_normalize_levels(levels))
   }
@@ -430,14 +440,19 @@ weighted_kappa <- function(data,
   }
 
   if (all(vapply(prepared, `[[`, logical(1), "numeric_infer"))) {
-    vals <- unlist(lapply(prepared, function(z) z$numeric_values[!is.na(z$numeric_values)]), use.names = FALSE)
+    observed <- function(rows) {
+      sort(unique(unlist(lapply(prepared, function(z) z$numeric_values[rows]), use.names = FALSE)))
+    }
+    vals <- observed(used)
+    # When one category is left, the scale does not matter and all are kept.
+    if (length(vals) < 2L) vals <- observed(TRUE)
     if (!length(vals)) {
       abort_bad_arg(
         "levels",
         message = "must be supplied when no non-missing ratings are available to infer the category order."
       )
     }
-    return(sort(unique(vals)))
+    return(vals)
   }
 
   abort_bad_arg(
@@ -521,8 +536,16 @@ weighted_kappa <- function(data,
       data = .mc_weighted_kappa_prepare_vector(data, arg = "data"),
       y = .mc_weighted_kappa_prepare_vector(y, arg = "y")
     )
-    resolved_levels <- .mc_weighted_kappa_resolve_levels(prepared, levels = levels)
+    # Without `levels` or an ordered factor, the scale comes from the pairs that
+    # are used.
+    used <- if (identical(na_method, "error")) {
+      rep(TRUE, length(prepared$data$key))
+    } else {
+      !is.na(prepared$data$key) & !is.na(prepared$y$key)
+    }
+    resolved_levels <- .mc_weighted_kappa_resolve_levels(prepared, levels = levels, used = used)
     level_key <- as.character(resolved_levels)
+    if (is.null(levels)) prepared <- lapply(prepared, .mc_weighted_kappa_keep_rows, used = used)
 
     x_codes <- match(prepared$data$key, level_key)
     y_codes <- match(prepared$y$key, level_key)
@@ -579,8 +602,17 @@ weighted_kappa <- function(data,
     prepared[[j]] <- .mc_weighted_kappa_prepare_vector(cols[[j]], arg = col_arg)
   }
 
-  resolved_levels <- .mc_weighted_kappa_resolve_levels(prepared, levels = levels)
+  # Without `levels` or ordered factors, all columns share the scale of the
+  # retained rows. Under pairwise deletion a row with one rating is in no pair.
+  n_available <- Reduce(`+`, lapply(prepared, function(z) !is.na(z$key)))
+  used <- switch(na_method,
+    complete = n_available == length(prepared),
+    pairwise = n_available >= 2L,
+    rep(TRUE, length(n_available))
+  )
+  resolved_levels <- .mc_weighted_kappa_resolve_levels(prepared, levels = levels, used = used)
   level_key <- as.character(resolved_levels)
+  if (is.null(levels)) prepared <- lapply(prepared, .mc_weighted_kappa_keep_rows, used = used)
   X <- matrix(
     NA_integer_,
     nrow = length(prepared[[1L]]$key),

@@ -262,8 +262,8 @@ changes the sums of ranks by amounts that are updated exactly, without
 ranking the other observations again.
 }
 \note{
-Missing values are rejected when \code{na_method = "error"}. Columns
-with fewer than two usable observations are excluded.
+Missing values are rejected when \code{na_method = "error"}. A pair
+with fewer than three complete observations is \code{NA}, with a warning.
 }
 \examples{
 # Does ranking black cherry trees give the same association on a log scale?

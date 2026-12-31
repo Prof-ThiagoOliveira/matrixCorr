@@ -22,8 +22,8 @@
   name.
 * `tidy()`, `estimate()`, `confint()` and `ci()` return full precision, and
   results of `ci()` always have elements named `lwr` and `upr`.
-* `pearson_corr()` and `spearman_rho()` return `NA` when fewer than three
-  observations are available. `kendall_tau()`, `spearman_rho()` and `bicor()`
+* `pearson_corr()`, `spearman_rho()` and `kendall_tau()` return `NA` for a pair
+  with fewer than three complete observations. `kendall_tau()`, `spearman_rho()` and `bicor()`
   return an `NA` diagonal entry for a constant column.
 
 ## Changes to results
@@ -32,23 +32,19 @@
   too large in versions 0.12.2 to 0.13.1 and in early builds of 1.0.0, which
   made the CCC and the agreement ICC too small. Versions up to 0.11.2 were not
   affected.
-* `ccc_rm_reml()`, `icc_rm_reml()`, `agreement_rm_avg()`, `agreement_rm_visit()`
-  and `ba_rm()` estimate variance components by REML, and results do not depend
-  on the response units. `ccc_rm_reml()` forms intervals on the Fisher z scale.
-* `ccc_rm_ustat()`, `biserial()` and `multirater_kappa()` have corrected
-  standard errors, which change intervals and p-values.
 * `tetrachoric()`, `polychoric()` and `polyserial()` are accurate close to -1
   and +1, and their standard errors include the estimated thresholds or scale.
 * `ba()` uses `sd * sqrt(1 / n + z^2 / (2 * (n - 1)))` as the standard error of
   the limits of agreement.
-* `ccc_glmm()` uses adaptive quadrature, which is accurate for large counts.
-* `skipped_corr(outlier_rule = "mad")` uses the usual 1.4826 scaling.
+* `kendall_tau(x, y)` removes incomplete pairs with `na_method = "pairwise"`, and
+  its Brown-Benedetti interval is corrected for tied data.
+* `skipped_corr()` uses `fwe_level` with Hochberg's method, and its masks refer to
+  the rows of the input.
+* `pcorr(method = "sample")` warns when the covariance matrix is singular.
+* `ccc_glmm()` warns when a fit fails. Repeated-measures REML fits that do not
+  converge are recorded in the object and its summary.
 * `krippendorff_alpha(level = "ordinal")` recomputes the category margins in
   each bootstrap and jackknife sample.
-* `pcorr()` is more accurate when there are more variables than observations,
-  and returns `NA` for a constant column.
-* Estimates and intervals are accurate for columns with a small spread around a
-  large mean.
 * The packaged 2018 maize heights have corrected UAV plot names. See
   `extdata/SOURCES.md`.
 
@@ -69,10 +65,6 @@
   `pearson_corr()`, `ccc()`, `ccc_rm_ustat()`, `icc()`, `bicor()`, `pcorr()`,
   `rmcorr()`, `cia()` and `cia_rm()`. `pearson_corr()` also has bootstrap
   intervals.
-* `pearson_corr()` selects pairs by p-value (`threshold_p`) or false discovery
-  rate (`threshold_fdr`), accepts sparse `dgCMatrix` input, and correlates the
-  columns of two matrices with `y`. See the vignette "Large correlation
-  matrices".
 * Thresholded output with `ci = TRUE` stores limits for the retained pairs only.
 * `pcorr(method = "shrink")` gives shrinkage partial correlations, also when
   there are more variables than observations.
@@ -86,40 +78,15 @@
   selected result. It includes the pair plots of `view_rmcorr_shiny()`, which is
   deprecated and will be removed on 31 December 2027.
 
-## Speed and memory
-
-* Most estimators are faster than in 0.13.1, above all `kendall_tau()`,
-  `spearman_rho()`, `ccc_rm_ustat()`, the REML functions, and the bootstrap and
-  jackknife intervals. Dense results need about half the working memory.
-* With complete data, thresholded output from `pearson_corr()`,
-  `spearman_rho()`, `ccc()`, `cohen_kappa()`, `weighted_kappa()` and `gwet_ac()`
-  never forms the full matrix. This also holds for `bicor()`, `pbcor()` and
-  `wincor()` without intervals.
-* Calls with the default `n_threads = 1` use one thread throughout. The input
-  check previously used every core.
-
 ## Bug fixes
 
-* `tidy()` on a `fit_methods()` result returns every pair. It no longer stops
-  when a specification has more than 2000 pairs.
 * `summary(type = "diagnostics")` counts estimates and intervals for results
   with more than 2000 pairs instead of reporting them as missing.
-* `plot()` on a `fit_methods()` result no longer stops when one of several
-  specifications has more than 2000 pairs. It draws the others, warns with class
-  `matrixCorr_large_omitted` and names the omission in the caption.
-* `summary()` on a `fit_methods()` result describes concordance and reliability
-  matrices with intervals in one line when they have more than 15 pairs, as it
-  does for the other coefficients. It previously listed every pair. A closing
-  line points to `tidy()` for the estimates.
 * `confint()` keeps the visit of a `cia_rm()` result, the coefficient of an
   overall `icc()` and the predictor value of a `prob_agree()` result.
 * `print()` shows `robust_ccc()` results as a matrix, without the internal
   attributes. `ci()` also returns a plain estimate matrix for the latent
   correlations.
-* All errors, warnings and messages are raised through cli and name the
-  function that was called. Column and method names may contain braces.
-* Loading matrixCorr no longer interferes with the `print()` and `summary()`
-  methods of cccrm and WRS2, or with `tidy()` from broom.
 * `gwet_ac(ci_method = "jackknife")` with 32 or more items no longer stops R on
   builds with OpenMP.
 * Several estimators no longer risk stopping R on Windows with `n_threads` above

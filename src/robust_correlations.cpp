@@ -110,6 +110,16 @@ inline double spearman_vec_core(const arma::vec& x, const arma::vec& y) {
   return pearson_vec_core(rx, ry);
 }
 
+// Number of the order statistic that sets the bending cutoff, floor((1 - beta) n).
+// The allowance keeps a product such as 0.7 * 90 from being rounded below 63.
+inline std::size_t bend_index(const std::size_t n, const double beta) {
+  const double raw = (1.0 - beta) * static_cast<double>(n);
+  const double fuzz = 8.0 * std::numeric_limits<double>::epsilon() *
+    std::max(1.0, std::abs(raw));
+  const std::size_t index = static_cast<std::size_t>(std::floor(raw + fuzz));
+  return std::min(std::max<std::size_t>(index, 1u), n);
+}
+
 inline double pbos_scalar(const arma::vec& x,
                           const double beta,
                           double& omega,
@@ -120,12 +130,7 @@ inline double pbos_scalar(const arma::vec& x,
   if (n < 2u) return arma::datum::nan;
 
   const double med = median_of(x);
-  const double raw_idx = (1.0 - beta) * static_cast<double>(n);
-  const double fuzz = 8.0 * std::numeric_limits<double>::epsilon() *
-    std::max(1.0, std::abs(raw_idx));
-  arma::uword idx = static_cast<arma::uword>(std::floor(raw_idx + fuzz));
-  if (idx < 1u) idx = 1u;
-  if (idx > n) idx = n;
+  const std::size_t idx = bend_index(n, beta);
 
   std::vector<double>& dev = column_copy(x);
   for (double& d : dev) d = std::abs(d - med);
@@ -867,7 +872,7 @@ bool r_bend(std::vector<double>& x, std::vector<double>& work, const double beta
   const double med = n % 2 == 0 ? r_mean(middle, 2) : middle[0];
 
   for (std::size_t i = 0; i < n; ++i) work[i] = std::abs(x[i] - med);
-  const std::size_t at = static_cast<std::size_t>(std::floor((1.0 - beta) * n)) - 1u;
+  const std::size_t at = bend_index(n, beta) - 1u;
   order_select::select(work.data(), 0, n, at);
   const double omega = work[at];
   if (!std::isfinite(omega) || omega <= 0.0) return false;

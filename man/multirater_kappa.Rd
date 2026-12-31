@@ -57,9 +57,10 @@ columns are categories, and values are counts of raters assigning that
 category to that item.}
 
 \item{levels}{Optional explicit category labels. For nominal multi-rater
-kappa, category order is not used in the estimator itself, but explicit
-levels are useful when unobserved categories should be retained in the
-output. If factor columns are mixed with non-factor columns, \code{levels}
+kappa, category order is not used in the estimator itself. Without
+\code{levels}, the categories come from the retained items. Explicit levels
+keep unobserved categories in the output. For Randolph's kappa the number of
+categories sets the chance term, so \code{levels} changes the estimate. If factor columns are mixed with non-factor columns, \code{levels}
 must be supplied to avoid ambiguous implicit ordering.}
 
 \item{input}{One of \code{"ratings"} or \code{"counts"}.}
@@ -220,7 +221,9 @@ reported standard error and CI use the linearised variance
 \eqn{P_{e,i} = \sum_j p_j n_{ij}/n}, and \eqn{n_{ij}} counts the raters who
 assigned item \eqn{i} to category \eqn{j}. The statistic is therefore not the
 ratio of the estimate to the reported standard error. Limits are truncated
-to \eqn{[-1, 1]}. When asymptotic inference is
+to \eqn{[-1, 1]}. The standard error and the limits are missing when the
+estimated variance is zero, for example with perfect agreement. When
+asymptotic inference is
 unavailable and inferential output is requested with the default setting,
 \code{multirater_kappa()} automatically falls back to the jackknife path.
 }

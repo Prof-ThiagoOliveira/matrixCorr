@@ -77,7 +77,7 @@ test_that("no-reference cia retains raw ratios and reports constrained defaults"
   expect_equal(unname(pairwise["A", "C"]), 2, tolerance = 1e-12)
   expect_equal(unname(pairwise["B", "C"]), 0, tolerance = 1e-12)
   expect_equal(unname(attr(pairwise, "cia_raw")["A", "C"]), 2, tolerance = 1e-12)
-  expect_equal(unname(attr(pairwise, "tau2_raw")["A", "C"]), -1, tolerance = 1e-12)
+  expect_equal(unname(attr(pairwise, "tau2_raw")["A", "C"]), -0.5, tolerance = 1e-12)
   expect_true(isTRUE(attr(pairwise, "boundary")["A", "C"]))
   expect_equal(unname(pairwise_constrained["A", "C"]), 1, tolerance = 1e-12)
 })

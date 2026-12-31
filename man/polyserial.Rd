@@ -158,7 +158,8 @@ After centring and scaling by the sample standard deviation (divisor
 \eqn{n-1}), the fit jointly estimates \eqn{\rho} and the
 \eqn{K-1} finite ordered thresholds by maximising the conditional
 log-likelihood. Thresholds from the marginal category proportions initialise
-the joint optimisation.
+the joint optimisation. If the search does not converge, the function warns
+and returns \code{NA}.
 
 \strong{Assumptions.} The coefficient is appropriate when the ordinal
 variable is viewed as the discretised version of a latent normal variable

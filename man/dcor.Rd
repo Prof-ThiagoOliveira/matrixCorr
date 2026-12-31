@@ -193,7 +193,7 @@ correlation is zero if and only if the variables are independent. This
 population property should not be read as a sample-level test by itself.
 
 \strong{Computational complexity.} A pair costs \eqn{O(n \log n)} time through
-sorted sums. Small samples use the direct \eqn{O(n^2)} sums. The improved
+sorted sums. The improved
 estimator repeats the calculation for each of the \code{n_boot} replicates of each
 pair.
 }

@@ -188,7 +188,7 @@ with \code{"method"} one column per method level is added; with
 \item{slope_var}{For \code{slope \%in\% c("subject","method")}, a character
 string giving the name of a column in \code{data} used as the slope regressor
 (e.g., centred time). It is looked up inside \code{data}; do not
-pass the vector itself. NAs are treated as zeros in \eqn{Z}.}
+pass the vector itself. Missing values are an error.}
 
 \item{slope_Z}{For \code{slope = "custom"}, a numeric matrix with \eqn{n}
 rows (same order as \code{data}) providing the full extra random-effect
@@ -251,7 +251,8 @@ A repeated-measures pairwise ICC object. Without confidence intervals the
 result is a symmetric matrix of class \code{c("icc_rm_reml", "icc", "matrix")}.
 With confidence intervals it is a list with \code{est}, \code{lwr.ci}, and \code{upr.ci}
 and class \code{c("icc_rm_reml", "icc_ci", "icc")}. Both carry the fitted
-variance-component matrices as attributes.
+variance-component matrices as attributes, and \code{converged} says whether
+the REML fit of each pair converged. The summary shows it when a fit did not.
 }
 \description{
 Computes pairwise repeated-measures intraclass correlation coefficients from

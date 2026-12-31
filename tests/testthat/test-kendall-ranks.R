@@ -1,6 +1,6 @@
 test_that("complete Kendall matrices count tied groups independently of ordering", {
   set.seed(117)
-  for (n in c(2L, 3L, 7L, 16L, 31L, 32L, 33L, 95L, 96L, 97L, 257L)) {
+  for (n in c(3L, 7L, 16L, 31L, 32L, 33L, 95L, 96L, 97L, 257L)) {
     x <- cbind(increasing = seq_len(n), decreasing = rev(seq_len(n)),
                random = rnorm(n), binary = sample.int(2L, n, TRUE),
                ordinal = sample.int(7L, n, TRUE), constant = rep(3, n))

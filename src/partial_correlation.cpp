@@ -281,6 +281,11 @@ Rcpp::List lowrank_partial_correlation(const arma::mat& X, const std::string& me
      Rcpp::stop("Unknown method: '%s' (use 'sample', 'ridge', 'oas', 'shrink', or 'glasso').", method.c_str());
    }
    const bool shrink = method == "shrink";
+   // Largest variance inflation factor. It is of the order of 1 / epsilon when
+   // the sample covariance is singular and only rounding lets it be inverted.
+   double max_vif = NA_REAL;
+   const arma::vec sample_variance =
+     method == "sample" ? arma::vec(Sigma.diag()) : arma::vec();
 
    double jitter = 0.0;
    arma::mat Theta;
@@ -306,6 +311,7 @@ Rcpp::List lowrank_partial_correlation(const arma::mat& X, const std::string& me
        }
      }
 
+     if (method == "sample") max_vif = arma::max(sample_variance % Theta.diag());
      arma::mat pcor = Theta;
      if (!precision_to_pcor_inplace(pcor)) {
        Rcpp::stop("Precision diagonal must be positive and finite.");
@@ -330,7 +336,8 @@ Rcpp::List lowrank_partial_correlation(const arma::mat& X, const std::string& me
        Rcpp::Named("shrinkage") = shrink_lambda,
        Rcpp::Named("shrinkage_estimated") = Rcpp::LogicalVector::create(shrink_estimated),
        Rcpp::Named("spv")       = spv,
-       Rcpp::Named("route")     = "dense"
+       Rcpp::Named("route")     = "dense",
+       Rcpp::Named("max_vif")   = max_vif
      );
      return out;
    } else {
@@ -340,6 +347,7 @@ Rcpp::List lowrank_partial_correlation(const arma::mat& X, const std::string& me
        Rcpp::stop("Covariance not positive definite; jitter exceeded limit.");
      }
      const arma::vec theta_diag = Sigma.diag();
+     if (method == "sample") max_vif = arma::max(sample_variance % theta_diag);
      if (!precision_to_pcor_inplace(Sigma)) {
        Rcpp::stop("Precision diagonal must be positive and finite.");
      }
@@ -360,7 +368,8 @@ Rcpp::List lowrank_partial_correlation(const arma::mat& X, const std::string& me
        Rcpp::Named("shrinkage") = shrink_lambda,
        Rcpp::Named("shrinkage_estimated") = Rcpp::LogicalVector::create(shrink_estimated),
        Rcpp::Named("spv")     = spv,
-       Rcpp::Named("route")   = "dense"
+       Rcpp::Named("route")   = "dense",
+       Rcpp::Named("max_vif") = max_vif
      );
    }
  }

@@ -151,6 +151,13 @@ When \code{p_value = TRUE}, the t statistic is
        M=\frac{n(n-3)}{2},}
 referenced to a Student \eqn{t} distribution with \eqn{M-1} degrees of
 freedom. The signed statistic is not clipped before inference.
+
+A column whose U-centred variance is zero has no coefficient and gives
+\code{NA}. This holds for a constant column and for a column in which only one
+value differs from the others.
+
+A pair costs \eqn{O(n \log n)} time through sorted sums. With fewer than 64
+rows the direct \eqn{O(n^2)} sums are used.
 }
 \section{Difference between \code{dcor()} and \code{bcdcor()}}{
 

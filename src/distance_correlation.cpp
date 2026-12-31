@@ -31,6 +31,23 @@ inline double dot_ptr(const double* a, const double* b, const int n) {
   return out;
 }
 
+// The U-centred distances of a column are all zero, and so is its distance
+// variance, exactly when every value except the smallest and the largest is the
+// same. Rounding would leave a small positive number instead.
+inline bool zero_u_variance(const double* x, const int n) {
+  int lowest = 0, highest = 0;
+  for (int i = 1; i < n; ++i) {
+    if (x[i] < x[lowest]) lowest = i;
+    if (x[i] >= x[highest]) highest = i;
+  }
+  int first = 0;
+  while (first < n && (first == lowest || first == highest)) ++first;
+  for (int i = first + 1; i < n; ++i) {
+    if (i != lowest && i != highest && x[i] != x[first]) return false;
+  }
+  return true;
+}
+
 inline double bcdcor_ratio(const double xy, const double x2, const double y2) {
   if (!std::isfinite(x2) || !std::isfinite(y2) || x2 <= 0.0 || y2 <= 0.0) {
     return NA_REAL;
@@ -732,6 +749,7 @@ inline double u_centred_distances(const double* x, const int n, double* out) {
 // - small n uses exact O(n^2) path (lower constant overhead)
 // - otherwise use fast O(n log n) path with exact fallback if needed
 inline double bcdcor_dispatch_ptr(const double* x, const double* y, const int n) {
+  if (zero_u_variance(x, n) || zero_u_variance(y, n)) return NA_REAL;
   if (n < 64) return bcdcor_quadratic_ptr(x, y, n);
   const double fast = bcdcor_fast_ptr(x, y, n);
   if (std::isfinite(fast)) return fast;
@@ -765,8 +783,8 @@ arma::mat bcdcor_matrix_cpp(const arma::mat& X) {
 #pragma omp parallel for schedule(static)
 #endif
     for (int j = 0; j < p; ++j) {
-      squares[static_cast<std::size_t>(j)] =
-        scale * u_centred_distances(X.colptr(j), n, centred.colptr(j));
+      const double u2 = scale * u_centred_distances(X.colptr(j), n, centred.colptr(j));
+      squares[static_cast<std::size_t>(j)] = zero_u_variance(X.colptr(j), n) ? 0.0 : u2;
     }
 #ifdef _OPENMP
 #pragma omp parallel for schedule(static)
@@ -826,7 +844,8 @@ arma::mat bcdcor_matrix_cpp(const arma::mat& X) {
     const double Sxx_pair =
       2.0 * (static_cast<double>(n) * sum_x2 - sum_x * sum_x);
     const double row_dot = dot_ptr(rj, rj, n);
-    self_uvar[j] = u_centered_cov_stat(Sxx_pair, row_dot, Sj, Sj, n);
+    self_uvar[j] = zero_u_variance(xj, n) ? 0.0 :
+      u_centered_cov_stat(Sxx_pair, row_dot, Sj, Sj, n);
   }
 
   // Parallelize over upper-triangular column pairs (uniform work).
@@ -1008,7 +1027,7 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
       for (int i = 0; i < j; ++i) {
         const double* xi = X.colptr(i);
         const double* xj = X.colptr(j);
-        const double raw = bcdcor_quadratic_signed_ptr(xi, xj, n);
+        const double raw = bcdcor_dispatch_ptr(xi, xj, n);
         double tstat = NA_REAL;
         double pval = NA_REAL;
         double df = df_value;
@@ -1055,7 +1074,8 @@ Rcpp::List bcdcor_matrix_pairwise_cpp(
     const double Sxx_pair =
       2.0 * (static_cast<double>(n) * sum_x2 - sum_x * sum_x);
     const double row_dot = dot_ptr(rj, rj, n);
-    self_uvar[j] = u_centered_cov_stat(Sxx_pair, row_dot, Sj, Sj, n);
+    self_uvar[j] = zero_u_variance(xj, n) ? 0.0 :
+      u_centered_cov_stat(Sxx_pair, row_dot, Sj, Sj, n);
   }
 
 #ifdef _OPENMP
@@ -1202,7 +1222,7 @@ inline BiloopColumn biloop_transform_column(
   }
 
   const double med = median_cpp(vals);
-  double scale = raw_mad_cpp(vals, med);
+  double scale = 1.4826 * raw_mad_cpp(vals, med);
   if (!(std::isfinite(scale) && scale > 0.0)) scale = iqr_scale_cpp(vals);
   if (!(std::isfinite(scale) && scale > 0.0)) scale = sample_sd_cpp(vals);
   if (!(std::isfinite(scale) && scale > 0.0)) {
@@ -1255,9 +1275,11 @@ inline std::vector<double> ucentered_biloop_upper(
   const double inv_nm2 = 1.0 / static_cast<double>(n - 2);
   const double add = total / (static_cast<double>(n - 1) * (n - 2));
   double ss = 0.0;
+  double distance_ss = 0.0;
   idx = 0U;
   for (int a = 0; a < n; ++a) {
     for (int b = a + 1; b < n; ++b, ++idx) {
+      distance_ss += out[idx] * out[idx];
       const double centered = out[idx] -
         (row_sums[static_cast<std::size_t>(a)] + row_sums[static_cast<std::size_t>(b)]) * inv_nm2 +
         add;
@@ -1267,7 +1289,9 @@ inline std::vector<double> ucentered_biloop_upper(
   }
 
   uvar = (2.0 / (static_cast<double>(n) * static_cast<double>(n - 3))) * ss;
-  if (!(std::isfinite(uvar) && uvar > 0.0)) uvar = NA_REAL;
+  // Centred distances of the order of rounding are zero, as for a column in
+  // which one value differs from the others.
+  if (!(std::isfinite(uvar) && uvar > 0.0) || ss <= 1e-24 * distance_ss) uvar = NA_REAL;
   return out;
 }
 

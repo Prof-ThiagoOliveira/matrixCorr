@@ -1704,7 +1704,7 @@ inline void standardise_bicor_column(const arma::vec& x,
     return;
   }
 
-  // Side-cap quantiles so chosen tails map to |u| = 1 (Langfelder & Horvath)
+  // Side-cap quantiles so chosen tails map to |u| = 1. WGCNA maps them to 0.5.
   double scale_neg = 1.0, scale_pos = 1.0;
   if (maxPOutliers < 1.0) {
     for (std::size_t i = 0; i < n; ++i) work[i] = x_ptr[i];
