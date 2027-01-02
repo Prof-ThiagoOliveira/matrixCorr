@@ -50,6 +50,9 @@
 
 ## New features
 
+* With `include_slope = TRUE`, `ba_rm()` returns the reference paired mean at
+  which the bias and limits apply, and `print()`, `summary()` and `plot()` show
+  it. `plot()` draws the proportional-bias line through the bias at that mean.
 * `check_psd()` computes the smallest eigenvalue of a result and reports whether
   its method guarantees positive semidefiniteness. `print()` and `summary()`
   print no note about this property.

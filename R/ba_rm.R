@@ -317,7 +317,9 @@
 #' The returned `beta_slope` is back-transformed to the original paired-mean
 #' scale. The returned BA centre is the fitted mean difference at the centred
 #' reference paired mean \eqn{\bar m}, not the original-scale intercept
-#' coefficient.
+#' coefficient. The value of \eqn{\bar m} is returned as
+#' \code{reference_mean} and shown by \code{print()}, \code{summary()} and
+#' \code{plot()}.
 #' }
 #'
 #' \subsection{Estimation}{
@@ -812,6 +814,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
   hi_ci_low    <- .make_named_matrix_ba(methods)
   hi_ci_high   <- .make_named_matrix_ba(methods)
   slope_mat    <- if (isTRUE(include_slope)) .make_named_matrix_ba(methods) else NULL
+  reference_mat <- slope_mat
   n_subjects   <- .make_named_matrix_ba(methods)
   vc_subject   <- .make_named_matrix_ba(methods)
   vc_resid     <- .make_named_matrix_ba(methods)
@@ -897,6 +900,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
 
       if (!is.null(slope_mat)) {
         slope_mat[j,k] <- slope_mat[k,j] <- NA_real_
+        reference_mat[j,k] <- reference_mat[k,j] <- NA_real_
       }
       if (isTRUE(use_ar1)) {
         ar1_rho_mat[j,k] <- ar1_rho_mat[k,j] <- NA_real_
@@ -934,6 +938,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
 
       if (!is.null(slope_mat)) {
         slope_mat[j,k] <- slope_mat[k,j] <- NA_real_
+        reference_mat[j,k] <- reference_mat[k,j] <- NA_real_
       }
       if (isTRUE(use_ar1)) {
         ar1_rho_mat[j,k] <- ar1_rho_mat[k,j] <- NA_real_
@@ -982,6 +987,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
       slope <- as.numeric(fit$beta_slope)
       slope_mat[j,k] <-  slope
       slope_mat[k,j] <- -slope
+      reference_mat[j,k] <- reference_mat[k,j] <- as.numeric(fit$beta_center_reference_mean)
     }
 
     if (isTRUE(verbose)) {
@@ -1006,6 +1012,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     loa_upper_ci_low = hi_ci_low,
     loa_upper_ci_high = hi_ci_high,
     slope = slope_mat,
+    reference_mean = reference_mat,
     methods = methods,
     mode = mode,
     loa_multiplier = loa_multiplier,
@@ -1196,6 +1203,7 @@ ba_rm <- function(data = NULL, response, subject, method, time,
     critical.diff = loa_multiplier * sdL,
     include_slope = include_slope,
     beta_slope    = if (include_slope) as.numeric(fit$beta_slope) else NA_real_,
+    reference_mean = if (include_slope) as.numeric(fit$beta_center_reference_mean) else NA_real_,
     sigma2_subject= as.numeric(fit$sigma2_subject),
     sigma2_resid  = as.numeric(fit$sigma2_resid),
     use_ar1       = use_ar1,
@@ -1295,6 +1303,12 @@ print.ba_repeated <- function(x, digits = 3, ci_digits = 3,
   if (isTRUE(x$include_slope) && is.finite(x$beta_slope)) {
     cat(sprintf("\nProportional bias slope (vs pair mean): %s\n",
                 formatC(x$beta_slope, format = "f", digits = digits)))
+    if (length(x$reference_mean) && is.finite(x$reference_mean)) {
+      cat(sprintf(paste0("Bias and limits apply at a pair mean of %s, not across the range.\n",
+                         "At pair mean m, add slope * (m - %s) to each.\n"),
+                  formatC(x$reference_mean, format = "f", digits = digits),
+                  formatC(x$reference_mean, format = "f", digits = digits)))
+    }
   } else {
     cat("\n")
   }
@@ -1354,7 +1368,7 @@ print.ba_repeated_matrix <- function(x,
 
   sm <- summary(x, digits = digits, ci_digits = ci_digits)
   cols <- c("item1", "item2", "bias", "sd_loa", "loa_low", "loa_up", "width", "n_obs")
-  if ("slope" %in% names(sm)) cols <- c(cols, "slope")
+  if ("slope" %in% names(sm)) cols <- c(cols, "slope", "at_pair_mean")
   df <- as.data.frame(sm)[, cols[cols %in% names(sm)], drop = FALSE]
 
   header <- .mc_header_with_ci("Bland-Altman (item1 - item2)", cl, if (has_ci) show_ci else "no")
@@ -1409,6 +1423,9 @@ summary.ba_repeated <- function(object,
 
   if (isTRUE(object$include_slope) && is.finite(num_or_na_ba(object$beta_slope))) {
     ba_repeated$slope <- round(num_or_na_ba(object$beta_slope), digits)
+    if (length(object$reference_mean)) {
+      ba_repeated$at_pair_mean <- round(num_or_na_ba(object$reference_mean), digits)
+    }
   }
 
   cil <- function(nm) num_or_na_ba(object$CI.lines[[nm]])
@@ -1476,6 +1493,9 @@ summary.ba_repeated_matrix <- function(object,
 
     if (!is.null(object$slope)) {
       row$slope <- round(object$slope[i, j], digits)
+      if (!is.null(object$reference_mean)) {
+        row$at_pair_mean <- round(object$reference_mean[i, j], digits)
+      }
     }
 
     if (has_ci && is.finite(cl)) {
@@ -1527,7 +1547,7 @@ print.summary.ba_repeated <- function(x, digits = NULL, n = NULL,
       list(
         title = "Agreement estimates",
         cols = c("item1", "item2", "method1", "method2", "n_obs", "bias", "sd_loa",
-                 "loa_low", "loa_up", "width", "slope")
+                 "loa_low", "loa_up", "width", "slope", "at_pair_mean")
       ),
       list(
         title = "Confidence intervals",
@@ -1565,7 +1585,7 @@ print.summary.ba_repeated_matrix <- function(x, digits = NULL, n = NULL,
       list(
         title = "Agreement estimates",
         cols = c("item1", "item2", "method1", "method2", "n_obs", "bias", "sd_loa",
-                 "loa_low", "loa_up", "width", "slope")
+                 "loa_low", "loa_up", "width", "slope", "at_pair_mean")
       ),
       list(
         title = "Confidence intervals",
@@ -1691,6 +1711,10 @@ plot.ba_repeated <- function(x,
     }
   }
 
+  if (isTRUE(x$include_slope) && length(x$reference_mean) && is.finite(x$reference_mean)) {
+    subtitle <- sprintf("%s\nBias and LoA at pair mean %.3g", subtitle, x$reference_mean)
+  }
+
   # y-range
   y_bits <- c(loaL, loaU, md)
   if (has_ci) {
@@ -1745,8 +1769,11 @@ plot.ba_repeated <- function(x,
       p <- p + ggplot2::geom_smooth(data = df, ggplot2::aes(x = means, y = diffs),
                                     method = "loess", se = FALSE, linewidth = 0.7, span = 0.9)
     }
-    if (isTRUE(x$include_slope) && is.finite(x$beta_slope)) {
-      p <- p + ggplot2::geom_abline(intercept = x$mean.diffs, slope = x$beta_slope, linewidth = line_size)
+    if (isTRUE(x$include_slope) && is.finite(x$beta_slope) &&
+        length(x$reference_mean) && is.finite(x$reference_mean)) {
+      # The stored bias is the fitted difference at the reference pair mean.
+      p <- p + ggplot2::geom_abline(intercept = md - x$beta_slope * x$reference_mean,
+                                    slope = x$beta_slope, linewidth = line_size)
     }
   }
 

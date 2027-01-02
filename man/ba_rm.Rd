@@ -513,7 +513,9 @@ not estimable on the observed paired-mean scale.
 The returned \code{beta_slope} is back-transformed to the original paired-mean
 scale. The returned BA centre is the fitted mean difference at the centred
 reference paired mean \eqn{\bar m}, not the original-scale intercept
-coefficient.
+coefficient. The value of \eqn{\bar m} is returned as
+\code{reference_mean} and shown by \code{print()}, \code{summary()} and
+\code{plot()}.
 }
 
 \subsection{Estimation}{
