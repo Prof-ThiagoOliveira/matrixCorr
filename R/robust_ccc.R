@@ -150,6 +150,7 @@
 #' Methods and Programs in Biomedicine}, 88(1), 62-74.
 #' \doi{10.1016/j.cmpb.2007.07.003}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [robustbase::covMcd()], [ccc()], [pbcor()], [wincor()]
 #'
 #' @examples

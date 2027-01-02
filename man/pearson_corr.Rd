@@ -437,11 +437,8 @@ positive semidefiniteness is guaranteed when every coefficient is defined
 and finite. Pairwise deletion does not provide that guarantee. A positive
 hard threshold on sparse output does not preserve it, and an edge list or a
 result without the unit diagonal is not a complete joint correlation matrix.
-The structural classification is recorded in \code{psd_status} and
-\code{psd_reason}. Read them with \code{attr(result, "psd_status", exact = TRUE)}
-and \code{attr(result, "psd_reason", exact = TRUE)}. This is not a numerical
-eigenvalue check. Arbitrary changes to the stored entries can invalidate the
-recorded classification.
+Use \code{\link{check_psd}()} to compute the smallest eigenvalue of a result
+and to see whether its method gives this guarantee.
 }
 \examples{
 # How closely does timber volume increase with trunk diameter on the original scales?
@@ -463,6 +460,7 @@ summary(pr)
 estimate(pr)
 tidy(pr)
 plot(pr)
+check_psd(pr)
 
 ## Confidence intervals
 pr_ci <- pearson_corr(X[, 1:3], ci = TRUE)
@@ -530,6 +528,8 @@ American Statistical Association, 100(469), 71-81.
 \doi{10.1198/016214504000001907}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link{print.pearson_corr}}, \code{\link{plot.pearson_corr}}
 }
 \author{

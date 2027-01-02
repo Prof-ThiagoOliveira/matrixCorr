@@ -168,6 +168,7 @@
 #' All outputs carry attributes describing the selected model, type, unit, and
 #' method.
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [ccc()], [ccc_rm_reml()], [ba()], [ba_rm()], [rmcorr()]
 #'
 #' @references
@@ -1178,6 +1179,7 @@ print.summary.icc_overall <- function(x,
 #' variance-component matrices as attributes, and \code{converged} says whether
 #' the REML fit of each pair converged. The summary shows it when a fit did not.
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [icc()] for one reading per subject and method, [ccc_rm_reml()],
 #'   [ba_rm()], [rmcorr()]
 #'

@@ -194,6 +194,7 @@
 #'   every pair.
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso \code{\link{ba_rm}} for repeated measurements,
 #'  \code{\link{print.ba}}, \code{\link{plot.ba}}, \code{\link{ccc}} and
 #'  \code{\link{prob_agree}}

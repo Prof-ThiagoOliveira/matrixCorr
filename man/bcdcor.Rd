@@ -182,6 +182,7 @@ summary(B)
 estimate(B)
 tidy(B)
 plot(B)
+check_psd(B)
 
 \donttest{
 ## Two independent variables can give a negative value
@@ -241,6 +242,8 @@ independence in high dimension. \emph{Journal of Multivariate Analysis},
 \doi{10.1016/j.jmva.2013.02.012}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=dcor]{dcor()}}, \code{\link[=robust_dcor]{robust_dcor()}}, \code{\link[=hsic]{hsic()}}
 }
 \author{

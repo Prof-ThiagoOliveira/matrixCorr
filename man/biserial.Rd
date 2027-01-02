@@ -234,6 +234,8 @@ variables when one is dichotomized. \emph{Biometrika}, 42(1-2), 205-216.
 \doi{10.1093/biomet/42.1-2.205}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=polyserial]{polyserial()}}, \code{\link[=tetrachoric]{tetrachoric()}}
 }
 \author{

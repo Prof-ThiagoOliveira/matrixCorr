@@ -161,6 +161,7 @@
 #' 109(3), 293-304.
 #' \doi{10.1016/j.cmpb.2012.09.002}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso \code{\link{ccc}}, \code{\link{ccc_rm_reml}},
 #' \code{\link{icc_rm_reml}}, \code{\link{ba_rm}}
 #'
@@ -901,6 +902,7 @@ ccc_rm_ustat <- function(data,
 #' thread during the fit, where its run-time controls are available. The estimates
 #' do not depend on the number of threads.
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso \code{\link{ccc_rm_ustat}} for a U-statistic alternative,
 #' \code{\link{icc_rm_reml}} for the intraclass correlation from the same model,
 #' \code{\link{agreement_rm_avg}} for averages over the actual schedules, and

@@ -111,7 +111,7 @@
 #' Ranks computed once on a common sample make Spearman's matrix a Pearson
 #' Gram matrix of those ranks, so positive semidefiniteness is guaranteed when
 #' every coefficient is defined and finite. Pairwise deletion does not inherit
-#' that guarantee. The result records the distinction in \code{psd_status}.
+#' that guarantee. Use \code{\link{check_psd}()} to check a result.
 #' When \code{ci = TRUE}, confidence intervals are computed in 'C++' using the
 #' jackknife Euclidean-likelihood method of de Carvalho and Marques (2012).
 #' For a pairwise estimate \eqn{U = \hat\rho_S}, delete-one jackknife
@@ -166,6 +166,7 @@
 #' estimate(sp_X)
 #' tidy(sp_X)
 #' plot(sp_X)
+#' check_psd(sp_X)
 #'
 #' ## Confidence intervals
 #' sp_ci <- spearman_rho(X, ci = TRUE)
@@ -186,6 +187,7 @@
 #'
 #' @useDynLib matrixCorr, .registration = TRUE
 #' @importFrom Rcpp evalCpp
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [kendall_tau()], [pearson_corr()], \code{\link{print.spearman_rho}},
 #'   \code{\link{plot.spearman_rho}}
 #' @author Thiago de Paula Oliveira

@@ -109,6 +109,7 @@
 #' scaled disagreement or partial credit. \emph{Psychological Bulletin},
 #' 70(4), 213-220. \doi{10.1037/h0026256}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso
 #' [cohen_kappa()] for unweighted two-rater nominal agreement, and
 #' [multirater_kappa()] for panel-level nominal agreement among three or more

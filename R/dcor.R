@@ -115,6 +115,7 @@
 #' correlation estimation. \emph{Applied Intelligence}, 55(4), 263.
 #' \doi{10.1007/s10489-024-05940-x}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [bcdcor()], [robust_dcor()], [hsic()]
 #'
 #' @examples
@@ -126,6 +127,7 @@
 #' estimate(D)
 #' tidy(D)
 #' plot(D)
+#' check_psd(D)
 #'
 #' ## The squared scale and the U-centred estimator
 #' dcor(X, squared = TRUE)
@@ -468,6 +470,7 @@ dcor <- function(data,
 #' 117, 193-213.
 #' \doi{10.1016/j.jmva.2013.02.012}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [dcor()], [robust_dcor()], [hsic()]
 #'
 #' @examples
@@ -481,6 +484,7 @@ dcor <- function(data,
 #' estimate(B)
 #' tidy(B)
 #' plot(B)
+#' check_psd(B)
 #'
 #' \donttest{
 #' ## Two independent variables can give a negative value

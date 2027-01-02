@@ -284,14 +284,13 @@ equals \code{stats::cor(..., method="pearson")} when the NA policy matches.
 \itemize{
 \item \code{"error"} (default): inputs must be finite; this yields a symmetric,
 positive semidefinite (PSD) matrix since \eqn{R = \tilde X^\top \tilde X},
-provided every coefficient is defined and finite. The result records
-that structural classification in \code{psd_status} and \code{psd_reason}.
+provided every coefficient is defined and finite.
 \item \code{"pairwise"}: each \eqn{R_{jk}} is computed on the intersection of
 rows where both columns are finite. Pairs with fewer than 5 overlapping
 rows return \code{NA} (guarding against instability). Pairwise deletion can
-break PSD, as in the Pearson case, and the recorded status says that
-positive semidefiniteness is not guaranteed. Complete-case deletion
-restores the common transformed columns and the Gram-matrix guarantee.
+break PSD, as in the Pearson case. Complete-case deletion restores the
+common transformed columns and the Gram-matrix guarantee. Use
+\code{\link{check_psd}()} to check a result.
 }
 
 \strong{Row weights (\code{w}).}
@@ -359,6 +358,7 @@ summary(R)
 estimate(R)
 tidy(R)
 plot(R)
+check_psd(R)
 
 # Pearson correlation has the opposite sign, because of the giant stars.
 estimate(pearson_corr(X))
@@ -387,6 +387,8 @@ Fast R Functions for Robust Correlations and Hierarchical Clustering.
 \emph{Journal of Statistical Software}, 46(11), 1-17. \doi{10.18637/jss.v046.i11}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=pbcor]{pbcor()}}, \code{\link[=wincor]{wincor()}}, \code{\link[=skipped_corr]{skipped_corr()}}, \code{\link[=pearson_corr]{pearson_corr()}}
 }
 \author{

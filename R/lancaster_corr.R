@@ -130,6 +130,7 @@
 #' print(rank_fit, digits = 2)
 #' summary(rank_fit)
 #' plot(rank_fit)
+#' check_psd(rank_fit)
 #' ci(rank_fit)
 #' confint(rank_fit)
 #'
@@ -138,6 +139,7 @@
 #'   view_corr_shiny(rank_fit)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [pearson_corr()], [dcor()], [hsic()]
 #' @author Thiago de Paula Oliveira
 #' @export

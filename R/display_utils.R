@@ -713,7 +713,6 @@ NULL
   digest <- digest[!is.na(digest) & nzchar(digest) & !(names(digest) == "multiplicity" & digest == "none")]
 
   .mc_print_named_digest(digest, header = title)
-  .mc_cat_psd(x)
   cat("\n")
   table_x <- .mc_reorder_summary_columns(
     .mc_standardize_summary_counts(
@@ -988,7 +987,6 @@ NULL
     )
   digest <- digest[!is.na(digest) & nzchar(digest)]
   .mc_print_named_digest(digest)
-  .mc_cat_psd(x)
   cat("\n")
   do.call(
     .mc_print_preview_matrix,

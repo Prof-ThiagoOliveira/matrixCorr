@@ -215,6 +215,7 @@ summary(robust)
 estimate(robust)
 tidy(robust)
 plot(robust)
+check_psd(robust)
 
 ## Several variables.
 set.seed(7)
@@ -250,6 +251,8 @@ methods for dissimilarities. \emph{The Annals of Statistics}, 42(6),
 2382--2412. \doi{10.1214/14-AOS1255}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=dcor]{dcor()}}, \code{\link[=bcdcor]{bcdcor()}}, \code{\link[=wincor]{wincor()}}, \code{\link[=pbcor]{pbcor()}}, \code{\link[=skipped_corr]{skipped_corr()}}
 }
 \author{

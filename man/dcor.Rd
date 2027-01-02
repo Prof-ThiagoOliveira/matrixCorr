@@ -223,6 +223,7 @@ summary(D)
 estimate(D)
 tidy(D)
 plot(D)
+check_psd(D)
 
 ## The squared scale and the U-centred estimator
 dcor(X, squared = TRUE)
@@ -293,6 +294,8 @@ correlation estimation. \emph{Applied Intelligence}, 55(4), 263.
 \doi{10.1007/s10489-024-05940-x}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=bcdcor]{bcdcor()}}, \code{\link[=robust_dcor]{robust_dcor()}}, \code{\link[=hsic]{hsic()}}
 }
 \author{

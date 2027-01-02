@@ -276,11 +276,9 @@
 #' and column are returned as \code{NA}. With \code{na_method = "pairwise"},
 #' each pair is recomputed on its complete-case overlap. As with pairwise
 #' Pearson correlation, this pairwise path can break positive semidefiniteness.
-#' The complete-data and common complete-case paths record a structural
-#' guarantee, conditional on every coefficient being defined and finite.
-#' Pairwise deletion records that the guarantee does not apply. Read
-#' \code{attr(result, "psd_status", exact = TRUE)}. The status is not a
-#' numerical eigenvalue check.
+#' The complete-data and common complete-case paths guarantee it when every
+#' coefficient is defined and finite. Use \code{\link{check_psd}()} to check a
+#' result.
 #'
 #' When \code{p_value = TRUE}, the method-specific test statistic for a pairwise
 #' estimate \eqn{r_{pb}} based on \eqn{n_{ij}} complete observations is
@@ -324,6 +322,7 @@
 #' estimate(R)
 #' tidy(R)
 #' plot(R)
+#' check_psd(R)
 #'
 #' ## Bootstrap confidence intervals
 #' R_ci <- pbcor(X, ci = TRUE, n_boot = 49, seed = 10)
@@ -335,6 +334,7 @@
 #'   view_corr_shiny(R)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [wincor()], [skipped_corr()], [bicor()]
 #' @author Thiago de Paula Oliveira
 #' @export

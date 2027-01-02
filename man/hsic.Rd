@@ -258,6 +258,8 @@ Kernel-based tests for joint independence.
 \doi{10.1111/rssb.12235}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=dcor]{dcor()}}, \code{\link[=robust_dcor]{robust_dcor()}}, \code{\link[=xi_corr]{xi_corr()}}
 }
 \author{

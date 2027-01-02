@@ -222,8 +222,8 @@ The constant 0.437 was derived for continuous data without ties
 change caused by ties. For tied or ordinal data use
 \code{ci_method = "brown_benedetti"}. Kendall tau is a pairwise concordance
 coefficient rather than a Gram matrix of one set of transformed columns, so
-the recorded \code{psd_status} is not a positive semidefiniteness guarantee
-even when the data are complete.
+the matrix need not be positive semidefinite even when the data are complete.
+Use \code{\link{check_psd}()} to check a result.
 
 With \code{ci_method = "brown_benedetti"}, the interval is computed on the
 Kendall tau scale using the Brown-Benedetti large-sample variance for
@@ -271,6 +271,7 @@ summary(kt)
 estimate(kt)
 tidy(kt)
 plot(kt)
+check_psd(kt)
 
 ## Confidence intervals
 kt_ci <- kendall_tau(mat, ci = TRUE)
@@ -323,6 +324,8 @@ Kendall correlation measures. \emph{Statistical Methods & Applications},
 \doi{10.1007/s10260-010-0142-z}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=spearman_rho]{spearman_rho()}}, \code{\link[=pearson_corr]{pearson_corr()}},
 \code{\link{print.kendall_matrix}}, \code{\link{plot.kendall_matrix}}
 }

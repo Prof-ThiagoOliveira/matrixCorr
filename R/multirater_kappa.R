@@ -154,6 +154,7 @@
 #' \emph{Joensuu Learning and Instruction Symposium}. ERIC ED490661.
 #' \url{https://eric.ed.gov/?id=ED490661}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso
 #' [cohen_kappa()] for unweighted two-rater nominal agreement,
 #' [weighted_kappa()] for two-rater ordered-category agreement,

@@ -64,8 +64,6 @@ print(R_pear, digits = 2)
 #>   method      : pearson
 #>   dimensions  : 6 x 6
 #>   ci          : yes
-#> Positive semidefiniteness: guaranteed when every coefficient is defined and finite
-#> Reason: Gram matrix of one common set of transformed columns, provided every coefficient is defined and finite.
 #> 
 #>       V1    V2    V3    V4    V5    V6
 #> V1  1.00  0.02  0.04 -0.02 -0.07  0.01
@@ -86,8 +84,6 @@ summary(R_pear)
 #>   ci_method   : fisher_z
 #>   ci_width    : 0.222 to 0.226
 #>   cross_zero  : 13 pair(s)
-#> Positive semidefiniteness: guaranteed when every coefficient is defined and finite
-#> Reason: Gram matrix of one common set of transformed columns, provided every coefficient is defined and finite.
 #> 
 #>  item1 item2 estimate n   95% CI             p_value
 #>  V3    V6    -0.1410  300 [-0.2502, -0.0282] 0.0144 
@@ -142,8 +138,6 @@ head(edges)
 #> Pearson correlation edge list
 #>   method      : pearson
 #>   dimensions  : 6 x 3
-#> Positive semidefiniteness: not applicable
-#> Reason: An edge list is not a complete joint correlation matrix.
 #> 
 #>  row col value 
 #>  1   2   0.4229

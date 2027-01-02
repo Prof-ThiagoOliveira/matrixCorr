@@ -226,6 +226,7 @@ fit_mat <- rmcorr(visits, response = c("height", "leaves", "roots"),
                   subject = "plant", keep_data = TRUE)
 summary(fit_mat)
 plot(fit_mat)
+check_psd(fit_mat)
 
 # Interactive viewing (requires shiny)
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
@@ -244,6 +245,8 @@ Missing Data With Repeated Measures. \emph{Statistics in Medicine},
 44(10-12), e70046. \doi{10.1002/sim.70046}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=pearson_corr]{pearson_corr()}}, \code{\link[=ba_rm]{ba_rm()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}
 }
 \author{

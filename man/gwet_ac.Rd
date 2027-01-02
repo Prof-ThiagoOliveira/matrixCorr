@@ -331,6 +331,8 @@ the presence of high agreement. \emph{British Journal of Mathematical and
 Statistical Psychology}, 61, 29-48. \doi{10.1348/000711006X126600}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=cohen_kappa]{cohen_kappa()}} for two-rater nominal kappa,
 \code{\link[=weighted_kappa]{weighted_kappa()}} for weighted Cohen-type agreement,
 \code{\link[=multirater_kappa]{multirater_kappa()}} and \code{\link[=krippendorff_alpha]{krippendorff_alpha()}} for other panel-level

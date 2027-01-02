@@ -396,6 +396,8 @@ Barnhart HX, Kosinski AS, Haber MJ. (2007). Assessing individual agreement.
 \doi{10.1080/10543400701329489}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=icc_rm_reml]{icc_rm_reml()}}, and \code{\link[=cia]{cia()}}.
 }
 \author{

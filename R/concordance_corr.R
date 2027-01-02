@@ -147,6 +147,7 @@
 #' matrix output, a list of class \code{"ccc"} with the matrices \code{est},
 #' \code{lwr.ci} and \code{upr.ci}.
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso \code{\link{print.mc_ccc}}, \code{\link{plot.ccc}},
 #' \code{\link{ba}}, \code{\link{prob_agree}}, and \code{\link{icc}}.
 #' See \code{\link{robust_ccc}} for concordance that resists outliers,

@@ -260,6 +260,7 @@ summary(pc)
 estimate(pc)
 tidy(pc)
 plot(pc)
+check_psd(pc)
 
 ## Confidence intervals
 pc_ci <- polychoric(Y, ci = TRUE)
@@ -281,6 +282,8 @@ correlation coefficient. \emph{Psychometrika}, 44(4), 443-460.
 \doi{10.1007/BF02296207}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=tetrachoric]{tetrachoric()}}, \code{\link[=polyserial]{polyserial()}}
 }
 \author{

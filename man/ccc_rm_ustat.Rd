@@ -220,6 +220,8 @@ using SAS and R. \emph{Computer Methods and Programs in Biomedicine},
 \doi{10.1016/j.cmpb.2012.09.002}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link{ccc}}, \code{\link{ccc_rm_reml}},
 \code{\link{icc_rm_reml}}, \code{\link{ba_rm}}
 }

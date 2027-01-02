@@ -329,7 +329,6 @@ print.summary.corr_result <- function(x,
   }
   digest <- digest[!is.na(digest) & nzchar(digest)]
   .mc_print_named_digest(digest, header = header)
-  .mc_cat_psd(x)
   cat("\n")
 
   preview <- as.data.frame(x, stringsAsFactors = FALSE, check.names = FALSE)
@@ -978,7 +977,6 @@ plot.dgCMatrix <- function(x,
   )
   digest <- digest[!is.na(digest) & nzchar(digest)]
   .mc_print_named_digest(digest, header = header)
-  .mc_cat_psd(x)
   cat("\n")
 
   for (name in intersect(c("value", "lwr", "upr"), names(df))) {

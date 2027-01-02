@@ -200,12 +200,14 @@
 #'                   subject = "plant", keep_data = TRUE)
 #' summary(fit_mat)
 #' plot(fit_mat)
+#' check_psd(fit_mat)
 #'
 #' # Interactive viewing (requires shiny)
 #' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
 #'   view_corr_shiny(fit_mat)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [pearson_corr()], [ba_rm()], [ccc_rm_reml()]
 #' @author Thiago de Paula Oliveira
 #' @export

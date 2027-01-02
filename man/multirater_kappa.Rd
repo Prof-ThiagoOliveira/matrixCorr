@@ -273,6 +273,8 @@ Randolph, J. J. (2005). Free-Marginal Multirater Kappa (multirater
 \url{https://eric.ed.gov/?id=ED490661}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=cohen_kappa]{cohen_kappa()}} for unweighted two-rater nominal agreement,
 \code{\link[=weighted_kappa]{weighted_kappa()}} for two-rater ordered-category agreement,
 \code{\link[=gwet_ac]{gwet_ac()}} and \code{\link[=krippendorff_alpha]{krippendorff_alpha()}} for other panel-level coefficients.

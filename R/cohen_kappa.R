@@ -106,6 +106,7 @@
 #' \emph{Educational and Psychological Measurement}, 20(1), 37-46.
 #' \doi{10.1177/001316446002000104}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso
 #' [weighted_kappa()] for two-rater ordered-category agreement with
 #' distance-sensitive disagreement weights, and [multirater_kappa()] for

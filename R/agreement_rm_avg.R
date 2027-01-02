@@ -147,6 +147,7 @@
 #' \emph{Statistical Methods in Medical Research}, 8(2), 135-160.
 #' \doi{10.1177/096228029900800204}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [agreement_rm_visit()], [ccc_rm_reml()], [ba_rm()]
 #' @examples
 #' # Agreement between averages of up to three visits. Eight subjects have no

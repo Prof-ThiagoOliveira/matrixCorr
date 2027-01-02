@@ -304,11 +304,8 @@
 #' and finite. Pairwise deletion does not provide that guarantee. A positive
 #' hard threshold on sparse output does not preserve it, and an edge list or a
 #' result without the unit diagonal is not a complete joint correlation matrix.
-#' The structural classification is recorded in \code{psd_status} and
-#' \code{psd_reason}. Read them with \code{attr(result, "psd_status", exact = TRUE)}
-#' and \code{attr(result, "psd_reason", exact = TRUE)}. This is not a numerical
-#' eigenvalue check. Arbitrary changes to the stored entries can invalidate the
-#' recorded classification.
+#' Use \code{\link{check_psd}()} to compute the smallest eigenvalue of a result
+#' and to see whether its method gives this guarantee.
 #'
 #' @references
 #' Pearson, K. (1895). VII. Note on regression and inheritance in the case of
@@ -362,6 +359,7 @@
 #' estimate(pr)
 #' tidy(pr)
 #' plot(pr)
+#' check_psd(pr)
 #'
 #' ## Confidence intervals
 #' pr_ci <- pearson_corr(X[, 1:3], ci = TRUE)
@@ -397,6 +395,7 @@
 #'
 #' @useDynLib matrixCorr, .registration = TRUE
 #' @importFrom Rcpp evalCpp
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso \code{\link{print.pearson_corr}}, \code{\link{plot.pearson_corr}}
 #' @author Thiago de Paula Oliveira
 #' @export

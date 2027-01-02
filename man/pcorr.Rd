@@ -274,8 +274,8 @@ conventional covariance scalings are formed:
 \item \emph{Ridge:} \eqn{\Sigma = \hat\Sigma_{\mathrm{unb}} + \lambda I_p}
 with user-supplied \eqn{\lambda \ge 0} (diagonal inflation).
 Partial correlations obtained from a precision matrix need not be
-positive semidefinite. The matrix result records
-\code{psd_status = "not_guaranteed"}.
+positive semidefinite. Use \code{\link{check_psd}()} to check a
+result.
 \item \emph{OAS (Oracle Approximating Shrinkage):}
 shrink \eqn{\hat\Sigma_{\mathrm{MLE}}} towards a scaled identity
 target \eqn{\mu_I I_p}, where \eqn{\mu_I = \mathrm{tr}(\hat\Sigma_{\mathrm{MLE}})/p}.
@@ -488,6 +488,7 @@ summary(pc)
 estimate(pc)
 tidy(pc)
 plot(pc)
+check_psd(pc)
 
 ## Confidence intervals for sample partial correlations
 pc_ci <- pcorr(X[, 1:5], ci = TRUE)
@@ -641,6 +642,8 @@ under correlation. \emph{Bioinformatics}, 25(20), 2700-2707.
 \doi{10.1093/bioinformatics/btp460}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=pearson_corr]{pearson_corr()}}, \code{\link[=shrinkage_corr]{shrinkage_corr()}}
 }
 \author{

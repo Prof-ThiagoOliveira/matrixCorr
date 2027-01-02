@@ -92,11 +92,10 @@ test_that("skipped correlation records pair-specific screening and can be indefi
     attr(again, "diagnostics", exact = TRUE)$n_complete
   )
 
-  printed <- capture.output(print(fit))
-  summarised <- capture.output(print(summary(fit)))
-  expect_equal(sum(grepl("Positive semidefiniteness: not guaranteed", printed, fixed = TRUE)), 1L)
-  expect_true(any(grepl("Pair-specific outlier screening", printed, fixed = TRUE)))
-  expect_equal(sum(grepl("Positive semidefiniteness: not guaranteed", summarised, fixed = TRUE)), 1L)
+  checked <- check_psd(fit)
+  expect_false(checked$psd)
+  expect_lt(checked$min_eigenvalue, -1e-8)
+  expect_identical(checked$guarantee, "not_guaranteed")
   expect_false("psd_status" %in% names(summary(fit)))
 })
 
@@ -179,11 +178,7 @@ test_that("legacy objects, subsetting, and replacement do not keep a stale guara
   attr(legacy, "psd_status") <- NULL
   attr(legacy, "psd_reason") <- NULL
   expect_no_error(capture.output(print(legacy)))
-  expect_match(
-    paste(capture.output(print(legacy)), collapse = "\n"),
-    "Positive semidefiniteness: unknown",
-    fixed = TRUE
-  )
+  expect_identical(check_psd(legacy)$guarantee, "unknown")
 
   part <- fit[1:2, 1:2]
   expect_false(inherits(part, "corr_matrix"))
@@ -226,4 +221,57 @@ test_that("viewer notices follow the selected result and the linkage", {
   expect_null(ordered$message)
   expect_match(ward$message, "Euclidean geometry", fixed = TRUE)
   expect_identical(sort(colnames(ward$matrix)), sort(colnames(as.matrix(guaranteed))))
+})
+
+test_that("print and summary leave positive semidefiniteness to check_psd()", {
+  fit <- pearson_corr(datasets::trees)
+  out <- capture.output(
+    print(fit),
+    print(summary(fit)),
+    print(skipped_corr(datasets::trees)),
+    print(pearson_corr(datasets::trees, output = "edge_list"))
+  )
+  expect_false(any(grepl("semidefinite|^Reason", out)))
+})
+
+test_that("check_psd() computes the verdict from the stored values", {
+  X <- as.matrix(datasets::trees)
+  fit <- pearson_corr(X)
+  checked <- check_psd(fit)
+  expect_true(checked$psd)
+  expect_equal(checked$min_eigenvalue, min(eigen(stats::cor(X))$values), tolerance = 1e-10)
+  expect_identical(checked$guarantee, "guaranteed")
+  expect_identical(checked$dimension, 3L)
+  expect_true(check_psd(unclass(stats::cor(X)))$psd)
+  expect_identical(check_psd(stats::cor(X))$guarantee, "unknown")
+
+  sparse <- pearson_corr(X, output = "sparse", threshold = 0.55)
+  expect_identical(check_psd(sparse)$guarantee, "not_guaranteed")
+  expect_equal(
+    check_psd(sparse)$min_eigenvalue,
+    min(eigen(as.matrix(sparse), symmetric = TRUE)$values),
+    tolerance = 1e-10
+  )
+
+  # rank-deficient Gram matrices have rounding error around zero
+  set.seed(3)
+  expect_true(check_psd(pearson_corr(matrix(rnorm(200), 5, 40)))$psd)
+
+  expect_identical(check_psd(ccc(datasets::trees))$guarantee, "not_applicable")
+  expect_identical(
+    check_psd(ccc(datasets::trees, ci = TRUE))$min_eigenvalue,
+    check_psd(ccc(datasets::trees))$min_eigenvalue
+  )
+  expect_identical(check_psd(matrix(c(1, NA, NA, 1), 2))$psd, NA)
+  expect_output(print(checked), "positive_semidefinite *: yes")
+  expect_output(print(checked), "guaranteed_by_method *: yes")
+})
+
+test_that("check_psd() rejects inputs without a symmetric matrix", {
+  X <- as.matrix(datasets::trees)
+  expect_error(check_psd(pearson_corr(X, output = "edge_list")), "edge list")
+  expect_error(check_psd(pearson_corr(X, output = "sparse", diag = FALSE)), "diagonal")
+  expect_error(check_psd(pearson_corr(X, y = X[, 1:2])), "square")
+  expect_error(check_psd(xi_corr(X)), "symmetric")
+  expect_error(check_psd(diag(2), tol = -1), "non-negative")
 })

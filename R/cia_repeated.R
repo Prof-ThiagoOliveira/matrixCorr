@@ -173,6 +173,7 @@
 #' statistic for each method pair, and `homogeneity_p` is the corresponding
 #' p-value for the null hypothesis of homogeneous agreement across conditions.
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [ccc_rm_reml()], [icc_rm_reml()], and [cia()].
 #'
 #' @references

@@ -426,6 +426,8 @@ Journal of Environmental Research and Public Health}, 17(22), 8330.
 \doi{10.3390/ijerph17228330}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link{ba_rm}} for repeated measurements,
 \code{\link{print.ba}}, \code{\link{plot.ba}}, \code{\link{ccc}} and
 \code{\link{prob_agree}}

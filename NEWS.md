@@ -50,6 +50,9 @@
 
 ## New features
 
+* `check_psd()` computes the smallest eigenvalue of a result and reports whether
+  its method guarantees positive semidefiniteness. `print()` and `summary()`
+  print no note about this property.
 * `fit_methods()` fits several estimators in one call, with grouping and several
   datasets, and `summary()`, `tidy()`, `estimate()`, `ci()` and `plot()` inspect
   the results. `method_spec()` and `method_set()` describe the analysis. See the

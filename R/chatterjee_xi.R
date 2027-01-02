@@ -322,6 +322,7 @@
 #'
 #' @useDynLib matrixCorr, .registration = TRUE
 #' @importFrom Rcpp evalCpp
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [dcor()], [hsic()], [spearman_rho()]
 #' @author Thiago de Paula Oliveira
 #' @export

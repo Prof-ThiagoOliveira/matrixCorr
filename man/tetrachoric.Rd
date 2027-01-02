@@ -249,6 +249,7 @@ summary(tc)
 estimate(tc)
 tidy(tc)
 plot(tc)
+check_psd(tc)
 
 ## Confidence intervals
 tc_ci <- tetrachoric(X, ci = TRUE)
@@ -278,6 +279,8 @@ correlation coefficient. \emph{Psychometrika}, 44(4), 443-460.
 \doi{10.1007/BF02296207}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=polychoric]{polychoric()}}, \code{\link[=biserial]{biserial()}}
 }
 \author{

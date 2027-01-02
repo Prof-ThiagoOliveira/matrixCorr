@@ -159,6 +159,7 @@ all.equal(estimate(rank_fit), estimate(lancaster_corr(log_timber)))
 print(rank_fit, digits = 2)
 summary(rank_fit)
 plot(rank_fit)
+check_psd(rank_fit)
 ci(rank_fit)
 confint(rank_fit)
 
@@ -180,6 +181,8 @@ Article 39.
 \doi{10.2202/1544-6115.1585}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=pearson_corr]{pearson_corr()}}, \code{\link[=dcor]{dcor()}}, \code{\link[=hsic]{hsic()}}
 }
 \author{

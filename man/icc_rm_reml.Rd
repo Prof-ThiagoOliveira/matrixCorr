@@ -487,6 +487,8 @@ correlation coefficients. \emph{Psychological Methods}, 1(1), 30-46.
 \doi{10.1037/1082-989X.1.1.30}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=icc]{icc()}} for one reading per subject and method, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}},
 \code{\link[=ba_rm]{ba_rm()}}, \code{\link[=rmcorr]{rmcorr()}}
 }

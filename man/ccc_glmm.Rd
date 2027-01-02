@@ -287,6 +287,8 @@ count data. \emph{Biometrics}, 66(3), 897-904.
 \doi{10.1111/j.1541-0420.2009.01335.x}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=ccc]{ccc()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=icc]{icc()}}
 }
 \author{

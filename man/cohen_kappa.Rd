@@ -236,6 +236,8 @@ Cohen, J. (1960). A coefficient of agreement for nominal scales.
 \doi{10.1177/001316446002000104}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=weighted_kappa]{weighted_kappa()}} for two-rater ordered-category agreement with
 distance-sensitive disagreement weights, and \code{\link[=multirater_kappa]{multirater_kappa()}} for
 panel-level nominal agreement among three or more raters.

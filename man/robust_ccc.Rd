@@ -271,6 +271,8 @@ Methods and Programs in Biomedicine}, 88(1), 62-74.
 \doi{10.1016/j.cmpb.2007.07.003}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[robustbase:covMcd]{robustbase::covMcd()}}, \code{\link[=ccc]{ccc()}}, \code{\link[=pbcor]{pbcor()}}, \code{\link[=wincor]{wincor()}}
 }
 \author{

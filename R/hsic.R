@@ -144,6 +144,7 @@
 #'   view_corr_shiny(fit_sim)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [dcor()], [robust_dcor()], [xi_corr()]
 #' @author Thiago de Paula Oliveira
 #' @export

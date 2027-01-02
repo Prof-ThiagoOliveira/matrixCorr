@@ -212,6 +212,7 @@
 #' R. \emph{Computer Methods and Programs in Biomedicine}, 98(2), 214-219.
 #' \doi{10.1016/j.cmpb.2009.12.002}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso \code{\link{ccc}}, \code{\link{ba}}, and \code{\link{prob_agree}}.
 #' \code{cia()} asks whether methods are interchangeable for individual subjects
 #' once the disagreement between replicates of one method is taken into account.

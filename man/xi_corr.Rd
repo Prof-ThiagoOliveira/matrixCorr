@@ -404,6 +404,8 @@ Chatterjee's correlation. \emph{Journal of Statistical Theory and Practice},
 \doi{10.1007/s42519-024-00399-y}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=dcor]{dcor()}}, \code{\link[=hsic]{hsic()}}, \code{\link[=spearman_rho]{spearman_rho()}}
 }
 \author{

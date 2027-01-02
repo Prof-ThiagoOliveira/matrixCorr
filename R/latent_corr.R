@@ -742,6 +742,7 @@
 #' estimate(tc)
 #' tidy(tc)
 #' plot(tc)
+#' check_psd(tc)
 #'
 #' ## Confidence intervals
 #' tc_ci <- tetrachoric(X, ci = TRUE)
@@ -757,6 +758,7 @@
 #'   view_corr_shiny(tc)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [polychoric()], [biserial()]
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -1365,6 +1367,7 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #' estimate(pc)
 #' tidy(pc)
 #' plot(pc)
+#' check_psd(pc)
 #'
 #' ## Confidence intervals
 #' pc_ci <- polychoric(Y, ci = TRUE)
@@ -1379,6 +1382,7 @@ print.summary.tetrachoric_corr <- function(x, digits = NULL, n = NULL,
 #'   view_corr_shiny(pc)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [tetrachoric()], [polyserial()]
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -1971,6 +1975,7 @@ print.summary.polychoric_corr <- function(x, digits = NULL, n = NULL,
 #'   view_corr_shiny(ps)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [biserial()], [polychoric()]
 #' @author Thiago de Paula Oliveira
 #' @export
@@ -2388,6 +2393,7 @@ print.summary.polyserial_corr <- function(x, digits = NULL, n = NULL,
 #'   view_corr_shiny(bs)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [polyserial()], [tetrachoric()]
 #' @author Thiago de Paula Oliveira
 #' @export

@@ -179,6 +179,8 @@ Bland JM, Altman DG (1999). Measuring agreement in method comparison studies.
 \doi{10.1177/096228029900800204}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=agreement_rm_avg]{agreement_rm_avg()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=ba_rm]{ba_rm()}}
 }
 \author{

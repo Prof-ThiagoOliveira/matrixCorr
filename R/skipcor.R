@@ -154,15 +154,8 @@
 #' or \code{bicor()}, skipped correlation is explicitly pairwise because
 #' outlier detection depends on the joint geometry of each variable pair. As a
 #' result, the reported matrix need not be positive semidefinite, even with
-#' complete data. The result records this structural limitation, which is
-#' communicated through the relevant inspection methods. Users should assess
-#' matrix suitability before applying downstream procedures requiring positive
-#' semidefiniteness or positive definiteness. Retrieve the classification with
-#' \code{attr(result, "psd_status", exact = TRUE)} and
-#' \code{attr(result, "psd_reason", exact = TRUE)}. The classification describes
-#' the matrix as constructed by matrixCorr. Replacing entries outside the
-#' package methods can invalidate it. Indexed replacement already returns an
-#' ordinary numeric matrix, so the recorded classification is not retained.
+#' complete data. Use \code{\link{check_psd}()} before downstream procedures that
+#' require positive semidefiniteness or positive definiteness.
 #'
 #' \strong{Computational complexity.} In the complete-data path, each column pair
 #' projects all \eqn{n} points onto \eqn{n} directions, so the cost is at least
@@ -221,6 +214,7 @@
 #' estimate(R)
 #' tidy(R)
 #' plot(R)
+#' check_psd(R)
 #'
 #' ## Which stars were set aside?
 #' Rm <- skipped_corr(X, method = "pearson", return_masks = TRUE)
@@ -241,6 +235,7 @@
 #'   view_corr_shiny(R)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [pbcor()], [wincor()], [bicor()]
 #' @author Thiago de Paula Oliveira
 #' @export

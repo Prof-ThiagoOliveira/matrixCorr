@@ -605,6 +605,7 @@
 #'   view_corr_shiny(fit4)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [ccc()], [ccc_rm_reml()], [icc()]
 #' @author Thiago de Paula Oliveira
 #' @export

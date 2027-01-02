@@ -79,6 +79,7 @@
 #' estimate(survey)
 #' tidy(survey)
 #' plot(survey)
+#' check_psd(survey)
 #' # Weight given to the identity matrix
 #' attr(survey, "lambda")
 #'
@@ -107,6 +108,7 @@
 #'   view_corr_shiny(Rshr)
 #' }
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso \code{\link{print.shrinkage_corr}},
 #'   \code{\link{plot.shrinkage_corr}}, \code{\link{pearson_corr}}
 #' @author Thiago de Paula Oliveira

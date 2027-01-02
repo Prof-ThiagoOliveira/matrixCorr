@@ -306,6 +306,8 @@ between two methods of clinical measurement. \emph{The Lancet}, 327(8476),
 \doi{10.1016/S0140-6736(86)90837-8}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link{print.mc_ccc}}, \code{\link{plot.ccc}},
 \code{\link{ba}}, \code{\link{prob_agree}}, and \code{\link{icc}}.
 See \code{\link{robust_ccc}} for concordance that resists outliers,

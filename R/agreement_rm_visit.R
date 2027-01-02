@@ -68,6 +68,7 @@
 #' \emph{Statistical Methods in Medical Research}, 8(2), 135-160.
 #' \doi{10.1177/096228029900800204}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [agreement_rm_avg()], [ccc_rm_reml()], [ba_rm()]
 #' @examples
 #' # Two methods read at three visits. Their difference changes sign between

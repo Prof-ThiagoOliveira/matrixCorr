@@ -428,6 +428,7 @@
 #' Statistics}, 17(4), 571-582.
 #' \doi{10.1080/10543400701329422}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [ba()], [ccc_rm_reml()], [agreement_rm_avg()], [agreement_rm_visit()]
 #'
 #' @examples

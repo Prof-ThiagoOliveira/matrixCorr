@@ -223,6 +223,8 @@ correlation coefficient. \emph{Psychometrika}, 47(3), 337-347.
 \doi{10.1007/BF02294164}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=biserial]{biserial()}}, \code{\link[=polychoric]{polychoric()}}
 }
 \author{

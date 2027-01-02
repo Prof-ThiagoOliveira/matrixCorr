@@ -787,6 +787,8 @@ Biopharmaceutical Statistics}, 17(4), 653-672.
 \doi{10.1080/10543400701329455}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link{ccc_rm_ustat}} for a U-statistic alternative,
 \code{\link{icc_rm_reml}} for the intraclass correlation from the same model,
 \code{\link{agreement_rm_avg}} for averages over the actual schedules, and

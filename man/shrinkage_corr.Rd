@@ -218,6 +218,7 @@ summary(survey)
 estimate(survey)
 tidy(survey)
 plot(survey)
+check_psd(survey)
 # Weight given to the identity matrix
 attr(survey, "lambda")
 
@@ -254,6 +255,8 @@ covariance matrix estimation and implications for functional genomics.
 \doi{10.2202/1544-6115.1175}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link{print.shrinkage_corr}},
 \code{\link{plot.shrinkage_corr}}, \code{\link{pearson_corr}}
 }

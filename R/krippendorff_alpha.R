@@ -141,6 +141,7 @@
 #' Inference}, 233, 106170.
 #' \doi{10.1016/j.jspi.2024.106170}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso
 #' [multirater_kappa()] for nominal multi-rater kappa, and
 #' [gwet_ac()] for AC1 and AC2 agreement coefficients.

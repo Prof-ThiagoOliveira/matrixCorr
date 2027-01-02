@@ -127,6 +127,7 @@
 #' methods for dissimilarities. \emph{The Annals of Statistics}, 42(6),
 #' 2382--2412. \doi{10.1214/14-AOS1255}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso [dcor()], [bcdcor()], [wincor()], [pbcor()], [skipped_corr()]
 #'
 #' @examples
@@ -156,6 +157,7 @@
 #' estimate(robust)
 #' tidy(robust)
 #' plot(robust)
+#' check_psd(robust)
 #'
 #' ## Several variables.
 #' set.seed(7)

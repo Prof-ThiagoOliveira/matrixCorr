@@ -169,6 +169,7 @@
 #' the presence of high agreement. \emph{British Journal of Mathematical and
 #' Statistical Psychology}, 61, 29-48. \doi{10.1348/000711006X126600}
 #'
+#' @seealso [fit_methods()], [workflow_methods()]
 #' @seealso
 #' [cohen_kappa()] for two-rater nominal kappa,
 #' [weighted_kappa()] for weighted Cohen-type agreement,

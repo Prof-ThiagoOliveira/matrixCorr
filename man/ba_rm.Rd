@@ -738,6 +738,8 @@ Statistics}, 17(4), 571-582.
 \doi{10.1080/10543400701329422}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=ba]{ba()}}, \code{\link[=ccc_rm_reml]{ccc_rm_reml()}}, \code{\link[=agreement_rm_avg]{agreement_rm_avg()}}, \code{\link[=agreement_rm_visit]{agreement_rm_visit()}}
 }
 \author{

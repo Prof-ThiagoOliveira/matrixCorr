@@ -253,6 +253,8 @@ Inference}, 233, 106170.
 \doi{10.1016/j.jspi.2024.106170}
 }
 \seealso{
+\code{\link[=fit_methods]{fit_methods()}}, \code{\link[=workflow_methods]{workflow_methods()}}
+
 \code{\link[=multirater_kappa]{multirater_kappa()}} for nominal multi-rater kappa, and
 \code{\link[=gwet_ac]{gwet_ac()}} for AC1 and AC2 agreement coefficients.
 }
